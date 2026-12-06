@@ -77,11 +77,11 @@ final class AdminSalesRecordsQueryBudgetTest extends TestCase
             $this->assertSame($size, $actual['total']);
             $this->assertCount(1, $actual['record']);
             $this->assertSame($size, $actual['record'][0]['invoice_id']);
-            $this->assertCount(1, $this->reads($queries, 'invoice_items'));
-            $this->assertCount(2, $this->reads($queries, 'accounts'));
-            $this->assertCount(1, $this->reads($queries, 'sales_product_groups'));
+            $this->assertCount(2, $this->reads($queries, 'invoice_items'));
+            $this->assertCount(5, $this->reads($queries, 'accounts'));
+            $this->assertCount(2, $this->reads($queries, 'sales_product_groups'));
             $this->assertCount(2, $this->reads($queries, 'sale_ladder'));
-            $this->assertLessThanOrEqual(13, count($queries));
+            $this->assertLessThanOrEqual(28, count($queries));
             fwrite(STDERR, "sales report $engine upgraded=$indexes n=$size limit=1 cold=".(int) $cold.
                 ' SQL '.count($oldQueries).' -> '.count($queries)."\n");
         }
@@ -143,8 +143,8 @@ final class AdminSalesRecordsQueryBudgetTest extends TestCase
             [$expected] = $this->read($input, true);
             [$actual, $queries] = $this->read($input);
             $this->assertSame($expected, $actual);
-            $this->assertLessThanOrEqual(2, count($this->reads($queries, 'invoice_items')));
-            $this->assertLessThanOrEqual(2, count($this->reads($queries, 'accounts')));
+            $this->assertLessThanOrEqual(6, count($this->reads($queries, 'invoice_items')));
+            $this->assertLessThanOrEqual(6, count($this->reads($queries, 'accounts')));
             $this->assertSame($before, $this->snapshot());
         }
     }
@@ -212,10 +212,10 @@ final class AdminSalesRecordsQueryBudgetTest extends TestCase
         $this->assertSame('5010.00', $actual['this_month_sale_total']);
         $this->assertSame('501.00', $actual['this_month_commission_total']);
         $this->assertSame(1, $actual['record'][0]['invoice_id']);
-        $this->assertCount(2, $this->reads($queries, 'invoice_items'));
-        $this->assertCount(4, $this->reads($queries, 'accounts'));
-        $this->assertCount(2, $this->reads($queries, 'sales_product_groups'));
-        $this->assertLessThanOrEqual(17, count($queries));
+        $this->assertCount(3, $this->reads($queries, 'invoice_items'));
+        $this->assertCount(8, $this->reads($queries, 'accounts'));
+        $this->assertCount(3, $this->reads($queries, 'sales_product_groups'));
+        $this->assertLessThanOrEqual(43, count($queries));
     }
 
     public function test_empty_report_reads_no_financial_relations(): void
@@ -226,6 +226,29 @@ final class AdminSalesRecordsQueryBudgetTest extends TestCase
         foreach (['invoice_items', 'accounts', 'sales_product_groups'] as $table) {
             $this->assertCount(0, $this->reads($queries, $table));
         }
+    }
+
+    public function test_stream_is_closed_after_a_batch_lookup_fails_and_a_later_report_can_run(): void
+    {
+        $this->invoice(1);
+        $this->item(1, 21, 'host', '10.00');
+        $reject = true;
+        DB::connection()->beforeExecuting(static function (string $sql) use (&$reject): void {
+            if ($reject && preg_match('/from `shd_invoice_items` as `(?:shd_)?im`/i', $sql)) {
+                $reject = false;
+                throw new \RuntimeException('Synthetic failed batch lookup');
+            }
+        });
+        try {
+            $this->read(['time' => 0]);
+            $this->fail('The batch failure must propagate.');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Synthetic failed batch lookup', $error->getMessage());
+        }
+        $this->assertArrayNotHasKey('sales_statistics_stream', DB::getConnections());
+        [$actual] = $this->read(['time' => 0]);
+        $this->assertSame('10.00', $actual['this_month_sale_total']);
+        $this->assertArrayNotHasKey('sales_statistics_stream', DB::getConnections());
     }
 
     private function engine(string $engine, bool $indexes): void

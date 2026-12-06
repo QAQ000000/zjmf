@@ -17,7 +17,7 @@
         "app/Http/Controllers/Admin/OrderController.php": 2026,
         "app/Http/Controllers/Admin/PromoCodeController.php": 662,
         "app/Http/Controllers/Admin/PublicController.php": 1009,
-        "app/Http/Controllers/Admin/SaleController.php": 1255,
+        "app/Http/Controllers/Admin/SaleController.php": 1243,
         "app/Http/Controllers/Admin/TicketDepartmentController.php": 700,
         "app/Http/Controllers/Admin/UpperReachesController.php": 1274,
         "app/Http/Controllers/Admin/UserController.php": 727,

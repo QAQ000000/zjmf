@@ -15,6 +15,7 @@ class SaleController extends GetUserController
 {
 	private $validate;
 	private array $saleRecordInputs = [];
+	private ?array $saleRecordMetadata = null;
 	public function initialize()
 	{
 		parent::initialize();
@@ -514,15 +515,15 @@ class SaleController extends GetUserController
 	 */
 	public function saleRecordsNew()
 	{
+		$this->saleRecordMetadata = null;
 		$params = $this->request->param();
 		$params["time"] ??= 1;
 		$records = $this->saleRecordQuery($params);
 		$record_count = $records->count("i.id");
-		$record_list_stat = $records->select()->toArray();
+		$this_month_sale = $this->get_this_month_sale($records);
 		$record_list = $records->page((int) (($params["page"] ?? null) ?: config("page")))
 			->limit((int) (($params["limit"] ?? null) ?: config("limit")))->select()->toArray();
-		$this->saleRecordInputs = $this->loadSaleRecordInputs(array_merge($record_list_stat, $record_list));
-		$this_month_sale = $this->get_this_month_sale($record_list_stat);
+		$this->saleRecordInputs = $this->loadSaleRecordInputs($record_list);
 		$this_month_commission_total = $this_month_sale["this_month_commission_total"];
 		$this_month_sale_total = $this_month_sale["this_month_sale_total"];
 		$data = [];
@@ -586,12 +587,8 @@ class SaleController extends GetUserController
 			foreach ($accounts as $row) {
 				$currencies[$row->invoice_id] ??= ["suffix" => $row->suffix, "prefix" => $row->prefix];
 			}
-			// Keep the first refund from the unjoined ledger; currency joins can reorder accounts.
-			foreach (DB::table("accounts")->whereIn("invoice_id", $invoiceIds)->where("refund", ">", 0)
-				->get(["invoice_id", "amount_out"]) as $row) {
-				$refunds[$row->invoice_id] ??= ["amount_out" => $row->amount_out];
-			}
 		}
+		$refunds = $this->loadSaleRefunds(array_column($records, 'invoice_id'));
 		$productIds = array_unique(array_merge(array_column($records, "productid"),
 			array_column(array_merge(...array_values($items)), "productid")));
 		foreach (array_chunk($productIds, 500) as $chunk) {
@@ -608,18 +605,26 @@ class SaleController extends GetUserController
 				}
 			}
 		}
-		return compact("items", "currencies", "refunds", "settings") + [
+		return compact("items", "currencies", "refunds", "settings") + ($this->saleRecordMetadata ??= [
 			"ladder_asc" => ThinkDbBridge::name("sale_ladder")->order("turnover", "asc")->select()->toArray(),
 			"ladder_desc" => ThinkDbBridge::name("sale_ladder")->order("turnover", "desc")->select()->toArray(),
 			"suffix" => ThinkDbBridge::name("currencies")->where("default", 1)->value("suffix"),
-		];
+		]);
+	}
+	private function loadSaleRefunds(array $ids): array
+	{
+		$refunds = [];
+		// Keep the first refund from the unjoined ledger; currency joins can reorder accounts.
+		foreach (array_chunk(array_values(array_unique($ids)), 500) as $chunk) {
+			foreach (DB::table('accounts')->whereIn('invoice_id', $chunk)->where('refund', '>', 0)
+				->get(['invoice_id', 'amount_out']) as $row) {
+				$refunds[$row->invoice_id] ??= ['amount_out' => $row->amount_out];
+			}
+		}
+		return $refunds;
 	}
 
-	/**
-	 * 获取阶梯提成信息
-	 * @param int $this_month_sale_total 销售额
-	 * @param string $now_or_last 上一级或者下一级：now 当前级，last  下一级
-	 */
+	/** Resolve the current or next ladder against the same per-report metadata. */
 	private function getLastLadder($this_month_sale_total = 0, $now_or_last = "last")
 	{
 		$ladder["turnover"] = 0;
@@ -645,41 +650,60 @@ class SaleController extends GetUserController
 		$ladder["suffix"] = $this->saleRecordInputs["suffix"];
 		return $ladder;
 	}
-	/**
-	 * 获取本月销售情况
-	 */
-	private function get_this_month_sale($record_list)
+	private function get_this_month_sale(ThinkQueryBuilder $records)
 	{
 		$this_month_commission_total = 0;
 		$this_month_sale_total = 0;
-		if ($record_list) {
-			foreach ($record_list as $key => &$item) {
-				$item = $this->getProductInoviceDetail($item);
-				$this_month_sale_total = bcadd($this_month_sale_total, $item["sale_total"], 2);
+		// A separate unbuffered reader permits relation lookups without buffering the entire report in PDO.
+		$config = DB::connection()->getConfig();
+		$config['name'] = 'sales_statistics_stream';
+		$config['options'][\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY] = false;
+		$stream = DB::build($config);
+		$stream->disableQueryLog();
+		$query = $records->getBuilder();
+		try {
+			foreach ([false, true] as $commission) {
+				$rows = $stream->cursor($query->toSql(), $query->getBindings());
+				$batch = [];
+				foreach ($rows as $row) {
+					$batch[] = (array) $row;
+					if (count($batch) === 500) {
+						$this->accumulateSaleBatch($batch, $commission, $this_month_sale_total, $this_month_commission_total);
+						$batch = [];
+					}
+				}
+				if ($batch !== []) {
+					$this->accumulateSaleBatch($batch, $commission, $this_month_sale_total, $this_month_commission_total);
+				}
 			}
-			foreach ($record_list as $key => &$item) {
-				$item = $this->getProductInoviceDetail($item, $this_month_sale_total);
-				$this_month_commission_total = bcadd($this_month_commission_total, $item["commission_sum_true_num"], 2);
-			}
+		} finally {
+			unset($rows);
+			$this->saleRecordInputs = [];
+			DB::purge($config['name']);
 		}
 		return ["this_month_commission_total" => $this_month_commission_total, "this_month_sale_total" => $this_month_sale_total];
 	}
-	/**
-	 * 查询账单的货币单位
-	 * 这种就不联合查询了
-	 */
+	private function accumulateSaleBatch(array $batch, bool $commission, &$saleTotal, &$commissionTotal): void
+	{
+		$this->saleRecordInputs = $commission ? $this->loadSaleRecordInputs($batch)
+			: ['refunds' => $this->loadSaleRefunds(array_column($batch, 'invoice_id'))];
+		foreach ($batch as $item) {
+			if ($commission) {
+				$item = $this->getProductInoviceDetail($item, $saleTotal);
+				$commissionTotal = bcadd($commissionTotal, $item['commission_sum_true_num'], 2);
+			} else {
+				$refund = $this->saleRecordInputs['refunds'][$item['invoice_id']] ?? null;
+				$refundSum = $refund ? bcadd($refund['amount_out'], 0, 2) : 0;
+				$saleTotal = bcadd($saleTotal, round($item['total'] - $refundSum, 2), 2);
+			}
+		}
+	}
 	private function getInvoicesCurrencyInfo($item)
 	{
 		$info = $this->saleRecordInputs["currencies"][$item["invoice_id"]] ?? null;
 		return $info;
 	}
-	/**
-	 * 获取产品账单明细
-	 * @param string $item ['invoce_id'] 账单id
-	 * @param string $item ['gid'] 账单产品所属的产品分组
-	 * @param string $item ['productid'] 账单产品id
-	 * @return array
-	 */
+	/** Preserve per-item BC Math scales, invoice rounding, first refund and then the ladder addition. */
 	private function getProductInoviceDetail($item, $this_month_sale_total = 0)
 	{
 		if (empty($item["invoice_id"]) || empty($item["productid"])) {
@@ -735,10 +759,6 @@ class SaleController extends GetUserController
 		}
 		return $item;
 	}
-	/**
-	 * 计算阶梯营业额提成
-	 * @param $this_month_sale_total 本月销售总额
-	 */
 	private function getLadderCommission($item_amount = 0, $refund_sum = 0, $this_month_sale_total = 0)
 	{
 		$ladder_commission = 0;
@@ -754,13 +774,7 @@ class SaleController extends GetUserController
 		}
 		return $ladder_commission;
 	}
-	/**
-	 * 获取产品的退款计算比例
-	 * @param string $productid 产品id
-	 * @param string $product_type 主账单类型
-	 * @param array $item 主账单信息
-	 * @return int
-	 */
+	/** Refund rates use the representative product and the invoice type, not each child product. */
 	private function getProductRefundBates($productid = "", $product_type = "", $item = [])
 	{
 		if (empty($productid) || empty($product_type)) {
@@ -801,9 +815,6 @@ class SaleController extends GetUserController
 		}
 		return $refund_bates;
 	}
-	/**
-	 * 封装提成明细的名称
-	 */
 	private function packageCommissionLabel($item, $child_item): array
 	{
 		$label = "";
@@ -837,9 +848,6 @@ class SaleController extends GetUserController
 		}
 		return ["text" => $label, "to" => null];
 	}
-	/**
-	 * 封装【提成列表/明细】客户 名称的链接
-	 */
 	private function packageClientLabel($item): array
 	{
 		return [
@@ -850,9 +858,6 @@ class SaleController extends GetUserController
 			],
 		];
 	}
-	/**
-	 * 封装【提成列表/明细】新订购 产品 名称的链接
-	 */
 	private function packageNewHostLabel($item, $child_item): array
 	{
 		return [
@@ -863,11 +868,6 @@ class SaleController extends GetUserController
 			],
 		];
 	}
-	/**
-	 * 根据提成比例计算提成金额
-	 * @param $child_item 子账单明细
-	 * @param $sales_product_groups 产品提成比例配置
-	 */
 	private function calculateCommisionAmount($child_item, $sales_product_groups)
 	{
 		if (empty($child_item) || empty($sales_product_groups)) {
@@ -882,12 +882,6 @@ class SaleController extends GetUserController
 		$commision_amount = bcmul($child_item["amount"], $sales_product_groups_bates / 100, 4);
 		return $commision_amount;
 	}
-	/**
-	 * 获取产品提成比例配置
-	 * @param string $productid 主账单产品id（第一个产品）
-	 * @param array $item 主账单信息
-	 * @param int $child_invoice_productid 子账单产品id
-	 */
 	private function getCommissionSet($item, $child_invoice_productid = 0)
 	{
 		$sales_product_groups = $this->saleRecordInputs["settings"][$child_invoice_productid] ?? null;
@@ -906,9 +900,6 @@ class SaleController extends GetUserController
 		}
 		return $sales_product_groups;
 	}
-	/**
-	 * 获取折扣产品的提成比例
-	 */
 	private function getDiscountProductBates($item, $sales_product_groups)
 	{
 		if ($item["type"] === "host" || $item["type"] === "product") {
@@ -918,9 +909,6 @@ class SaleController extends GetUserController
 		}
 		return $sales_product_groups[$bates_key];
 	}
-	/**
-	 * 获取使用优惠券产品的提成比例
-	 */
 	private function getPromoProductBates($item, $sales_product_groups)
 	{
 		if ($item["type"] === "host" || $item["type"] === "product") {
