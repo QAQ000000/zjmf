@@ -9,13 +9,12 @@ class AdminSalesStatisticsLabelTest extends TestCase
 {
     public function test_profile_text_is_returned_with_separate_typed_route_destinations(): void
     {
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertIsolatedTestDatabase();
 
         DB::unprepared(<<<'SQL'
-            CREATE TABLE option (option_name TEXT, option_value TEXT);
+            CREATE TABLE `option` (option_name TEXT, option_value TEXT);
             CREATE TABLE configuration (setting TEXT, value TEXT);
-            CREATE TABLE plugin (id INTEGER, name TEXT, title TEXT, status INTEGER, module TEXT, url TEXT, author_url TEXT, "order" INTEGER);
+            CREATE TABLE plugin (id INTEGER, name TEXT, title TEXT, status INTEGER, module TEXT, url TEXT, author_url TEXT, `order` INTEGER);
             CREATE TABLE user (id INTEGER PRIMARY KEY, user_login TEXT, user_status INTEGER, last_login_time INTEGER, last_act_time INTEGER,
                 is_sale INTEGER DEFAULT 0, sale_is_use INTEGER DEFAULT 0, only_mine INTEGER DEFAULT 0, all_sale INTEGER DEFAULT 0, cat_ownerless INTEGER DEFAULT 0);
             CREATE TABLE role_user (role_id INTEGER, user_id INTEGER);
@@ -23,17 +22,19 @@ class AdminSalesStatisticsLabelTest extends TestCase
             CREATE TABLE clients (id INTEGER PRIMARY KEY, status INTEGER, sale_id INTEGER, username TEXT, companyname TEXT,
                 phone_code TEXT, phonenumber TEXT, email TEXT, qq TEXT, country TEXT, province TEXT, city TEXT, region TEXT,
                 address1 TEXT, defaultgateway TEXT, marketing_emails_opt_in INTEGER, credit INTEGER);
-            CREATE TABLE invoices (id INTEGER PRIMARY KEY, uid INTEGER, subtotal NUMERIC, type TEXT, paid_time INTEGER, status TEXT, delete_time INTEGER);
-            CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, rel_id INTEGER, type TEXT, amount NUMERIC, delete_time INTEGER);
+            CREATE TABLE invoices (id INTEGER PRIMARY KEY, uid INTEGER, subtotal NUMERIC(20,8), type TEXT, paid_time INTEGER, status TEXT, delete_time INTEGER);
+            CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, rel_id INTEGER, type TEXT, amount NUMERIC(20,8), delete_time INTEGER);
             CREATE TABLE host (id INTEGER PRIMARY KEY, productid INTEGER, domain TEXT);
             CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT);
             CREATE TABLE upgrades (id INTEGER PRIMARY KEY, relid INTEGER);
             CREATE TABLE accounts (invoice_id INTEGER, currency TEXT, refund INTEGER);
-            CREATE TABLE currencies (code TEXT, prefix TEXT, suffix TEXT, "default" INTEGER);
-            CREATE TABLE sale_ladder (turnover NUMERIC, bates NUMERIC);
+            CREATE TABLE currencies (code TEXT, prefix TEXT, suffix TEXT, `default` INTEGER);
+            CREATE TABLE sale_ladder (turnover NUMERIC(20,8), bates NUMERIC(20,8));
             CREATE TABLE sales_product_groups (pids TEXT);
             SQL);
-        DB::connection()->getPdo()->sqliteCreateFunction('find_in_set', static fn ($id, $ids) => in_array($id, explode(',', $ids), true), 2);
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('find_in_set', static fn ($id, $ids) => in_array($id, explode(',', $ids), true), 2);
+        }
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'sales-fixture-session']);
         DB::table('user')->insert(['id' => 1, 'user_login' => 'fixture-admin', 'user_status' => 1, 'last_login_time' => time()]);
         DB::table('role_user')->insert(['role_id' => 1, 'user_id' => 1]);

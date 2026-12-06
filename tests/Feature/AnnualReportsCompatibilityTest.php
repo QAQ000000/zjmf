@@ -15,16 +15,20 @@ class AnnualReportsCompatibilityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         $this->assertSame('sync', config('queue.default'));
         $this->assertSame('array', config('mail.default'));
         DB::connection()->setTablePrefix('shd_');
-        DB::connection()->getPdo()->sqliteCreateFunction('FROM_UNIXTIME', static function ($timestamp, $format) {
-            return date(strtr($format, ['%Y' => 'Y', '%c' => 'n']), (int) $timestamp);
-        }, 2);
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('FROM_UNIXTIME', static function ($timestamp, $format) {
+                return date(strtr($format, ['%Y' => 'Y', '%c' => 'n']), (int) $timestamp);
+            }, 2);
+        } else {
+            // The SQLite function used the application timezone; match it with native MySQL dates.
+            DB::statement("SET time_zone = '+08:00'");
+        }
         $this->createTables();
         DB::table('user')->insert(['id' => 1]);
 
