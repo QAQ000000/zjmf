@@ -160,6 +160,61 @@ final class HostRechargeQueryBudgetTest extends TestCase
         $this->getJson('/host/hostrecharge?hostid=999', $this->headers())->assertOk()->assertJsonPath('status', 406);
     }
 
+    #[DataProvider('schemas')]
+    public function test_description_sets_keep_cross_invoice_matches_collation_and_duplicate_rows_with_real_indexes(string $engine, bool $upgraded): void
+    {
+        $this->schema($engine, $upgraded);
+        // Earlier pagination fixtures also had uid/relid indexes that the legacy credit table never had.
+        DB::statement('ALTER TABLE shd_credit DROP KEY uid, DROP KEY relid');
+        if ($upgraded) {
+            app(\App\Services\Database\RefactorUpgradeSchema::class)->credit();
+        }
+        $this->history(3);
+        DB::table('invoice_items')->insert([
+            ['id' => 40, 'invoice_id' => 2, 'rel_id' => 42, 'type' => 'upgrade', 'delete_time' => 0],
+            ['id' => 41, 'invoice_id' => 2, 'rel_id' => 41, 'type' => 'renew', 'delete_time' => 1],
+        ]);
+        $descriptions = [
+            'Credit Removed from Invoice #1', 'Credit Applied to Renew Invoice #3',
+            'credit removed from invoice #1', 'CREDIT APPLIED TO RENEW INVOICE #3',
+            'Credit Removed from Invoice #1 ', 'Credit Removed from Invoice #01',
+            'Credit Removed from Invoice #+1', 'Credit Removed from Invoice #1suffix',
+            'Credit Removed from Invoice #1#1', 'Credit Removed from Invoice #999',
+            'Credit Applied to Renew Invoice #03', 'Prefix Credit Applied to Invoice #999 suffix',
+        ];
+        foreach ($descriptions as $index => $description) {
+            DB::table('credit')->insert(['id' => 100 + $index, 'uid' => 7, 'relid' => 2,
+                'description' => $description, 'amount' => '-0.17']);
+        }
+        foreach ([['page' => 1, 'limit' => 100], ['page' => 2, 'limit' => 3],
+            ['page' => 4, 'limit' => 3], ['page' => 1, 'limit' => -3]] as $input) {
+            $this->assertParity($input);
+        }
+    }
+
+    #[DataProvider('schemas')]
+    public function test_bounded_filter_transition_keeps_full_pages_with_interleaved_credit_and_item_duplicates(string $engine, bool $upgraded): void
+    {
+        $this->schema($engine, $upgraded);
+        DB::statement('ALTER TABLE shd_credit DROP KEY uid, DROP KEY relid');
+        $this->history(257);
+        DB::table('invoice_items')->insert(['id' => 500, 'invoice_id' => 2, 'rel_id' => 42, 'type' => 'upgrade']);
+        foreach (['Credit Removed from Invoice #256', 'credit removed from invoice #256',
+            'Credit Removed from Invoice #256 ', 'Credit Removed from Invoice #0256',
+            'Credit Removed from Invoice #256suffix', 'Credit Applied to Renew Invoice #256',
+            'Credit Applied to Renew Invoice #999', 'Prefix Credit Applied to Invoice #999 suffix'] as $index => $description) {
+            DB::table('credit')->insert(['id' => 900 + $index, 'uid' => 7, 'relid' => 2,
+                'description' => $description, 'amount' => '-0.17']);
+        }
+        foreach ([256, 257] as $size) {
+            DB::table('invoice_items')->where('id', 257)->update(['rel_id' => $size === 256 ? 42 : 41]);
+            foreach ([['page' => 1, 'limit' => 1000], ['page' => 13, 'limit' => 20],
+                ['page' => 14, 'limit' => 20], ['page' => 25, 'limit' => 20]] as $input) {
+                $this->assertParity($input);
+            }
+        }
+    }
+
     public function test_query_plan_keeps_materialized_native_rows_and_an_independent_count(): void
     {
         $this->schema('InnoDB', true);
@@ -204,6 +259,8 @@ final class HostRechargeQueryBudgetTest extends TestCase
 
     private function assertParity(array $input): \Illuminate\Testing\TestResponse
     {
+        // Compare both unordered readers with the same statistics after the fixture's writes.
+        DB::statement('ANALYZE TABLE shd_accounts, shd_credit, shd_invoice_items');
         [$before] = $this->read($input, true);
         [$actual, , $fetched] = $this->read($input);
         $this->assertSame($before->getContent(), $actual->getContent(), json_encode($input));
@@ -250,7 +307,7 @@ final class HostRechargeQueryBudgetTest extends TestCase
 
     private function invoiceIdRows(array $rows): int
     {
-        return array_sum(array_column(array_filter($rows, static fn ($row) => str_contains($row['query'], 'from `shd_invoice_items`')), 'rows'));
+        return array_sum(array_column(array_filter($rows, static fn ($row) => preg_match('/^select distinct `invoice_id` from `shd_invoice_items`/i', $row['query']) === 1), 'rows'));
     }
 }
 
@@ -268,5 +325,14 @@ final class HostLedgerMeasuredStatement extends PDOStatement
             self::$reads[] = ['query' => $this->queryString, 'rows' => count($rows)];
         }
         return $rows;
+    }
+
+    public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed
+    {
+        $row = parent::fetch($mode, $cursorOrientation, $cursorOffset);
+        if (self::$measuring && $row !== false) {
+            self::$reads[] = ['query' => $this->queryString, 'rows' => 1];
+        }
+        return $row;
     }
 }

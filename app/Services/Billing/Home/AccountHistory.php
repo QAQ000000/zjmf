@@ -348,20 +348,35 @@ final class AccountHistory
         $types = ['host' => '产品', 'renew' => '续费', 'upgrade' => '升降级'];
         $accounts = DB::table('accounts as a')->leftJoin('invoice_items as ii', 'a.invoice_id', '=', 'ii.invoice_id')
             ->where('ii.rel_id', $hostId)->where('a.uid', $uid)->where('a.delete_time', 0)->whereIn('ii.type', array_keys($types));
-        // Keep the original compact ID scan: its first zero disables credit reads, and literal predicates preserve native plans.
-        $ids = DB::table('invoice_items')->distinct()->where('rel_id', $hostId)->whereIn('type', ['host', 'renew'])
-            ->pluck('invoice_id')->all();
+        $invoiceIds = DB::table('invoice_items')->distinct()->select('invoice_id')
+            ->where('rel_id', $hostId)->whereIn('type', ['host', 'renew']);
+        // Keep the original DISTINCT scan and literal filters for bounded histories; LIMIT can change its first zero.
+        $ids = $invoiceIds->cursor()->take(257)->pluck('invoice_id')->all();
         $credits = null;
         if (!empty($ids[0])) {
             $credits = DB::table('credit as f')->leftJoin('invoice_items as ii', 'f.relid', '=', 'ii.invoice_id')
-                ->where('f.uid', $uid)->whereIn('f.relid', $ids)->whereIn('ii.type', array_keys($types))
-                ->where(static function ($query) use ($ids): void {
-                    $query->where('f.description', 'like', '%Credit Applied to Invoice #%');
-                    foreach ($ids as $id) {
-                        $query->orWhere('f.description', 'Credit Removed from Invoice #'.$id)
-                            ->orWhere('f.description', 'Credit Applied to Renew Invoice #'.$id);
-                    }
-                });
+                ->where('f.uid', $uid);
+            if (count($ids) <= 256) {
+                $credits->whereIn('f.relid', $ids)->whereIn('ii.type', array_keys($types))
+                    ->where(static function ($query) use ($ids): void {
+                        $query->where('f.description', 'like', '%Credit Applied to Invoice #%');
+                        foreach ($ids as $id) {
+                            $query->orWhere('f.description', 'Credit Removed from Invoice #'.$id)
+                                ->orWhere('f.description', 'Credit Applied to Renew Invoice #'.$id);
+                        }
+                    });
+            } else {
+                // A scalar IN prevents semi-join reordering of the original ledger/item join.
+                $credits->whereRaw('COALESCE('.DB::connection()->getQueryGrammar()->wrap('f.relid')
+                    .' IN ('.$invoiceIds->toSql().'), 0) = 1', $invoiceIds->getBindings())
+                    ->whereIn('ii.type', array_keys($types))
+                    ->where(static function ($query) use ($invoiceIds): void {
+                        $query->where('f.description', 'like', '%Credit Applied to Invoice #%');
+                        foreach (['Credit Removed from Invoice #', 'Credit Applied to Renew Invoice #'] as $prefix) {
+                            $query->orWhereIn('f.description', (clone $invoiceIds)->select([])->selectRaw('CONCAT(?, invoice_id)', [$prefix]));
+                        }
+                    });
+            }
         }
         $receiptCount = (clone $accounts)->count();
         $count = $receiptCount + ($credits === null ? 0 : (clone $credits)->count());
