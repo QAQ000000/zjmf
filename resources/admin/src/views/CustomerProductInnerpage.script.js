@@ -23,7 +23,9 @@ export default function (module, exports, requireModule) {
     request = requireModule("a27e")["a"];
   exports["a"] = {
     inject: ["reload"],
+    mixins: [requireModule("admin-host-selector").pageLifecycle],
     components: {
+      AdminHostSelector: requireModule("admin-host-selector").default,
       distributionDia: u["a"],
       Reinstall: i["a"],
       Crackpass: o["a"]
@@ -194,7 +196,6 @@ export default function (module, exports, requireModule) {
         domainstatusOptions: [],
         hasProduct: !1,
         noProductMsg: "",
-        hostOptions: [],
         serverOptions: [],
         configArray: [],
         dcim: {
@@ -498,11 +499,8 @@ export default function (module, exports, requireModule) {
         this.operationName !== this.$lang.reinstall_the_system && 100 === e && (this.operationStepInfo = "");
       },
       $route: function (e, t) {
-        clearInterval(this.reinstallTimer);
+        this.stopHostTimers();
       }
-    },
-    beforeDestroy: function () {
-      clearInterval(this.reinstallTimer);
     },
     methods: (r = {
       pushMsg: function () {
@@ -633,7 +631,7 @@ export default function (module, exports, requireModule) {
                 }
                 return t.distributionVis = !1, Object.assign(t.$refs.distributionDia, t.$refs.distributionDia.$options.data()), a.next = 5, t.getData();
               case 5:
-                t.getProductsList(), t.getPromo(), t.getGetways(), t.getHostList();
+                t.getProductsList(), t.getPromo(), t.getGetways();
               case 9:
               case "end":
                 return a.stop();
@@ -709,18 +707,20 @@ export default function (module, exports, requireModule) {
             id: this.id,
             hid: this.hid
           })
-        }), this.getData(), this.getTicketData();
+        });
       },
       getData: function () {
         var e = this;
         return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r;
+          var a, r, requestHost = e.hid;
           return regeneratorRuntime.wrap(function (t) {
             while (1) switch (t.prev = t.next) {
               case 0:
+                if (!e.hostTaskActive(requestHost)) return t.abrupt("return");
                 return e.id = e.$route.query.id, e.dataLoading = !0, t.next = 4, Object(m["e"])(e.id, e.hid);
               case 4:
-                a = t.sent, r = a.data, 200 !== r.status ? (e.hasProduct = !1, e.noProductMsg = r.msg) : (e.info_msg = r.data.info_msg, e.hasProduct = !0, e.passwordRules = r.data.product.password ? JSON.parse(r.data.product.password).rule : {}, e.billingcycleOptions = r.data.billing_cycle, e.domainstatusOptions = r.data.domain_status_list, e.customList = r.data.custom_field, e.customForm = e.getCustomData(r.data.custom_field_value), e.formData.domainstatus = r.data.host_data.domainstatus, e.manualInfo = r.data.manual, e.isManual = "manual" === r.data.product.api_type, e.manualProductId = r.data.host_data.upper_reaches_res, e.proPending = r.data.host_data.domainstatus, r.data.module_power_status && e.getStatus(), e.formData.payment = r.data.host_data.payment, e.formData.assignedips = "", (r.data.host_data.assignedips || []).forEach(function (t, a) {
+                if (!e.hostTaskActive(requestHost)) return t.abrupt("return");
+                a = t.sent, r = a.data, 200 !== r.status ? (e.hasProduct = !1, e.noProductMsg = r.msg) : (e.info_msg = r.data.info_msg, e.hasProduct = !0, e.passwordRules = r.data.product.password ? JSON.parse(r.data.product.password).rule : {}, e.billingcycleOptions = r.data.billing_cycle, e.domainstatusOptions = r.data.domain_status_list, e.customList = r.data.custom_field, e.customForm = e.getCustomData(r.data.custom_field_value), e.formData.domainstatus = r.data.host_data.domainstatus, e.manualInfo = r.data.manual, e.isManual = "manual" === r.data.product.api_type, e.manualProductId = r.data.host_data.upper_reaches_res, e.proPending = r.data.host_data.domainstatus, e.proColor = r.data.host_data.domainstatus, r.data.module_power_status && e.getStatus(), e.formData.payment = r.data.host_data.payment, e.formData.assignedips = "", (r.data.host_data.assignedips || []).forEach(function (t, a) {
                   a !== r.data.host_data.assignedips.length - 1 ? e.formData.assignedips += t + "," : e.formData.assignedips += t;
                 }), e.formData.billingcycle = r.data.host_data.billingcycle, e.cycleInit = r.data.host_data.billingcycle, "ontrial" !== r.data.host_data.billingcycle && "onetime" !== r.data.host_data.billingcycle && "free" !== r.data.host_data.billingcycle ? e.renewShow = !0 : e.renewShow = !1, e.formData.productid = r.data.host_data.productid, e.formData.regdate = 1e3 * r.data.host_data.regdate, e.formData.firstpaymentamount = r.data.host_data.firstpaymentamount, e.formData.serverid = r.data.host_data.serverid, e.formData.dedicatedip = r.data.host_data.dedicatedip, e.formData.amount = r.data.host_data.amount, e.formData.nextduedate = 1e3 * r.data.host_data.nextduedate, e.formData.termination_date = 1e3 * r.data.host_data.termination_date, e.formData.promoid = r.data.host_data.promoid ? r.data.host_data.promoid : void 0, e.regdateCus = 1e3 * r.data.host_data.regdate, e.nextduedateCus = 1e3 * r.data.host_data.nextduedate, e.formData.nextinvoicedate = 1e3 * r.data.host_data.nextinvoicedate, e.formData.create_time = 1e3 * r.data.host_data.create_time, e.formData.domain = r.data.host_data.domain, e.formData.initiative_renew = r.data.host_data.initiative_renew, "onetime" != r.data.host_data.billingcycle && "free" != r.data.host_data.billingcycle || (e.formData.initiative_renew = !1, e.autoXfDis = !0), e.formData.ns1 = r.data.host_data.ns1, e.formData.ns2 = r.data.host_data.ns2, e.dcim = r.data.dcim, e.dcimId = r.data.host_data.dcimid || e.$lang.no, e.productType = r.data.host_data.product_type, e.hid && "dcim" === r.data.host_data.product_type && 0 !== r.data.host_data.dcimid && "bms" !== r.data.product.config_option1 && (e.getPowerStatus(), e.initPageProgress()), e.svg = r.data.host_data.svg, e.os = r.data.host_data.os, e.formData.notes = r.data.host_data.notes, (r.data.host_list || []).forEach(function (e) {
                   e.dedicatedip && (e.name = e.name + "(" + e.dedicatedip + ")");
@@ -784,6 +784,7 @@ export default function (module, exports, requireModule) {
         }))();
       },
       loopStatus: function () {
+        if (!this.hostTaskActive()) return;
         var e = this;
         clearInterval(this.reinstallTimer), this.reinstallTimer = setInterval(function () {
           e.getDcimProgress();
@@ -1023,7 +1024,7 @@ export default function (module, exports, requireModule) {
                   billingcycles: e.formData.billingcycle
                 });
               case 3:
-                a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.$message.success(r.msg), e.renewDialogVis = !1, 1 === e.renewUseCredit ? (e.useCredit(r.data.invoice_id), parseFloat(e.pageData.credit) < parseFloat(e.pageData.host_data.amount) && e.markPaid(r.data.invoice_id)) : 2 === e.renewUseCredit ? e.markPaid(r.data.invoice_id) : e.getData()), setTimeout(function () {
+                a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.$message.success(r.msg), e.renewDialogVis = !1, 1 === e.renewUseCredit ? (e.useCredit(r.data.invoice_id), parseFloat(e.pageData.credit) < parseFloat(e.pageData.host_data.amount) && e.markPaid(r.data.invoice_id)) : 2 === e.renewUseCredit ? e.markPaid(r.data.invoice_id) : e.getData()), e.scheduleHostAction(function () {
                   e.btnLoading = !1;
                 }, 500);
               case 7:
@@ -1759,6 +1760,8 @@ export default function (module, exports, requireModule) {
         }))();
       },
       timerSet: function () {
+        if (!this.hostTaskActive()) return;
+        clearInterval(this.timer);
         var e = this;
         this.timer = setInterval(function () {
           e.getProgress();
@@ -1933,7 +1936,7 @@ export default function (module, exports, requireModule) {
                         func: e.func
                       });
                     case 4:
-                      r = a.sent, n = r.data, 200 !== n.status ? t.$message.error(n.msg) : (t.$message.success(n.msg || t.$lang.operate_success), t.getData(), "terminate" !== e.func && t.pageData.module_power_status && setTimeout(function () {
+                      r = a.sent, n = r.data, 200 !== n.status ? t.$message.error(n.msg) : (t.$message.success(n.msg || t.$lang.operate_success), t.getData(), "terminate" !== e.func && t.pageData.module_power_status && t.scheduleHostAction(function () {
                         t.getPowerStatusCycle();
                       }, 2e3)), e.loading = !1, t.$forceUpdate();
                     case 9:
@@ -2046,46 +2049,54 @@ export default function (module, exports, requireModule) {
         };
       }());
     }), Object(n["a"])(r, "getPowerStatusCycle", function () {
-      var e = this;
-      this.powerLoading = !0, this.PowerStatusTimer = setInterval(Object(s["a"])(regeneratorRuntime.mark(function t() {
-        var a, r;
-        return regeneratorRuntime.wrap(function (t) {
-          while (1) switch (t.prev = t.next) {
-            case 0:
-              return t.next = 2, Object(l["i"])({
-                id: e.hid,
-                func: "status"
-              });
-            case 2:
-              a = t.sent, r = a.data, 200 !== r.status ? (e.$message.error(r.msg), clearInterval(e.PowerStatusTimer)) : r.data ? (e.powerStatus = r.data.status, "unknown" !== r.data.status && "" !== r.data.status || (r.data.des = e.$lang.unknown), "process" !== r.data.status && (e.powerLoading = !1, clearInterval(e.PowerStatusTimer)), e.powerInfo = r.data) : e.powerInfo.des = e.$lang.unknown;
-            case 5:
-            case "end":
-              return t.stop();
-          }
-        }, t);
-      })), 2e3);
-    }), Object(n["a"])(r, "getStatus", function () {
-      var e = this;
-      return Object(s["a"])(regeneratorRuntime.mark(function t() {
-        var a, r;
-        return regeneratorRuntime.wrap(function (t) {
-          while (1) switch (t.prev = t.next) {
-            case 0:
-              return e.powerLoading = !0, t.next = 3, Object(l["i"])({
-                id: e.hid,
-                func: "status"
-              });
-            case 3:
-              a = t.sent, r = a.data, 200 !== r.status ? (e.$message.error(r.msg), e.powerInfo = {
-                des: r.msg || e.$lang.unknown,
-                status: ""
-              }, e.powerStatus = "") : r.data ? (e.powerStatus = r.data.status, "unknown" !== r.data.status && "" !== r.data.status || (r.data.des = e.$lang.unknown), "on" === r.data.status && clearInterval(e.PowerStatusTimer), e.powerInfo = r.data) : e.powerInfo.des = e.$lang.unknown, e.powerLoading = !1;
-            case 7:
-            case "end":
-              return t.stop();
-          }
-        }, t);
-      }))();
+      if (!this.hostTaskActive()) return;
+      clearInterval(this.PowerStatusTimer);
+      const hid = this.hid;
+      const generation = this._powerStatusGeneration = (this._powerStatusGeneration || 0) + 1;
+      let pending = false;
+      this.powerLoading = true;
+      this.PowerStatusTimer = setInterval(async () => {
+        if (pending || (!this.hostTaskActive(hid) || generation !== this._powerStatusGeneration)) return;
+        pending = true;
+        try {
+          const {data} = await Object(l["i"])({id: hid, func: "status"});
+          if ((!this.hostTaskActive(hid) || generation !== this._powerStatusGeneration)) return;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            clearInterval(this.PowerStatusTimer);
+          } else if (data.data) {
+            this.powerStatus = data.data.status;
+            if (["unknown", ""].includes(data.data.status)) data.data.des = this.$lang.unknown;
+            if (data.data.status !== "process") {
+              this.powerLoading = false;
+              clearInterval(this.PowerStatusTimer);
+            }
+            this.powerInfo = data.data;
+          } else this.powerInfo.des = this.$lang.unknown;
+        } catch (error) {
+          if (this.hostTaskActive(hid) && generation === this._powerStatusGeneration && !error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
+        } finally { pending = false; }
+      }, 2000);
+    }), Object(n["a"])(r, "getStatus", async function () {
+      if (!this.hostTaskActive()) return;
+      const hid = this.hid;
+      this.powerLoading = true;
+      try {
+        const {data} = await Object(l["i"])({id: hid, func: "status"});
+        if (!this.hostTaskActive(hid)) return;
+        if (data.status !== 200) {
+          this.$message.error(data.msg);
+          this.powerInfo = {des: data.msg || this.$lang.unknown, status: ""};
+          this.powerStatus = "";
+        } else if (data.data) {
+          this.powerStatus = data.data.status;
+          if (["unknown", ""].includes(data.data.status)) data.data.des = this.$lang.unknown;
+          if (data.data.status === "on") clearInterval(this.PowerStatusTimer);
+          this.powerInfo = data.data;
+        } else this.powerInfo.des = this.$lang.unknown;
+      } catch (error) {
+        if (this.hostTaskActive(hid) && !error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
+      } finally { if (this.hostTaskActive(hid)) this.powerLoading = false; }
     }), Object(n["a"])(r, "creatCode", function (e) {
       for (var t = "", a = parseInt(e), r = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"], n = 0; n < a; n++) {
         var s = Math.floor(62 * Math.random());
@@ -2114,7 +2125,7 @@ export default function (module, exports, requireModule) {
                   password: e.crackFrom.password
                 });
               case 7:
-                r = t.sent, n = r.data, 200 !== n.status ? e.errorMsg = n.msg : (e.crackDialog = !1, e.$message.success(n.msg), e.getData(), setTimeout(function () {
+                r = t.sent, n = r.data, 200 !== n.status ? e.errorMsg = n.msg : (e.crackDialog = !1, e.$message.success(n.msg), e.getData(), e.scheduleHostAction(function () {
                   e.getStatus();
                 }, 2e3)), e.submitLoading = !1;
               case 11:
@@ -2348,40 +2359,15 @@ export default function (module, exports, requireModule) {
           }
         }, t);
       }))();
-    }), Object(n["a"])(r, "getHostList", function () {
-      var e = this;
-      return Object(s["a"])(regeneratorRuntime.mark(function t() {
-        var a, r, n;
-        return regeneratorRuntime.wrap(function (t) {
-          while (1) switch (t.prev = t.next) {
-            case 0:
-              return a = e.$route.query.id, t.next = 3, Object(f["e"])(a);
-            case 3:
-              if (r = t.sent, n = r.data, 200 === n.status) {
-                t.next = 8;
-                break;
-              }
-              return e.$message.error(n.msg), t.abrupt("return");
-            case 8:
-              e.hostOptions = n.host_list;
-            case 9:
-            case "end":
-              return t.stop();
-          }
-        }, t);
-      }))();
     }), r),
     async created() {
       this.uncertifi = sessionStorage.getItem("uncertifi");
       try {
         await this.getData();
-        await Promise.all([this.getProductsList(), this.getPromo(), this.getGetways(), this.getHostList()]);
+        if (this.hostTaskActive()) await Promise.all([this.getProductsList(), this.getPromo(), this.getGetways()]);
       } catch (error) {
         if (!error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
       }
-    },
-    destroyed: function () {
-      clearInterval(this.timer);
     }
   };
 }

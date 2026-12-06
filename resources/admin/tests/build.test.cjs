@@ -261,6 +261,8 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         baselineFactories['1cb9'][0].require = [...baselineFactories['1cb9'][0].require, 'a27e'].sort();
         // The global search pages use the existing client directly, avoiding duplicated f6b0 factories.
         baselineFactories['7abe'][0].require = [...baselineFactories['7abe'][0].require, 'a27e'].sort();
+        // Product detail owns a bounded host selector in its existing async chunk.
+        baselineFactories['71bc'][0].require = [...baselineFactories['71bc'][0].require, 'admin-host-selector'].sort();
         // CustomerProduct initializes its popover state with plain objects.
         const customerProduct = baselineFactories['2e50'][0];
         customerProduct.require = customerProduct.require.filter(id => id !== 'ade3');

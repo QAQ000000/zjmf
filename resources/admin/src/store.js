@@ -100,7 +100,7 @@ export default function (module, exports, requireModule) {
         var t = e.cancelTokenArr;
         t.forEach(function (e) {
           e("路由跳转取消请求");
-        }), t = [];
+        }), e.cancelTokenArr = [];
       },
       setIsFirstVersion: function (e, t) {
         e.isFirstVersion = t;

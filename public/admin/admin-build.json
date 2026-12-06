@@ -1,6 +1,6 @@
 {
   "baseline": "2012eacff48761c8a702f2ada13a3c1bd76e5d4a",
-  "entrySha256": "bc5d0b520b0e9c5d4fb5b2b81e58eac76e56e0124bdf67d06fe570071b1e2fad",
+  "entrySha256": "d6b7c907b761111aa52b6c8c41fb0128731336df6a473a5e592414a63cfc5118",
   "assets": {
     "css/About~f71cff67.afd188db.css": "afd188db881bfe6fbca73760338d22b204ce68bcbbbad49b0fac094a863607ea",
     "css/AddCustomFields~f71cff67.d6dc8968.css": "d6dc8968d2545e8803386409dfdcd849129295dc695a8106f4a29fabb936cddd",
@@ -277,8 +277,8 @@
     "js/CustomerNoticelog~31ecd969.5f1b2b1c.js": "5f1b2b1c09966918fc90da421c5febc145c8c2669285e2d54324922759d76fd8",
     "js/CustomerPerson~f71cff67.9c87aa9c.js": "9c87aa9cfa0cd1235b82d35c6d29b6bdfcad14217761c1c3eba95f4b3fc8791a",
     "js/CustomerProductInnerpage~31ecd969.5aa6855b.js": "5aa6855b88ae8d988efecdee30a249011f84150c88d9e9d5b0ccd4fd12129114",
-    "js/CustomerProductInnerpage~7d49c497.1d73c2a8.js": "1d73c2a85b66383d599e88da49cbaad1fc2c2fb27d462797b3402883a3fcb1d9",
-    "js/CustomerProductInnerpage~852bc656.aca56a72.js": "aca56a72548f25bccd07e7d1308153f6adf13cdc366cda467a2b7f20d0d24d7d",
+    "js/CustomerProductInnerpage~7d49c497.e696de7f.js": "e696de7fc1b80b168be812fbb4e6c3791aab0f72d766dfb7416b9edd2cda1e25",
+    "js/CustomerProductInnerpage~852bc656.93112a68.js": "93112a682b1122dc489f8acca39666a7255151b738b05697717ed7631fe8c51d",
     "js/CustomerProductList~31ecd969.faa36c01.js": "faa36c01bd9bc0c5e8840bae1c0da57def3b662af0f8a1ff8267d8b36298fd0f",
     "js/CustomerProduct~31ecd969.19574916.js": "19574916d1481806e01e66545973e47736d83af699799c9de2490aba98c24235",
     "js/CustomerPromotionplan~31ecd969.9020a069.js": "9020a0690b7393aeedb0fd9ce0ca8299e66b51b9194d99e0d0ad3314b9abc2ef",
@@ -287,7 +287,7 @@
     "js/CustomerStationLetterList~31ecd969.51f13409.js": "51f13409398170d7e7d0f049141ea43ca0ce506ddf1a648e06ad7deca44c1fff",
     "js/CustomerTickets~31ecd969.8d65c7ad.js": "8d65c7ad25c86cc706ed543652de721daf4cb2b9ee3f488b4b7c464afb9e8357",
     "js/CustomerTransactions~31ecd969.6cd3c5d5.js": "6cd3c5d51746a24c3cd6e105412bdd016464d4d4a6db24320ee299e5a1f8d2bc",
-    "js/CustomerView~f71cff67.1932c2a2.js": "1932c2a24eb36d6c5dcce62530b7bd0095bd5b4ff2cc133e92ebb5153f45d4b0",
+    "js/CustomerView~f71cff67.11f9b8c2.js": "11f9b8c2a480c898edb725144f118e9f46c925fe17a8d5d6a94909e9c44716a1",
     "js/DCloudProduct~31ecd969.342e7fd2.js": "342e7fd24aeaef6d3d16613dbe0031f66f1f1048201f76d34cf2ac036d8ea7f6",
     "js/DataMigration~f71cff67.033eaa8f.js": "033eaa8fb3205dfa4da4738b76e20bce1b32150ee6631fd8d05f8412eac7208a",
     "js/DatabaseMessage~f71cff67.d31e587f.js": "d31e587fd3141ebe15136f44943fe0ea8f1d024d868ceef4b9ad995a88207d4d",
@@ -390,7 +390,7 @@
     "js/ZjmfApi~31ecd969.b2fb6041.js": "b2fb6041637492bb22feefa204c63341869a8cf4a529b17008261dac8b343392",
     "js/addSupplier~f71cff67.ecd79f90.js": "ecd79f9091b29f5b2f3a45095b1782c7ad37aa48af01d0957b22d27ae4ed1663",
     "js/app~40302777.2c46df08.js": "ea5a5800f91152e4dbb2e2bc9ad3f35dfec5ce07cb8e2241b2180e645ac27518",
-    "js/app~5a11b65b.246f8336.js": "246f8336c50aede105d3b0147be83a0aed02ca4ad1d87a948dae75752d96e921",
+    "js/app~5a11b65b.449386ca.js": "449386ca41f6b037f65c9b289b60ac81335ab5c3e5e7eb2530f4c317c501e78a",
     "js/app~d0ae3f07.39fae96a.js": "39fae96a32bc92c4e255cf330f7092bb573e3dc06b72c7125dd6bcd1c3a39aa9",
     "js/assistApply~f71cff67.92b63dab.js": "92b63dabaa0da8f6e8684d84b277fa36064f7d9f3f7c5d8424105b237585bec5",
     "js/assistDetail~f71cff67.f7f0dba0.js": "f7f0dba0cb193eaae154145698e9a3b735f0fe184e59b4e1bc2c8fb27a1875e6",
@@ -914,8 +914,8 @@
     "routeRootRecords": 11,
     "uniqueRouteModules": 212,
     "uniqueRouteChunks": 202,
-    "factories": 3106,
-    "uniqueModuleIds": 2311,
+    "factories": 3107,
+    "uniqueModuleIds": 2312,
     "duplicatedFactoryIds": 101,
     "nonidenticalDuplicateIds": 98,
     "uniqueScopeIdsByCss": 175,
@@ -1165,8 +1165,8 @@
     "js/CustomerNoticelog~31ecd969.f5cf6df3.js": "js/CustomerNoticelog~31ecd969.5f1b2b1c.js",
     "js/CustomerPerson~f71cff67.abc0d2f9.js": "js/CustomerPerson~f71cff67.9c87aa9c.js",
     "js/CustomerProductInnerpage~31ecd969.847eef89.js": "js/CustomerProductInnerpage~31ecd969.5aa6855b.js",
-    "js/CustomerProductInnerpage~7d49c497.cfb7a669.js": "js/CustomerProductInnerpage~7d49c497.1d73c2a8.js",
-    "js/CustomerProductInnerpage~852bc656.b171e124.js": "js/CustomerProductInnerpage~852bc656.aca56a72.js",
+    "js/CustomerProductInnerpage~7d49c497.cfb7a669.js": "js/CustomerProductInnerpage~7d49c497.e696de7f.js",
+    "js/CustomerProductInnerpage~852bc656.b171e124.js": "js/CustomerProductInnerpage~852bc656.93112a68.js",
     "js/CustomerProductList~31ecd969.c2931c5c.js": "js/CustomerProductList~31ecd969.faa36c01.js",
     "js/CustomerProduct~31ecd969.8db7034b.js": "js/CustomerProduct~31ecd969.19574916.js",
     "js/CustomerPromotionplan~31ecd969.966a964a.js": "js/CustomerPromotionplan~31ecd969.9020a069.js",
@@ -1175,7 +1175,7 @@
     "js/CustomerStationLetterList~31ecd969.f29310f4.js": "js/CustomerStationLetterList~31ecd969.51f13409.js",
     "js/CustomerTickets~31ecd969.02ae6a96.js": "js/CustomerTickets~31ecd969.8d65c7ad.js",
     "js/CustomerTransactions~31ecd969.94003894.js": "js/CustomerTransactions~31ecd969.6cd3c5d5.js",
-    "js/CustomerView~f71cff67.74e75181.js": "js/CustomerView~f71cff67.1932c2a2.js",
+    "js/CustomerView~f71cff67.74e75181.js": "js/CustomerView~f71cff67.11f9b8c2.js",
     "js/DCloudProduct~31ecd969.529282b1.js": "js/DCloudProduct~31ecd969.342e7fd2.js",
     "js/DataMigration~f71cff67.f290d5b7.js": "js/DataMigration~f71cff67.033eaa8f.js",
     "js/DatabaseMessage~f71cff67.8d4979ce.js": "js/DatabaseMessage~f71cff67.d31e587f.js",
@@ -1308,7 +1308,7 @@
     "js/statisticstaskQueue~31ecd969.a015e876.js": "js/statisticstaskQueue~31ecd969.9f09746a.js",
     "js/taskQueue~31ecd969.cd10ea73.js": "js/taskQueue~31ecd969.838d723c.js",
     "js/vendors~index~5d5f8003.0edd28d4.js": "js/vendors~index~5d5f8003.7bc3af2e.js",
-    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.246f8336.js"
+    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.449386ca.js"
   },
   "restoredModules": [
     "4c5e",
@@ -2927,6 +2927,11 @@
       "chunk": "ZjmfApi~31ecd969",
       "source": "views/UpstreamExpiryMonitor.vue",
       "route": "/upstream-expiry-monitor"
+    },
+    {
+      "id": "admin-host-selector",
+      "chunk": "CustomerProductInnerpage~7d49c497",
+      "source": "components/AdminHostSelector.vue"
     }
   ]
 }

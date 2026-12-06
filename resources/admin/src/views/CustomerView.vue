@@ -261,11 +261,12 @@ export default function (e, t, n) {
       },
       mounted: function () {
         var e = this;
-        this.getCustomerInfo(), this.calcWidth(), this.screenWidth = document.body.clientWidth, this.screenHeight = document.body.clientHeight, window.onresize = function () {
+        this.getCustomerInfo(), this.calcWidth(), this.screenWidth = document.body.clientWidth, this.screenHeight = document.body.clientHeight, this._customerResize = function () {
           return function () {
             e.screenWidth = document.body.clientWidth, e.screenHeight = document.body.clientHeight;
           }();
         };
+        window.addEventListener("resize", this._customerResize);
       },
       computed: {
         conCatStr: function () {
@@ -366,7 +367,7 @@ export default function (e, t, n) {
         }
         this.getCustomerInfo();
       },
-      beforeDestroy: function () {},
+      beforeDestroy: function () { window.removeEventListener("resize", this._customerResize); },
       beforeRouteEnter: function (e, t, n) {
         n(function (t) {
           e.query.fa ? t.activeIndex = e.query.fa : t.activeIndex = e.name;

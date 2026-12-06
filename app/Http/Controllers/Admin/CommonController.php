@@ -192,12 +192,20 @@ class CommonController extends AdminBaseController
 	{
 		$param = $this->request->param();
 		$uid = $param["uid"] ?? 0;
+		if (in_array($param["selector"] ?? null, [1, "1"], true)) {
+            return $this->getHostSelector($param);
+        }
 		$host_list = $this->getHostLists($uid);
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "host_list" => $host_list]);
 	}
-	private function getHostLists($uid)
-	{
-		$host_list = \App\Support\ThinkDbBridge::name("host")->field("h.id,p.name,h.domainstatus,h.dedicatedip,p.type")->alias("h")->leftJoin("products p", "p.id=h.productid")->withAttr("domainstatus", function ($value) {
+    private function getHostLists($uid)
+    {
+        return $this->hostListQuery($uid)->order("h.id", "desc")->select()->toArray();
+    }
+
+    private function hostListQuery($uid): \App\Support\ThinkQueryBuilder
+    {
+        return \App\Support\ThinkDbBridge::name("host")->field("h.id,p.name,h.domainstatus,h.dedicatedip,p.type")->alias("h")->leftJoin("products p", "p.id=h.productid")->withAttr("domainstatus", function ($value) {
 			$domainstatus = [];
 			$domainstatus["color"] = config("public.domainstatus")[$value]["color"];
 			$domainstatus["name"] = $value;
@@ -205,9 +213,48 @@ class CommonController extends AdminBaseController
 			return $domainstatus;
 		})->withAttr("type", function ($value) {
 			return config("product_type")[$value];
-		})->where("h.uid", $uid)->order("h.id", "desc")->select()->toArray();
-		return $host_list ?: [];
-	}
+		})->where("h.uid", $uid);
+    }
+
+    /** Bounded opt-in contract; other callers keep their complete legacy list. */
+    private function getHostSelector(array $param)
+    {
+        $validator = \Illuminate\Support\Facades\Validator::make($param, [
+            'uid' => ['required', 'integer', 'min:1'],
+            'hid' => ['sometimes', 'integer', 'min:1'],
+            'keywords' => ['sometimes', 'string', 'max:200'],
+            'before_id' => ['sometimes', 'integer', 'min:1'],
+        ]);
+        if ($validator->fails()) {
+            return json(['status' => 400, 'msg' => $validator->errors()->first()]);
+        }
+        $uid = (int) $param['uid'];
+        $client = \App\Support\ThinkDbBridge::name('clients')->field('id,sale_id')->where('id', $uid)->find();
+        // check1() in the detail page allows ownerless clients, including sales staff.
+        if (!$client || (!empty($client['sale_id']) && !\App\Support\AdminClientScope::allows($this->authenticatedAdmin, $client))) {
+            return json(['status' => 400, 'msg' => lang('NOT_USER_ID')]);
+        }
+        $query = $this->hostListQuery($uid);
+        $keyword = trim($param['keywords'] ?? '');
+        if (preg_match('/^#?([0-9]+)$/D', $keyword, $id)) {
+            $query->where('h.id', $id[1]);
+        } elseif ($keyword !== '') {
+            $pattern = '%'.strtr($keyword, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->whereRaw("(`h`.`dedicatedip` LIKE ? ESCAPE '!' OR `p`.`name` LIKE ? ESCAPE '!')", [$pattern, $pattern]);
+        }
+        if (isset($param['before_id'])) {
+            $query->where('h.id', '<', $param['before_id']);
+        }
+        $rows = $query->order('h.id', 'desc')->limit(51)->select()->toArray();
+        $more = count($rows) > 50;
+        $rows = array_slice($rows, 0, 50);
+        $selected = isset($param['hid']) ? $this->hostListQuery($uid)->where('h.id', $param['hid'])->find() : null;
+
+        return json(['status' => 200, 'msg' => lang('SUCCESS MESSAGE'), 'host_list' => $rows,
+            'selected_host' => $selected, 'page_size' => 50, 'has_more' => $more,
+            'next_before_id' => $more ? end($rows)['id'] : null]);
+    }
+
 	/**
 	 * @title 国家列表
 	 * @description 接口说明: 国家列表

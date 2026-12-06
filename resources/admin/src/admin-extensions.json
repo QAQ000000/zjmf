@@ -20,6 +20,11 @@
       "chunk": "ZjmfApi~31ecd969",
       "source": "views/UpstreamExpiryMonitor.vue",
       "route": "/upstream-expiry-monitor"
+    },
+    {
+      "id": "admin-host-selector",
+      "chunk": "CustomerProductInnerpage~7d49c497",
+      "source": "components/AdminHostSelector.vue"
     }
   ]
 }

@@ -10,14 +10,7 @@
       <el-row :gutter="20">
         <el-col :xs="24" :sm="9" :md="4">
           <el-row style="height: 60px!important; display: flex; align-items: center">
-            <el-select class="ml-10" :class="proColor" :style='{   width: "200px" }' size="small" clearable="" @change="proSelectChange" v-model="hid">
-              <el-option v-for="(t, a) in hostOptions" :key='"host" + a' :label='"#" + t.id + "-" + t.name' :value="t.id">
-                <el-row>
-                  <el-col :style='{   color: t.domainstatus.color || "" }' :span="12"> #{{ t.id }}-{{ t.name }}</el-col>
-                  <el-col class="tar second-row" :span="12">{{ t.type }}</el-col>
-                </el-row>
-              </el-option>
-            </el-select>
+            <admin-host-selector :uid="id" v-model="hid" :status-class="proColor" @change="proSelectChange"></admin-host-selector>
           </el-row>
         </el-col>
         <el-col v-if='"" != info_msg' :xs="24" :sm="9">
