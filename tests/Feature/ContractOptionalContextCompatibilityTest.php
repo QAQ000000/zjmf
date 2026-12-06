@@ -14,8 +14,7 @@ final class ContractOptionalContextCompatibilityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         Schema::create('configuration', static function (Blueprint $table): void {
             $table->string('setting');
             $table->text('value');

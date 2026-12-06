@@ -8,7 +8,7 @@
         "app/Http/Controllers/Admin/ConfigMessageController.php": 1262,
         "app/Http/Controllers/Admin/ConfigOptionsController.php": 1185,
         "app/Http/Controllers/Admin/ConfigServersController.php": 695,
-        "app/Http/Controllers/Admin/ContractController.php": 656,
+        "app/Http/Controllers/Admin/ContractController.php": 617,
         "app/Http/Controllers/Admin/CreditLimitController.php": 889,
         "app/Http/Controllers/Admin/DcimController.php": 1548,
         "app/Http/Controllers/Admin/EmailTemplateController.php": 665,

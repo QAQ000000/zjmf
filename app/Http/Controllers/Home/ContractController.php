@@ -152,16 +152,9 @@ class ContractController extends CommonController
 			}
 			return config("invoice_payment_status")[$value] ?? "";
 		})->limit($limit)->page($page)->group("a.id", "desc")->order($order, $sort)->select()->toArray();
-		$i = 0;
-		$hosts_filter = [];
-		foreach ($hosts as $k => $host) {
-			$count = \App\Support\ThinkDbBridge::name("contract_pdf")->where("host_id", $host["id"])->where("status", "<>", 0)->count();
-			if ($count > 0) {
-				++$i;
-			} else {
-				$hosts_filter[] = $host;
-			}
-		}
+		$signed = $hosts ? array_flip(\App\Support\ThinkDbBridge::name("contract_pdf")->whereIn("host_id", array_column($hosts, "id"))->where("status", "<>", 0)->distinct()->column("host_id")) : [];
+		$hosts_filter = array_values(array_filter($hosts, static fn ($host) => !isset($signed[$host["id"]])));
+		$i = count($hosts) - count($hosts_filter);
 		$data = ["count" => $total - $i, "hosts" => $hosts_filter, "limit" => $limit, "currency" => getUserCurrency(request()->uid)];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
@@ -548,12 +541,19 @@ class ContractController extends CommonController
 		})->withAttr("nextduedate", function ($value) {
 			return empty($value) ? "" : date("Y-m-d H:i", $value);
 		})->limit($limit)->page($page)->order($order, $sort)->select()->toArray();
+		$invoiceIds = [];
+		$postalIds = array_column(array_filter($lists, static fn ($row) => $row["status"] == 3), "id");
+		if ($postalIds) {
+			$items = \App\Support\ThinkDbBridge::name("contract_pdf")->alias("a")->leftJoin("invoice_items b", "a.id=b.rel_id")->whereIn("a.id", $postalIds)->where("b.type", "contract")->field("a.id,b.invoice_id")->select()->toArray();
+			foreach ($items as $item) {
+				$invoiceIds[$item["id"]] ??= $item["invoice_id"];
+			}
+		}
 		foreach ($lists as &$v) {
 			if ($v["status"] != 3) {
 				continue;
 			}
-			$invoice_id = \App\Support\ThinkDbBridge::name("contract_pdf")->alias("a")->leftJoin("invoice_items b", "a.id=b.rel_id")->where("a.id", $v["id"])->where("b.type", "contract")->value("b.invoice_id");
-			$v["invoice_id"] = $invoice_id;
+			$v["invoice_id"] = $invoiceIds[$v["id"]] ?? null;
 		}
 		$contract_status = config("contract_status");
 		$contract_status = array_reverse($contract_status);

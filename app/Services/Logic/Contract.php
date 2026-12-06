@@ -6,6 +6,70 @@ use Illuminate\Support\Facades\DB;
 
 class Contract
 {
+    public function templateList(array $data, array $notes): array
+    {
+        $page = !empty($data['page']) ? intval($data['page']) : 1;
+        $limit = !empty($data['limit']) ? intval($data['limit']) : 10;
+        $order = !empty($data['order']) ? trim($data['order']) : 'id';
+        $sort = !empty($data['sort']) ? trim($data['sort']) : 'DESC';
+        $where = static function (\think\db\Query $query) use ($data): void {
+            if (isset($data['status'])) {
+                $query->where('status', intval($data['status']));
+            }
+            if (isset($data['keyword'])) {
+                $query->where('name|notes|remark', 'like', "%{$data['keyword']}%");
+            }
+        };
+        $total = \App\Support\ThinkDbBridge::name('contract')->where($where)->count('id');
+        $contracts = \App\Support\ThinkDbBridge::name('contract')->field('id,name,status,force,notes,product_id,remark,create_time')
+            ->where($where)->limit($limit)->page($page)->order($order, $sort)->select()->toArray();
+        $counts = $pids = $products = [];
+        foreach ($contracts as &$contract) {
+            $contract = array_map(static fn ($value) => is_string($value) ? htmlspecialchars_decode($value, ENT_QUOTES) : $value, $contract);
+            if ($contract['product_id'] !== '') {
+                array_push($pids, ...explode(',', $contract['product_id']));
+            }
+        }
+        unset($contract);
+        if ($contracts !== []) {
+            $counts = DB::table('contract_pdf')->whereIn('contract_id', array_column($contracts, 'id'))
+                ->whereIn('status', [1, 2, 3, 4, 5])->groupBy('contract_id')->selectRaw(
+                    'contract_id, SUM(CASE WHEN status IN (1, 3, 4, 5) THEN 1 ELSE 0 END) AS signed,
+                    SUM(CASE WHEN status = 2 THEN 1 ELSE 0 END) AS sign'
+                )->get()->keyBy('contract_id')->all();
+        }
+        if ($pids !== []) {
+            $products = DB::table('products')->whereIn('id', array_unique($pids))->pluck('name', 'id')->all();
+        }
+        $legacyProducts = [];
+        foreach ($contracts as &$contract) {
+            $contract['signed'] = (int) ($counts[$contract['id']]->signed ?? 0);
+            $contract['sign'] = (int) ($counts[$contract['id']]->sign ?? 0);
+            $productNames = [];
+            foreach ($contract['product_id'] === '' ? [] : explode(',', $contract['product_id']) as $pid) {
+                if (ctype_digit(trim($pid))) {
+                    $name = $products[(int) $pid] ?? null;
+                } else {
+                    // Keep MySQL's original ID comparison for nonstandard historical CSV tokens.
+                    if (!array_key_exists($pid, $legacyProducts)) {
+                        $legacyProducts[$pid] = \App\Support\ThinkDbBridge::name('products')->where('id', $pid)->value('name');
+                    }
+                    $name = $legacyProducts[$pid];
+                }
+                if ($name === null) {
+                    continue;
+                }
+                $name = htmlspecialchars_decode($name, ENT_QUOTES);
+                $productNames[] = '<a class="el-link el-link--primary is-underline" href="#/edit-product?id='.$pid.'"><span class="el-link--inner" style="display: block;">'.$name.'</span></a>';
+            }
+            $contract['product_name'] = implode(',', $productNames);
+            $contract['notes'] = $notes[$contract['notes']];
+            unset($contract['product_id']);
+        }
+
+        return ['total' => $total, 'contracts' => $contracts];
+    }
+
 	public function getHostContract($hid)
 	{
 		$host = \App\Support\ThinkDbBridge::name("host")->field("productid,uid")->where("id", $hid)->whereIn("domainstatus", ["Active", "Suspended"])->find();

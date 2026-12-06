@@ -120,8 +120,22 @@ class NewsController extends \cmf\controller\HomeBaseController
 	public function getNotice(\think\Request $request)
 	{
 		$list = \App\Support\ThinkDbBridge::name("news_type")->where(["parent_id" => 2, "hidden" => 0])->select()->toArray();
+		// Keep each legacy LIMIT selection in one statement without loading every article.
+		$query = null;
+		foreach ($list as $category) {
+			$articles = \Illuminate\Support\Facades\DB::table("news_menu")->where("parent_id", $category["id"])->where("hidden", 0)->limit(5);
+			if ($query === null) {
+				$query = $articles;
+			} else {
+				$query->unionAll($articles);
+			}
+		}
+		$articlesByCategory = [];
+		foreach ($query?->get() ?? [] as $article) {
+			$articlesByCategory[$article->parent_id][] = (array) $article;
+		}
 		foreach ($list as &$v) {
-			$v["list"] = \App\Support\ThinkDbBridge::name("news_menu")->where(["parent_id" => $v["id"], "hidden" => 0])->limit(0, 5)->select()->toArray();
+			$v["list"] = $articlesByCategory[$v["id"]] ?? [];
 		}
 		return json(["status" => 200, "data" => $list]);
 	}
@@ -208,15 +222,16 @@ class NewsController extends \cmf\controller\HomeBaseController
 		if (isset($param["parent_id"])) {
 			$where[] = ["parent_id", "=", \intval($param["parent_id"])];
 		}
-		$list = \App\Support\ThinkDbBridge::name("news_type")->where($where)->order("parent_id", "ASC")->select();
+		$list = \App\Support\ThinkDbBridge::name("news_type")->where($where)->order("parent_id", "ASC")->select()->toArray();
+		$counts = \App\Services\Theme\ContentViewData::categoryCounts(array_column($list, "id"), false);
 		$data = [];
 		foreach ($list as $v) {
 			if ($v["parent_id"] > 0 && isset($data[$v["parent_id"]])) {
-				$v["count"] = \App\Support\ThinkDbBridge::name("news_menu")->where("parent_id", $v["id"])->count();
+				$v["count"] = $counts[$v["id"]] ?? 0;
 				$data[$v["parent_id"]]["list"] = [];
 				$data[$v["parent_id"]]["list"][] = $v;
 			} else {
-				$v["count"] = \App\Support\ThinkDbBridge::name("news_menu")->where("parent_id", $v["id"])->count();
+				$v["count"] = $counts[$v["id"]] ?? 0;
 				$data[$v["id"]] = $v;
 			}
 		}

@@ -2,17 +2,36 @@
 
 namespace App\Services\Theme;
 
+use Illuminate\Support\Facades\DB;
+
 final class ContentViewData
 {
     public function cateList($parent_id)
     {
         $list = \App\Support\ThinkDbBridge::name("news_type")->where(["hidden" => 0, "parent_id" => $parent_id])->order("id", "DESC")->select()->toArray();
+        $counts = self::categoryCounts(array_column($list, "id"));
         $data = [];
         foreach ($list as $k => $v) {
             $data[$k] = $v;
-            $data[$k]["count"] = \App\Support\ThinkDbBridge::name("news_menu")->where(["parent_id" => $v["id"], "hidden" => 0])->count();
+            $data[$k]["count"] = $counts[$v["id"]] ?? 0;
         }
         return $data;
+    }
+
+    public static function categoryCounts(array $ids, bool $visibleOnly = true): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $query = DB::table("news_menu")->whereIn("parent_id", $ids);
+        if ($visibleOnly) {
+            $query->where("hidden", 0);
+        }
+        $counts = [];
+        foreach ($query->select("parent_id")->selectRaw("COUNT(*) as article_count")->groupBy("parent_id")->get() as $row) {
+            $counts[$row->parent_id] = (int) $row->article_count;
+        }
+        return $counts;
     }
 
     public function nList($param, $cate_id, $uploadUrl)
