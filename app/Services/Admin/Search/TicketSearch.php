@@ -30,8 +30,7 @@ final class TicketSearch
                 $query->where($v, "like", "%{$value}%");
             }
         })->withAttr("url", function ($value, $data) {
-            $t = \App\Support\ThinkDbBridge::name("Ticket")->field("tid")->where("id", $value)->find();
-            $url = "#/support-ticket-detail?id=" . $value . "&tid=" . $t["tid"];
+            $url = "#/support-ticket-detail?id=" . $value . "&tid=" . $data["tid"];
             return $url;
         });
         if ($this->context->scope->user["id"] != 1 && $this->context->scope->user["is_sale"]) {

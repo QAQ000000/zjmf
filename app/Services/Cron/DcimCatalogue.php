@@ -2,7 +2,7 @@
 
 namespace App\Services\Cron;
 
-
+use Illuminate\Support\Facades\DB;
 
 final class DcimCatalogue
 {
@@ -79,7 +79,9 @@ final class DcimCatalogue
 		$group_os = [];
 		$product_area_config = [];
 		$product_os_config = [];
-		$price = [];
+		$pricing = [];
+		$config_ids = [];
+		$existing_sub_ids = [];
 		foreach ($server as $k => $v) {
 			$v["area"] = json_decode($v["area"], true);
 			if (!empty($v["area"])) {
@@ -87,9 +89,9 @@ final class DcimCatalogue
 					$group_area[$v["gid"]][] = ["id" => $vv["id"], "option_name" => $vv["id"] . "|" . $vv["area"] . "^" . ($vv["name"] ?: $vv["area"])];
 				}
 			}
-			$v["os"] = json_decode($v["os"], true);
-			$os_group = array_column($v["os"]["group"], "svg", "id");
-			foreach ($v["os"]["os"] as $vv) {
+			$v["os"] = json_decode($v["os"] ?? "", true);
+			$os_group = array_column(is_array($v["os"]["group"] ?? null) ? $v["os"]["group"] : [], "svg", "id");
+			foreach (is_array($v["os"]["os"] ?? null) ? $v["os"]["os"] : [] as $vv) {
 				$group_os[$v["gid"]][] = ["id" => $vv["id"], "option_name" => $vv["id"] . "|" . $svg[$os_group[$vv["group_id"]]] . "^" . $vv["name"]];
 			}
 		}
@@ -102,29 +104,33 @@ final class DcimCatalogue
 			if (empty($gid)) {
 				continue;
 			}
-			$configid = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->where("option_type", 12)->value("id");
+			$configid = $config_ids[$gid][12] ??= \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->where("option_type", 12)->value("id");
 			if (empty($configid)) {
+				unset($config_ids[$gid][12]);
 				$configid = \App\Support\ThinkDbBridge::name("product_config_options")->insertGetId(["gid" => $gid, "option_name" => "area|区域", "option_type" => 12, "qty_minimum" => 0, "qty_maximum" => 0, "order" => 0, "hidden" => 0, "upgrade" => 0, "upstream_id" => 0]);
 			}
 			$product_area_config[$v["id"]] = $configid;
 			foreach ($group_area[$v["server_group"]] as $vv) {
-				$is_add = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $configid)->whereLike("option_name", $vv["id"] . "|%")->value("id");
+				$is_add = $existing_sub_ids[$configid][$vv["id"] . "|%"] ??= \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $configid)->whereLike("option_name", $vv["id"] . "|%")->value("id");
 				if ($is_add) {
 					continue;
 				}
+				unset($existing_sub_ids[$configid][$vv["id"] . "|%"]);
 				$sub_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->insertGetId(["config_id" => $configid, "qty_minimum" => 0, "qty_maximum" => 0, "option_name" => $vv["option_name"]]);
 				$pricing[] = ["type" => "configoptions", "relid" => $sub_id, "monthly" => 0];
 			}
-			$configid = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->where("option_type", 5)->value("id");
+			$configid = $config_ids[$gid][5] ??= \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->where("option_type", 5)->value("id");
 			if (empty($configid)) {
+				unset($config_ids[$gid][5]);
 				$configid = \App\Support\ThinkDbBridge::name("product_config_options")->insertGetId(["gid" => $gid, "option_name" => "os|操作系统", "option_type" => 5, "qty_minimum" => 0, "qty_maximum" => 0, "order" => 1, "hidden" => 0, "upgrade" => 0, "upstream_id" => 0]);
 			}
 			$product_os_config[$v["id"]] = $configid;
-			foreach ($group_os[$v["server_group"]] as $vv) {
-				$is_add = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $configid)->whereLike("option_name", $vv["id"] . "|%")->value("id");
+			foreach ($group_os[$v["server_group"]] ?? [] as $vv) {
+				$is_add = $existing_sub_ids[$configid][$vv["id"] . "|%"] ??= \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $configid)->whereLike("option_name", $vv["id"] . "|%")->value("id");
 				if ($is_add) {
 					continue;
 				}
+				unset($existing_sub_ids[$configid][$vv["id"] . "|%"]);
 				$sub_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->insertGetId(["config_id" => $configid, "qty_minimum" => 0, "qty_maximum" => 0, "option_name" => $vv["option_name"]]);
 				$pricing[] = ["type" => "configoptions", "relid" => $sub_id, "monthly" => 0];
 			}
@@ -135,7 +141,7 @@ final class DcimCatalogue
 				foreach ($pricing as $kk => $vv) {
 					$pricing[$kk]["currency"] = $v;
 				}
-				\App\Support\ThinkDbBridge::name("pricing")->data($pricing)->limit(50)->insertAll();
+				\App\Support\ThinkDbBridge::name("pricing")->data($pricing)->limit(50)->insertAll($pricing);
 			}
 			unset($pricing);
 		}
@@ -143,9 +149,10 @@ final class DcimCatalogue
 		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcim_area,a.os,b.gid")->leftJoin("servers b", "a.serverid=b.id")->whereIn("a.productid", $product_ids)->select()->toArray();
 		foreach ($host as $v) {
 			if (!empty($product_area_config[$v["productid"]])) {
-				$sub_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $product_area_config[$v["productid"]])->whereLike("option_name", $v["dcim_area"] . "|%")->value("id");
+				$sub = $this->hostChoice($product_area_config[$v["productid"]], $v["id"], $v["dcim_area"] . "|%");
+				$sub_id = $sub["id"] ?? null;
 				if (!empty($sub_id)) {
-					$r = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $v["id"])->where("configid", $product_area_config[$v["productid"]])->value("id");
+					$r = $sub["host_config_id"];
 					if (!empty($r)) {
 						\App\Support\ThinkDbBridge::name("host_config_options")->where("id", $r)->update(["optionid" => $sub_id, "qty" => 0]);
 					} else {
@@ -154,19 +161,29 @@ final class DcimCatalogue
 				}
 			}
 			if (!empty($product_os_config[$v["productid"]])) {
-				$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id,option_name")->where("config_id", $product_os_config[$v["productid"]])->whereLike("option_name", "%" . $v["os"] . "%")->find();
+				$sub = $this->hostChoice($product_os_config[$v["productid"]], $v["id"], "%" . $v["os"] . "%", true);
 				if (!empty($sub)) {
-					$r = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $v["id"])->where("configid", $product_os_config[$v["productid"]])->value("id");
+					$r = $sub["host_config_id"];
 					if (!empty($r)) {
 						\App\Support\ThinkDbBridge::name("host_config_options")->where("id", $r)->update(["optionid" => $sub["id"], "qty" => 0]);
 					} else {
 						\App\Support\ThinkDbBridge::name("host_config_options")->insert(["relid" => $v["id"], "configid" => $product_os_config[$v["productid"]], "optionid" => $sub["id"], "qty" => 0]);
 					}
-					$os_url = explode("^", explode($sub["option_name"], "|")[1])[0] ?: "";
+					$os_url = explode("^", explode("|", $sub["option_name"])[1] ?? "")[0] ?: "";
 					\App\Support\ThinkDbBridge::name("host")->strict(false)->where("id", $v["id"])->update(["os_url" => $os_url]);
 				}
 			}
 		}
 		return true;
+	}
+
+	private function hostChoice($configid, $hostid, string $pattern, bool $withName = false): array
+	{
+		// LIMIT keeps the original native first sub-option selection before resolving its host choice.
+		$selected = DB::table("product_config_options_sub")->select($withName ? ["id", "option_name"] : ["id"])
+			->where("config_id", $configid)->where("option_name", "like", $pattern)->limit(1);
+		return (array) DB::query()->fromSub($selected, "selected")->select("selected.*")
+			->selectSub(DB::table("host_config_options")->select("id")->where("relid", $hostid)
+				->where("configid", $configid)->limit(1), "host_config_id")->first();
 	}
 }

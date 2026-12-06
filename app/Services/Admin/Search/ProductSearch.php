@@ -96,12 +96,12 @@ final class ProductSearch
         $returndata["base"]["billingcycle"] = config("billing_cycle");
         $returndata["base"]["server_list"] = \App\Support\ThinkDbBridge::name("servers")->field("id,name")->select()->toArray();
         $product_groups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name as groupname")->select();
+        $products = $product_groups->isEmpty() ? [] : ThinkDbBridge::name("products")->field("id,name as productname")->select()->toArray();
         $product_list = [];
         $i = 0;
         foreach ($product_groups as $key => $val) {
-            $groupid = $val["id"];
             $product_list[$i] = $val;
-            $product_list[$i]["clild"] = \App\Support\ThinkDbBridge::name("products")->field("id,name as productname")->select()->toArray();
+            $product_list[$i]["clild"] = $products;
             $i++;
         }
         $returndata["base"]["product_list"] = $product_list;

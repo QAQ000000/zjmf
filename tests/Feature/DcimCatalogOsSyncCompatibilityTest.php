@@ -53,10 +53,10 @@ final class DcimCatalogOsSyncCompatibilityTest extends TestCase
             ->assertJsonPath('data.list.1.billingcycle', 'onetime')
             ->assertJsonPath('data.list.1.price', '2.50')
             ->assertJsonPath('data.list.1.ontrial_cycle', '2')->assertJsonPath('data.list.1.ontrial_cycle_type', 'day')
-            ->assertJsonPath('data.list.1.ontrial_price', 1.25)->assertJsonPath('data.list.1.ontrial_setup_fee', 0.75)
+            ->assertJsonPath('data.list.1.ontrial_price', '1.25')->assertJsonPath('data.list.1.ontrial_setup_fee', '0.75')
             ->assertJsonPath('data.list.2.billingcycle', 'fourly')
             ->assertJsonPath('data.list.2.pay_type', 'recurring_prepayment')->assertJsonPath('data.list.2.price', '44.00')
-            ->assertJsonPath('data.list.3.ontrial', 1)->assertJsonPath('data.list.3.ontrial_price', -1)
+            ->assertJsonPath('data.list.3.ontrial', 1)->assertJsonPath('data.list.3.ontrial_price', '-1.00')
             ->assertJsonPath('data.list.3.billingcycle', 'monthly');
     }
 

@@ -37,11 +37,16 @@ final class TicketTasks
 	{
 		$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("is_auto_reply", 0)->select()->toArray();
 		foreach ($ticket as $key => $value) {
-			$ticket_deliver = \App\Support\ThinkDbBridge::name("ticket_deliver")->alias("a")->leftJoin("ticket_deliver_products b", "b.tdid = a.id")->leftJoin("ticket_deliver_department c", "c.tdid=b.tdid")->leftJoin("ticket d", "d.dptid=c.dptid")->leftJoin("host e", "e.id=d.host_id")->leftJoin("products f", "f.id=e.productid")->leftJoin("ticket_department_upstream g", "g.dptid=c.dptid AND f.zjmf_api_id=g.api_id")->field("a.is_open_auto_reply,a.bz,a.id")->where("e.productid=b.pid")->where("d.id", $value["id"])->find();
-			$td = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $value["dptid"])->find();
-			if (!empty($ticket_deliver["id"])) {
-				$td["is_open_auto_reply"] = $ticket_deliver["is_open_auto_reply"];
-				$td["bz"] = $ticket_deliver["bz"];
+			$ticket_deliver = \App\Support\ThinkDbBridge::name("ticket_deliver")->alias("a")->leftJoin("ticket_deliver_products b", "b.tdid = a.id")->leftJoin("ticket_deliver_department c", "c.tdid=b.tdid")->leftJoin("ticket d", "d.dptid=c.dptid")->leftJoin("host e", "e.id=d.host_id")->leftJoin("products f", "f.id=e.productid")->leftJoin("ticket_department_upstream g", "g.dptid=c.dptid AND f.zjmf_api_id=g.api_id")->field("a.is_open_auto_reply,a.bz,a.id")->where("e.productid=b.pid")->where("d.id", $value["id"])->getBuilder()->limit(1);
+			$department = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $value["dptid"])->getBuilder()->limit(1);
+			$config = \Illuminate\Support\Facades\DB::query()->fromRaw("(SELECT 1) AS seed")
+				->leftJoinSub($ticket_deliver, "reply_route", fn ($join) => $join->whereRaw("1=1"))
+				->leftJoinSub($department, "reply_department", fn ($join) => $join->whereRaw("1=1"))
+				->select("reply_department.*", "reply_route.id AS route_id", "reply_route.is_open_auto_reply AS route_auto_reply", "reply_route.bz AS route_bz")->first();
+			$td = $config->id === null ? null : (array) $config;
+			if (!empty($config->route_id)) {
+				$td["is_open_auto_reply"] = $config->route_auto_reply;
+				$td["bz"] = $config->route_bz;
 			}
 			if ($td["is_open_auto_reply"] == 1) {
 				if ($td["time_type"] == 1) {

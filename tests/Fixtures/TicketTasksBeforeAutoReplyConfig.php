@@ -1,0 +1,67 @@
+<?php
+
+namespace Tests\Fixtures;
+
+use App\Services\Cron\{CronEffects, CronTaskContext};
+
+
+
+final class TicketTasksBeforeAutoReplyConfig
+{
+    public function __construct(private readonly CronTaskContext $context) {}
+
+	public function ticket($config)
+	{
+		$hour = $config["cron_ticket_close_time"];
+		if ($hour > 0) {
+			$tickets = \App\Support\ThinkDbBridge::name("ticket")->field("tid,id,uid")->where("status", "<>", 4)->where("status", 2)->where("last_reply_time", ">", 0)->where("last_reply_time", "<=", CronEffects::time() - $hour * 3600)->select()->toArray();
+			$id = array_column($tickets, "id") ?: [];
+			if (!empty($id)) {
+				$result = \App\Support\ThinkDbBridge::name("ticket")->whereIn("id", $id)->update(["status" => 4, "update_time" => CronEffects::time()]);
+				if ($result) {
+					foreach ($id as $v) {
+						$email_logic = new \app\common\logic\Email();
+						$email_logic->sendEmailBase($v, "工单自动关闭提醒", "support", true);
+					}
+					foreach ($tickets as $key => $value) {
+						CronEffects::active_log_final("关闭工单:工单未回复,自动关闭成功#Ticket ID:" . $value["tid"] . " - User ID:" . $value["uid"], $value["uid"], 5);
+						$this->context->audit(9, 0, 1);
+					}
+				} else {
+					CronEffects::active_log_final("自动关闭工单 - 关闭工单" . implode(",", $id) . "失败", 0, 5);
+				}
+			} else {
+				CronEffects::active_log_final("账单逾期提醒 - 无需要关闭工单", 0, 5);
+			}
+		}
+	}
+	public function autoReply()
+	{
+		$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("is_auto_reply", 0)->select()->toArray();
+		foreach ($ticket as $key => $value) {
+			$ticket_deliver = \App\Support\ThinkDbBridge::name("ticket_deliver")->alias("a")->leftJoin("ticket_deliver_products b", "b.tdid = a.id")->leftJoin("ticket_deliver_department c", "c.tdid=b.tdid")->leftJoin("ticket d", "d.dptid=c.dptid")->leftJoin("host e", "e.id=d.host_id")->leftJoin("products f", "f.id=e.productid")->leftJoin("ticket_department_upstream g", "g.dptid=c.dptid AND f.zjmf_api_id=g.api_id")->field("a.is_open_auto_reply,a.bz,a.id")->where("e.productid=b.pid")->where("d.id", $value["id"])->find();
+			$td = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $value["dptid"])->find();
+			if (!empty($ticket_deliver["id"])) {
+				$td["is_open_auto_reply"] = $ticket_deliver["is_open_auto_reply"];
+				$td["bz"] = $ticket_deliver["bz"];
+			}
+			if ($td["is_open_auto_reply"] == 1) {
+				if ($td["time_type"] == 1) {
+					$td["minutes"] = $td["minutes"] * 60;
+				}
+				if ($value["create_time"] + $td["minutes"] <= CronEffects::time()) {
+					$data["tid"] = $value["id"];
+					$data["uid"] = intval($value["uid"]);
+					$data["create_time"] = CronEffects::time();
+					$data["content"] = $td["bz"];
+					$data["admin_id"] = 1;
+					$data["admin"] = "admin";
+					$data["attachment"] = "";
+					\App\Support\ThinkDbBridge::name("ticket_reply")->insertGetId($data);
+					\App\Support\ThinkDbBridge::name("ticket")->where("id", $data["tid"])->update(["is_auto_reply" => 1, "admin_unread" => 1, "last_reply_time" => CronEffects::time()]);
+					CronEffects::active_log_final(sprintf("自动回复工单成功#User ID:%d - Ticket ID:%s - %s", $value["uid"], $value["tid"], $value["title"]), $value["uid"], 5);
+				}
+			}
+		}
+	}
+}
