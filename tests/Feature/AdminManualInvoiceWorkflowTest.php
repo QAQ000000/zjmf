@@ -168,6 +168,19 @@ class AdminManualInvoiceWorkflowTest extends TestCase
         $this->assertDatabaseHas('dcim_flow_packet', ['id' => 18, 'sale_times' => 0]);
     }
 
+    public function test_zero_total_invoice_rejects_positive_manual_amount_without_writing_money(): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['subtotal' => '0.00', 'total' => '0.00', 'credit' => '0.00']);
+        $this->asAdmin(1)->postJson('/admin/invoice/addpay', $this->payment('12.34', 'zero-total-draft'))
+            ->assertOk()->assertJsonPath('status', 400);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'subtotal' => '0.00', 'total' => '0.00', 'status' => 'Unpaid']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '20.00']);
+        $this->assertDatabaseCount('accounts', 0);
+        $this->assertDatabaseCount('credit', 0);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 0);
+        Queue::assertNothingPushed();
+    }
+
     public function test_terminal_or_deleted_invoices_cannot_receive_new_manual_money(): void
     {
         $this->asAdmin(1);

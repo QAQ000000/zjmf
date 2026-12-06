@@ -185,11 +185,12 @@
     </span>
   </el-dialog>
   <el-dialog :title="$lang.manually_enter_item_account" :visible="manualPosting" width="30%" @update:visible="manualPosting = $event">
-    <el-form ref="newPayForm" :model="newPayFormData" :rules="newPayRules" label-width="85px">
+    <el-form ref="newPayForm" :disabled="tabBtnLoading" :model="newPayFormData" :rules="newPayRules" label-width="85px">
       <el-row :gutter="100">
         <el-col :xs="24" :span="24">
           <el-form-item :label="$lang.sum" prop="amount">
-            <el-input-number :style='{   width: "100%" }' size="small" :controls="false" :placeholder="$lang.please_enter_sum" :max="parseFloat(billInfo.surplus)" v-model="newPayFormData.amount"></el-input-number>
+            <el-input size="small" inputmode="decimal" :placeholder="$lang.please_enter_sum" v-model="newPayFormData.amount"></el-input>
+            <div style="font-size:12px;line-height:20px;color:#909399">{{ manualPaymentLimit > 0 ? '待入账金额：' + manualPaymentLimit.toFixed(2) : '该账单当前无待入账金额，请先核对账单项目与金额。' }}</div>
           </el-form-item>
         </el-col>
         <el-col :xs="24" :span="24">
@@ -350,6 +351,9 @@ export default function (t, e, a) {
               required: !0,
               message: this.$lang.please_enter_sum,
               trigger: "blur"
+            }, {
+              validator: (rule, value, done) => this.validateManualPaymentAmount(value, done),
+              trigger: "blur"
             }],
             gateway: [{
               required: !0,
@@ -419,10 +423,29 @@ export default function (t, e, a) {
           diff_amount: 0
         };
       },
+      computed: {
+        manualPaymentLimit() {
+          const amount = Number(this.billInfo.surplus);
+          return Number.isFinite(amount) ? Math.max(0, amount) : 0;
+        }
+      },
       methods: {
+        validateManualPaymentAmount(value, done) {
+          const amount = Number(value);
+          if (!Number.isFinite(amount) || amount <= 0) return done(new Error("入账金额必须大于0"));
+          if (this.manualPaymentLimit <= 0) return done(new Error("该账单当前无待入账金额，请先核对账单项目与金额。"));
+          if (amount > this.manualPaymentLimit) return done(new Error("入账金额不能超过待入账金额 " + this.manualPaymentLimit.toFixed(2)));
+          done();
+        },
+        syncManualPaymentAmount(surplus) {
+          if (!this.manualPosting) {
+            const amount = Number(surplus);
+            this.newPayFormData.amount = Number.isFinite(amount) && amount > 0 ? amount : undefined;
+          }
+        },
         rzClick: function () {
+          this.syncManualPaymentAmount(this.billInfo.surplus);
           this.manualPosting = true;
-          this.newPayFormData.amount = parseFloat(this.billInfo.surplus);
           this.newPayFormData.pay_time = this.optionsFormData.create_time?.valueOf() || Math.floor(Date.now() / 1000) * 1000;
           this.setDefaultPayGateway();
         },
@@ -448,7 +471,7 @@ export default function (t, e, a) {
                 case 2:
                   a = e.sent, n = a.data, 200 === n.status ? ("recharge" === n.invoices.type && (t.refundTypeOptions = t.refundTypeOptions.filter(function (t) {
                     return "addascredit" !== t.value;
-                  }), t.refundFormData.type = "only"), n.invoices.create_time = t.$moment(1e3 * n.invoices.create_time).format("YYYY-MM-DD HH:mm:ss"), n.invoices.due_time = t.$moment(1e3 * n.invoices.due_time).format("YYYY-MM-DD HH:mm:ss"), n.invoices.paid_time ? n.invoices.paid_time = t.$moment(1e3 * n.invoices.paid_time).format("YYYY-MM-DD HH:mm:ss") : n.invoices.paid_time = "-", t.billInfo = n.invoices, t.invoiceSummaryData = n, t.newPayFormData.amount = parseFloat(n.invoices.surplus), (n.invoice_items || []).forEach(function (t, e) {
+                  }), t.refundFormData.type = "only"), n.invoices.create_time = t.$moment(1e3 * n.invoices.create_time).format("YYYY-MM-DD HH:mm:ss"), n.invoices.due_time = t.$moment(1e3 * n.invoices.due_time).format("YYYY-MM-DD HH:mm:ss"), n.invoices.paid_time ? n.invoices.paid_time = t.$moment(1e3 * n.invoices.paid_time).format("YYYY-MM-DD HH:mm:ss") : n.invoices.paid_time = "-", t.billInfo = n.invoices, t.invoiceSummaryData = n, t.syncManualPaymentAmount(n.invoices.surplus), (n.invoice_items || []).forEach(function (t, e) {
                     t.taxed = Boolean(t.taxed);
                   }), t.billItemTableData = n.invoice_items, t.billItemTableData.push({
                     id: void 0,
@@ -569,7 +592,7 @@ export default function (t, e, a) {
                 case 0:
                   return e.next = 2, Object(o["d"])(t.id);
                 case 2:
-                  a = e.sent, n = a.data, 200 === n.status ? (t.getLogListData(), t.newPayFormData.pay_time = Number(new Date().getTime().toString().substr(0, 10) + "000"), t.newPayFormData.amount = parseFloat(n.surplus), t.setDefaultPayGateway()) : t.$message.error(n.msg);
+                  a = e.sent, n = a.data, 200 === n.status ? (t.getLogListData(), !t.manualPosting && (t.newPayFormData.pay_time = Math.floor(Date.now() / 1000) * 1000), t.syncManualPaymentAmount(n.surplus), t.setDefaultPayGateway()) : t.$message.error(n.msg);
                 case 5:
                 case "end":
                   return e.stop();
@@ -577,44 +600,29 @@ export default function (t, e, a) {
             }, e);
           }))();
         },
-        newPayHandleClick: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  t.$refs.newPayForm.validate(function () {
-                    var e = Object(s["a"])(regeneratorRuntime.mark(function e(a) {
-                      var n, r;
-                      return regeneratorRuntime.wrap(function (e) {
-                        while (1) switch (e.prev = e.next) {
-                          case 0:
-                            if (!a) {
-                              e.next = 10;
-                              break;
-                            }
-                            return t.tabBtnLoading = !0, e.next = 4, Object(o["c"])(t.newPayFormData);
-                          case 4:
-                            n = e.sent, r = n.data, 200 === r.status ? (t.$refs.newPayForm.resetFields(), t.getLogListData(), t.getBilldSummary(), t.manualPosting = !1, t.$message.success(r.msg)) : (t.manualPosting = !1, t.$message.error(r.msg)), t.tabBtnLoading = !1, e.next = 11;
-                            break;
-                          case 10:
-                            return e.abrupt("return", !1);
-                          case 11:
-                          case "end":
-                            return e.stop();
-                        }
-                      }, e);
-                    }));
-                    return function (t) {
-                      return e.apply(this, arguments);
-                    };
-                  }());
-                case 1:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async newPayHandleClick() {
+          if (this.tabBtnLoading) return;
+          this.tabBtnLoading = true;
+          try {
+            const valid = await this.$refs.newPayForm.validate().catch(() => false);
+            if (!valid) return;
+            // Keep the submitted values independent of later summary/page refreshes.
+            const payload = {...this.newPayFormData};
+            const {data} = await Object(o["c"])(payload);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              return;
+            }
+            this.manualPosting = false;
+            this.$refs.newPayForm.resetFields();
+            this.getLogListData();
+            this.getBilldSummary();
+            this.$message.success(data.msg);
+          } catch (error) {
+            if (!error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
+          } finally {
+            this.tabBtnLoading = false;
+          }
         },
         optionPage: function () {
           var t = this;

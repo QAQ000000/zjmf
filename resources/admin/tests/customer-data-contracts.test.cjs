@@ -48,6 +48,7 @@ function mount(name, services, props = {}) {
     };
     Object.assign(page, component.data.call(page));
     for (const [name, method] of Object.entries(component.methods)) page[name] = method.bind(page);
+    for (const [name, get] of Object.entries(component.computed || {})) Object.defineProperty(page, name, {get: get.bind(page)});
     return {page, component, history};
 }
 
@@ -251,6 +252,7 @@ test('manual bill payments default to an available gateway and tolerate an empty
         '6a8e': {d: async () => response({gateway})},
     });
     page.getLogListData = () => {};
+    page.billInfo.surplus = '13.40';
     page.optionsFormData.create_time = moment('2026-04-01T12:30:00Z');
     page.rzClick();
     assert.equal(page.newPayRules.pay_time[0].type, 'number');
@@ -267,6 +269,69 @@ test('manual bill payments default to an available gateway and tolerate an empty
     page.rzClick();
     await page.addpayPage();
     assert.equal(page.newPayFormData.gateway, 'second');
+});
+
+test('manual payment retains typed amount during summary and addpay-page refreshes, including a zero bill', async () => {
+    let summary;
+    const {page} = mount('BillDetail', {
+        '8879': {
+            g: () => new Promise(resolve => { summary = resolve; }),
+            d: async () => response({surplus: '0.00'}),
+        },
+    });
+    page.getLogListData = () => {};
+    page.billInfo.surplus = '0.00';
+    page.rzClick();
+    assert.equal(page.newPayFormData.amount, undefined);
+    page.newPayFormData.amount = '12.34';
+    let validation;
+    page.validateManualPaymentAmount('12.34', error => { validation = error; });
+    assert.match(validation.message, /无待入账金额/);
+    assert.equal(page.newPayFormData.amount, '12.34');
+    const loaded = page.getBilldSummary();
+    summary(response({invoices: {surplus: '0.00', create_time: 1, due_time: 1, uid: 2}, invoice_items: [], accounts: []}));
+    await loaded;
+    await page.addpayPage();
+    assert.equal(page.newPayFormData.amount, '12.34');
+    page.manualPosting = false;
+    page.billInfo.surplus = '20.00';
+    page.rzClick();
+    assert.equal(page.newPayFormData.amount, 20);
+});
+
+test('manual confirmation keeps amount and dialog after rejection and transport errors, blocks repeat submit and snapshots payload', async () => {
+    const sent = [], errors = [];
+    let release;
+    const {page} = mount('BillDetail', {'8879': {c: form => {
+        sent.push(form);
+        return new Promise(resolve => { release = resolve; });
+    }}}, {$message: {error: message => errors.push(message), success() {}}});
+    page.$refs = {newPayForm: {validate: async () => true, resetFields() {}}};
+    page.billInfo.surplus = '20.00';page.rzClick();page.newPayFormData.amount = '12.34';
+    page.getBilldSummary = () => {};page.getLogListData = () => {};
+    const posted = page.newPayHandleClick();await settled();
+    await page.newPayHandleClick();assert.equal(sent.length, 1);
+    assert.equal(sent[0].amount, '12.34');assert.notEqual(sent[0], page.newPayFormData);
+    release(response({status: 400, msg: '余额已变化'}));await posted;
+    assert.equal(page.manualPosting, true);assert.equal(page.newPayFormData.amount, '12.34');assert.equal(page.tabBtnLoading, false);
+    const retry = page.newPayHandleClick();await settled();
+    release(response({status: 200, msg: '已入账'}));await retry;
+    assert.equal(sent[1].amount, '12.34');assert.equal(page.manualPosting, false);assert.equal(page.tabBtnLoading, false);
+    assert.deepEqual(errors, ['余额已变化']);
+});
+
+test('manual validation and transport failures preserve the draft and release submission loading', async () => {
+    let valid = false, requests = 0;
+    const {page} = mount('BillDetail', {'8879': {c: async () => {requests++;throw new Error('synthetic transport');}}}, {$message: {error() {}}});
+    page.$refs = {newPayForm: {validate: () => valid ? Promise.resolve(true) : Promise.reject({amount: 'invalid'})}};
+    page.billInfo.surplus = '20.00';page.rzClick();page.newPayFormData.amount = '12.34';
+    await page.newPayHandleClick();assert.equal(requests,0);assert.equal(page.tabBtnLoading,false);
+    valid = true;await page.newPayHandleClick();assert.equal(requests,1);
+    assert.equal(page.newPayFormData.amount,'12.34');assert.equal(page.manualPosting,true);assert.equal(page.tabBtnLoading,false);
+    for (const value of [0, -1, 'bad', 'Infinity', '21']) {
+        let error;page.validateManualPaymentAmount(value, result => {error=result;});assert.ok(error);
+    }
+    let error;page.validateManualPaymentAmount('12.34', result => {error=result;});assert.equal(error,undefined);
 });
 
 test('direct server editing fills its selector from the nested groups response', async () => {
