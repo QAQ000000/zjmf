@@ -24,7 +24,7 @@ async function freePort() {
     await new Promise(resolve => socket.close(resolve));
     return port;
 }
-async function createApplication({candidate, output}) {
+async function createApplication({candidate, output, frontend = false}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zjmf-e2e-'));
     fs.chmodSync(root, 0o755);
     const port = await freePort();
@@ -52,6 +52,11 @@ async function createApplication({candidate, output}) {
     // the real login page still requests driver metadata.
     fs.symlinkSync(path.join(repo, 'public/plugins/captcha'), path.join(root, 'public/plugins/captcha'));
     fs.cpSync(path.join(repo, 'public/upload/common/country'), path.join(root, 'public/upload/common/country'), {recursive: true});
+    if (frontend) {
+        for (const asset of ['themes', 'static', 'vendor', 'browser-csrf.js']) {
+            fs.cpSync(path.join(repo, 'public', asset), path.join(root, 'public', asset), {recursive: true});
+        }
+    }
     for (const file of ['bootstrap/app.php', 'bootstrap/providers.php', 'artisan', 'composer.json']) fs.copyFileSync(path.join(repo, file), path.join(root, file));
     fs.writeFileSync(path.join(root, '.env'), '');
     const php = async (action, params = {}) => invoke(env.APP_PHP, [path.join(__dirname, 'database.php')], {
@@ -63,9 +68,11 @@ async function createApplication({candidate, output}) {
     const run = {
         root, url, env, database, password,
         async scenario(name, params = {}) {return php('scenario', {name, ...params});},
+        async consume() {return invoke(env.APP_PHP, [path.join(__dirname, 'worker.php')], {env, cwd: root,
+            log: path.join(output, 'worker.log')});},
         async snapshot(invoiceId) {return php('snapshot', {invoice_id: invoiceId});},
         assertRuntimeClean() {
-            for (const file of [path.join(root, 'storage/logs/laravel.log'), path.join(output, 'server.log')]) {
+            for (const file of [path.join(root, 'storage/logs/laravel.log'), path.join(output, 'server.log'), path.join(output, 'worker.log')]) {
                 if (!fs.existsSync(file)) continue;
                 const issues = fs.readFileSync(file, 'utf8').split('\n').filter(line =>
                     /\.(?:ERROR|WARNING|CRITICAL|ALERT|EMERGENCY)\b|PHP (?:Warning|Deprecated|Fatal error|Parse error)|deprecated/i.test(line));

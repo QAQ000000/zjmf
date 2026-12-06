@@ -67,3 +67,5 @@ PHP 日志中的错误、警告、弃用以及原生 PHP 错误使闭环失败�
 本机证据位于 `output/playwright/billing-acceptance-20261206-final/`（不提交生成产物）。仅验证临时构建，没有发布 public/admin，也没有推送远程。
 
 第二阶段复用同一入口，追加 `--phase 2` 执行订单组合入账与万级主机选择器；覆盖范围与最新实跑结果见[第二阶段验收说明](phase2-orders-hosts-acceptance.md)。
+
+第三阶段已提供真实前台购物车与受控 Worker 验收，入口追加 `--phase 3`；旧 SQLite 购物车 runner 与替身路由夹具已删除。第一阶段记录中的 Not Run 为当时历史状态，当前替代范围见[第三阶段说明](phase3-checkout-lifecycle-acceptance.md)。

@@ -6,6 +6,7 @@ const {observe} = require('./support/browser-guard.cjs');
 test('browser guard rejects real JS/console/HTTP/business failures and consumes exact negative allowances', async () => {
     const server = http.createServer((request, response) => {
         if (request.url === '/business') {response.setHeader('Content-Type', 'application/json');return response.end('{"status":400}');}
+        if (request.url === '/check_order') {response.setHeader('Content-Type', 'application/json');return response.end('{"status":1001}');}
         if (request.url === '/server') {response.writeHead(500);return response.end('Injected server error');}
         response.setHeader('Content-Type', 'text/html');response.end('<html><body>Guard probe</body></html>');
     });
@@ -39,6 +40,16 @@ test('browser guard rejects real JS/console/HTTP/business failures and consumes 
         allowed.expect({method: 'POST', path: '/not-executed', business: 400});
         await assert.rejects(allowed.assertClean(), /expected negative response was not observed/);
         await allowedContext.close();
+        const pollingContext = await browser.newContext();
+        const polling = observe(pollingContext, origin);await polling.install();
+        polling.acceptBusiness({method: 'POST', path: '/check_order', statuses: [1000, 1001]});
+        const pollingPage = await pollingContext.newPage();await pollingPage.goto(origin);
+        await pollingPage.evaluate(() => fetch('/check_order', {method: 'POST'}).then(response => response.json()));
+        await polling.assertClean();
+        await pollingPage.evaluate(() => fetch('/check_order').then(response => response.json()));
+        await assert.rejects(polling.assertClean(), /Unexpected browser\/HTTP\/business failures/);
+        assert.ok(polling.violations.some(row => row.method === 'GET' && row.business === 1001));
+        await pollingContext.close();
     } finally {
         await browser?.close();await new Promise(resolve => server.close(resolve));
     }

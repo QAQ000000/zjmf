@@ -61,6 +61,8 @@ if ($input['action'] === 'create') {
     $fixture = match ($input['name'] ?? '') {
         'hosts' => __DIR__.'/../fixtures/hosts.php',
         'orders' => __DIR__.'/../fixtures/orders.php',
+        'checkout' => __DIR__.'/../fixtures/checkout.php',
+        'lifecycle' => __DIR__.'/../fixtures/lifecycle.php',
         default => throw new RuntimeException('Unknown E2E scenario'),
     };
     $scenario = require $fixture;

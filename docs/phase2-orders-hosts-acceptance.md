@@ -36,3 +36,5 @@ InvoiceSearch 的页内金额、全量金额及 SQL TRUNCATE 现在明确使用�
 订单最终金额与搜索总额均为 20.66，余额 3.34 加收款 17.32 结清。11112 主机场景实测离开页面 494ms，离开阶段最长主线程任务 52ms；所有浏览器闭环零意外异常，三个随机测试库均已清理。JS / PHP 语法检查和 app 文件长度检查通过，812 个 app PHP 文件，既有超长文件无增长。
 
 本机证据位于 `output/playwright/phase2-acceptance-20261206-final/`，生成产物不提交。没有发布 public/admin、启动 worker 或推送远程。
+
+后续[第三阶段](phase3-checkout-lifecycle-acceptance.md)以 `--phase 3` 扩展前台结算及 Worker，已删除旧 SQLite 购物车 runner；上面的 Not Run 2 为本阶段当时的验收记录。

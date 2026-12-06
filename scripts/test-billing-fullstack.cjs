@@ -7,11 +7,14 @@ const {parseArgs} = require('node:util');
 const {invoke, repo} = require('../tests/E2E/support/application.cjs');
 async function main() {
     const {values} = parseArgs({options: {output: {type: 'string'}, phase: {type: 'string', default: '1'}}});
-    assert.ok(['1', '2'].includes(values.phase), 'Phase must be 1 or 2');
-    const phase2 = values.phase === '2';
+    assert.ok(['1', '2', '3'].includes(values.phase), 'Phase must be 1, 2 or 3');
+    const phase2 = Number(values.phase) >= 2;
+    const phase3 = values.phase === '3';
     const mysqlSuites = ['AdminManualInvoiceWorkflowTest', 'AdminManualInvoiceMysqlConcurrencyTest',
         'AdminClientInvoiceTypeCompatibilityTest', 'AdminInvoiceSummaryQueryBudgetTest'];
     if (phase2) mysqlSuites.push('AdminHostSelectorTest', 'AdminInvoiceSearchAggregateTest');
+    if (phase3) mysqlSuites.push('CheckoutRetryRedirectTest', 'GatewayReceiptAndProductRefundTest',
+        'PaidInvoiceFulfillmentTest', 'RenewalAndCreditRepaymentAccountingTest', 'UpgradeOrderWriterTransactionTest');
     const output = path.resolve(values.output || 'output/playwright/billing-acceptance-' + Date.now());
     fs.mkdirSync(output, {recursive: true});
     assert.equal(fs.readdirSync(output).length, 0, 'Use an empty acceptance output directory');
@@ -23,8 +26,9 @@ async function main() {
     env.PHP_INI_SCAN_DIR = (process.env.PHP_INI_SCAN_DIR || '') + ':' + path.join(scratch, 'cli-ini');
     const stages = ['build', 'frontend', 'mysql-core', 'browser-guard', 'billing-browser'].map(name => ({name, required: true, status: 'Not Run'}));
     if (phase2) stages.push(...['order-payment-browser', 'host-selector-browser'].map(name => ({name, required: true, status: 'Not Run'})));
-    stages.push({name: 'legacy-checkout-browser', required: false, status: 'Not Run', reason: 'Explicit candidate runner retained in tests/E2E; SQLite + controller doubles; outside phase 1.'},
-        {name: 'all-project-php', required: false, status: 'Not Run', reason: 'Selected MySQL suites only; no SQLite execution.'});
+    if (phase3) stages.push(...['checkout-browser', 'lifecycle-browser'].map(name => ({name, required: true, status: 'Not Run'})));
+    if (!phase3) stages.push({name: 'legacy-checkout-browser', required: false, status: 'Not Run', reason: 'Retired SQLite runner; use --phase 3 for the real MySQL replacement.'});
+    stages.push({name: 'all-project-php', required: false, status: 'Not Run', reason: 'Selected MySQL suites only; no SQLite execution.'});
     async function stage(name, command, args, check = () => {}) {
         const row = stages.find(row => row.name === name);
         const start = Date.now();
@@ -64,10 +68,14 @@ async function main() {
             await stage('order-payment-browser', process.execPath, ['tests/E2E/order-payment-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'orders')]);
             await stage('host-selector-browser', process.execPath, ['tests/E2E/host-selector-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'hosts')]);
         }
+        if (phase3) {
+            await stage('checkout-browser', process.execPath, ['tests/E2E/checkout-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'checkout')]);
+            await stage('lifecycle-browser', process.execPath, ['tests/E2E/lifecycle-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'lifecycle')]);
+        }
     } finally {
         fs.rmSync(scratch, {recursive: true, force: true});
         const counts = Object.fromEntries(['Pass', 'Fail', 'Skip', 'Not Run'].map(status => [status, stages.filter(row => row.status === status).length]));
-        fs.writeFileSync(path.join(output, 'ledger.json'), JSON.stringify({scope: phase2 ? 'phase-2-orders-hosts' : 'phase-1-admin-billing', counts, stages}, null, 2));
+        fs.writeFileSync(path.join(output, 'ledger.json'), JSON.stringify({scope: phase3 ? 'phase-3-checkout-lifecycle' : phase2 ? 'phase-2-orders-hosts' : 'phase-1-admin-billing', counts, stages}, null, 2));
         console.table(stages.map(({name, status, required}) => ({name, status, required})));
         console.log(JSON.stringify(counts));
     }

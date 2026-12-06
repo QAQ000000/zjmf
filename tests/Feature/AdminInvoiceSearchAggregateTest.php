@@ -265,6 +265,65 @@ final class AdminInvoiceSearchAggregateTest extends TestCase
         $this->assertSame($before, DB::table('invoices')->orderBy('id')->get()->map(static fn ($row) => (array) $row)->all());
     }
 
+    public static function unavailableSalesOwners(): iterable
+    {
+        yield 'deleted owner' => [999, []];
+        yield 'disabled owner' => [2, ['user_status' => 0]];
+        yield 'sales role removed' => [2, ['is_sale' => 0]];
+    }
+
+    #[DataProvider('unavailableSalesOwners')]
+    public function test_unavailable_sales_owner_displays_empty_without_losing_invoices_or_cent_totals(int $saleId, array $changes): void
+    {
+        if ($changes) DB::table('user')->where('id', 2)->update($changes);
+        DB::table('clients')->where('id', 8)->update(['sale_id' => $saleId]);
+        $this->invoice(1, ['subtotal' => '12.34']);
+        $this->invoice(2, ['subtotal' => '8.32']);
+        $before = DB::table('invoices')->orderBy('id')->get()->map(static fn ($row) => (array) $row)->all();
+        [$single] = $this->read(['key' => 'ID', 'value' => 1]);
+        $this->assertSame('', $single['data'][0]['sale_id']);
+        $this->assertSame(config('invoice_payment_status.Paid'), $single['data'][0]['status']);
+        $this->assertSame('12.34', $single['totalprice']);
+        [$page] = $this->read(['limit' => 1]);
+        $this->assertSame([2], array_column($page['data'], 'id'));
+        $this->assertSame('', $page['data'][0]['sale_id']);
+        $this->assertSame(2, $page['count']);
+        $this->assertSame('8.32', $page['price']);
+        $this->assertSame('20.66', $page['totalprice']);
+        $this->assertSame($saleId, DB::table('clients')->where('id', 8)->value('sale_id'));
+        $this->assertSame($before, DB::table('invoices')->orderBy('id')->get()->map(static fn ($row) => (array) $row)->all());
+    }
+
+    public static function unmappedInvoiceStatuses(): iterable
+    {
+        yield 'empty status' => [''];
+        yield 'historical status' => ['legacy_unknown'];
+    }
+
+    #[DataProvider('unmappedInvoiceStatuses')]
+    public function test_unmapped_status_keeps_original_value_and_current_sales_owner(string $status): void
+    {
+        $this->invoice(1, ['status' => $status, 'subtotal' => '12.34']);
+        $this->invoice(2, ['status' => 'Paid', 'subtotal' => '8.32']);
+        $before = DB::table('invoices')->orderBy('id')->get()->map(static fn ($row) => (array) $row)->all();
+        [$single] = $this->read(['key' => 'ID', 'value' => 1]);
+        $this->assertSame($status, $single['data'][0]['status']);
+        $this->assertSame('Seller', $single['data'][0]['sale_id']);
+        $this->assertSame('12.34', $single['price']);
+        // The existing filter requires a nonempty input; empty stored statuses
+        // remain readable by invoice ID without changing that validation.
+        if ($status !== '') {
+            [$filtered] = $this->read(['key' => 'status', 'value' => [$status]]);
+            $this->assertSame([1], array_column($filtered['data'], 'id'));
+            $this->assertSame(1, $filtered['count']);
+            $this->assertSame('12.34', $filtered['totalprice']);
+        }
+        [$known] = $this->read(['key' => 'ID', 'value' => 2]);
+        $this->assertSame(config('invoice_payment_status.Paid'), $known['data'][0]['status']);
+        $this->assertSame('Seller', $known['data'][0]['sale_id']);
+        $this->assertSame($before, DB::table('invoices')->orderBy('id')->get()->map(static fn ($row) => (array) $row)->all());
+    }
+
     public function test_signed_values_with_discarded_subcent_precision_keep_native_cursor_accumulation(): void
     {
         DB::statement('ALTER TABLE shd_invoices MODIFY subtotal DECIMAL(10,3) NOT NULL, MODIFY status VARCHAR(20) NOT NULL,

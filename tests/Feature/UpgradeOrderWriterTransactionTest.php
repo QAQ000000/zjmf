@@ -119,7 +119,6 @@ final class UpgradeOrderWriterTransactionTest extends TestCase
 
     private function rejectInsert(string $table): void
     {
-        DB::unprepared("CREATE TRIGGER reject_fixture_insert BEFORE INSERT ON shd_{$table}
-            BEGIN SELECT RAISE(ABORT, 'fixture insert rejected'); END");
+        $this->rejectDatabaseWrite('reject_fixture_insert', 'INSERT', 'shd_'.$table, 'fixture insert rejected');
     }
 }

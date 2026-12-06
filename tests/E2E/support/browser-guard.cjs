@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 function observe(context, origin) {
-    const violations = [], responses = [], tasks = [], pending = new Set(), expected = [];
+    const violations = [], responses = [], tasks = [], pending = new Set(), expected = [], businessSuccess = [];
     let step = 'startup';
     const pages = new Set();
     const inspectPage = page => {
@@ -24,7 +24,9 @@ function observe(context, origin) {
                 if (data && Object.hasOwn(data, 'status')) record.business = data.status;
             }
             responses.push(record);
-            const fails = record.http >= 400 || (Object.hasOwn(record, 'business') && ![200, '200', 'success', 'ok'].includes(record.business));
+            const accepted = record.http === 200 && businessSuccess.some(rule => rule.method === method
+                && rule.path === url.pathname && rule.statuses.includes(record.business));
+            const fails = record.http >= 400 || (Object.hasOwn(record, 'business') && ![200, '200', 'success', 'ok'].includes(record.business) && !accepted);
             if (!fails) return;
             const allowance = expected.find(rule => rule.remaining > 0 && rule.method === method && rule.path === url.pathname
                 && (rule.http === undefined || rule.http === record.http) && (rule.business === undefined || rule.business === record.business));
@@ -42,6 +44,7 @@ function observe(context, origin) {
             for (const entry of entries) if (entry.duration > 1000) violations.push({step, kind: 'longtask', ...entry});
         },
         expect(rule) {expected.push({...rule, remaining: rule.count ?? 1});},
+        acceptBusiness(rule) {businessSuccess.push(rule);},
         async install() {
             await context.addInitScript(() => {
                 window.__e2eLongTasks = [];

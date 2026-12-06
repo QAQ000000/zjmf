@@ -67,11 +67,11 @@ final class InvoiceSearch
                 }
             }
         })->withAttr("status", function ($value) use($invoice_payment_status) {
-            return $invoice_payment_status[$value];
+            return $invoice_payment_status[$value] ?? $value;
         })->withAttr("type", function ($value) use($type_arr) {
             return $type_arr[$value] ?? $value;
         })->withAttr("sale_id", function ($value) use($sale) {
-            return $sale[$value];
+            return $sale[$value] ?? "";
         })->where(function (\think\db\Query $query) use($param, $value) {
             foreach ($param as $v) {
                 $query->where($v, "like", "%{$value}%");
