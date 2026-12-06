@@ -338,7 +338,6 @@ class UserAffiliateController extends CommonController
 				$query->where("i.type", $param["type"]);
 			}
 		})->order($order, $sort)->select()->toArray();
-		$total = $this->getCommission($total, $ladder, $id);
 		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("i.id as invoiceid,i.is_aff,i.aff_commmission_bates_type,i.aff_commission,i.aff_commmission_bates,i.status,i.create_time,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,cu.prefix,cu.suffix,i.aff_sure_time,i.aff_commission,i.aff_commmission_bates,i.aff_commmission_bates_type,i.is_aff")->where("i.delete_time", 0)->where("i.status", "in", "Paid,Refunded")->where("c.id", "in", $uids)->where(function (\think\db\Query $query) use($param) {
 			if (!empty($param["keywords"])) {
 				$search_desc = $param["keywords"];
@@ -350,13 +349,18 @@ class UserAffiliateController extends CommonController
 				$query->where("i.type", $param["type"]);
 			}
 		})->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
-		$rows = $this->getCommission($rows, $ladder, $id);
+		$calculated = dealCommissionaff(array_merge($total, $rows), $ladder, $id);
+		$rows = $this->formatCommission(array_splice($calculated, count($total)));
+		$total = $this->formatCommission($calculated);
 		$rows = array_values($rows);
 		return jsons(["status" => 200, "data" => $rows, "msg" => lang("SUCCESS MESSAGE"), "total" => count($total)]);
 	}
 	public function getCommission($rows, $ladder, $id)
 	{
-		$rows = dealCommissionaff($rows, $ladder, $id);
+		return $this->formatCommission(dealCommissionaff($rows, $ladder, $id));
+	}
+	private function formatCommission($rows)
+	{
 		$delay = (int) configuration("affiliate_delay_commission") * 86400;
 		foreach ($rows as $k => $value) {
 			$rows[$k]["aff_type"] = "推荐链接";

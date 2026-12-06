@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Logic\AffiliateCommissionCalculator;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -17,8 +18,11 @@ final class AffiliateCommissionCalculationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        if (getenv('ZJMF_TEST_MYSQL') !== '1') {
+            $this->markTestSkipped('Run scripts/test-mysql57.sh with isolated MySQL 5.7.');
+        }
+        $this->assertIsolatedTestDatabase();
+        DB::connection()->setTablePrefix('shd_');
         $this->createTables();
 
         foreach ([
@@ -73,7 +77,7 @@ final class AffiliateCommissionCalculationTest extends TestCase
 
     public function test_commission_detail_keeps_the_product_label_and_link_separate(): void
     {
-        $calculator = app(\App\Services\Logic\AffiliateCommissionCalculator::class);
+        $calculator = app(AffiliateCommissionCalculator::class);
         $item = $calculator->itemDetail([
             'type' => 'renew', 'amount' => '100.00', 'name' => 'Compute <em>sample</em>',
             'domain' => 'test & fixture', 'hostid' => 41, 'uid' => 8, 'domainstatus' => 'Active',
@@ -206,8 +210,8 @@ final class AffiliateCommissionCalculationTest extends TestCase
 
         $rows = $project([$first, $second], [], self::REFERRER);
 
-        $this->assertSame([60, 100], DB::table('affiliates')->orderBy('id')->pluck('balance')->all());
-        $this->assertSame([40, 25], DB::table('invoices')->orderBy('id')->pluck('aff_commission')->all());
+        $this->assertSame(['60.00', '100.00'], DB::table('affiliates')->orderBy('id')->pluck('balance')->all());
+        $this->assertSame(['40.00', '25.00'], DB::table('invoices')->orderBy('id')->pluck('aff_commission')->all());
         $this->assertSame([1, 0], DB::table('accounts')->orderBy('id')->pluck('aff_refund')->all());
         $this->assertSame([0], DB::table('credit')->pluck('aff_refund')->all());
         $this->assertSame([101, 102], array_column($rows, 'invoiceid'));

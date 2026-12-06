@@ -260,9 +260,10 @@ class AffiliateController extends \cmf\controller\HomeBaseController
 			}
 		};
 		$total = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("i.id as invoiceid,i.is_aff,i.aff_commmission_bates_type,i.aff_commission,i.aff_commmission_bates,i.status,i.create_time,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,cu.prefix,cu.suffix,i.aff_sure_time,i.aff_commission,i.aff_commmission_bates,i.aff_commmission_bates_type,i.is_aff")->where("i.delete_time", 0)->where("i.status", "in", "Paid,Refunded")->where("c.id", "in", $uids)->where($filters)->select()->toArray();
-		$total = $this->getCommission($total, $ladder, $id);
 		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("o.id,i.id as invoiceid,i.is_aff,i.aff_commmission_bates_type,i.aff_commission,i.aff_commmission_bates,i.status,i.create_time,i.type,i.subtotal,i.paid_time,c.username,c.id as uid,cu.prefix,cu.suffix,i.aff_sure_time")->where("i.delete_time", 0)->where("i.status", "in", "Paid,Refunded")->where("c.id", "in", $uids)->where($filters)->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
-		$rows = $this->getCommission($rows, $ladder, $id);
+		$calculated = dealCommissionaff(array_merge($total, $rows), $ladder, $id);
+		$rows = $this->formatCommission(array_splice($calculated, count($total)));
+		$total = $this->formatCommission($calculated);
 		$rows = array_values($rows);
 		foreach ($rows as $k => $v) {
 			$rows[$k]["invoice_id"] = $v["invoiceid"];
@@ -279,7 +280,10 @@ class AffiliateController extends \cmf\controller\HomeBaseController
 	}
 	public function getCommission($rows, $ladder, $id)
 	{
-		$rows = dealCommissionaff($rows, $ladder, $id);
+		return $this->formatCommission(dealCommissionaff($rows, $ladder, $id));
+	}
+	private function formatCommission($rows)
+	{
 		foreach ($rows as $k => $value) {
 			if ($rows[$k]["is_aff"] == 1 || $value["paid_time"] + configuration("affiliate_delay_commission") * 24 * 60 * 60 <= time()) {
 			} else {

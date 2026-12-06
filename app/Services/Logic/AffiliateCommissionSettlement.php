@@ -282,10 +282,12 @@ final class AffiliateCommissionSettlement
         $audited = '0.00';
         $pending = $this->payableInvoices()->whereIn('i.uid', $buyerIds)->where('i.is_aff', 0)
             ->select('i.id', 'i.uid', 'i.subtotal', 'i.type', 'i.create_time');
-        foreach ($pending->lazyById(200, 'i.id', 'id') as $invoice) {
-            $row = $this->calculator->calculateInvoice($this->calculationRow($invoice), $ladder, $affUid);
-            $audited = bcadd($audited, $this->money($row['commission']), 2);
-        }
+        $pending->chunkById(200, function ($invoices) use ($ladder, $affUid, &$audited): void {
+            $rows = $invoices->map(fn (object $invoice): array => $this->calculationRow($invoice))->all();
+            foreach ($this->calculator->calculateRows($rows, $ladder, $affUid) as $row) {
+                $audited = bcadd($audited, $this->money($row['commission']), 2);
+            }
+        }, 'i.id', 'id');
 
         $purchases = $this->payableInvoices()->whereIn('i.uid', $buyerIds)
             ->join('orders as o', 'o.invoiceid', '=', 'i.id')->whereColumn('o.uid', 'i.uid')

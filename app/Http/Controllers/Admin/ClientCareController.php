@@ -108,23 +108,7 @@ class ClientCareController extends AdminBaseController
 	 */
 	public function createCare()
 	{
-		$groups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name")->where("hidden", 0)->select();
-		$groupsfilter = [];
-		foreach ($groups as $key => $group) {
-			$group = array_map(function ($v) {
-				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-			}, $group);
-			$products = \App\Support\ThinkDbBridge::name("products")->field("id,name")->where("gid", $group["id"])->select();
-			$productsfilter = [];
-			foreach ($products as $k => $product) {
-				$productsfilter[$k] = array_map(function ($v) {
-					return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-				}, $product);
-			}
-			$group["child"] = [];
-			$group["child"] = $productsfilter;
-			$groupsfilter[$key] = $group;
-		}
+		$groupsfilter = $this->careProducts();
 		$triggers = config("app.client_care_trigger");
 		$method = $this->method;
 		$emailtemplate = \App\Support\ThinkDbBridge::name("email_templates")->field("id,name")->where("name", "like", "%Care%")->select();
@@ -254,29 +238,37 @@ class ClientCareController extends AdminBaseController
 		foreach ($linkproducts as $linkproduct) {
 			array_push($link, $linkproduct["product_id"]);
 		}
-		$groups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name")->where("hidden", 0)->select();
-		$groupsfilter = [];
-		foreach ($groups as $key => $group) {
-			$group = array_map(function ($v) {
-				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-			}, $group);
-			$products = \App\Support\ThinkDbBridge::name("products")->field("id,name")->where("gid", $group["id"])->select();
-			$productsfilter = [];
-			foreach ($products as $k => $product) {
-				$productsfilter[$k] = array_map(function ($v) {
-					return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-				}, $product);
-			}
-			$group["child"] = [];
-			$group["child"] = $productsfilter;
-			$groupsfilter[$key] = $group;
-		}
+		$groupsfilter = $this->careProducts();
 		$triggers = config("app.client_care_trigger");
 		$method = $this->method;
 		$emailtemplate = \App\Support\ThinkDbBridge::name("email_templates")->field("id,name")->where("name", "like", "%Care%")->select();
 		$messagetmep = \App\Support\ThinkDbBridge::name("message_template")->field("id,title")->select();
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "care" => $care, "products" => $groupsfilter, "link_products" => $link, "triggers" => $triggers, "method" => $method, "email_template" => $emailtemplate, "message_template" => $messagetmep]);
 	}
+	private function careProducts(): array
+	{
+		$groups = ThinkDbBridge::name("product_groups")->field("id,name")->where("hidden", 0)->select()->toArray();
+		if (!$groups) {
+			return [];
+		}
+		$productsByGroup = [];
+		$products = ThinkDbBridge::name("products")->field("id,name,gid")->whereIn("gid", array_column($groups, "id"))->select();
+		foreach ($products as $product) {
+			$gid = $product["gid"];
+			unset($product["gid"]);
+			$productsByGroup[$gid][] = array_map(static function ($value) {
+				return is_string($value) ? htmlspecialchars_decode($value, ENT_QUOTES) : $value;
+			}, $product);
+		}
+		foreach ($groups as &$group) {
+			$group = array_map(static function ($value) {
+				return is_string($value) ? htmlspecialchars_decode($value, ENT_QUOTES) : $value;
+			}, $group);
+			$group["child"] = $productsByGroup[$group["id"]] ?? [];
+		}
+		return $groups;
+	}
+
 	/**
 	 * @title 编辑关怀条件页面提交
 	 * @description 接口说明:编辑关怀条件页面提交

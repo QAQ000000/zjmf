@@ -155,36 +155,45 @@ function getAffBycount($total, $id)
 {
 	$affiliates = \App\Support\ThinkDbBridge::name("affiliates_user_setting")->where("uid", $id)->find();
 	$affiliate_enabled = configuration("affiliate_enabled");
-	foreach ($total as $k => $value) {
-		if ($affiliate_enabled == 1) {
-			if ($value["type"] == "renew") {
-				unset($total[$k]);
-				continue;
-			} elseif ($value["type"] == "product") {
-				if (!isAffInvoiceProduct($value["invoiceid"])) {
-					unset($total[$k]);
-					continue;
-				}
-				$ordercount = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("clients c", "o.uid=c.id")->join("invoices i", "i.id=o.invoiceid")->field("o.id")->where("i.status", "in", "Paid,Refunded")->where("o.create_time", "<", $value["create_time"])->where("c.id", $value["uid"])->count();
-				if ($ordercount > 0) {
-					if ($affiliates["affiliate_is_reorder"] != 1) {
-						$commission = getCountByaff($value["id"], $value["type"], $value["uid"], $value["create_time"]);
-						if ($commission === false) {
-							unset($total[$k]);
-							continue;
-						}
-					}
-				}
-			} else {
-				unset($total[$k]);
-				continue;
-			}
-		} else {
-			unset($total[$k]);
-			continue;
-		}
+	if ($affiliate_enabled != 1) {
+		return 0;
 	}
-	return count($total);
+	$products = array_values(array_filter($total, static fn ($row) => $row["type"] === "product"));
+	if (!$products) {
+		return 0;
+	}
+	$checkReorder = ($affiliates["affiliate_is_reorder"] ?? null) != 1 && configuration("affiliate_is_reorder") != 1;
+	$count = 0;
+	foreach (array_chunk($products, 500) as $chunk) {
+		$targets = null;
+		foreach ($chunk as $row) {
+			$target = \Illuminate\Support\Facades\DB::query()->selectRaw(
+				'? as invoice_id, ? as uid, ? as create_time, ? as order_id',
+				[$row["invoiceid"], $row["uid"], $row["create_time"], $row["id"]]
+			);
+			$targets === null ? $targets = $target : $targets->unionAll($target);
+		}
+		$query = \Illuminate\Support\Facades\DB::query()->fromSub($targets, 'target')
+			->whereExists(static function ($query) {
+				$query->selectRaw('1')->from('invoice_items as ii')->join('host as h', 'h.id', '=', 'ii.rel_id')
+					->join('affiliates_products_setting as ps', 'ps.pid', '=', 'h.productid')
+					->whereColumn('ii.invoice_id', 'target.invoice_id')->where('ps.affiliate_enabled', '<>', 2);
+			});
+		if ($checkReorder) {
+			$query->where(static function ($query) {
+				$query->whereNotExists(static function ($query) {
+					$query->selectRaw('1')->from('orders as o')->join('clients as c', 'c.id', '=', 'o.uid')
+						->join('invoices as i', 'i.id', '=', 'o.invoiceid')->whereIn('i.status', ['Paid', 'Refunded'])
+						->whereColumn('o.create_time', '<', 'target.create_time')->whereColumn('c.id', 'target.uid');
+				})->orWhereNotExists(static function ($query) {
+					$query->selectRaw('1')->from('host as h')->join('products as p', 'p.id', '=', 'h.productid')
+						->whereColumn('h.orderid', 'target.order_id');
+				});
+			});
+		}
+		$count += $query->count();
+	}
+	return $count;
 }
 
 /**
@@ -231,18 +240,17 @@ function getCountByaff($oid, $type, $uid, $create_time)
 function getLadder($uid, $uids)
 {
 	$user = \App\Support\ThinkDbBridge::name("clients")->alias("c")->field("cu.suffix")->join("currencies cu", "cu.id = c.currency")->where("c.id", $uid)->find();
-	$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->join("currencies cu", "cu.id = c.currency")->field("i.id as invoiceid")->where("i.status", "=", "Paid")->whereTime("i.paid_time", "month")->where("c.id", "in", $uids)->select()->toArray();
-	$rows1 = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("invoice_items ii", "ii.invoice_id=i.id")->join("host h", "h.id=ii.rel_id")->join("clients c", "i.uid=c.id")->field("i.id,ii.amount")->where("i.status", "=", "Paid")->whereTime("i.paid_time", "month")->where("c.id", "in", $uids)->select()->toArray();
-	$sum = 0;
-	foreach ($rows1 as $key => $val) {
-		$sum = bcadd($sum, $val["amount"], 2);
-	}
-	foreach ($rows as $key => $val) {
-		$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_in,amount_out,refund")->where("invoice_id", $val["invoiceid"])->where("refund", ">", 0)->select()->toArray();
-		foreach ($accounts as $key1 => $val1) {
-			$sum = bcsub($sum, $val1["amount_out"], 2);
-		}
-	}
+	$buyers = is_array($uids) ? $uids : (($uids ?? '') === '' ? [] : explode(',', $uids));
+	$paid = \Illuminate\Support\Facades\DB::table('invoices as i')->join('clients as c', 'i.uid', '=', 'c.id')
+		->where('i.status', 'Paid')->where('i.paid_time', '>', strtotime(date('Y-m-01')))->whereIn('c.id', $buyers);
+	// Native amounts have two decimal places, so aggregation preserves the former per-row BC Math totals.
+	$amount = (clone $paid)->join('invoice_items as ii', 'ii.invoice_id', '=', 'i.id')
+		->join('host as h', 'h.id', '=', 'ii.rel_id')->sum('ii.amount');
+	// Currency existence applied only to the old refund invoice selection, not to its item total.
+	$refunds = \Illuminate\Support\Facades\DB::table('accounts')->where('refund', '>', 0)
+		->whereIn('invoice_id', (clone $paid)->join('currencies as cu', 'cu.id', '=', 'c.currency')->select('i.id'))
+		->sum('amount_out');
+	$sum = bcsub((string) $amount, (string) $refunds, 2);
 	$sale_ladder = \App\Support\ThinkDbBridge::name("affiliate_ladder")->field("id,turnover,bates")->where("turnover", "<=", $sum)->order("turnover", DESC)->find();
 	$sale_ladder1 = \App\Support\ThinkDbBridge::name("affiliate_ladder")->field("id,turnover,bates")->where("turnover", ">", $sum)->order("turnover", ASC)->find();
 	if (empty($sale_ladder)) {
@@ -251,8 +259,7 @@ function getLadder($uid, $uids)
 	if (empty($sale_ladder1)) {
 		$sale_ladder1 = ["id" => null, "turnover" => null, "bates" => null];
 	}
-	$data = ["total" => floatval($sum), "turnover" => $sale_ladder, "last" => $sale_ladder1, "suffix" => $user["suffix"]];
-	return $data;
+	return ["total" => floatval($sum), "turnover" => $sale_ladder, "last" => $sale_ladder1, "suffix" => $user["suffix"]];
 }
 
 function getids($uid)

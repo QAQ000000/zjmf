@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Logic\AffiliateCommissionSettlement;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -27,27 +28,35 @@ final class AffiliateCommissionMysqlConcurrencyTest extends TestCase
     {
         parent::setUp();
 
-        $socket = getenv('ZJMF_AFFILIATE_TEST_MYSQL_SOCKET');
-        if (! $socket) {
-            $this->markTestSkipped('Set ZJMF_AFFILIATE_TEST_MYSQL_SOCKET to opt in to the disposable MySQL concurrency tests.');
-        }
-        $socket = realpath($socket);
-        $this->assertIsString($socket);
-        $this->assertStringNotContainsString(';', $socket);
-        $this->assertSame('socket', filetype($socket));
+        if (getenv('ZJMF_TEST_MYSQL') === '1') {
+            $this->assertIsolatedTestDatabase();
+            $this->assertMatchesRegularExpression('/^zjmf_test_[a-f0-9]{24}$/D', DB::connection()->getDatabaseName());
+            $this->connection = array_replace(DB::connection()->getConfig(), ['prefix' => 'shd_', 'strict' => true, 'engine' => 'InnoDB']);
+            $this->admin = new PDO('mysql:host='.$this->connection['host'].';port='.$this->connection['port'].';charset=utf8mb4',
+                $this->connection['username'], $this->connection['password']);
+        } else {
+            $socket = getenv('ZJMF_AFFILIATE_TEST_MYSQL_SOCKET');
+            if (! $socket) {
+                $this->markTestSkipped('Run scripts/test-mysql57.sh with PROCESS permission, or set ZJMF_AFFILIATE_TEST_MYSQL_SOCKET to use a disposable Unix socket database.');
+            }
+            $socket = realpath($socket);
+            $this->assertIsString($socket);
+            $this->assertStringNotContainsString(';', $socket);
+            $this->assertSame('socket', filetype($socket));
 
-        $user = getenv('ZJMF_AFFILIATE_TEST_MYSQL_USER') ?: 'root';
-        $password = getenv('ZJMF_AFFILIATE_TEST_MYSQL_PASSWORD');
-        $password = $password === false ? '' : $password;
-        $this->admin = new PDO('mysql:unix_socket='.$socket.';charset=utf8mb4', $user, $password);
-        $database = 'zjmf_aff_test_'.bin2hex(random_bytes(8));
-        $this->admin->exec('CREATE DATABASE `'.$database.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-        $this->database = $database;
-        $this->connection = [
-            'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $database,
-            'username' => $user, 'password' => $password, 'charset' => 'utf8mb4',
-            'collation' => 'utf8mb4_unicode_ci', 'prefix' => 'shd_', 'strict' => true, 'engine' => 'InnoDB',
-        ];
+            $user = getenv('ZJMF_AFFILIATE_TEST_MYSQL_USER') ?: 'root';
+            $password = getenv('ZJMF_AFFILIATE_TEST_MYSQL_PASSWORD');
+            $password = $password === false ? '' : $password;
+            $this->admin = new PDO('mysql:unix_socket='.$socket.';charset=utf8mb4', $user, $password);
+            $database = 'zjmf_aff_test_'.bin2hex(random_bytes(8));
+            $this->admin->exec('CREATE DATABASE `'.$database.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+            $this->database = $database;
+            $this->connection = [
+                'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $database,
+                'username' => $user, 'password' => $password, 'charset' => 'utf8mb4',
+                'collation' => 'utf8mb4_unicode_ci', 'prefix' => 'shd_', 'strict' => true, 'engine' => 'InnoDB',
+            ];
+        }
         config(['database.default' => self::CONNECTION, 'database.connections.'.self::CONNECTION => $this->connection]);
         DB::statement('SET SESSION innodb_lock_wait_timeout = 5');
         $this->createTables();
@@ -74,8 +83,8 @@ final class AffiliateCommissionMysqlConcurrencyTest extends TestCase
             foreach ($this->workers as $worker) {
                 $worker->stop(0.2);
             }
+            DB::purge(self::CONNECTION);
             if ($this->database !== null) {
-                DB::purge(self::CONNECTION);
                 $this->admin->exec('DROP DATABASE `'.$this->database.'`');
             }
         } finally {
@@ -122,6 +131,27 @@ final class AffiliateCommissionMysqlConcurrencyTest extends TestCase
         $this->assertSame(1, DB::table('affiliates_withdraw')->count());
     }
 
+    public function test_concurrent_refund_reconciliation_serializes_and_deducts_each_ledger_once(): void
+    {
+        $this->publishInvoice(101, 100);
+        app(AffiliateCommissionSettlement::class)->confirmForAffiliate(7);
+        DB::table('accounts')->insert(['invoice_id' => 101, 'refund' => 1, 'amount_out' => '10.00']);
+        DB::table('credit')->insert(['relid' => 101, 'amount' => '-5.00', 'description' => 'Credit Removed from Invoice #101']);
+        [$first, $input] = $this->startWorker('refund_hold');
+        $held = $this->awaitEvent($first, 'held');
+        $this->assertSame('60.00', DB::table('affiliates')->value('balance'));
+        $this->assertSame(0, DB::table('accounts')->value('aff_refund'));
+        $second = $this->startBlockedWorker('refund', $held['thread']);
+        $this->releaseWorkers($input, $first, $second);
+
+        $this->assertSame('58.50', DB::table('affiliates')->value('balance'));
+        $this->assertSame('58.50', DB::table('affiliates')->value('sum'));
+        $this->assertSame('8.50', DB::table('invoices')->where('id', 101)->value('aff_commission'));
+        $this->assertSame(1, DB::table('invoices')->where('id', 101)->value('aff_commission_affiliate_id'));
+        $this->assertSame([1], DB::table('accounts')->pluck('aff_refund')->all());
+        $this->assertSame([1], DB::table('credit')->pluck('aff_refund')->all());
+    }
+
     private function holdOpenApiConfirmation(): array
     {
         $this->publishInvoice(101, 100);
@@ -159,7 +189,10 @@ final class AffiliateCommissionMysqlConcurrencyTest extends TestCase
         $input = new InputStream;
         $input->write(json_encode($this->connection, JSON_THROW_ON_ERROR)."\n");
         $worker = new Process([PHP_BINARY, base_path('tests/Fixtures/affiliate_commission_mysql_worker.php'), $mode], base_path(), [
-            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
+            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'mysql', 'DB_DATABASE' => $this->connection['database'],
+            'DB_HOST' => $this->connection['host'] ?? '127.0.0.1', 'DB_PORT' => (string) ($this->connection['port'] ?? '3306'),
+            'DB_SOCKET' => $this->connection['unix_socket'] ?? '', 'DB_PREFIX' => 'shd_',
+            'DB_USERNAME' => $this->connection['username'], 'DB_PASSWORD' => $this->connection['password'],
             'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array',
             'APP_KEY' => 'base64:'.base64_encode(str_repeat('k', 32)),
         ], $input, 25);

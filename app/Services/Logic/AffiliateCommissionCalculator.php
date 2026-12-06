@@ -16,6 +16,8 @@ class AffiliateCommissionCalculator
 
     private const RENEWAL_ITEMS = ['renew', 'promo', 'discount'];
 
+    private const BATCH_SIZE = 500;
+
     public function calculateRows(array $rows, array $ladder, int $affiliateUid, bool $withItems = false): array
     {
         if ($rows === []) {
@@ -25,8 +27,12 @@ class AffiliateCommissionCalculator
         $settings = $this->settings();
         $affiliate = $this->affiliateSettings($affiliateUid);
         $result = [];
-        foreach ($rows as $invoice) {
-            $result[] = $this->projectInvoice($invoice, $ladder, $settings, $affiliate, $withItems);
+        foreach (array_chunk($rows, self::BATCH_SIZE) as $chunk) {
+            $chunk = $this->purchaseTypes($chunk);
+            $batch = $this->batchInputs($chunk, $settings, $affiliate, $withItems);
+            foreach ($chunk as $invoice) {
+                $result[] = $this->projectInvoice($invoice, $ladder, $settings, $affiliate, $withItems, batch: $batch);
+            }
         }
 
         return $result;
@@ -37,10 +43,12 @@ class AffiliateCommissionCalculator
         return $this->projectInvoice($invoice, $ladder, $this->settings(), $this->affiliateSettings($affiliateUid), $withItems, $refundTotals);
     }
 
-    private function projectInvoice(array $invoice, array $ladder, array $settings, array $affiliate, bool $withItems, ?array $refundTotals = null): array
+    private function projectInvoice(array $invoice, array $ladder, array $settings, array $affiliate, bool $withItems, ?array $refundTotals = null, ?array $batch = null): array
     {
         $invoiceId = (int) ($invoice['invoiceid'] ?? 0);
-        $type = $this->purchaseType($invoice['type'] ?? '', (int) ($invoice['uid'] ?? 0), (int) ($invoice['create_time'] ?? 0), $invoiceId);
+        $type = $batch === null
+            ? $this->purchaseType($invoice['type'] ?? '', (int) ($invoice['uid'] ?? 0), (int) ($invoice['create_time'] ?? 0), $invoiceId)
+            : (string) ($invoice['type'] ?? '');
         $invoice['type'] = $type;
         $approved = ($invoice['is_aff'] ?? 0) == 1;
         $gross = '0.00';
@@ -54,7 +62,7 @@ class AffiliateCommissionCalculator
             $rate = $invoice['aff_commmission_bates'] ?? 0.0;
             $rateType = $invoice['aff_commmission_bates_type'] ?? 0;
             if ($withItems) {
-                $children = $this->projectApprovedItems($invoiceId, $type, $rateType, $ladder, $rate);
+                $children = $this->projectApprovedItems($invoiceId, $type, $rateType, $ladder, $rate, $batch);
             }
         } elseif (($settings['affiliate_enabled'] ?? 0) == 1 && isset(self::RULES[$type])) {
             $override = $this->rule($affiliate, $type);
@@ -62,10 +70,10 @@ class AffiliateCommissionCalculator
                 [$rate, $rateType] = $override;
                 $gross = $this->roundMoney($this->commission($invoice['subtotal'] ?? 0, $rate, $rateType, $ladder));
                 if ($withItems) {
-                    $children = $this->invoiceDetails($invoiceId, $this->itemTypes($type), $rateType, $ladder, $rate);
+                    $children = $this->projectItems($invoiceId, $this->itemTypes($type), $rateType, $ladder, $rate, $batch);
                 }
             } else {
-                $result = $this->calculateProductItems($invoiceId, $type, $ladder, $settings, $withItems);
+                $result = $this->calculateProductItems($invoiceId, $type, $ladder, $settings, $withItems, $batch);
                 if ($result !== false) {
                     $gross = $this->roundMoney($result['sum']);
                     $rate = $result['bates'] ?? 0.0;
@@ -76,16 +84,16 @@ class AffiliateCommissionCalculator
                 }
             }
         } elseif ($withItems && ($settings['affiliate_enabled'] ?? 0) != 1) {
-            $children = $this->invoiceDetails(
+            $children = $this->projectItems(
                 $invoiceId, [...self::RENEWAL_ITEMS, 'host', 'setup'],
-                $affiliate['affiliate_renew_type'] ?? null, $ladder, $affiliate['affiliate_renew'] ?? null
+                $affiliate['affiliate_renew_type'] ?? null, $ladder, $affiliate['affiliate_renew'] ?? null, $batch
             );
         }
 
         if ($approved || $rateType !== 0) {
-            $refund = $refundTotals ?? $this->refundTotals($invoiceId);
+            $refund = $refundTotals ?? ($batch === null ? $this->refundTotals($invoiceId) : $batch['refunds'][$invoiceId]['all']);
             // Posted commission already reflects refunds marked as reconciled.
-            $pending = $approved ? $this->refundTotals($invoiceId, pendingOnly: true) : $refund;
+            $pending = ! $approved ? $refund : ($batch === null ? $this->refundTotals($invoiceId, pendingOnly: true) : $batch['refunds'][$invoiceId]['pending']);
             $reduction = $approved
                 ? $this->pendingRefundAmount($refund, $pending['refunded'], $pending['removedCredit'], $gross, $rate, $rateType)
                 : $this->refundAmount($refund['refunded'], $refund['removedCredit'], $gross, $rate, $rateType);
@@ -135,15 +143,15 @@ class AffiliateCommissionCalculator
         return $result;
     }
 
-    private function calculateProductItems(int $invoiceId, string $type, array $ladder, array $settings, bool $withItems): array|false
+    private function calculateProductItems(int $invoiceId, string $type, array $ladder, array $settings, bool $withItems, ?array $batch = null): array|false
     {
         if (! isset(self::RULES[$type])) {
             return false;
         }
 
-        $items = $this->invoiceItems($invoiceId, $this->itemTypes($type));
+        $items = $this->invoiceItems($invoiceId, $this->itemTypes($type), $batch);
         $productIds = array_unique(array_column($items, 'id'));
-        $products = DB::table('affiliates_products_setting')->whereIn('pid', $productIds)->get()->keyBy('pid');
+        $products = $batch === null ? DB::table('affiliates_products_setting')->whereIn('pid', $productIds)->get()->keyBy('pid') : $batch['products'];
         $systemRule = $this->rule($settings, $type);
         $sum = 0;
         $firstRate = $firstType = null;
@@ -188,7 +196,12 @@ class AffiliateCommissionCalculator
     {
         $types = is_string($types) ? explode(',', $types) : ($types ?? []);
 
-        return array_map(fn (array $item): array => $this->itemDetail($item, $rateType, $ladder, $rate, false), $this->invoiceItems($invoiceId, $types));
+        return $this->projectItems($invoiceId, $types, $rateType, $ladder, $rate);
+    }
+
+    private function projectItems(int $invoiceId, array $types, mixed $rateType, array $ladder, mixed $rate, ?array $batch = null): array
+    {
+        return array_map(fn (array $item): array => $this->itemDetail($item, $rateType, $ladder, $rate, false), $this->invoiceItems($invoiceId, $types, $batch));
     }
 
     public function itemDetail(array $item, mixed $rateType, array $ladder, mixed $rate, bool $labelDiscounts = true, bool $preferSnapshot = false): array
@@ -204,9 +217,9 @@ class AffiliateCommissionCalculator
         return $this->formatItem($item, $rateType, $rate, $amount, $labelDiscounts);
     }
 
-    private function projectApprovedItems(int $invoiceId, string $type, mixed $rateType, array $ladder, mixed $rate): array
+    private function projectApprovedItems(int $invoiceId, string $type, mixed $rateType, array $ladder, mixed $rate, ?array $batch = null): array
     {
-        return array_map(fn (array $item): array => $this->itemDetail($item, $rateType, $ladder, $rate, preferSnapshot: true), $this->invoiceItems($invoiceId, $this->itemTypes($type)));
+        return array_map(fn (array $item): array => $this->itemDetail($item, $rateType, $ladder, $rate, preferSnapshot: true), $this->invoiceItems($invoiceId, $this->itemTypes($type), $batch));
     }
 
     private function formatItem(array $item, mixed $rateType, mixed $rate, string $amount, bool $labelDiscounts): array
@@ -222,7 +235,7 @@ class AffiliateCommissionCalculator
         $type = $item['type'];
         $hostId = (int) ($item['hostid'] ?? 0);
         $uid = (int) ($item['uid'] ?? 0);
-        $isProduct = !isset($labels[$type]) || in_array($type, ['host', 'renew'], true);
+        $isProduct = ! isset($labels[$type]) || in_array($type, ['host', 'renew'], true);
         $item['names_label'] = $isProduct ? $item['name'].'('.$item['domain'].')' : $labels[$type];
         $item['names_prefix'] = $type === 'renew' ? $labels['renew'].'-' : '';
         $item['names_link'] = $isProduct && $hostId > 0 && $uid > 0 ? ['hostid' => $hostId, 'uid' => $uid] : null;
@@ -233,21 +246,126 @@ class AffiliateCommissionCalculator
         return $item;
     }
 
-    private function invoiceItems(int $invoiceId, array $types): array
+    private function invoiceItems(int $invoiceId, array $types, ?array $batch = null): array
     {
         if ($invoiceId <= 0 || $types === []) {
             return [];
         }
 
-        return DB::table('host as h')->join('products as p', 'h.productid', '=', 'p.id')
+        if ($batch !== null) {
+            $group = $types === self::RENEWAL_ITEMS ? 'renew' : ($types === self::PURCHASE_ITEMS ? 'purchase' : 'all');
+
+            return $batch['items'][$invoiceId][$group] ?? [];
+        }
+
+        return $this->loadInvoiceItems([$invoiceId], $types);
+    }
+
+    private function loadInvoiceItems(array $invoiceIds, array $types, bool $groupTypes = false): array
+    {
+        $query = DB::table('host as h')->join('products as p', 'h.productid', '=', 'p.id')
             ->join('invoice_items as ii', 'ii.rel_id', '=', 'h.id')
-            ->where('ii.invoice_id', $invoiceId)->whereIn('ii.type', $types)
+            ->whereIn('ii.invoice_id', $invoiceIds)->whereIn('ii.type', $types)
             ->orderBy('h.id')->orderBy('ii.id')
-            ->get([
+            ->select([
                 'h.domainstatus', 'h.domain', 'p.id', 'h.id as hostid', 'h.uid', 'p.name', 'ii.type', 'ii.amount',
                 'ii.invoice_id', 'ii.id as inid', 'ii.aff_sure_time', 'ii.aff_commission', 'ii.aff_commmission_bates',
                 'ii.aff_commmission_bates_type', 'ii.is_aff',
-            ])->map(static fn (object $item): array => (array) $item)->all();
+            ]);
+        if ($groupTypes) {
+            // Let the column's database collation classify legacy item types.
+            $type = $query->getGrammar()->wrap('ii.type');
+            $query->selectRaw("$type IN ('host','setup','promo','discount') AS batch_purchase, $type IN ('renew','promo','discount') AS batch_renew");
+        }
+
+        return $query->get()->map(static fn (object $item): array => (array) $item)->all();
+    }
+
+    private function batchInputs(array $rows, array $settings, array $affiliate, bool $withItems): array
+    {
+        $itemIds = $productInvoices = $refundIds = [];
+        $refunds = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['invoiceid'] ?? 0);
+            $type = $row['type'] ?? '';
+            $approved = ($row['is_aff'] ?? 0) == 1;
+            $enabled = ($settings['affiliate_enabled'] ?? 0) == 1;
+            $productRule = ! $approved && $enabled && isset(self::RULES[$type]) && $this->rule($affiliate, $type) === null;
+            $needsItems = $productRule || ($withItems && ($approved ? $this->itemTypes($type) !== [] : (! $enabled || isset(self::RULES[$type]))));
+            if ($id > 0 && $needsItems) {
+                $itemIds[$id] = $id;
+            }
+            if ($productRule) {
+                $productInvoices[$id] = true;
+            }
+            $refunds[$id] = ['all' => ['refunded' => '0.00', 'removedCredit' => '0.00'], 'pending' => ['refunded' => '0.00', 'removedCredit' => '0.00']];
+            if ($id > 0 && ($approved || ($enabled && isset(self::RULES[$type])))) {
+                $refundIds[$id] = $id;
+            }
+        }
+
+        $items = $products = $productIds = [];
+        if ($itemIds !== []) {
+            foreach ($this->loadInvoiceItems(array_values($itemIds), [...self::RENEWAL_ITEMS, 'host', 'setup'], true) as $item) {
+                $purchase = $item['batch_purchase'];
+                $renew = $item['batch_renew'];
+                unset($item['batch_purchase'], $item['batch_renew']);
+                $items[$item['invoice_id']]['all'][] = $item;
+                if ($purchase) {
+                    $items[$item['invoice_id']]['purchase'][] = $item;
+                }
+                if ($renew) {
+                    $items[$item['invoice_id']]['renew'][] = $item;
+                }
+                if (isset($productInvoices[$item['invoice_id']])) {
+                    $productIds[$item['id']] = $item['id'];
+                }
+            }
+        }
+        if ($productIds !== []) {
+            $products = DB::table('affiliates_products_setting')->whereIn('pid', array_values($productIds))->get()->keyBy('pid')->all();
+        }
+
+        if ($refundIds !== []) {
+            foreach ([['accounts', 'invoice_id', 'amount_out', 'refunded'], ['credit', 'relid', 'amount', 'removedCredit']] as [$table, $id, $amount, $field]) {
+                $query = DB::table($table)->whereIn($id, array_values($refundIds));
+                $table === 'accounts' ? $query->where('refund', '>', 0) : $query->where('description', 'like', '%Removed%');
+                foreach ($query->select($id)->selectRaw("SUM($amount) AS total, SUM(CASE WHEN aff_refund = 0 THEN $amount ELSE 0 END) AS pending")->groupBy($id)->get() as $row) {
+                    $refunds[$row->$id]['all'][$field] = $this->roundMoney($this->decimal($row->total));
+                    $refunds[$row->$id]['pending'][$field] = $this->roundMoney($this->decimal($row->pending));
+                }
+            }
+        }
+
+        return compact('items', 'products', 'refunds');
+    }
+
+    private function purchaseTypes(array $rows): array
+    {
+        $targets = null;
+        foreach ($rows as $key => $row) {
+            if (($row['type'] ?? '') === 'product') {
+                $target = DB::query()->selectRaw('? AS row_key, ? AS buyer_uid, ? AS created_at, ? AS invoice_id', [
+                    $key, (int) ($row['uid'] ?? 0), (int) ($row['create_time'] ?? 0), (int) ($row['invoiceid'] ?? 0),
+                ]);
+                $targets = $targets === null ? $target : $targets->unionAll($target);
+            }
+        }
+        if ($targets === null) {
+            return $rows;
+        }
+        // Keep each row's timestamp and excluded invoice without loading a buyer's full order history.
+        $prior = DB::query()->fromSub($targets, 'target')->select('target.row_key')->whereExists(function ($query): void {
+            $query->selectRaw('1')->from('orders as o')->join('clients as c', 'o.uid', '=', 'c.id')
+                ->join('invoices as i', 'i.id', '=', 'o.invoiceid')->whereIn('i.status', ['Paid', 'Refunded'])
+                ->whereColumn('o.create_time', '<', 'target.created_at')->whereColumn('i.id', '<>', 'target.invoice_id')
+                ->whereColumn('c.id', 'target.buyer_uid');
+        })->pluck('row_key');
+        foreach ($prior as $key) {
+            $rows[$key]['type'] = 'product2';
+        }
+
+        return $rows;
     }
 
     private function itemTypes(string $type): array

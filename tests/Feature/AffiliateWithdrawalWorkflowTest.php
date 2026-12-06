@@ -17,8 +17,7 @@ class AffiliateWithdrawalWorkflowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         $this->assertSame('sync', config('queue.default'));
@@ -164,7 +163,7 @@ class AffiliateWithdrawalWorkflowTest extends TestCase
     public function test_php_errors_after_the_balance_update_also_roll_back(string $url): void
     {
         DB::connection()->beforeExecuting(function ($query) {
-            if (str_starts_with($query, 'insert into "affiliates_withdraw"')) {
+            if (preg_match('/^insert into [`"]affiliates_withdraw[`"]/', $query) === 1) {
                 throw new \Error('Synthetic withdrawal PHP failure');
             }
         });
@@ -304,8 +303,8 @@ class AffiliateWithdrawalWorkflowTest extends TestCase
     private function failInsert(string $table): void
     {
         $table = DB::getTablePrefix().$table;
-        DB::unprepared('CREATE TRIGGER synthetic_withdraw_failure BEFORE INSERT ON "'.$table.'" '
-            .'BEGIN SELECT RAISE(ABORT, \'Synthetic withdrawal insert failure\'); END');
+        $this->rejectDatabaseWrite('synthetic_withdraw_failure', 'INSERT', $table,
+            'Synthetic withdrawal insert failure');
     }
 
     private function assertBalances(float $balance, float $withdrawing): void

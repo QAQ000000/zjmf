@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Services\Logic\Menu;
 use App\Services\Theme\ThemeSelection;
 use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
 
 class MenusController extends AdminBaseController
 {
@@ -27,14 +28,16 @@ class MenusController extends AdminBaseController
 	{
 		$param = $this->request->param();
 		return $this->tryCatch(function () use($param) {
-			$model = \App\Support\ThinkDbBridge::name($this->menu_table)->select()->toArray();
-			if (count($model) == 0) {
-				return [];
+			$menu_id = $param["menu_id"] ?? 0;
+			$query = ThinkDbBridge::name($this->menu_table);
+			$menu = $menu_id ? $query->where("id", $menu_id)->find() : $query->find();
+			if ($menu !== null && $menu_id && !array_key_exists($menu_id, [$menu["id"] => true])) {
+				$menu = null;
 			}
-			$models = array_column($model, null, "id");
-			$menu_id = ($param["menu_id"] ?? 0) ?: key($models);
-			$menu = $models[$menu_id] ?? null;
 			if ($menu === null) {
+				if (!$menu_id || ThinkDbBridge::name($this->menu_table)->field("id")->find() === null) {
+					return [];
+				}
 				throw new \think\Exception("导航不存在");
 			}
 			$menu = $this->setCnName([$menu])[0];
@@ -72,11 +75,12 @@ class MenusController extends AdminBaseController
 				$model->where("type", $param["nav_type"]);
 			}
 			$active_menu = array_filter(\App\Support\ThinkDbBridge::name("menu_active")->column("menuid"));
-			\App\Support\ThinkDbBridge::name($this->menu_table)->whereNotIn("id", $active_menu)->update(["sort" => 0]);
-			\App\Support\ThinkDbBridge::name($this->menu_table)->whereIn("id", $active_menu)->update(["sort" => 1]);
-			$model = $model->page(max(1, (int) ($param["page"] ?? 1)), $this->getLimit())->order(["sort" => "desc", "id" => "desc"])->select()->toArray();
+			if ($active_menu !== []) {
+				$model->orderRaw("CASE WHEN id IN (" . implode(",", array_map("intval", $active_menu)) . ") THEN 1 ELSE 0 END DESC");
+			}
+			$model = $model->page(max(1, (int) ($param["page"] ?? 1)), $this->getLimit())->order("id", "desc")->select()->toArray();
 			$model = array_map(function ($v) use($active_menu) {
-				$v["is_active"] = in_array($v["id"], $active_menu) ? 1 : 0;
+				$v["sort"] = $v["is_active"] = in_array($v["id"], $active_menu) ? 1 : 0;
 				return $v;
 			}, $model);
 			return ["count" => $count, "list" => $this->setCnName($model)];
@@ -778,14 +782,9 @@ class MenusController extends AdminBaseController
 		}
 		return $this->getTree($result);
 	}
-	/**
-	 * @title 组装web数据
-	 * @param $model
-	 * @param $data
-	 * @return array
-	 */
 	private function webPackData($model, $data)
 	{
+		$catalogue = $this->webCatalogue($model, $data);
 		$result = [];
 		foreach ($model as $val) {
 			if (!isset($data[$val["id"]])) {
@@ -793,10 +792,15 @@ class MenusController extends AdminBaseController
 			}
 			switch ($val["nav_type"]) {
 				case 1:
-					$val["son"] = $this->getTopGroupData($val);
+					$val["son"] = [];
+					foreach ($catalogue["first"][$catalogue["keys"][$val["id"]]] ?? [] as $first) {
+						$groups = array_filter($catalogue["groups"]["top"] ?? [], static fn ($group) => $group["gid"] == $first["id"]);
+						$val["son"][] = ["id" => "0-" . $first["id"], "name" => $first["name"], "nav_type_name" => "一级分组", "is_display" => 1,
+							"son" => $this->getGroupsData($groups, $catalogue["products"], true)];
+					}
 					break;
 				case 2:
-					$val["son"] = $this->getProductGroups($val);
+					$val["son"] = $this->getGroupsData($catalogue["groups"][$catalogue["keys"][$val["id"]]] ?? [], $catalogue["products"]);
 					break;
 			}
 			$val["nav_type_name"] = $this->webNavType[$val["nav_type"]] ?? "其他";
@@ -804,69 +808,65 @@ class MenusController extends AdminBaseController
 		}
 		return $this->getTree($result);
 	}
-	private function getTopGroupData($data)
+	private function webCatalogue(array $model, array $data): array
 	{
-		$data["custom"] = $data["custom"] ?? "all";
-		if ($data["custom"] == "all") {
-			$data["relid"] = \App\Support\ThinkDbBridge::name("product_first_groups")->order("order", "desc")->column("id");
+		$firstSelections = $groupSelections = $keys = [];
+		foreach ($model as $node) {
+			if (!isset($data[$node["id"]])) {
+				continue;
+			}
+			$where = ($node["custom"] ?? "all") == "all" ? null : ["id", $this->parseIds($node["relid"] ?? [])];
+			$keys[$node["id"]] = json_encode($where);
+			if ($node["nav_type"] === 1) {
+				$firstSelections[json_encode($where)] = $where;
+			} elseif ($node["nav_type"] === 2) {
+				$groupSelections[json_encode($where)] = $where;
+			}
 		}
-		$data["relid"] = $this->parseIds($data["relid"] ?? []);
-		$first_group = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id, name, order")->whereIn("id", $data["relid"])->select();
+		$first = $this->webCatalogueRows("product_first_groups", $firstSelections, ["id", "name", "order"]);
+		$parentIds = array_unique(array_column(array_merge(...array_values($first)), "id"));
+		if ($parentIds !== []) {
+			$groupSelections["top"] = ["gid", $parentIds];
+		}
+		$groups = $this->webCatalogueRows("product_groups", $groupSelections, ["id", "gid", "name"]);
+		$groupIds = array_unique(array_column(array_merge(...array_values($groups)), "id"));
+		$products = $groupIds === [] ? [] : DB::table("products")->whereIn("gid", $groupIds)
+			->get(["id", "gid", "name", "type"])->groupBy("gid")->all();
+		return ["first" => $first, "groups" => $groups, "products" => $products, "keys" => $keys];
+	}
+	private function webCatalogueRows(string $table, array $selections, array $fields): array
+	{
+		$batch = null;
+		foreach ($selections as $key => $where) {
+			$query = DB::table($table)->select($fields)->selectRaw("? AS nav_selection", [$key]);
+			if ($where !== null) {
+				$query->whereIn($where[0], $where[1]);
+			}
+			// Keep each distinct selection's native row order, including MyISAM ID ranges.
+			$batch = $batch === null ? $query : $batch->unionAll($query);
+		}
 		$result = [];
-		foreach ($first_group as $k => $v) {
-			$result_val = ["id" => "0-" . $v["id"], "name" => $v["name"], "nav_type_name" => "一级分组", "is_display" => 1, "son" => $this->getGroupsData([["gid", "=", $v["id"]]], true)];
-			$result[] = $result_val;
+		foreach ($batch?->get() ?? [] as $row) {
+			$key = $row->nav_selection;
+			unset($row->nav_selection);
+			$result[$key][] = (array) $row;
 		}
 		return $result;
 	}
-	private function getProductGroups($data)
+	private function getGroupsData(array $groups, array $products, bool $url = false)
 	{
-		$data["custom"] = $data["custom"] ?? "all";
-		if ($data["custom"] == "all") {
-			$data["relid"] = \App\Support\ThinkDbBridge::name("product_groups")->order("order", "desc")->column("id");
-		}
-		$data["relid"] = $this->parseIds($data["relid"] ?? []);
-		return $this->getGroupsData([["id", "in", $data["relid"]]]);
-	}
-	/**
-	 * 获取商品分组
-	 */
-	private function getGroupsData($where, $url = false)
-	{
-		$data = \App\Support\ThinkDbBridge::name("product_groups")->where($where)->select();
-		$result = [];
-		foreach ($data as $k => $v) {
-			$result_val = ["id" => $v["gid"] . "-" . $v["id"], "name" => $v["name"], "nav_type_name" => "商品分组", "is_display" => 1];
-			$son = $this->getProductData([["gid", "=", $v["id"]]], $url);
+		return array_values(array_map(static function ($group) use ($products, $url): array {
+			$node = ["id" => $group["gid"] . "-" . $group["id"], "name" => $group["name"], "nav_type_name" => "商品分组", "is_display" => 1];
+			$children = $products[$group["id"]] ?? collect();
 			if ($url) {
-				$result_val["url"] = $son["web_url"];
+				$template = config("product_type_web_tpl", [])[$children->first()->type ?? ""] ?? "";
+				$node["url"] = $template . ($template ? ".html" : "");
+			} else {
+				$node["son"] = $children->map(static fn ($product) => ["id" => "0-" . $product->gid . "-" . $product->id,
+					"name" => $product->name, "nav_type_name" => "商品", "is_display" => 1, "son" => []])->all();
 			}
-			if (!$url) {
-				$result_val["son"] = $son;
-			}
-			$result[] = $result_val;
-		}
-		return $result;
-	}
-	/**
-	 * 获取商品
-	 */
-	private function getProductData($where, $url)
-	{
-		$data = \App\Support\ThinkDbBridge::name("products")->where($where);
-		if ($url) {
-			$result = $data->find() ?? [];
-			$result["web_url"] = config("product_type_web_tpl", [])[$result["type"] ?? ""] ?? "";
-			$result["web_url"] .= $result["web_url"] ? ".html" : "";
-			return $result;
-		}
-		$result = $data->select();
-		$arr = [];
-		foreach ($result as $k => $v) {
-			$result_val = ["id" => "0-" . $v["gid"] . "-" . $v["id"], "name" => $v["name"], "nav_type_name" => "商品", "is_display" => 1, "son" => []];
-			$arr[] = $result_val;
-		}
-		return $arr;
+			return $node;
+		}, $groups));
 	}
 	private function decodeArray($value): array
 	{

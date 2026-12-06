@@ -13,8 +13,7 @@ final class AdminNavigationManagementTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         DB::connection()->setTablePrefix('shd_');
         config(['app.key' => 'base64:'.base64_encode(str_repeat('n', 32))]);
         $this->createTables();

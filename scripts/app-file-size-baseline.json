@@ -2,7 +2,7 @@
     "source_commit": "abc302d3cc60ae5dc695a89871ee12a3f8b28b13",
     "limit": 600,
     "files": {
-        "app/Http/Controllers/Admin/AffiliateController.php": 924,
+        "app/Http/Controllers/Admin/AffiliateController.php": 891,
         "app/Http/Controllers/Admin/AgentController.php": 1614,
         "app/Http/Controllers/Admin/ClientsServicesController.php": 1569,
         "app/Http/Controllers/Admin/ConfigMessageController.php": 1262,

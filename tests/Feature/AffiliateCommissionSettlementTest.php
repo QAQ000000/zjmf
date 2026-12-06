@@ -26,8 +26,7 @@ class AffiliateCommissionSettlementTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         DB::connection()->setTablePrefix('shd_');
@@ -277,8 +276,8 @@ class AffiliateCommissionSettlementTest extends TestCase
         $this->seedInvoice(202, 17, 20);
         DB::table('accounts')->insert(['id' => 1, 'invoice_id' => 201, 'amount_out' => 30, 'refund' => 1]);
         $table = DB::getTablePrefix().'affiliates';
-        DB::unprepared('CREATE TRIGGER synthetic_settlement_failure BEFORE UPDATE OF balance ON "'.$table.'" '
-            .'BEGIN SELECT RAISE(ABORT, \'Synthetic settlement write failure\'); END');
+        $this->rejectDatabaseWrite('synthetic_settlement_failure', 'UPDATE OF balance', $table,
+            'Synthetic settlement write failure');
 
         $failure = null;
         try {
@@ -312,8 +311,8 @@ class AffiliateCommissionSettlementTest extends TestCase
         DB::table('accounts')->insert(['id' => 1, 'invoice_id' => 201, 'amount_out' => 30, 'refund' => 1]);
 
         $table = DB::getTablePrefix().'accounts';
-        DB::unprepared('CREATE TRIGGER synthetic_refund_failure BEFORE UPDATE OF aff_refund ON "'.$table.'" '
-            .'BEGIN SELECT RAISE(ABORT, \'Synthetic refund marker failure\'); END');
+        $this->rejectDatabaseWrite('synthetic_refund_failure', 'UPDATE OF aff_refund', $table,
+            'Synthetic refund marker failure');
         $failure = null;
         try {
             $settlement->reconcileRefunds(201);
@@ -422,8 +421,8 @@ class AffiliateCommissionSettlementTest extends TestCase
     {
         $this->seedPaidCombination();
         $this->prepareAdminRefund();
-        DB::unprepared("CREATE TRIGGER reject_second_combined_allocation BEFORE INSERT ON shd_accounts
-            WHEN NEW.delete_time = 1 AND NEW.invoice_id = 201 BEGIN SELECT RAISE(ABORT, 'Synthetic allocation failure'); END");
+        $this->rejectDatabaseWrite('reject_second_combined_allocation', 'INSERT', 'shd_accounts',
+            'Synthetic allocation failure', 'NEW.delete_time = 1 AND NEW.invoice_id = 201');
 
         $this->refundCombinationReceipt(1, '50.00')->assertJsonPath('status', 400);
 
@@ -590,7 +589,7 @@ class AffiliateCommissionSettlementTest extends TestCase
             $table->string('type')->default('product');
             $table->decimal('subtotal', 12, 2)->default(0);
             $table->string('payment')->default('synthetic-gateway');
-            foreach (['create_time', 'paid_time', 'delete_time', 'use_credit_limit', 'invoice_id', 'aff_commission_affiliate_id'] as $field) {
+            foreach (['create_time', 'paid_time', 'delete_time', 'is_delete', 'use_credit_limit', 'invoice_id', 'aff_commission_affiliate_id'] as $field) {
                 $table->integer($field)->default(0);
             }
             $this->commissionColumns($table);
