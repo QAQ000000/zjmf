@@ -19,9 +19,11 @@ final class AdminSearchScopeWorkflowTest extends TestCase
             'configuration', 'user', 'clients', 'certifi_company', 'certifi_person', 'certifi_log',
             'wechat_user', 'client_groups', 'host',
         ]);
-        DB::connection()->getPdo()->sqliteCreateFunction('substring_index', static function ($value, $delimiter, $count) {
-            return $delimiter === '' ? '' : implode($delimiter, array_slice(explode($delimiter, (string) $value), 0, $count));
-        }, 3);
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('substring_index', static function ($value, $delimiter, $count) {
+                return $delimiter === '' ? '' : implode($delimiter, array_slice(explode($delimiter, (string) $value), 0, $count));
+            }, 3);
+        }
         DB::table('user')->insert(['id' => 1, 'user_status' => 1]);
         for ($id = 1; $id <= 3; $id++) {
             DB::table('clients')->insert([

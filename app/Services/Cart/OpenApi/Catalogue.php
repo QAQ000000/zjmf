@@ -37,16 +37,10 @@ final class Catalogue
                 $query->where("id", $fgid);
             }
         })->order("order", "asc")->order("id", "asc")->select()->toArray();
+        $fgs = $this->groupTree($fgs, $group_id);
         foreach ($fgs as &$fg) {
-            $fg["fields"] = \App\Support\ThinkDbBridge::name("product_first_groups_customfields")->field("name,value")->where("relid", $fg["id"])->select()->toArray();
-            $gs = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name,headline,tagline")->where("hidden", 0)->where("order_frm_tpl", "<>", "uuid")->where(function (\think\db\Query $query) use($fg, $group_id) {
-                $query->where("gid", $fg["id"]);
-                if (isset($group_id)) {
-                    $query->where("id", $group_id);
-                }
-            })->order("order", "asc")->select()->toArray();
+            $gs = $fg["group"];
             foreach ($gs as &$g) {
-                $g["fields"] = \App\Support\ThinkDbBridge::name("product_groups_customfields")->field("name,value")->where("relid", $g["id"])->select()->toArray();
                 $tmp = array_filter($lists, function ($v) use($g) {
                     if ($v["gid"] != $g["id"]) {
                         return false;
@@ -111,16 +105,10 @@ final class Catalogue
                 $query->where("id", $param["fgid"]);
             }
         })->order("order", "asc")->order("id", "asc")->select()->toArray();
+        $fgs = $this->groupTree($fgs, $param["gid"] ?? null, true);
         foreach ($fgs as &$fg) {
-            $fg["fields"] = \App\Support\ThinkDbBridge::name("product_first_groups_customfields")->field("name,value")->where("relid", $fg["id"])->select()->toArray();
-            $gs = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name,headline,tagline,order,gid,order_frm_tpl,tpl_type")->where("hidden", 0)->where("order_frm_tpl", "<>", "uuid")->where(function (\think\db\Query $query) use($fg, $param) {
-                $query->where("gid", $fg["id"]);
-                if (isset($param["gid"])) {
-                    $query->where("id", $param["gid"]);
-                }
-            })->order("order", "asc")->select()->toArray();
+            $gs = $fg["group"];
             foreach ($gs as &$g) {
-                $g["fields"] = \App\Support\ThinkDbBridge::name("product_groups_customfields")->field("name,value")->where("relid", $g["id"])->select()->toArray();
                 $tmp = array_filter($lists, function ($v) use($g) {
                     if ($v["gid"] != $g["id"]) {
                         return false;
@@ -152,5 +140,49 @@ final class Catalogue
         }
         $data = ["fgs" => $fgs];
         return json(["status" => 200, "msg" => "请求成功", "data" => $data]);
+    }
+
+    private function groupTree(array $firstGroups, mixed $groupId, bool $goods = false): array
+    {
+        if ($firstGroups === []) {
+            return [];
+        }
+        $firstFields = $this->groupFields('product_first_groups_customfields', array_column($firstGroups, 'id'));
+        $groups = \App\Support\ThinkDbBridge::name('product_groups')
+            ->field($goods ? 'id,name,headline,tagline,order,gid,order_frm_tpl,tpl_type' : 'id,name,headline,tagline,gid')
+            ->where('hidden', 0)->where('order_frm_tpl', '<>', 'uuid')
+            ->whereIn('gid', array_column($firstGroups, 'id'));
+        if ($groupId !== null) {
+            $groups->where('id', $groupId);
+        }
+        $groups = $groups->order('order', 'asc')->select()->toArray();
+        $fields = $this->groupFields('product_groups_customfields', array_column($groups, 'id'));
+        $byFirstGroup = [];
+        foreach ($groups as $group) {
+            $parentId = $group['gid'];
+            if (! $goods) {
+                unset($group['gid']);
+            }
+            $group['fields'] = $fields[$group['id']] ?? [];
+            $byFirstGroup[$parentId][] = $group;
+        }
+        foreach ($firstGroups as &$firstGroup) {
+            $firstGroup['fields'] = $firstFields[$firstGroup['id']] ?? [];
+            $firstGroup['group'] = $byFirstGroup[$firstGroup['id']] ?? [];
+        }
+
+        return $firstGroups;
+    }
+
+    private function groupFields(string $table, array $ids): array
+    {
+        $fields = [];
+        if ($ids !== []) {
+            foreach (\App\Support\ThinkDbBridge::name($table)->field('relid,name,value')->whereIn('relid', $ids)->select() as $row) {
+                $fields[$row['relid']][] = ['name' => $row['name'], 'value' => $row['value']];
+            }
+        }
+
+        return $fields;
     }
 }

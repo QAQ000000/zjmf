@@ -33,14 +33,19 @@ final class SearchMetadata
             $arr[] = ["value" => $k, "label" => $v];
         }
         $data1["product_billingcycle"] = $arr;
-        $product_groups = \App\Support\ThinkDbBridge::name("product_groups")->field("id as value,name as label")->select();
+        $product_groups = ThinkDbBridge::name("product_groups")->field("id as value,name as label")->select()->toArray();
+        $byGroup = [];
+        if ($product_groups !== []) {
+            foreach (ThinkDbBridge::name("products")->field("id as value,name as label,gid")->whereIn("gid", array_column($product_groups, "value"))->select() as $product) {
+                $gid = $product['gid'];
+                unset($product['gid']);
+                $byGroup[$gid][] = $product;
+            }
+        }
         $product_list = [];
-        $i = 0;
-        foreach ($product_groups as $key => $val) {
-            $groupid = $val["value"];
-            $product_list[$i] = $val;
-            $product_list[$i]["clild"] = \App\Support\ThinkDbBridge::name("products")->field("id as value,name as label")->where("gid", $groupid)->select()->toArray();
-            $i++;
+        foreach ($product_groups as $group) {
+            $group['clild'] = $byGroup[$group['value']] ?? [];
+            $product_list[] = $group;
         }
         $data1["product_list"] = $product_list;
         $type_arr = config("domainstatus");

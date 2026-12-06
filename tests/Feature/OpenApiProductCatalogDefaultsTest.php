@@ -15,6 +15,11 @@ final class OpenApiProductCatalogDefaultsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        if (getenv('ZJMF_TEST_MYSQL') !== '1') {
+            $this->markTestSkipped('Run scripts/test-mysql57.sh with isolated MySQL 5.7.');
+        }
+        $this->assertIsolatedTestDatabase();
+        DB::connection()->setTablePrefix('shd_');
         $this->assertSame('array', config('cache.default'));
         $this->createProductEditTables([
             'configuration', 'clients', 'currencies', 'products', 'product_first_groups',
@@ -114,8 +119,8 @@ final class OpenApiProductCatalogDefaultsTest extends TestCase
         $this->seedConfiguration(true);
 
         $this->getJson('/openapi/productsconfig?product_id=101')->assertOk()->assertJsonPath('status', 200)
-            ->assertJsonPath('data.first_group.0.group.0.products.0.configoptions.0.sub.0.pricing.0.monthly', 3.25)
-            ->assertJsonPath('data.first_group.0.group.0.products.0.configoptions.0.sub.0.pricing.0.monthly_setup_fee', 0.75);
+            ->assertJsonPath('data.first_group.0.group.0.products.0.configoptions.0.sub.0.pricing.0.monthly', '3.25')
+            ->assertJsonPath('data.first_group.0.group.0.products.0.configoptions.0.sub.0.pricing.0.monthly_setup_fee', '0.75');
     }
 
     public function test_product_configuration_without_option_prices_has_no_missing_sub_array_warning(): void
@@ -163,6 +168,7 @@ final class OpenApiProductCatalogDefaultsTest extends TestCase
                 }
             }
         }
+
         return $ids;
     }
 

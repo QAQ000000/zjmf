@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 
 final class VoucherInvoiceReads
 {
-    public static function subtotals(array $vouchers, int $uid): array
+    public static function subtotals(array $vouchers, ?int $uid = null): array
     {
         if (!$vouchers) {
             return [];
@@ -16,9 +16,13 @@ final class VoucherInvoiceReads
             ->whereIn('voucher_id', array_column($vouchers, 'id'))->distinct();
         $subtotalColumn = DB::connection()->getQueryGrammar()->wrap('i.subtotal');
 
-        return DB::table('invoices as i')->joinSub($links, 'vi', 'vi.invoice_id', '=', 'i.id')
-            ->where('i.uid', $uid)->where('i.delete_time', 0)->groupBy('vi.voucher_id')
-            ->select('vi.voucher_id')->selectRaw("SUM($subtotalColumn) AS subtotal")
+        $query = DB::table('invoices as i')->joinSub($links, 'vi', 'vi.invoice_id', '=', 'i.id')
+            ->where('i.delete_time', 0)->groupBy('vi.voucher_id');
+        // Customer readers restrict ownership; admin voucher links retain their cross-customer totals.
+        if ($uid !== null) {
+            $query->where('i.uid', $uid);
+        }
+        return $query->select('vi.voucher_id')->selectRaw("SUM($subtotalColumn) AS subtotal")
             ->pluck('subtotal', 'vi.voucher_id')->all();
     }
 

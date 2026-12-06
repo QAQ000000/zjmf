@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Billing\Home\VoucherInvoiceReads;
+
 /**
  * @title 发票管理
  * @group 发票管理
@@ -214,13 +216,10 @@ class VoucherController extends GetUserController
 			$total->whereIn("e.id", $this->str);
 		}
 		$total = $total->count();
-		$taxed = configuration("voucher_rate") > 0 ? floatval(configuration("voucher_rate")) : 0;
-		foreach ($voucher as $k => &$v) {
-			$invoice_ids = \App\Support\ThinkDbBridge::name("voucher_invoices")->where("voucher_id", $v["id"])->column("invoice_id");
-			$invoice_ids = array_unique($invoice_ids);
-			$subtotal = \App\Support\ThinkDbBridge::name("invoices")->field("id,tax as taxed,subtotal,subtotal as taxed_amount")->whereIn("id", $invoice_ids)->where("delete_time", 0)->sum("subtotal");
+		$subtotals = VoucherInvoiceReads::subtotals($voucher);
+		foreach ($voucher as &$v) {
 			$v["voucher_amount"] = $v["amount"];
-			$v["amount"] = bcadd($subtotal, 0, 2);
+			$v["amount"] = bcadd($subtotals[$v["id"]] ?? 0, 0, 2);
 		}
 		$data = ["voucher" => $voucher, "total" => $total];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
@@ -291,12 +290,10 @@ class VoucherController extends GetUserController
 			return bcmul($data["subtotal"], $taxed / 100, 2);
 		})->whereIn("id", $invoice_ids)->where("delete_time", 0)->select()->toArray();
 		$voucher_amount = 0;
+		$items = VoucherInvoiceReads::items($invoices, $type, true);
 		foreach ($invoices as &$invoice) {
 			$voucher_amount += $invoice["taxed_amount"];
-			$items = \App\Support\ThinkDbBridge::name("invoice_items")->field("id,description")->where("invoice_id", $invoice["id"])->whereIn("type", $type)->withAttr("description", function ($value) {
-				return str_replace("|", " ", $value);
-			})->select()->toArray();
-			$invoice["items"] = $items;
+			$invoice["items"] = $items[$invoice["id"]] ?? [];
 		}
 		$invoice_id = $voucher["invoice_id"];
 		$status = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->value("status");

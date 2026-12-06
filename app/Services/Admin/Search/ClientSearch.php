@@ -3,6 +3,7 @@
 namespace App\Services\Admin\Search;
 
 use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
 
 /** Client search rows, custom fields, counts, and the existing sales scope. */
 final class ClientSearch
@@ -45,23 +46,7 @@ final class ClientSearch
             $list->whereIn("cli.id", $this->context->scope->str);
         }
         $list = $list->order("order1,order2")->order("cli.create_time", "desc")->page($page)->limit($limit)->select()->toArray();
-        $listFilter = [];
-        $sale = array_column(get_sale(), "user_nickname", "id");
-        foreach ($list as $key => $value) {
-            $host_total = \App\Support\ThinkDbBridge::name("host")->where("uid", $value["id"])->count();
-            $host_active = \App\Support\ThinkDbBridge::name("host")->where("uid", $value["id"])->where("domainstatus", "Active")->count();
-            $value["host_total"] = $host_active . "(" . $host_total . ")";
-            $value["status"] = $value["client_status"];
-            $value["sale"] = $sale[$value["sale_id"]] ?? (object) [];
-            $value["client_status"] = config("client_status")[$value["client_status"]]["status"];
-            $value["company_status"] = config("client_certifi_status")[$value["company_status"]];
-            $value["person_status"] = config("client_certifi_status")[$value["person_status"]];
-            $value["wechat_id"] = empty($value["wechat_id"]) ? lang("USER_WECHAT_NO") : lang("USER_WECHAT_IS");
-            $listFilter[$key] = array_map(function ($v) {
-                return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-            }, $value);
-        }
-        return ["total" => $total, "data" => $listFilter];
+        return ["total" => $total, "data" => $this->formatRows($list)];
     }
 
     public function searchClients_left_custom($page, $limit, $custom = [])
@@ -81,12 +66,18 @@ final class ClientSearch
             $url = "#/customer-view/abstract?id=" . $value;
             return $url;
         })->order("cli.create_time", "desc")->page($page)->limit($limit)->select()->toArray();
+        return ["total" => $total, "data" => $this->formatRows($list)];
+    }
+    private function formatRows(array $list): array
+    {
         $listFilter = [];
+        $counts = $list === [] ? [] : DB::table('host')->whereIn('uid', array_unique(array_column($list, 'id')))
+            ->select('uid')->selectRaw("COUNT(*) AS total, SUM(CASE WHEN domainstatus = 'Active' THEN 1 ELSE 0 END) AS active")
+            ->groupBy('uid')->get()->keyBy('uid')->all();
         $sale = array_column(get_sale(), "user_nickname", "id");
         foreach ($list as $key => $value) {
-            $host_total = \App\Support\ThinkDbBridge::name("host")->where("uid", $value["id"])->count();
-            $host_active = \App\Support\ThinkDbBridge::name("host")->where("uid", $value["id"])->where("domainstatus", "Active")->count();
-            $value["host_total"] = $host_active . "(" . $host_total . ")";
+            $host = $counts[$value['id']] ?? null;
+            $value["host_total"] = ($host->active ?? 0) . "(" . ($host->total ?? 0) . ")";
             $value["status"] = $value["client_status"];
             $value["sale"] = $sale[$value["sale_id"]] ?? (object) [];
             $value["client_status"] = config("client_status")[$value["client_status"]]["status"];
@@ -97,6 +88,6 @@ final class ClientSearch
                 return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
             }, $value);
         }
-        return ["total" => $total, "data" => $listFilter];
+        return $listFilter;
     }
 }

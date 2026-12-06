@@ -4,7 +4,7 @@ namespace App\Services\Admin\Search;
 
 use App\Support\ThinkDbBridge;
 use App\Support\ThinkQueryBuilder;
-use App\Http\Controllers\Admin\OrderController;
+use Illuminate\Support\Facades\DB;
 
 /** Advanced order rows and commission previews sharing the same scoped query. */
 final class OrderSearch
@@ -58,13 +58,14 @@ final class OrderSearch
         $billingcycle = config("billing_cycle");
         $order_status = config("order_status");
         $invoice_payment_status = config("invoice_payment_status");
+        $relations = $this->orderRelations($rows);
         $price_total_page = 0;
         foreach ($rows as $k => $row) {
             $price_total_page = bcadd($row["am"], $price_total_page, 2);
-            $invoices = \App\Support\ThinkDbBridge::name("invoices")->field("status,type,subtotal")->where("id", $row["invoiceid"])->where("delete_time", 0)->find();
+            $invoices = $relations["invoices"][$row["invoiceid"]] ?? null;
             $invoice_status = $invoices["status"] ?? "";
             $invoice_type = $invoices["type"] ?? "";
-            $exist_upgrade_order = \App\Support\ThinkDbBridge::name("upgrades")->where("order_id", $row["id"])->find();
+            $exist_upgrade_order = $relations["upgrades"][$row["id"]] ?? null;
             if (!empty($exist_upgrade_order)) {
                 $invoice_type = "upgrade";
             }
@@ -74,20 +75,12 @@ final class OrderSearch
             } elseif ($invoice_type == "zjmf_reinstall_times") {
                 $hosts[] = ["hostid" => 0, "name" => "重装次数", "firstpaymentamount" => $row["prefix"] . $invoices["subtotal"] . $row["suffix"], "billingcycle" => " -"];
             } else {
-                $hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("upgrades u", "u.relid = a.id")->leftJoin("cancel_requests cr", "cr.relid = a.id")->field("cr.type,cr.reason,a.initiative_renew,a.id as hostid,b.id as invoice_type,b.name,a.domain,a.dedicatedip,a.billingcycle,a.firstpaymentamount,a.productid")->distinct(true)->where(function (\think\db\Query $query) use($row) {
-                    $query->where("a.orderid", $row["id"]);
-                    $query->whereOr("u.order_id", $row["id"]);
-                })->withAttr("billingcycle", function ($value) use($billingcycle) {
-                    return $billingcycle[$value];
-                })->withAttr("firstpaymentamount", function ($value) use($row) {
-                    return $row["prefix"] . $value . $row["suffix"];
-                })->withAttr("invoice_type", function ($value, $data) use($invoice_type) {
-                    if ($invoice_type == "upgrade") {
-                        return "upgrade";
-                    } else {
-                        return "";
-                    }
-                })->order("a.id", "desc")->select()->toArray();
+                $hosts = array_map(static function (array $host) use ($billingcycle, $row, $invoice_type): array {
+                    $host["billingcycle"] = $billingcycle[$host["billingcycle"]];
+                    $host["firstpaymentamount"] = $row["prefix"].$host["firstpaymentamount"].$row["suffix"];
+                    $host["invoice_type"] = $invoice_type === "upgrade" ? "upgrade" : "";
+                    return $host;
+                }, $relations["hosts"][$row["id"]] ?? []);
                 foreach ($hosts as $k1 => $v1) {
                     if (!empty($v1["type"])) {
                         if ($v1["type"] == "Immediate") {
@@ -124,59 +117,39 @@ final class OrderSearch
             ->page($page)->limit($limit)->select()->toArray();
         $amount = $this->advancedOrderQuery($value, $key, $flag)->fieldRaw("SUM(o.amount) AS amount")->find()["amount"];
         $sums1 = $amount === null ? 0 : bcadd((string) $amount, "0", 2);
+        $relations = $this->orderRelations($rows, true);
         $sums = 0;
         foreach ($rows as $k => &$row) {
             $sums = bcadd($row["am"], $sums, 2);
-            $invoices = \App\Support\ThinkDbBridge::name("invoices")->field("status,type")->where("id", $row["invoiceid"])->where("delete_time", 0)->find();
+            $invoices = $relations["invoices"][$row["invoiceid"]] ?? null;
             $invoice_status = $invoices["status"] ?? "";
             $invoice_type = $invoices["type"] ?? "";
             $row["type"] = $invoice_type;
-            if ($invoice_type == "upgrade") {
-                $hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->leftJoin("upgrades u", "u.relid = a.id")->field("a.id as hostid,b.name,a.billingcycle,u.id as upid,a.firstpaymentamount,a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where(function (\think\db\Query $query) use($row) {
-                    $query->where("a.orderid", $row["id"]);
-                    $query->whereOr("u.order_id", $row["id"]);
-                })->withAttr("billingcycle", function ($value) {
-                    return config("billing_cycle")[$value] ?? $value;
-                })->withAttr("firstpaymentamount", function ($value) use($row) {
-                    return $row["prefix"] . $value . $row["suffix"];
-                })->withAttr("name", function ($value, $data) use($invoice_type) {
-                    if ($invoice_type == "upgrade") {
-                        return "[升降级]" . $value;
-                    } else {
-                        return $value;
-                    }
-                })->order("a.id", "desc")->select()->toArray();
-            } else {
-                $hosts = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftJoin("invoice_items im", "im.invoice_id = i.id")->leftJoin("host a", "a.id = im.rel_id")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->field("a.id as hostid,b.name,a.billingcycle,a.firstpaymentamount")->field("a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where("i.id", $row["invoiceid"])->withAttr("billingcycle", function ($value) {
-                    return config("billing_cycle")[$value] ?? $value;
-                })->withAttr("firstpaymentamount", function ($value) use($row) {
-                    return $row["prefix"] . $value . $row["suffix"];
-                })->withAttr("name", function ($value, $data) use($invoice_type) {
-                    if ($invoice_type == "upgrade") {
-                        return "[升降级]" . $value;
-                    } else {
-                        return $value;
-                    }
-                })->where("i.delete_time", 0)->order("a.id", "desc")->select()->toArray();
-            }
+            $source = $invoice_type === "upgrade" ? $relations["hosts"][$row["id"]] ?? [] : $relations["regular"][$row["invoiceid"]] ?? [];
+            $hosts = array_map(static function (array $host) use ($row, $invoice_type): array {
+                $host["billingcycle"] = config("billing_cycle")[$host["billingcycle"]] ?? $host["billingcycle"];
+                $host["firstpaymentamount"] = $row["prefix"].$host["firstpaymentamount"].$row["suffix"];
+                if ($invoice_type === "upgrade") {
+                    $host["name"] = "[升降级]".$host["name"];
+                }
+                return $host;
+            }, $source);
             $sum = 0;
             $sum1 = 0;
             $refund = 0;
             $refund1 = 0;
-            $wheres = [["type", "neq", "renew"]];
-            $order = new OrderController();
-            $ladder = $order->getLadder($row["sale_id"]);
+            $ladder = $relations["ladders"][$row["sale_id"]] ?? null;
             $rows[$k]["ladder"] = $ladder;
             if ($invoice_status == "Paid") {
                 foreach ($hosts as $val) {
                     if ($val["updategrade"] == 1 && !empty($val["upid"])) {
-                        $nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["upid"])->where("type", "upgrade")->where($wheres)->sum("amount");
+                        $nums = $relations["upgrade_amounts"][$val["upid"]] ?? 0;
                         $sum = bcadd(bcmul($val["upgrade_bates"] / 100, $nums, 4), $sum, 4);
                     } else {
                         if (!empty($val["upid"])) {
                             $nums = 0.0;
                         } else {
-                            $nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["hostid"])->where("invoice_id", $row["invoiceid"])->where($wheres)->sum("amount");
+                            $nums = $relations["amounts"][$row["invoiceid"]][$val["hostid"]] ?? 0;
                         }
                         $sum = bcadd(bcmul($val["bates"] / 100, $nums, 4), $sum, 4);
                     }
@@ -184,7 +157,7 @@ final class OrderSearch
                         $sum1 = bcadd(bcmul($ladder["turnover"]["bates"] / 100, $nums, 4), $sum1, 4);
                     }
                 }
-                $amount_out = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_out")->where("invoice_id", $row["invoiceid"])->where("refund", ">", 0)->sum("amount_out");
+                $amount_out = $relations["refunds"][$row["invoiceid"]] ?? 0;
                 $bates = 0;
                 foreach ($hosts as $vals) {
                     if ($vals["updategrade"] == 1 && !empty($vals["upid"])) {
@@ -228,6 +201,149 @@ final class OrderSearch
             }
         }
         return ["data" => $rows, "price" => $sums, "totalprice" => $sums1];
+    }
+
+    private function orderRelations(array $rows, bool $commission = false): array
+    {
+        $invoices = $upgrades = $hosts = $regular = $amounts = $upgradeAmounts = $refunds = $ladders = [];
+        foreach (array_chunk($rows, 500) as $chunk) {
+            $invoiceIds = array_values(array_unique(array_column($chunk, "invoiceid")));
+            foreach (DB::table("invoices")->whereIn("id", $invoiceIds)->where("delete_time", 0)
+                ->get(["id", "status", "type", "subtotal"]) as $invoice) {
+                $invoices[$invoice->id] = (array) $invoice;
+            }
+            $orderIds = array_values(array_unique(array_column($chunk, "id")));
+            if (!$commission) {
+                foreach (DB::table("upgrades")->whereIn("order_id", $orderIds)->pluck("order_id") as $id) {
+                    $upgrades[$id] = true;
+                }
+            }
+            $targetRows = array_filter($chunk, static function ($row) use ($commission, $invoices, $upgrades): bool {
+                $invoice = $invoices[$row["invoiceid"]] ?? [];
+                if ($commission) {
+                    return ($invoice["status"] ?? "") === "Paid" && ($invoice["type"] ?? "") === "upgrade";
+                }
+                return isset($upgrades[$row["id"]]) || !in_array($invoice["type"] ?? "", ["zjmf_flow_packet", "zjmf_reinstall_times"], true);
+            });
+            $targets = null;
+            foreach (array_unique(array_column($targetRows, "id")) as $id) {
+                $target = DB::query()->selectRaw("? AS order_id", [$id]);
+                $targets = $targets === null ? $target : $targets->unionAll($target);
+            }
+            if ($targets !== null) {
+                $candidateIds = array_values(array_unique(array_column($targetRows, "id")));
+                $candidates = DB::table("host")->select("id")->whereIn("orderid", $candidateIds)
+                    ->union(DB::table("upgrades")->select("relid as id")->whereIn("order_id", $candidateIds));
+                $query = $this->hostQuery($commission)->joinSub($candidates, "candidate", "candidate.id", "=", "a.id")
+                    ->joinSub($targets, "target", function ($join): void {
+                        $join->on("a.orderid", "=", "target.order_id")->orOn("u.order_id", "=", "target.order_id");
+                    });
+                if ($commission) {
+                    $fields = ["a.id as hostid", "b.name", "a.billingcycle", "u.id as upid", "a.firstpaymentamount", "a.productid",
+                        "d.bates", "d.renew_bates", "d.upgrade_bates", "d.is_renew", "d.updategrade"];
+                } else {
+                    $fields = ["cr.type", "cr.reason", "a.initiative_renew", "a.id as hostid", "b.id as invoice_type", "b.name",
+                        "a.domain", "a.dedicatedip", "a.billingcycle", "a.firstpaymentamount", "a.productid"];
+                }
+                $currentHosts = [];
+                foreach ($query->select($fields)->addSelect("target.order_id as batch_order")->distinct()->orderBy("a.id", "desc")->get() as $host) {
+                    $id = $host->batch_order;
+                    unset($host->batch_order);
+                    $currentHosts[$id][] = (array) $host;
+                }
+                $hosts = array_replace($hosts, $currentHosts);
+            }
+            if (!$commission) {
+                continue;
+            }
+            $regularIds = array_values(array_filter($invoiceIds, static fn ($id) => ($invoices[$id]["status"] ?? "") === "Paid" && ($invoices[$id]["type"] ?? "") !== "upgrade"));
+            $fields = ["a.id as hostid", "b.name", "a.billingcycle", "a.firstpaymentamount", "a.productid",
+                "d.bates", "d.renew_bates", "d.upgrade_bates", "d.is_renew", "d.updategrade"];
+            $query = DB::table("invoices as i")->leftJoin("invoice_items as im", "im.invoice_id", "=", "i.id")
+                ->leftJoin("host as a", "a.id", "=", "im.rel_id")->leftJoin("products as b", "a.productid", "=", "b.id")
+                ->leftJoin("sale_products as c", "c.pid", "=", "b.id")->leftJoin("sales_product_groups as d", "d.id", "=", "c.gid")
+                ->whereIn("i.id", $regularIds)->where("i.delete_time", 0);
+            $currentRegular = [];
+            foreach ($regularIds === [] ? [] : $query->select($fields)->addSelect("i.id as batch_invoice")->distinct()->orderBy("a.id", "desc")->get() as $host) {
+                $id = $host->batch_invoice;
+                unset($host->batch_invoice);
+                $currentRegular[$id][] = (array) $host;
+            }
+            $regular = array_replace($regular, $currentRegular);
+            $paidIds = array_values(array_filter($invoiceIds, static fn ($id) => ($invoices[$id]["status"] ?? "") === "Paid"));
+            foreach ($paidIds === [] ? [] : DB::table("invoice_items")->whereIn("invoice_id", $paidIds)->where("type", "<>", "renew")
+                ->select("invoice_id", "rel_id")->selectRaw("SUM(amount) AS amount")->groupBy("invoice_id", "rel_id")->get() as $amount) {
+                $amounts[$amount->invoice_id][$amount->rel_id] = (float) $amount->amount;
+            }
+            foreach (DB::table("accounts")->whereIn("invoice_id", $invoiceIds)->where("refund", ">", 0)
+                ->select("invoice_id")->selectRaw("SUM(amount_out) AS amount")->groupBy("invoice_id")->get() as $refund) {
+                $refunds[$refund->invoice_id] = (float) $refund->amount;
+            }
+        }
+        if ($commission && $rows !== []) {
+            $upgradeIds = array_values(array_unique(array_filter(array_column(array_merge(...array_values($hosts)), "upid"))));
+            foreach (array_chunk($upgradeIds, 500) as $chunk) {
+                foreach (DB::table("invoice_items")->whereIn("rel_id", $chunk)->where("type", "upgrade")->where("type", "<>", "renew")
+                    ->select("rel_id")->selectRaw("SUM(amount) AS amount")->groupBy("rel_id")->get() as $amount) {
+                    $upgradeAmounts[$amount->rel_id] = (float) $amount->amount;
+                }
+            }
+            $ladders = $this->salesLadders(array_values(array_unique(array_column($rows, "sale_id"))));
+        }
+        return compact("invoices", "upgrades", "hosts", "regular", "amounts", "refunds", "ladders") + ["upgrade_amounts" => $upgradeAmounts];
+    }
+
+    private function hostQuery(bool $commission): \Illuminate\Database\Query\Builder
+    {
+        $query = DB::table("host as a")->leftJoin("products as b", "a.productid", "=", "b.id");
+        if ($commission) {
+            $query->leftJoin("sale_products as c", "c.pid", "=", "b.id")->leftJoin("sales_product_groups as d", "d.id", "=", "c.gid");
+        }
+        $query->leftJoin("upgrades as u", "u.relid", "=", "a.id");
+        if (!$commission) {
+            $query->leftJoin("cancel_requests as cr", "cr.relid", "=", "a.id");
+        }
+        return $query;
+    }
+
+    private function salesLadders(array $sellerIds): array
+    {
+        $result = [];
+        foreach (array_chunk($sellerIds, 500) as $chunk) {
+            $eligible = [];
+            $wrap = DB::connection()->getQueryGrammar()->wrap(...);
+            foreach (DB::table("user as u")->leftJoin("clients as c", "c.sale_id", "=", "u.id")
+                ->whereIn("u.id", array_filter($chunk))->where("u.is_sale", 1)->whereColumn("c.sale_id", "u.id")
+                ->select("u.id")->selectRaw("MAX(".$wrap("c.id").") AS client_id")->groupBy("u.id")->get() as $client) {
+                if ($client->client_id > 0) {
+                    $eligible[$client->id] = true;
+                }
+            }
+            if ($eligible === []) {
+                continue;
+            }
+            $paid = DB::table("invoices as i")->join("clients as c", "i.uid", "=", "c.id")
+                ->whereIn("c.sale_id", array_keys($eligible))->where("i.status", "Paid")->where("i.paid_time", ">", strtotime(date("Y-m-01")));
+            $totals = (clone $paid)->join("invoice_items as item", "item.invoice_id", "=", "i.id")->join("host as h", "h.id", "=", "item.rel_id")
+                ->select("c.sale_id")->selectRaw("SUM(".$wrap("item.amount").") AS amount")->groupBy("c.sale_id")->pluck("amount", "c.sale_id");
+            $refundInvoices = (clone $paid)->join("currencies as cu", "cu.id", "=", "c.currency")->select("i.id", "c.sale_id");
+            $refunds = DB::table("accounts as account")->joinSub($refundInvoices, "invoice", "invoice.id", "=", "account.invoice_id")
+                ->where("account.refund", ">", 0)->select("invoice.sale_id")->selectRaw("SUM(".$wrap("account.amount_out").") AS amount")
+                ->groupBy("invoice.sale_id")->pluck("amount", "invoice.sale_id");
+            $lower = ThinkDbBridge::name("sale_ladder")->field("id,turnover,bates")->order("turnover", "desc")->select()->toArray();
+            $higher = ThinkDbBridge::name("sale_ladder")->field("id,turnover,bates")->order("turnover", "asc")->select()->toArray();
+            $empty = ["id" => null, "turnover" => null, "bates" => null];
+            foreach ($eligible as $seller => $_) {
+                $sum = round($totals[$seller] ?? 0, 2);
+                if (isset($refunds[$seller])) {
+                    $sum = bcsub($sum, $refunds[$seller], 2);
+                }
+                $now = array_values(array_filter($lower, static fn ($row) => $row["turnover"] !== null && $row["turnover"] <= $sum))[0] ?? $empty;
+                $next = array_values(array_filter($higher, static fn ($row) => $row["turnover"] !== null && $row["turnover"] > $sum))[0] ?? $empty;
+                $result[$seller] = ["total" => floatval($sum), "turnover" => $now, "last" => $next];
+            }
+        }
+        return $result;
     }
 
     public function advancedOrderQuery($value, array $key, int $flag): ThinkQueryBuilder
