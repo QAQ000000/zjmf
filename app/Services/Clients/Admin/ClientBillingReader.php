@@ -213,7 +213,7 @@ final class ClientBillingReader
                 $invoice["paid_time"] = "";
             }
             $invoice["subtotal"] = $invoice["prefix"] . $invoice["subtotal"] . $invoice["suffix"];
-            $invoice["type"] = $types[$invoice["type"]];
+            $invoice["type"] = $types[$invoice["type"]] ?? $invoice["type"];
         }
         unset($invoice);
         return $invoices;

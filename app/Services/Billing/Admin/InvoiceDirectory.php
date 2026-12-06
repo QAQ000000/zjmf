@@ -215,7 +215,7 @@ final class InvoiceDirectory
 		})->withAttr("status", function ($value) use($invoice_payment_status) {
 			return $invoice_payment_status[$value] ?? ["name" => "未知！", "color" => "#f56c6c"];
 		})->withAttr("type", function ($value) use($type_arr) {
-			return $type_arr[$value];
+			return $type_arr[$value] ?? $value;
 		})->withAttr("sale_id", function ($value) use($sale) {
 			return $sale[$value];
 		})->where($where)->where($fun)->page($page)->limit($limit)->order($order ?? "i.id", $sort)->select()->toArray();
