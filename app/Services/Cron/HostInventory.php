@@ -13,8 +13,8 @@ final class HostInventory
 
 	public function hostInfo()
 	{
-		$pushes = ThinkDbBridge::name("zjmf_pushhost")->field("id,host_id,num,url,post_data")
-			->where("status", 0)->where("num", "<", 5)->select()->toArray();
+		$pushes = CandidateSnapshot::capture(ThinkDbBridge::name("zjmf_pushhost")->field("id,host_id,num,url,post_data")
+			->where("status", 0)->where("num", "<", 5));
 		foreach ($pushes as $push) {
 			$attempt = (int) $push["num"] + 1;
 			$claimed = ThinkDbBridge::name("zjmf_pushhost")->where("id", $push["id"])
@@ -52,15 +52,16 @@ final class HostInventory
 			}
 		}
 
+		unset($pushes);
 		$hostQuery = ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcimid")
 			->leftJoin("products b", "a.productid=b.id")->where("a.domainstatus", "Pending")
 			->where("a.regdate", "<", CronEffects::time() - 300);
-		$hosts = HostUpstreamBinding::where($hostQuery, "a", "b", "api_type", "resource")->select()->toArray();
-		$createPending = [];
+		$hosts = CandidateSnapshot::capture(HostUpstreamBinding::where($hostQuery, "a", "b", "api_type", "resource"));
+		$hasCreatePending = false;
 		$failures = new UpstreamProbeFailures("pending-host");
 		foreach ($hosts as $host) {
 			if (empty($host["dcimid"])) {
-				$createPending[] = ["url" => "async_create", "data" => ["hid" => $host["id"], "is_admin" => false, "ip" => ""]];
+				$hasCreatePending = true;
 				continue;
 			}
 			if (!function_exists("resourceCurl")) {
@@ -113,11 +114,24 @@ final class HostInventory
 				CronEffects::pushHostInfo($host["id"]);
 			}
 		}
-		if ($createPending) {
-			$auth = \de_authorize(CronEffects::configuration("zjmf_authorize"));
+		if ($hasCreatePending) {
+			$auth = CronEffects::de_authorize(CronEffects::configuration("zjmf_authorize"));
 			if (!empty($auth["domain"])) {
 				CronEffects::request()->queue_domain = $auth["domain"];
-				CronEffects::asyncCurlMulti($createPending);
+				// Submit only after all probes, using the original frozen zero-dcimid rows.
+				$createPending = [];
+				foreach ($hosts as $host) {
+					if (empty($host["dcimid"])) {
+						$createPending[] = ["url" => "async_create", "data" => ["hid" => $host["id"], "is_admin" => false, "ip" => ""]];
+						if (count($createPending) === CandidateSnapshot::BATCH_SIZE) {
+							CronEffects::asyncCurlMulti($createPending);
+							$createPending = [];
+						}
+					}
+				}
+				if ($createPending) {
+					CronEffects::asyncCurlMulti($createPending);
+				}
 			}
 		}
 	}

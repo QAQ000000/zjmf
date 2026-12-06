@@ -76,6 +76,11 @@ final class CronEffects
         return self::call('configuration', $arguments);
     }
 
+    public static function de_authorize(...$arguments)
+    {
+        return self::call('de_authorize', $arguments);
+    }
+
     public static function date(...$arguments)
     {
         return self::call('date', $arguments);

@@ -56,14 +56,12 @@ final class HostRestrictions
 		if (!empty($use) && $day >= 0 && $certifi_open == 1) {
 			$before_day_start_time = CronEffects::strtotime("-{$day} days", CronEffects::strtotime(CronEffects::date("Y-m-d")));
 			$before_day_end_time = CronEffects::strtotime("+1 days -1 seconds", $before_day_start_time);
-			$hosts = \App\Support\ThinkDbBridge::name("host")->whereIn("domainstatus", "Active")->where("regdate", "<=", $before_day_end_time)->select()->toArray();
-			$hids = [];
+			$hosts = CandidateSnapshot::capture(\App\Support\ThinkDbBridge::name("host")->whereIn("domainstatus", "Active")->where("regdate", "<=", $before_day_end_time), ["id", "uid"]);
 			$logic_run_map = new \app\common\logic\RunMap();
 			$model_host = new \app\common\model\HostModel();
 			foreach ($hosts as $host) {
 				$uid = $host["uid"];
 				if (!CronEffects::checkCertify($uid)) {
-					$hids[] = $host["id"];
 					$host_logic = new \app\common\logic\Host();
 					$host_logic->is_admin = true;
 					$res = $host_logic->suspend($host["id"], "uncertifi", "未实名认证");
