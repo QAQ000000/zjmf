@@ -44,7 +44,12 @@ final class RegistrationSettings
         $data["allow_login_phone"] = configuration("allow_login_phone") == null ? $allow_phone : intval(configuration("allow_login_phone"));
         $data["allow_login_email"] = configuration("allow_login_email") == null ? $allow_email : intval(configuration("allow_login_email"));
         $data["allow_login_wechat"] = configuration("allow_login_wechat") == null ? $allow_wechat : intval(configuration("allow_login_wechat"));
-        $data["login_register_custom_require"] = json_decode(configuration("login_register_custom_require"), true) ?? [];
+        // configuration() returns null for an unset key, and PHP 8.1+ deprecates
+        // passing null to json_decode().
+        $customRequireRaw = configuration("login_register_custom_require");
+        $data["login_register_custom_require"] = is_string($customRequireRaw) && $customRequireRaw !== ""
+            ? (json_decode($customRequireRaw, true) ?? [])
+            : [];
         $data["login_register_custom_require_list"] = config("login_register_custom_require");
         return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
     }

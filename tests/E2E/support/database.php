@@ -62,6 +62,7 @@ if ($input['action'] === 'create') {
         'hosts' => __DIR__.'/../fixtures/hosts.php',
         'orders' => __DIR__.'/../fixtures/orders.php',
         'checkout' => __DIR__.'/../fixtures/checkout.php',
+        'sweep' => __DIR__.'/../fixtures/sweep.php',
         'lifecycle' => __DIR__.'/../fixtures/lifecycle.php',
         default => throw new RuntimeException('Unknown E2E scenario'),
     };

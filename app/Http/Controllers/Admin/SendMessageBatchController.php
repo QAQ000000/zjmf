@@ -20,6 +20,8 @@ class SendMessageBatchController extends GetUserController
 	private $attachment_url;
 	private $system_attachment_path;
 	private $system_attachment_url;
+	/** Channel labels; assigned in initialize(), declared here for PHP 8.2+. */
+	protected $send_method = [];
 	protected $type;
 	public function initialize()
 	{

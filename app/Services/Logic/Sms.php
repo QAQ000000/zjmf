@@ -6,6 +6,9 @@ use App\Jobs\SendSmsJob;
 
 class Sms
 {
+	/** Set by the admin template screen; PHP 8.2+ rejects undeclared dynamic properties. */
+	public $is_admin = false;
+
 	public function __construct()
 	{
 		if (!configuration("shd_allow_sms_send")) {

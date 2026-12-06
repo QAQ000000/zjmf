@@ -111,7 +111,7 @@
       </el-col>
       <el-col class="flex" :span="8" :xs="24">
         <span class="cus-label">营业执照：</span>
-        <template v-if="agent.business_license.length &gt; 0">
+        <template v-if="agent.business_license &amp;&amp; agent.business_license.length &gt; 0">
           <img v-for="(t, a) in agent.business_license" :key="a" class="cus-img mr-10" :src="t">
         </template>
       </el-col>

@@ -44,7 +44,13 @@ export default function (t, e, a) {
         };
       },
       created: function () {
-        this.emailObj = JSON.parse(localStorage.getItem("emailPreviewObj") || {});
+        // `|| {}` fed a plain object into JSON.parse and threw on a fresh browser.
+        // Fall back to an empty payload so the preview renders before a list is opened.
+        try {
+          this.emailObj = JSON.parse(localStorage.getItem("emailPreviewObj") || "{}") || {};
+        } catch (error) {
+          this.emailObj = {};
+        }
       },
       mounted: function () {},
       methods: {},

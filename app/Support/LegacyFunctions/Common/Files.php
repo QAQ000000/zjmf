@@ -29,7 +29,15 @@ function get_file_list($path, $name)
 function get_files($path)
 {
 	$arr = [];
+	// A missing or unreadable directory used to raise a PHP warning that the
+	// admin error handler turned into a 500. Empty list keeps the legacy contract.
+	if (!is_dir($path) || !is_readable($path)) {
+		return $arr;
+	}
 	$handler = opendir($path);
+	if ($handler === false) {
+		return $arr;
+	}
 	while (($filename = readdir($handler)) !== false) {
 		if ($filename != "." && $filename != ".." && strpos($filename, ".") === false) {
 			array_push($arr, $filename);

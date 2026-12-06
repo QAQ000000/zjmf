@@ -26,6 +26,9 @@ async function main() {
     env.PHP_INI_SCAN_DIR = (process.env.PHP_INI_SCAN_DIR || '') + ':' + path.join(scratch, 'cli-ini');
     const stages = ['build', 'frontend', 'mysql-core', 'browser-guard', 'billing-browser'].map(name => ({name, required: true, status: 'Not Run'}));
     if (phase2) stages.push(...['order-payment-browser', 'host-selector-browser'].map(name => ({name, required: true, status: 'Not Run'})));
+    // The sweep walks all 213 admin SPA routes; it is required from phase 2 on because that
+    // is the first phase whose fixture base seeds a realistic customer/product/order set.
+    if (phase2) stages.push({name: 'admin-sweep', required: true, status: 'Not Run'});
     if (phase3) stages.push(...['checkout-browser', 'lifecycle-browser'].map(name => ({name, required: true, status: 'Not Run'})));
     if (!phase3) stages.push({name: 'legacy-checkout-browser', required: false, status: 'Not Run', reason: 'Retired SQLite runner; use --phase 3 for the real MySQL replacement.'});
     stages.push({name: 'all-project-php', required: false, status: 'Not Run', reason: 'Selected MySQL suites only; no SQLite execution.'});
@@ -67,6 +70,7 @@ async function main() {
         if (phase2) {
             await stage('order-payment-browser', process.execPath, ['tests/E2E/order-payment-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'orders')]);
             await stage('host-selector-browser', process.execPath, ['tests/E2E/host-selector-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'hosts')]);
+            await stage('admin-sweep', process.execPath, ['tests/E2E/admin-sweep.cjs', '--candidate', candidate, '--output', path.join(output, 'sweep')]);
         }
         if (phase3) {
             await stage('checkout-browser', process.execPath, ['tests/E2E/checkout-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'checkout')]);

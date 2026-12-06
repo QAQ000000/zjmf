@@ -71,13 +71,21 @@ async function createApplication({candidate, output, frontend = false}) {
         async consume() {return invoke(env.APP_PHP, [path.join(__dirname, 'worker.php')], {env, cwd: root,
             log: path.join(output, 'worker.log')});},
         async snapshot(invoiceId) {return php('snapshot', {invoice_id: invoiceId});},
-        assertRuntimeClean() {
+        runtimeIssues() {
+            const issues = [];
             for (const file of [path.join(root, 'storage/logs/laravel.log'), path.join(output, 'server.log'), path.join(output, 'worker.log')]) {
                 if (!fs.existsSync(file)) continue;
-                const issues = fs.readFileSync(file, 'utf8').split('\n').filter(line =>
-                    /\.(?:ERROR|WARNING|CRITICAL|ALERT|EMERGENCY)\b|PHP (?:Warning|Deprecated|Fatal error|Parse error)|deprecated/i.test(line));
-                if (issues.length) throw new Error('PHP runtime/log failures: ' + issues.join('\n'));
+                for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+                    if (/\.(?:ERROR|WARNING|CRITICAL|ALERT|EMERGENCY)\b|PHP (?:Warning|Deprecated|Fatal error|Parse error)|deprecated/i.test(line)) {
+                        issues.push(line.trim());
+                    }
+                }
             }
+            return issues;
+        },
+        assertRuntimeClean() {
+            const issues = run.runtimeIssues();
+            if (issues.length) throw new Error('PHP runtime/log failures: ' + issues.join('\n'));
         },
         async close() {
             if (server && server.exitCode === null) {

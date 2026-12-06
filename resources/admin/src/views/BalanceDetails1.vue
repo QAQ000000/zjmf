@@ -2,7 +2,9 @@
 <div class="balance" style="padding: 20px">
   <h2>{{ $lang.balance_manage }}</h2>
   <h5>{{ $lang.balance_manage_tips_text }}</h5>
-  <h5>{{ $lang.client }}: {{ userInfo.username }} ({{ $lang.cash_surplus }}: {{ userInfo.credit }}{{ userInfo.suffix }})</h5>
+  <!-- userInfo starts empty and fills after the request; guard the header so the page renders before data arrives. -->
+  <h5 v-if="userInfo && userInfo.username">{{ $lang.client }}: {{ userInfo.username }} ({{ $lang.cash_surplus }}: {{ userInfo.credit }}{{ userInfo.suffix }})</h5>
+  <h5 v-else>{{ $lang.client }}: - </h5>
   <el-divider></el-divider>
   <el-row style="margin-bottom: 20px">
     <el-button size="small" plain="" type="primary" @click="czDialogVisible = true">{{ $lang.recharge }}</el-button>

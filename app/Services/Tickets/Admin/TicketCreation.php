@@ -29,10 +29,13 @@ final class TicketCreation
     {
         $id = intval(request()->query("tid"));
         $ticket = \App\Support\ThinkDbBridge::name("ticket")->field("uid,id")->where("tid", $id)->find();
-        $data["client"] = \App\Support\ThinkDbBridge::name("clients")->field("id,username,email,companyname")->where("id", $ticket["uid"])->find();
+        // Opening the page without a resolvable thread id is a normal navigation,
+        // not a server fault: fall back to the unbound client/custom field payload.
+        $ticket = is_array($ticket) ? $ticket : [];
+        $data["client"] = \App\Support\ThinkDbBridge::name("clients")->field("id,username,email,companyname")->where("id", $ticket["uid"] ?? 0)->find();
         $allow = model("TicketDepartmentAdmin")->getAllow();
         $data["department"] = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,name")->where("hidden", 0)->whereIn("id", $allow)->select()->toArray();
-        $custom_arr = \App\Support\ThinkDbBridge::name("customfieldsvalues")->field("A.value,B.fieldname")->alias("A")->join("customfields B", "A.fieldid = B.id")->where("A.relid", $ticket["id"])->select()->toArray();
+        $custom_arr = \App\Support\ThinkDbBridge::name("customfieldsvalues")->field("A.value,B.fieldname")->alias("A")->join("customfields B", "A.fieldid = B.id")->where("A.relid", $ticket["id"] ?? 0)->select()->toArray();
         $data["custom_arr"] = $custom_arr;
         $data["user"] = \App\Support\ThinkDbBridge::name("user")->find(cmf_get_current_admin_id());
         $result["status"] = 200;

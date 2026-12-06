@@ -20,6 +20,10 @@ final class OptionFormData
             $pay_type = json_decode($pay_type, true);
             $paytype = $pay_type["pay_type"] ?? "";
             $pay_ontrial_status = $pay_type["pay_ontrial_status"] ?? 0;
+            // A product whose pay_type is absent (or an unknown value) previously left
+            // $field undefined, so the later $field[] writes raised an error and the
+            // new-option page answered 500. Start from an empty cycle list.
+            $field = [];
             if ($paytype == "onetime") {
                 $field = ["osetupfee", "onetime"];
             } elseif ($paytype == "free") {
@@ -30,7 +34,7 @@ final class OptionFormData
                     $product_pricing = $productPrices[$v["id"]] ?? [];
                     $price_type = config("price_type");
                     foreach ($price_type as $vv) {
-                        if ($product_pricing[$vv[0]] >= 0 && $vv[0] != "onetime" && $vv[0] != "free") {
+                        if (($product_pricing[$vv[0]] ?? 0) >= 0 && $vv[0] != "onetime" && $vv[0] != "free") {
                             $field[] = $vv[0];
                             $field[] = $vv[1];
                             $pay_type_recurring[] = $vv[0];

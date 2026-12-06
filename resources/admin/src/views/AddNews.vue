@@ -209,7 +209,11 @@ export default function (e, t, r) {
         var e = this;
         setTimeout(function () {
           e.editoreLoading = !1;
-          for (var t = document.body.getElementsByTagName("iframe")[0], r = t.contentWindow.document, a = r.getElementsByTagName("pre"), n = 0; n < a.length; n++) a[n].style.maxWidth = "100%", a[n].style.whiteSpace = "pre-wrap";
+          // The rich-text editor is not always present (and can be replaced while the
+          // view unmounts); guard the lookup so a missing iframe cannot throw.
+          var t = document.body.getElementsByTagName("iframe")[0];
+          if (!t || !t.contentWindow || !t.contentWindow.document) return;
+          for (var r = t.contentWindow.document, a = r.getElementsByTagName("pre"), n = 0; n < a.length; n++) a[n].style.maxWidth = "100%", a[n].style.whiteSpace = "pre-wrap";
         }, 800);
       }
     },

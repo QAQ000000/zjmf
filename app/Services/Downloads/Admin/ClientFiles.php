@@ -11,8 +11,9 @@ final class ClientFiles
         $limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
         $order = !empty($params["order"]) ? trim($params["order"]) : "id";
         $sort = !empty($params["sort"]) ? trim($params["sort"]) : "DESC";
-        $uid = $params["uid"];
-        $uid = intval($uid) ?: 0;
+        // The annex tab can be opened before a customer is chosen; a missing uid is an
+        // empty list, not an undefined-index error that the handler turns into a 500.
+        $uid = intval($params["uid"] ?? 0);
         $userdownloadcount = \App\Support\ThinkDbBridge::name("userdownloads")->alias("u")->field("u.id")->where("u.uid", $uid)->leftJoin("user c", "c.id=u.adminid")->count();
         $userdownloads = \App\Support\ThinkDbBridge::name("userdownloads")->alias("u")->field("u.*,c.user_nickname")->leftJoin("user c", "c.id=u.adminid")->where("u.uid", $uid)->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
         return jsonrule(["status" => 200, "data" => $userdownloads, "total" => $userdownloadcount]);
