@@ -19,8 +19,7 @@ class AdminOrderConfigurationLoadTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         $this->assertSame('sync', config('queue.default'));
@@ -83,7 +82,7 @@ class AdminOrderConfigurationLoadTest extends TestCase
             ->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('product.id', 11)
             ->assertJsonPath('product.name', '配置测试产品')
-            ->assertJsonPath('product.child.1.2.product_price', 10)
+            ->assertJsonPath('product.child.1.2.product_price', $this->storedPrice(10))
             ->assertJsonPath('product.child.1.2.billingcycle', 'monthly');
         $this->assertIsArray($response->json('option'));
         $this->assertIsArray($response->json('custom_fields'));
@@ -98,7 +97,7 @@ class AdminOrderConfigurationLoadTest extends TestCase
                 ->assertJsonPath('option.0.option_name', '内存')
                 ->assertJsonPath('option.0.child.0.id', 131)
                 ->assertJsonPath('option.0.child.0.option_name', '8 GB')
-                ->assertJsonPath('option.0.child.0.child.1.monthly', 5)
+                ->assertJsonPath('option.0.child.0.child.1.monthly', $this->storedPrice(5))
                 ->assertJsonPath('custom_fields.0.dropdown_option', ['开发', '测试'])
                 ->assertJsonPath('custom_fields.1.dropdown_option', ['']);
         } elseif ($kind === 'system') {
@@ -107,7 +106,7 @@ class AdminOrderConfigurationLoadTest extends TestCase
                 ->assertJsonPath('option.0.child.ubuntu.system', 'ubuntu')
                 ->assertJsonPath('option.0.child.ubuntu.child.0.id', 131)
                 ->assertJsonPath('option.0.child.ubuntu.child.0.version', '22.04')
-                ->assertJsonPath('option.0.child.ubuntu.child.0.child.1.monthly', 5);
+                ->assertJsonPath('option.0.child.ubuntu.child.0.child.1.monthly', $this->storedPrice(5));
         } else {
             $response->assertJsonCount(2, 'option')
                 ->assertJsonPath('option.0.option_type', 12)
@@ -376,11 +375,11 @@ class AdminOrderConfigurationLoadTest extends TestCase
             ->assertJsonPath('product.child.2.8.billingcycle_zh', '四年付')
             ->assertJsonMissingPath('product.child.1')
             ->assertJsonCount(3, 'option')->assertJsonCount(1, 'option.0.child')
-            ->assertJsonPath('option.0.child.0.child.2', ['fee' => 9, 'setupfee' => 3])
+            ->assertJsonPath('option.0.child.0.child.2', ['fee' => $this->storedPrice(9), 'setupfee' => $this->storedPrice(3)])
             ->assertJsonMissingPath('option.0.child.0.child.1')
             ->assertJsonPath('option.1.sub', null)->assertJsonPath('option.2.sub', null);
         $this->getReadOnly('/admin/orders/set_config?pid=11&uid=7')
-            ->assertJsonPath('option.0.child.0.child.2.fourly', 9)
+            ->assertJsonPath('option.0.child.0.child.2.fourly', $this->storedPrice(9))
             ->assertJsonMissingPath('option.0.child.0.child.2.fee');
         $this->getReadOnly('/admin/orders/set_config?pid=11&uid=7&billingcycle=monthly')
             ->assertJsonPath('status', 400);
@@ -443,9 +442,9 @@ class AdminOrderConfigurationLoadTest extends TestCase
         $this->assertTrue((new Product())->checkProductPrice(11, 'monthly', 1, adminOrder: true));
         $this->getReadOnly('/admin/order/create_page?pid=11&flag=1')->assertJsonPath('data.product.cycle.0.value', 'monthly');
         $this->getReadOnly('/admin/orders/set_config?pid=11&billingcycle=monthly')->assertJsonPath('status', 200)
-            ->assertJsonPath('product.child.1.2.product_price', 0)
+            ->assertJsonPath('product.child.1.2.product_price', $this->storedPrice(0))
             ->assertJsonPath('product.child.1.2.setup_fee', '0.00')
-            ->assertJsonPath('option.0.child.0.child.1', ['fee' => 0, 'setupfee' => '0.00']);
+            ->assertJsonPath('option.0.child.0.child.1', ['fee' => $this->storedPrice(0), 'setupfee' => '0.00']);
     }
 
     public function test_invalid_special_durations_are_not_offered_and_legacy_recurring_price_cannot_enable_trial(): void
@@ -488,10 +487,60 @@ class AdminOrderConfigurationLoadTest extends TestCase
         $url = '/admin/adminGetLinkAgeList?pid=11&uid=7&cid=31';
         $this->getReadOnly($url.'&billingcycle=fourly')->assertJsonPath('status', 200)
             ->assertJsonPath('data.0.checkSubId', 231)->assertJsonCount(1, 'data.0.sub')
-            ->assertJsonPath('data.0.sub.0.id', 231)->assertJsonPath('data.0.sub.0.pricing', 9);
+            ->assertJsonPath('data.0.sub.0.id', 231)->assertJsonPath('data.0.sub.0.pricing', $this->storedPrice(9));
         $this->getReadOnly($url)->assertJsonPath('status', 200)
             ->assertJsonPath('data.0.checkSubId', 331)->assertJsonCount(1, 'data.0.sub')
-            ->assertJsonPath('data.0.sub.0.id', 331)->assertJsonPath('data.0.sub.0.pricing', 6);
+            ->assertJsonPath('data.0.sub.0.id', 331)->assertJsonPath('data.0.sub.0.pricing', $this->storedPrice(6));
+    }
+
+    public static function configurationProjectionCycles(): array
+    {
+        return [[''], ['monthly']];
+    }
+
+    #[DataProvider('configurationProjectionCycles')]
+    public function test_configuration_route_reads_remain_constant_for_one_twenty_and_one_hundred_options(string $cycle): void
+    {
+        $this->seedProduct('recurring', false, ['monthly' => 10]);
+        $this->seedConfigurationGroup();
+        $counts = $hotCounts = [];
+        $previous = 0;
+        foreach ([1, 20, 100] as $size) {
+            foreach (range($previous + 1, $size) as $number) {
+                $this->seedOption(30 + $number, 1, '配置 '.$number, '子项 '.$number);
+            }
+            $previous = $size;
+            app(\App\Support\SiteDataCache::class)->clear();
+            $url = '/admin/orders/set_config?pid=11&billingcycle='.$cycle;
+            $response = $this->getReadOnly($url)->assertOk()->assertJsonPath('status', 200)
+                ->assertJsonCount($size, 'option');
+            $queries = DB::getQueryLog();
+            $counts[] = count($queries);
+            foreach ($response->json('option') as $position => $option) {
+                $this->assertSame(31 + $position, $option['id']);
+                $this->assertSame(131 + $position, $option['child'][0]['id']);
+                $this->assertSame($option['child'], $option['sub']);
+                $price = $option['child'][0]['child'][1];
+                if ($cycle === '') {
+                    $this->assertSame($this->storedPrice(5), $price['monthly']);
+                    $this->assertArrayNotHasKey('fee', $price);
+                } else {
+                    $this->assertSame(['fee' => $this->storedPrice(5), 'setupfee' => $this->storedPrice(0)], $price);
+                }
+            }
+            $hot = $this->getReadOnly($url)->assertOk()->assertJsonPath('status', 200);
+            $hotCounts[] = count(DB::getQueryLog());
+            $this->assertSame($response->json('option'), $hot->json('option'));
+        }
+        $this->assertCount(1, array_unique($counts));
+        $this->assertCount(1, array_unique($hotCounts));
+        $this->assertLessThan(20, $counts[0]);
+        fwrite(STDERR, 'admin set_config cycle='.($cycle ?: 'all').": cold=$counts[0] hot=$hotCounts[0] (admin controller constructor omitted)\n");
+    }
+
+    private function storedPrice(int $amount): int|string
+    {
+        return DB::connection()->getDriverName() === 'mysql' ? number_format($amount, 2, '.', '') : $amount;
     }
 
     private function getReadOnly(string $url): TestResponse
@@ -575,7 +624,7 @@ class AdminOrderConfigurationLoadTest extends TestCase
         Schema::create('products', function (Blueprint $table) {
             $table->integer('id')->primary();
             foreach (['name', 'description', 'pay_type', 'host', 'password', 'api_type', 'upstream_price_type'] as $column) {
-                $table->text($column)->default('');
+                $table->string($column, 1024)->default('');
             }
             $table->integer('allow_qty')->default(1);
             $table->integer('upstream_price_value')->default(0);
@@ -612,9 +661,9 @@ class AdminOrderConfigurationLoadTest extends TestCase
             $table->integer('id')->primary();
             $table->integer('relid');
             foreach (['type', 'fieldname', 'description', 'fieldtype', 'regexpr'] as $column) {
-                $table->text($column)->default('');
+                $table->string($column, 1024)->default('');
             }
-            $table->text('fieldoptions')->nullable()->default('');
+            $table->string('fieldoptions', 1024)->nullable()->default('');
             $table->integer('required')->default(0);
             $table->integer('sortorder')->default(0);
         });

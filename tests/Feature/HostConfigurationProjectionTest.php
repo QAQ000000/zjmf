@@ -20,11 +20,12 @@ class HostConfigurationProjectionTest extends TestCase
     public function test_config_projection_keeps_stored_rows_and_displays_deterministic_fallbacks(string $prefix): void
     {
         $connection = DB::connection();
-        $this->assertSame('sqlite', $connection->getDriverName());
-        $this->assertSame(':memory:', $connection->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         $connection->setTablePrefix($prefix);
         $this->createTables();
         $this->seedOptions();
+        $this->assertSame('legacy-invalid', DB::table('host_config_options')->where('relid', 41)
+            ->where('configid', 34)->value('qty'));
 
         $before = DB::table('host_config_options')->orderBy('id')->get()->all();
         $connection->enableQueryLog();
@@ -62,9 +63,10 @@ class HostConfigurationProjectionTest extends TestCase
         $this->assertSame('是', $options[40]['sub_name']);
 
         $pricedOptions = array_column($withPrices, null, 'id');
-        $this->assertSame('默认镜像 ¥12.5 CNY', $pricedOptions[30]['sub_name']);
+        $mysql = $connection->getDriverName() === 'mysql';
+        $this->assertSame('默认镜像 ¥'.($mysql ? '12.50' : '12.5').' CNY', $pricedOptions[30]['sub_name']);
         $this->assertSame('否', $pricedOptions[33]['sub_name']);
-        $this->assertSame('是 ¥2 CNY', $pricedOptions[40]['sub_name']);
+        $this->assertSame('是 ¥'.($mysql ? '2.00' : '2').' CNY', $pricedOptions[40]['sub_name']);
     }
 
     private function createTables(): void
@@ -100,7 +102,8 @@ class HostConfigurationProjectionTest extends TestCase
             $table->integer('relid');
             $table->integer('configid');
             $table->integer('optionid')->default(0);
-            $table->integer('qty')->default(0);
+            // Preserve the deliberately malformed historical value on MySQL as well.
+            $table->string('qty')->default('0');
         });
         Schema::create('pricing', function (Blueprint $table): void {
             $table->string('type');

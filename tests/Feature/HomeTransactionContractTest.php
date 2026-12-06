@@ -49,8 +49,7 @@ final class HomeTransactionContractTest extends TestCase
     public function test_switching_cycle_rolls_back_the_invoice_when_the_renewal_record_fails(): void
     {
         $this->seedHourlyHost();
-        DB::unprepared("CREATE TRIGGER reject_cycle_change BEFORE INSERT ON renew_cycle
-            BEGIN SELECT RAISE(ABORT, 'synthetic cycle change failure'); END");
+        $this->rejectDatabaseWrite('reject_cycle_change', 'INSERT', 'renew_cycle', 'synthetic cycle change failure');
 
         $this->postJson('/host/cycletomonyear', ['host_id' => 41, 'change_cycle' => 'monthly', 'settlement' => 1])
             ->assertOk()->assertJsonPath('status', 406);

@@ -2259,12 +2259,12 @@ class HostController extends CommonController
 	{
 		$uid = $request->uid;
 		$param = $request->param();
-		$host_id = intval($param["host_id"]);
+		$host_id = intval($param["host_id"] ?? 0);
 		$currency = getUserCurrency($uid);
 		$prefix = $currency["prefix"];
 		$suffix = $currency["suffix"];
-		$settlement = intval($param["settlement"]);
-		$change_cycle = $param["change_cycle"];
+		$settlement = intval($param["settlement"] ?? 0);
+		$change_cycle = $param["change_cycle"] ?? "";
 		$check_res = $this->checkHostCycle($uid, $host_id);
 		if ($check_res["status"] == 200) {
 			$host_data = $check_res["data"];
@@ -2325,7 +2325,7 @@ class HostController extends CommonController
 	private function checkHostCycle($uid, $host_id)
 	{
 		if (empty($host_id)) {
-			return json(["status" => 406, "msg" => "产品未找到"]);
+			return ["status" => 406, "msg" => "产品未找到"];
 		}
 		$host_data = \App\Support\ThinkDbBridge::name("host")->field("productid,payment,amount,billingcycle,nextduedate,domainstatus,dedicatedip")->where("uid", $uid)->where("id", $host_id)->find();
 		if (empty($host_data)) {

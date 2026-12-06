@@ -87,9 +87,10 @@ final class SupportedProductCyclesTest extends TestCase
 
         $controller = (new ReflectionClass(HostController::class))->newInstanceWithoutConstructor();
         $common = ['hostname_desc' => 'Example host', 'expire_date' => 1796097600, 'domainstatus' => 'Active'];
+        $storedAmount = DB::connection()->getDriverName() === 'mysql' ? '2.00' : 2;
         foreach ([
             'hourdayrenew' => ['postHourDayRenew', ['status' => 200, 'data' => $common + [
-                'renewal_time' => '4'.config('billing_cycle.day'), 'cost' => 2, 'cost_desc' => 'CNY 2 per term',
+                'renewal_time' => '4'.config('billing_cycle.day'), 'cost' => $storedAmount, 'cost_desc' => 'CNY '.$storedAmount.' per term',
             ]]],
             'cycletomonyear' => ['postCycleToMonYear', ['status' => 406, 'data' => $common + [
                 'cycle_desc_data' => $this->expectedCycles(['monthly', 'annually'])['cycle_desc_data'],

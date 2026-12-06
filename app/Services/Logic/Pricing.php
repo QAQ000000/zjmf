@@ -177,7 +177,6 @@ class Pricing
 		if ($billingcycle == "free") {
 			return 0.0;
 		}
-		$promoid = $host_data["promoid"];
 		$price_type = config("price_type");
 		if (!isset($price_type[$billingcycle][0])) {
 			throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json(["status" => 400, "msg" => "错误的购买周期"]));
@@ -193,23 +192,58 @@ class Pricing
 			$price_cycle += $product_pricing[$itself_price];
 		}
 		$configgroups = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pcg.id,pcg.name,pcg.description")->join("product_config_links pcl", "pcl.pid = p.id")->join("product_config_groups pcg", "pcg.id = pcl.gid")->where("p.id", $pid)->select()->toArray();
-		$alloption = [];
+		$selections = $optionsByGroup = $prices = $stages = [];
+		foreach ($host_config_options as $selection) {
+			// Legacy find() uses the first stored selection for each configuration.
+			$selections[$selection["configid"]] ??= $selection;
+		}
+		$options = $configgroups ? \App\Support\ThinkDbBridge::name("product_config_options")
+			->whereIn("gid", array_column($configgroups, "id"))->select()->toArray() : [];
+		$selectedSubIds = $stageIds = [];
+		foreach ($options as $option) {
+			$optionsByGroup[$option["gid"]][] = $option;
+			if (isset($selections[$option["id"]])) {
+				$selectedSubIds[] = $selections[$option["id"]]["optionid"];
+				if (judgeQuantityStage($option["option_type"])) {
+					$stageIds[] = $option["id"];
+				}
+			}
+		}
+		if ($selectedSubIds) {
+			$rows = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")
+				->where("currency", $currencyid)->whereIn("relid", array_unique($selectedSubIds))->select()->toArray();
+			foreach ($rows as $row) {
+				$prices[$row["relid"]] ??= $row;
+			}
+		}
+		if ($stageIds) {
+			$rows = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->leftJoin("pricing b", "a.id = b.relid")
+				->field("a.qty_minimum,a.qty_maximum,b.*,a.config_id as stage_config_id")->where("b.type", "configoptions")
+				->where("b.currency", $currencyid)->whereIn("a.config_id", $stageIds)->select()->toArray();
+			foreach ($rows as $row) {
+				$stages[$row["stage_config_id"]][] = $row;
+			}
+		}
+		$overlappingStages = [];
+		foreach ($stages as $cid => $rows) {
+			if ($this->stageRangesOverlap($rows)) {
+				$overlappingStages[$cid] = true;
+			}
+		}
 		foreach ($configgroups as $ckey => $configgroup) {
 			if (!empty($configgroup)) {
 				$gid = $configgroup["id"];
-				$options = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->select()->toArray();
+				$options = $optionsByGroup[$gid] ?? [];
 				foreach ($options as $okey => $option) {
 					$cid = $option["id"];
 					$option_type = $option["option_type"];
-					$option_qty_minimum = $option["qty_minimum"];
-					$option_qty_maximum = $option["qty_maximum"];
-					$user_config_data = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hostid)->where("configid", $cid)->find();
+					$user_config_data = $selections[$cid] ?? null;
 					if (empty($user_config_data)) {
 						continue;
 					}
 					$qty = $user_config_data["qty"];
 					$optionid = $user_config_data["optionid"];
-					$config_pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $optionid)->where("currency", $currencyid)->find();
+					$config_pricing = $prices[$optionid] ?? null;
 					if (!isset($config_pricing[$itself_price])) {
 						throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json(["status" => 400, "msg" => "产品配置价格不存在"]));
 					}
@@ -218,7 +252,9 @@ class Pricing
 					}
 					if (judgeQuantity($option_type)) {
 						if (judgeQuantityStage($option_type)) {
-							$sum = quantityStagePrice($option["id"], $currency, $qty, $billingcycle);
+							// Overlapping legacy tiers depend on the original single-option query plan.
+							$sum = quantityStagePrice($option["id"], $currency, $qty, $billingcycle, 0, 0,
+								isset($overlappingStages[$cid]) ? null : ($stages[$cid] ?? []));
 							$price_cycle += $sum[0];
 						} else {
 							$price_cycle += $config_pricing[$itself_price] * $qty;
@@ -230,5 +266,19 @@ class Pricing
 			}
 		}
 		return $price_cycle >= 0 ? $price_cycle : 0;
+	}
+
+	private function stageRangesOverlap(array $rows): bool
+	{
+		$ranges = array_values(array_filter($rows, static fn (array $row): bool => $row["qty_minimum"] <= $row["qty_maximum"]));
+		usort($ranges, static fn (array $a, array $b): int => $a["qty_minimum"] <=> $b["qty_minimum"]);
+		$maximum = null;
+		foreach ($ranges as $range) {
+			if ($maximum !== null && $range["qty_minimum"] <= $maximum) {
+				return true;
+			}
+			$maximum = $range["qty_maximum"];
+		}
+		return false;
 	}
 }
