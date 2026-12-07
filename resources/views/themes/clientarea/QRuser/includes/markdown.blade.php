@@ -17,11 +17,15 @@ $(".markdown").markdown({autofocus:false,savable:false, language:'zh'})
 <script src="@themeAsset('assets/libs/markdown-editor/dist/js/bootstrap-markdown-editor.js')"></script>
 <script>
   $(function () {
-$(".markdown").markdownEditor({
-  preview: true,
-onPreview: function (content, callback) {
-callback(marked(content));
-}
-})
+    // Only initialise on pages that actually carry a markdown field. Running it
+    // unconditionally made the ACE editor throw "Cannot read properties of undefined
+    // (reading 'env')" on every page that includes this partial without a .markdown input.
+    if (!$(".markdown").length) return;
+    $(".markdown").markdownEditor({
+      preview: true,
+      onPreview: function (content, callback) {
+        callback(marked(content));
+      }
+    })
   })
 </script>

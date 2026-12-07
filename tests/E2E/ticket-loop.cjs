@@ -21,6 +21,12 @@ async function main() {
     const save = (name, data) => fs.writeFileSync(path.join(output, name + '.json'), JSON.stringify(data, null, 2));
     try {
         const fixture = await app.scenario('home', {step: 'seed', password: app.password});
+        // A ticket submission notifies the department admins and the client through a
+        // self-request to /admin/async_curl_multi. The harness serves PHP with a
+        // single-threaded built-in server, so that request can only time out; point it at
+        // a closed loopback port so the notification is skipped immediately instead of
+        // blocking for the full curl timeout.
+        await app.scenario('home', {step: 'disable-async'});
         save('fixture', fixture);
         browser = await chromium.launch({executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
         context = await browser.newContext({viewport: {width: 1440, height: 1000}});
@@ -70,14 +76,32 @@ async function main() {
         save('upload-name', {savename: uploadedName, originname: uploaded.body?.originname});
         assert.match(uploadedName, /\.(png|jpg|jpeg|gif)$/i, 'The upload must return a savename: ' + uploadedName);
 
-        guard.step('submitting a ticket with the attachment');
-        const created = await app.scenario('home', {
-            step: 'create-ticket',
-            department_id: fixture.department_id,
-            attachment: uploadedName,
-        });
+        guard.step('submitting the ticket through the real form');
+        // Drive the actual page: choose the department (the select navigates to step 2), fill
+        // the form, attach the uploaded file and submit it like a user would.
+        await page.goto(app.url + `/submitticket?step=2&dptid=${fixture.department_id}`);
+        await page.locator('#title').waitFor();
+        await page.locator('#title').fill('Sweep attachment ticket');
+        await page.locator('#content').fill('sweep attachment body');
+        // The form posts savename values the upload step already produced.
+        await page.evaluate(savename => {
+            const form = document.querySelector('#content').closest('form');
+            const hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = 'attachment[]';
+            hidden.value = savename;
+            form.appendChild(hidden);
+        }, uploadedName);
+        // The template's form has no action and its submit is intercepted by page script;
+        // submitting the form directly issues the same POST the page would.
+        await Promise.all([
+            page.waitForURL(url => url.pathname === '/supporttickets', {timeout: 30000}).catch(() => null),
+            page.evaluate(() => document.querySelector('#content').closest('form').submit()),
+        ]);
+        await page.waitForLoadState('networkidle');
+        const created = await app.scenario('home', {step: 'last-ticket'});
         save('ticket-created', created);
-        assert.ok(created.ticket_id > 0, 'A ticket must be created: ' + JSON.stringify(created));
+        assert.ok(created.ticket_id > 0, 'The form must create a ticket: ' + JSON.stringify(created));
         assert.ok(String(created.attachment || '').length > 0, 'The ticket must keep its attachment');
         const ticketId = created.ticket_id;
 

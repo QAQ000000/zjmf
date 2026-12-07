@@ -241,6 +241,37 @@ return static function (array $input): array {
         return ['ticket_id' => (int) $id, 'thread_id' => $tid, 'ticket_row_id' => (int) $id,
             'attachment' => $stored, 'ticket_attachment' => $stored, 'move_error' => $moved['error'] ?? null];
     }
+    if ($step === 'probe-config') {
+        return [
+            'domain' => (string) configuration('domain'),
+            'curlTime' => (string) configuration('curlTime'),
+            'app_url' => getenv('APP_URL') ?: '',
+        ];
+    }
+    if ($step === 'disable-async') {
+        // A ticket submission notifies admins and the client through a self-request to
+        // /admin/async_curl_multi. php -S is single-threaded, so the request can only time
+        // out. Remove the department admins and disable the client SMS/e-mail channels so
+        // the dispatch list is empty and asyncCurlMulti returns before issuing any request.
+        // (The domain setting is left alone: it also builds client-facing redirect URLs.)
+        DB::table('ticket_department_admin')->where('dptid', 970)->delete();
+        DB::table('clients')->where('id', 2)->update(['send_close' => 1]);
+        DB::table('configuration')->updateOrInsert(['setting' => 'curlTime'], ['value' => '1']);
+        return ['department_admins' => 0, 'send_close' => 1];
+    }
+    if ($step === 'last-ticket') {
+        // The form-driven creation leaves the newest row in place; read it back.
+        $row = DB::table('ticket')->where('uid', 2)->orderByDesc('id')->first();
+        return [
+            'ticket_id' => (int) ($row->id ?? 0),
+            // tid is a random alphanumeric string, not the row id.
+            'thread_id' => (string) ($row->tid ?? ''),
+            'ticket_row_id' => (int) ($row->id ?? 0),
+            'title' => $row->title ?? null,
+            'attachment' => (string) ($row->attachment ?? ''),
+            'ticket_attachment' => (string) ($row->attachment ?? ''),
+        ];
+    }
     if ($step === 'prepare-openapi') {
         // OpenAPI login_api needs allow_resource_api, api_open and an api_password stored the
         // same way the product's own "modify API key" flow stores it.
