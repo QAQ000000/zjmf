@@ -65,7 +65,8 @@ async function main() {
                 ['tests', 'assertions', 'errors', 'failures', 'skipped'].map(key => [key, Number(suite.match(new RegExp(key + '="(\\d+)"'))[1])]));
             stages.find(row => row.name === 'mysql-core').suites = mysqlSuites;
         });
-        await stage('browser-guard', process.execPath, ['--test', 'tests/E2E/browser-guard.test.cjs']);
+        await stage('browser-guard', process.execPath, ['--test', 'tests/E2E/browser-guard.test.cjs',
+            'tests/E2E/admin-sweep-classifier.test.cjs']);
         await stage('billing-browser', process.execPath, ['tests/E2E/billing-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'browser')]);
         if (phase2) {
             await stage('order-payment-browser', process.execPath, ['tests/E2E/order-payment-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'orders')]);

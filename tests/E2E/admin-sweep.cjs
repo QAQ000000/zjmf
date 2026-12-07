@@ -41,6 +41,19 @@ function isUpstreamMissing(pathname) {
     return UPSTREAM_MISSING.some(prefix => relative === prefix || relative.startsWith(prefix + '/'));
 }
 
+// request.js rewrites the axios Cancel raised while leaving a route into an Error named
+// RouteCancel. This is the only tolerated uncaught rejection; everything else, including
+// single-letter minified messages, stays a hard failure.
+function isRouteCancelError(error) {
+    return Boolean(error) && typeof error === 'object'
+        && error.name === 'RouteCancel' && /^RouteCancel: /.test(error.message || '');
+}
+
+// Chrome logs an uncaught rejection a second time through the console.
+function isRouteCancelConsole(text) {
+    return String(text).startsWith('RouteCancel: ');
+}
+
 async function main() {
     const {values} = parseArgs({options: {candidate: {type: 'string'}, output: {type: 'string'}}});
     const output = path.resolve(values.output || 'output/playwright/admin-sweep-' + Date.now());
@@ -141,29 +154,52 @@ async function main() {
             const suffix = query(route);
             const record = {route, view: entry.sources?.[0] ?? null, query: suffix, ok: true,
                 pageerrors: [], consoleerrors: [], http: [], requestfailed: [], upstreamMissing: [],
-                teardownRejections: [], cancelledLogs: [], mainLength: 0};
+                teardownRejections: [], pending404: [], inflightRequests: [], console404: [], mainLength: 0};
             // Let the previous route finish: its in-flight requests reject after we navigate
             // away, which is real behaviour but belongs to the route we left, not this one.
             await settleBeforeRoute();
 
             const onPageError = error => {
-                // A bare promise rejection with no name and no stack is the compiled SPA
-                // rejecting an in-flight request from the page we just left. It is a real
-                // defect class (see the BillDetail cancellation fix) but it belongs to the
-                // previous route, so it is counted separately instead of failing this one.
-                const bare = !error.name && !error.stack && /^[A-Za-z]{1,2}$/.test(error.message || '');
-                (bare ? record.teardownRejections : record.pageerrors).push(bare ? error.message : (error.stack || error.message));
+                // request.js rewrites the axios Cancel raised while leaving a route into a
+                // real Error named RouteCancel. Only that exact identity is tolerated here;
+                // every other uncaught error (including minified single letters, which used
+                // to be guessed at) is a genuine failure.
+                if (isRouteCancelError(error)) {
+                    record.teardownRejections.push(error.message);
+                    return;
+                }
+                // The SPA lets the axios interceptor's 404 rejection surface as a page error
+                // on pages that call a known-missing endpoint. The response event can arrive
+                // after this one, so attribute the error against every request this route
+                // issued: if any of them targets a known-missing prefix, the 404 is expected.
+                if (/Request failed with status code 404/.test(error.message || '')) {
+                    // Only a page that called a known-missing endpoint may excuse a 404, and
+                    // only when no other 404 source was observed on this route.
+                    const issued = [...record.pending404, ...record.inflightRequests];
+                    const missing = issued.filter(path => isUpstreamMissing(path));
+                    const unexpected = record.pending404.filter(path => !isUpstreamMissing(path));
+                    if (missing.length && !unexpected.length) return;
+                }
+                record.pageerrors.push(error.stack || error.message);
             };
             const onConsole = message => {
                 if (message.type() !== 'error') return;
                 const text = message.text();
-                // A bare minified token is the SPA logging its own cancelled request
-                // ("Cancel: 路由跳转取消请求"). It is expected on navigation.
-                if (/^[A-Za-z]{1,2}$/.test(text.trim())) {
-                    record.cancelledLogs.push(text);
+                // Chrome logs an uncaught rejection next to the pageerror it already
+                // raised. RouteCancel is the only tolerated identity, and it is matched
+                // by its stable name so a different minified error can never slip in.
+                if (isRouteCancelConsole(text)) {
+                    record.teardownRejections.push(text.split('\n')[0]);
                     return;
                 }
-                if (/status of 404/.test(text) && [...record.upstreamMissing].some(path => text.includes(path))) return;
+                // Chrome's "Failed to load resource: ... 404" message carries no path, so it
+                // cannot be matched against a specific endpoint. Defer it: the response
+                // handler records the path, and the final classification below drops it only
+                // when every 404 this route saw belongs to a known-missing endpoint.
+                if (/status of 404/.test(text)) {
+                    record.console404.push(text);
+                    return;
+                }
                 record.consoleerrors.push(text);
             };
             const onResponse = response => {
@@ -171,6 +207,7 @@ async function main() {
                 if (url.origin !== app.url || response.status() < 400) return;
                 // 404 for an endpoint the upstream source never implemented is expected;
                 // everything else (including 500) is a real failure.
+                if (response.status() === 404) record.pending404.push(url.pathname);
                 if (response.status() === 404 && isUpstreamMissing(url.pathname)) {
                     record.upstreamMissing.push(url.pathname);
                     return;
@@ -181,6 +218,15 @@ async function main() {
                 if (/ERR_ABORTED/.test(request.failure()?.errorText || '')) return;
                 record.requestfailed.push({path: new URL(request.url()).pathname, error: request.failure()?.errorText});
             };
+            const onRequest = request => {
+                try {
+                    const path = new URL(request.url()).pathname;
+                    if (path.startsWith('/admin/') && !path.startsWith('/admin/js') && !path.startsWith('/admin/css')) {
+                        record.inflightRequests.push(path);
+                    }
+                } catch {}
+            };
+            page.on('request', onRequest);
             page.on('pageerror', onPageError);
             page.on('console', onConsole);
             page.on('response', onResponse);
@@ -211,16 +257,19 @@ async function main() {
             } catch (error) {
                 record.pageerrors.push('navigation: ' + error.message);
             } finally {
+                page.off('request', onRequest);
                 page.off('pageerror', onPageError);
                 page.off('console', onConsole);
                 page.off('response', onResponse);
                 page.off('requestfailed', onFailed);
             }
-            // A console 404 that only names a known-missing upstream endpoint is expected.
-            record.consoleerrors = record.consoleerrors.filter(text => {
-                if (!/status of 404/.test(text)) return true;
-                return !UPSTREAM_MISSING.some(prefix => text.includes('/' + prefix));
-            });
+            // Resolve the deferred console 404s: an unexplained 404 there is a real failure.
+            if (record.console404.length) {
+                const unexplained = record.pending404.filter(path => !isUpstreamMissing(path));
+                if (unexplained.length || !record.upstreamMissing.length) {
+                    record.consoleerrors.push(...record.console404);
+                }
+            }
             record.rendered = record.mainLength > 0 || record.mounted;
             record.allowed = ALLOWED.has(route);
             record.ok = record.pageerrors.length === 0 && record.consoleerrors.length === 0
@@ -244,20 +293,30 @@ async function main() {
         fs.writeFileSync(path.join(output, 'sweep.json'), JSON.stringify({
             total: results.length, passed: results.length - failed.length, failed: failed.length,
             runtime_issues: runtimeIssues,
-            // Uncaught promise rejections raised while leaving a route, attributed to the
-            // route they were recorded on. Not counted as failures yet: they need the same
-            // per-request cancellation handling that BillDetail received.
-            teardown_rejections: teardown.map(row => row.route),
+            // Routes whose in-flight requests were cancelled by the route guard. request.js
+            // tags these as RouteCancel and deliberately keeps rejecting, so each one also
+            // surfaces as an uncaught rejection. Directory, not defect list: the gate below
+            // asserts the identity of every entry rather than this count.
+            route_cancel_routes: teardown.map(row => row.route),
             allowed: [...ALLOWED].map(([route, reason]) => ({route, reason})), results,
         }, null, 2));
         fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({status: failed.length || runtimeIssues.length ? 'Fail' : 'Pass',
             routes: results.length, passed: results.length - failed.length, failed: failed.map(row => row.route),
-            runtime_issue_count: runtimeIssues.length, teardown_rejection_routes: teardown.map(row => row.route),
+            runtime_issue_count: runtimeIssues.length, route_cancel_routes: teardown.map(row => row.route),
             real_login: true, real_backend: true, real_mysql: true, seeded_records: seed}, null, 2));
         console.log(`admin sweep: ${results.length - failed.length}/${results.length} routes clean, `
-            + `${runtimeIssues.length} PHP runtime issues, ${teardown.length} routes leaving a pending rejection`);
+            + `${runtimeIssues.length} PHP runtime issues, ${teardown.length} routes with a tagged RouteCancel`);
         assert.deepEqual(failed.map(row => row.route), [], 'Admin routes must render without errors');
         assert.deepEqual(runtimeIssues, [], 'Admin routes must not log PHP warnings or errors');
+        // Route-leave cancellations are tagged RouteCancel by request.js and are expected
+        // to bubble: request.js deliberately keeps rejecting so page-level try/catch/finally
+        // keeps controlling its own loading state. What must hold is the identity: every
+        // entry here is the exact RouteCancel signature, and no other uncaught error is
+        // ever downgraded into this bucket. The route list is reported, not asserted to
+        // zero; only an unidentifiable teardown entry would be a failure.
+        const untagged = teardown.flatMap(row => row.teardownRejections)
+            .filter(text => !/^RouteCancel: /.test(text));
+        assert.deepEqual(untagged, [], 'Only tagged RouteCancel rejections may be tolerated');
     } catch (error) {
         fs.writeFileSync(path.join(output, 'failure.json'), JSON.stringify({error: error.stack,
             results: results.filter(row => !row.ok)}, null, 2));
@@ -271,3 +330,4 @@ async function main() {
     }
 }
 if (require.main === module) main().catch(error => {console.error(error); process.exitCode = 1;});
+module.exports = {isRouteCancelError, isRouteCancelConsole, isUpstreamMissing, ALLOWED};

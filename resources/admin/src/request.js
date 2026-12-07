@@ -164,6 +164,18 @@ export default function (module, exports, requireModule) {
     }
     return e;
   }, function (e) {
+    // Axios 0.19.2 Cancel is a plain object, not an Error: it carries neither name nor
+    // stack, so Playwright's pageerror can only report it as a minified single letter.
+    // Give route-leave cancellations a stable Error identity so the acceptance sweep can
+    // tell "the user navigated away" from a genuine uncaught error.
+    if (e && e.__CANCEL__ && "路由跳转取消请求" === e.message) {
+      var routeCancel = new Error("RouteCancel: 路由跳转取消请求");
+      routeCancel.name = "RouteCancel";
+      routeCancel.__CANCEL__ = !0;
+      return Promise.reject(routeCancel);
+    }
+    // Same-page de-duplication cancellations stay as they are: callers rely on the
+    // original Cancel object shape for their loading state.
     return -1 !== e.toString().indexOf("Network Error") && ElementUI["Message"].error("网络开小差啦，请更换网络或者稍后再试"), e.config && -1 !== e.config.url.indexOf("system/autoupdate") && "Network Error" === e.message && (ElementUI["Message"].error("网络开小差啦，请更换网络或者稍后再试"), setTimeout(function () {
       location.reload();
     }, 2e3)), Promise.reject(e);

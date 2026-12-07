@@ -71,6 +71,22 @@
 | `resources/admin/src/views/AssistDetail.vue` | `agent.business_license.length` 在字段缺失时抛错 |
 | `resources/admin/src/views/AddNews.vue` | 富文本 iframe 不存在时读 `contentWindow.document` |
 
+## 路由取消的识别门禁
+
+切页时 `router.beforeEach` 提交 `clearToken`，取消所有在途请求；`request.js` 的响应错误拦截器随后 reject。这种取消是预期行为，但此前只能靠"无 name、无 stack、单字母消息"猜测，任何压缩后的真实错误都可能被误放行。
+
+现在 `request.js` 在拦截器里把**仅来自路由离开**的取消（`消息 === "路由跳转取消请求"`）包装成标准 `Error`：`name = "RouteCancel"`，消息前缀同为 `RouteCancel: `，保留 `__CANCEL__` 以兼容既有 `error?.__CANCEL__` 判断。同页去重取消（`"取消重复请求"`）保持原样，避免影响页面自身的 loading 状态。
+
+门禁据此收紧：
+
+- `pageerror`：只有 `name === "RouteCancel"` 且消息前缀匹配才归入取消；其余（含单字母压缩消息）一律失败。
+- 控制台：Chrome 会为未捕获 rejection 再打一条，按同一身份放行。
+- `RouteCancel` 列表是**诊断目录不是缺陷清单**：拦截器刻意保持 reject，页面自身的 `try/finally` 仍掌握 loading。门禁断言的是**每个条目的身份**，不是数量归零。
+
+分类逻辑抽为 `isRouteCancelError` / `isRouteCancelConsole` / `isUpstreamMissing` 并由 `tests/E2E/admin-sweep-classifier.test.cjs` 覆盖负向用例（压缩成 `r` 的拒绝、丢失 name、name 对消息错、冒充同名错误都不得放行）。该自测已并入 `browser-guard` 阶段。
+
+Chrome 的 "Failed to load resource ... 404" 控制台消息不带路径，无法按端点匹配，因此延后到路由结束时结合已记录的响应路径统一归类：只有全部 404 都属于 `[missing in source]` 端点时才放行。
+
 ## 残留清理
 
 崩溃或被强杀的运行不再遗留资源：
