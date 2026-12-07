@@ -1512,7 +1512,11 @@ class ViewClientsController extends ViewBaseController
 		if (ThemeSelection::clientareaTemplateTheme($theme, $pageTemplate) === null) {
 			$nav_info["templatePage"] = "service";
 		}
-		$request->navRelid = explode(",", $nav_info["relid"] ?? "");
+		// explode(',', '') yields [''], which is truthy and made HostController add
+		// "p.id in ('')" — matching no product, so the list always rendered empty when the
+		// navigation entry carried no relid.
+		$navRelid = array_values(array_filter(array_map("trim", explode(",", (string) ($nav_info["relid"] ?? ""))), static fn ($id) => $id !== ""));
+		$request->navRelid = $navRelid;
 		$Host = controller("Host");
 		$domain_status_empty = 0;
 		if (!$request->param("domain_status")) {

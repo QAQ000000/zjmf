@@ -137,19 +137,34 @@ class SeniorConf
 			return false;
 		}
 		foreach ($response as $k => $res) {
+			// A host may predate the option, or the option may have been removed from the
+			// product since; indexing $conf blindly raised "Undefined array key" and turned
+			// the whole service detail page into a 500.
+			if (!array_key_exists($res["config_id"], $conf)) {
+				continue;
+			}
 			$result_value = $conf[$res["config_id"]];
 			$res_condition = $this->aloneCheckOne($res, $result_value, $this->relation[$res["relation"]]);
 			if ($res_condition["final"]) {
 				$res_r = $res["result"][0];
+				if (!array_key_exists($res_r["config_id"], $conf)) {
+					continue;
+				}
 				$result_value_r = $conf[$res_r["config_id"]];
 				$res_result = $this->aloneCheckOne($res_r, $result_value_r, $this->relation[$res_r["relation"]], $check_id, $data);
 			}
 		}
 		foreach ($responseExchange as $k => $res) {
+			if (!array_key_exists($res["config_id"], $conf)) {
+				continue;
+			}
 			$result_value = $conf[$res["config_id"]];
 			$res_condition = $this->aloneCheckOne($res, $result_value, $this->relation[$res["relation"]]);
 			if ($res_condition["final"]) {
 				$res_r = $res["result"][0];
+				if (!array_key_exists($res_r["config_id"], $conf)) {
+					continue;
+				}
 				$result_value_r = $conf[$res_r["config_id"]];
 				$res_result = $this->aloneCheckOne($res_r, $result_value_r, $this->relation[$res_r["relation"]], $check_id, $data);
 			}

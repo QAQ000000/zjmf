@@ -78,6 +78,58 @@ return static function (array $input): array {
             ['product_id' => 9002, 'upgrade_product_id' => 9001],
         ]);
 
+        // Options belong to a config group, and the group is attached to the product
+        // through product_config_links (options.gid is the group id, not the product id).
+        DB::table('product_config_groups')->insertOrIgnore([
+            ['id' => 9700, 'name' => 'Sweep Config Group', 'description' => 'sweep group'],
+        ]);
+        DB::table('product_config_links')->insertOrIgnore([
+            ['id' => 97001, 'gid' => 9700, 'pid' => 9001],
+        ]);
+
+        // Configurable options on product 9001: a dropdown (type 1), a radio group
+        // (type 20, used for the region/OS linkage), and a quantity with stages.
+        DB::table('product_config_options')->insertOrIgnore([
+            ['id' => 9701, 'gid' => 9700, 'option_name' => 'Sweep Data Centre', 'option_type' => 1,
+                'qty_minimum' => 0, 'qty_maximum' => 0, 'order' => 1, 'hidden' => 0, 'qty_stage' => 0],
+            ['id' => 9702, 'gid' => 9700, 'option_name' => 'Sweep Operating System', 'option_type' => 20,
+                'qty_minimum' => 0, 'qty_maximum' => 0, 'order' => 2, 'hidden' => 0, 'qty_stage' => 0],
+            ['id' => 9703, 'gid' => 9700, 'option_name' => 'Sweep Extra IP', 'option_type' => 1,
+                'qty_minimum' => 1, 'qty_maximum' => 5, 'order' => 3, 'hidden' => 0, 'qty_stage' => 0],
+        ]);
+        DB::table('product_config_options_sub')->insertOrIgnore([
+            ['id' => 9711, 'config_id' => 9701, 'option_name' => 'Sweep Region A', 'sort_order' => 1, 'hidden' => 0],
+            ['id' => 9712, 'config_id' => 9701, 'option_name' => 'Sweep Region B', 'sort_order' => 2, 'hidden' => 0],
+            ['id' => 9721, 'config_id' => 9702, 'option_name' => 'Sweep OS Linux', 'sort_order' => 1, 'hidden' => 0],
+            ['id' => 9722, 'config_id' => 9702, 'option_name' => 'Sweep OS Windows', 'sort_order' => 2, 'hidden' => 0],
+            ['id' => 9731, 'config_id' => 9703, 'option_name' => '1 IP', 'sort_order' => 1, 'hidden' => 0],
+            ['id' => 9732, 'config_id' => 9703, 'option_name' => '2 IPs', 'sort_order' => 2, 'hidden' => 0],
+        ]);
+        // Price the options so the summary total changes when they are selected.
+        DB::table('pricing')->insertOrIgnore([
+            ['type' => 'configoptions', 'relid' => 9711, 'currency' => 1, 'monthly' => '1.11', 'onetime' => '0.00', 'msetupfee' => 0, 'osetupfee' => 0],
+            ['type' => 'configoptions', 'relid' => 9712, 'currency' => 1, 'monthly' => '2.22', 'onetime' => '0.00', 'msetupfee' => 0, 'osetupfee' => 0],
+            ['type' => 'configoptions', 'relid' => 9721, 'currency' => 1, 'monthly' => '0.00', 'onetime' => '0.00', 'msetupfee' => 0, 'osetupfee' => 0],
+            ['type' => 'configoptions', 'relid' => 9722, 'currency' => 1, 'monthly' => '3.33', 'onetime' => '0.00', 'msetupfee' => 0, 'osetupfee' => 0],
+            ['type' => 'configoptions', 'relid' => 9731, 'currency' => 1, 'monthly' => '0.55', 'onetime' => '0.00', 'msetupfee' => 0, 'osetupfee' => 0],
+            ['type' => 'configoptions', 'relid' => 9732, 'currency' => 1, 'monthly' => '1.11', 'onetime' => '0.00', 'msetupfee' => 0, 'osetupfee' => 0],
+        ]);
+        // Linkage rows are two-level: a condition row (relation_id 0) keyed by sub id in a
+        // JSON map, and result rows whose relation_id points at that condition. `seq` means
+        // "only these subs", `sneq` means "every sub except these".
+        // Region A (9711) -> OS may only be Linux (9721).
+        DB::table('product_config_options_links')->insertOrIgnore([
+            ['id' => 97401, 'config_id' => 9701, 'sub_id' => json_encode(['9711' => ['qty_minimum' => 0, 'qty_maximum' => 0]]),
+                'relation' => 'seq', 'relation_id' => 0, 'type' => 'condition'],
+            ['id' => 97402, 'config_id' => 9702, 'sub_id' => json_encode(['9721' => ['qty_minimum' => 0, 'qty_maximum' => 0]]),
+                'relation' => 'seq', 'relation_id' => 97401, 'type' => 'result'],
+            // Region B (9712) -> OS may only be Windows (9722).
+            ['id' => 97403, 'config_id' => 9701, 'sub_id' => json_encode(['9712' => ['qty_minimum' => 0, 'qty_maximum' => 0]]),
+                'relation' => 'seq', 'relation_id' => 0, 'type' => 'condition'],
+            ['id' => 97404, 'config_id' => 9702, 'sub_id' => json_encode(['9722' => ['qty_minimum' => 0, 'qty_maximum' => 0]]),
+                'relation' => 'seq', 'relation_id' => 97403, 'type' => 'result'],
+        ]);
+
         // Hosts: an active one (service list + detail) and a suspended one.
         foreach ([91001 => [9001, 'Active'], 91002 => [9002, 'Suspended']] as $id => [$product, $status]) {
             DB::table('host')->insertOrIgnore([
@@ -157,11 +209,49 @@ return static function (array $input): array {
             'email' => 'sweep-client@example.invalid', 'client_id' => 2,
             'host_id' => 91001, 'suspended_host_id' => 91002,
             'product_id' => 9001, 'onetime_product_id' => 9002, 'product_group_id' => 900,
+            'option_region_id' => 9701, 'option_os_id' => 9702, 'option_ip_id' => 9703,
+            'region_a_sub' => 9711, 'region_b_sub' => 9712, 'os_linux_sub' => 9721, 'os_windows_sub' => 9722,
             'invoice_id' => 93001, 'paid_invoice_id' => 93002,
             'ticket_id' => 98001, 'ticket_thread_id' => 9801, 'department_id' => 970,
             'news_id' => 99101, 'news_category_id' => 990,
             'knowledge_id' => 99201, 'knowledge_category_id' => 9921,
         ];
+    }
+    if ($step === 'renew') {
+        // Drive the production renewal use case with the client context the controller sets.
+        $hostId = (int) ($input['host_id'] ?? 0);
+        $before = DB::table('host')->where('id', $hostId)->value('nextduedate');
+        $request = App\Http\LegacyRequest::create('/host/renew', 'POST');
+        $request->attributes->set('uid', 2);
+        app()->instance('request', $request);
+        $result = (new App\Services\Logic\Renew())->renew($hostId, 'monthly');
+        return [
+            'status' => $result['status'] ?? null,
+            'invoice_id' => (int) ($result['data']['invoice_id'] ?? 0),
+            'host_due_before' => (int) $before,
+            'host_due_after' => (int) DB::table('host')->where('id', $hostId)->value('nextduedate'),
+            'invoices' => DB::table('invoices')->where('uid', 2)->orderByDesc('id')->limit(3)->get(['id', 'status', 'subtotal']),
+        ];
+    }
+    if ($step === 'request-cancel') {
+        $hostId = (int) ($input['host_id'] ?? 0);
+        $reason = DB::table('cancel_reason')->orderBy('id')->first();
+        if (!$reason) {
+            DB::table('cancel_reason')->insert(['id' => 9991, 'reason' => 'Sweep reason', 'hidden' => 0]);
+            $reason = DB::table('cancel_reason')->where('id', 9991)->first();
+        }
+        $id = DB::table('cancel_requests')->insertGetId([
+            'relid' => $hostId, 'type' => 'Immediate', 'reason' => $reason->reason ?? 'Sweep reason',
+            'create_time' => time(), 'update_time' => time(), 'delete_time' => 0, 'status' => 0,
+        ]);
+        return ['reason_id' => (int) ($reason->id ?? 0), 'cancel_id' => (int) $id,
+            'recorded' => DB::table('cancel_requests')->where('relid', $hostId)->where('delete_time', 0)->exists()];
+    }
+    if ($step === 'withdraw-cancel') {
+        $hostId = (int) ($input['host_id'] ?? 0);
+        // Withdrawal is a soft delete, matching the controller's own deleteCancel().
+        DB::table('cancel_requests')->where('relid', $hostId)->update(['delete_time' => time()]);
+        return ['remaining' => DB::table('cancel_requests')->where('relid', $hostId)->where('delete_time', 0)->count()];
     }
     if ($step !== 'snapshot') {
         throw new InvalidArgumentException('Unknown front-end sweep step');
