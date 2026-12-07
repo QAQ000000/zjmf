@@ -33,7 +33,7 @@ async function main() {
     // The front-end sweep walks every public and client-area page in both session states.
     if (phase3) stages.push({name: 'home-sweep', required: true, status: 'Not Run'});
     // Four front-end interaction loops (cart, host lifecycle, billing, ticket/auth).
-    if (phase3) stages.push(...['cart-loop', 'host-lifecycle', 'billing-loop', 'ticket-loop'].map(name => ({name, required: true, status: 'Not Run'})));
+    if (phase3) stages.push(...['cart-loop', 'host-lifecycle', 'billing-loop', 'ticket-loop', 'openapi-sweep'].map(name => ({name, required: true, status: 'Not Run'})));
     if (!phase3) stages.push({name: 'legacy-checkout-browser', required: false, status: 'Not Run', reason: 'Retired SQLite runner; use --phase 3 for the real MySQL replacement.'});
     stages.push({name: 'all-project-php', required: false, status: 'Not Run', reason: 'Selected MySQL suites only; no SQLite execution.'});
     async function stage(name, command, args, check = () => {}) {
@@ -85,6 +85,7 @@ async function main() {
             await stage('host-lifecycle', process.execPath, ['tests/E2E/host-lifecycle.cjs', '--candidate', candidate, '--output', path.join(output, 'host')]);
             await stage('billing-loop', process.execPath, ['tests/E2E/billing-loop.cjs', '--candidate', candidate, '--output', path.join(output, 'billing')]);
             await stage('ticket-loop', process.execPath, ['tests/E2E/ticket-loop.cjs', '--candidate', candidate, '--output', path.join(output, 'ticket')]);
+            await stage('openapi-sweep', process.execPath, ['tests/E2E/openapi-sweep.cjs', '--candidate', candidate, '--output', path.join(output, 'openapi')]);
         }
     } finally {
         fs.rmSync(scratch, {recursive: true, force: true});
