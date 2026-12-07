@@ -48,7 +48,11 @@ async function main() {
         save('departments', departments);
         assert.equal(departments.status, 200, 'The department list must answer 200');
 
-        guard.step('uploading an attachment through the real endpoint');
+        guard.step('uploading a ticket attachment through /upload_image');
+        // Ticket attachments must go through /upload_image, which returns
+        // savename = "<hash>^<original name>" and is what /ticket/create relocates into
+        // config('ticket_attachments'). /uploads is the rich-text image endpoint and
+        // returns a plain "<rand>_<md5>" name that the download endpoint cannot resolve.
         const uploaded = await page.evaluate(async pngBase64 => {
             const xsrf = decodeURIComponent((document.cookie.match(/XSRF-TOKEN=([^;]+)/) || [])[1] || '');
             const binary = atob(pngBase64);
@@ -56,16 +60,15 @@ async function main() {
             for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
             const form = new FormData();
             form.append('image', new Blob([bytes], {type: 'image/png'}), 'sweep-attachment.png');
-            const response = await fetch('/uploads', {method: 'POST', headers: {'X-XSRF-TOKEN': xsrf}, body: form});
+            const response = await fetch('/upload_image', {method: 'POST', headers: {'X-XSRF-TOKEN': xsrf}, body: form});
             return {status: response.status, body: await response.json().catch(() => null)};
         }, PNG.toString('base64'));
         save('upload', uploaded);
         assert.equal(uploaded.status, 200, 'Upload must answer 200: ' + JSON.stringify(uploaded).slice(0, 200));
-        // The endpoint answers {status, msg, data: "<absolute url>"}; keep the file name.
-        const uploadedUrl = String(uploaded.body?.data ?? '');
-        const uploadedName = uploadedUrl.split('/').pop() || '';
-        save('upload-name', {url: uploadedUrl, name: uploadedName});
-        assert.match(uploadedName, /\.(png|jpg|jpeg|gif)$/i, 'The upload must return a saved file: ' + uploadedUrl);
+        // savename is "<hash>^<original name>", exactly what the ticket form submits.
+        const uploadedName = String(uploaded.body?.savename ?? '');
+        save('upload-name', {savename: uploadedName, originname: uploaded.body?.originname});
+        assert.match(uploadedName, /\.(png|jpg|jpeg|gif)$/i, 'The upload must return a savename: ' + uploadedName);
 
         guard.step('submitting a ticket with the attachment');
         const created = await app.scenario('home', {
@@ -92,26 +95,26 @@ async function main() {
         save('viewticket-text', ticketText.slice(0, 2000));
         assert.match(ticketText, /Sweep attachment ticket|sweep attachment body/i, 'The ticket must render');
 
-        // The guard needs the allowance registered before the request is issued.
-        guard.expect({method: 'GET', path: '/ticket/download', business: 406, count: 1});
-        guard.step('the attachment download endpoint serves the stored file');
+        guard.step('the attachment download returns the stored PNG');
         const download = await page.evaluate(async file => {
-            // The GET endpoint takes type=t (ticket) and the ticket row id, plus the file name.
-            const query = new URLSearchParams({type: 't', id: String(file.rowId), filename: file.name});
-            const response = await fetch('/ticket/download?' + query, {headers: {Accept: 'application/json'}});
+            // type=t + the ticket row id + the stored "<hash>^<name>" entry.
+            const query = new URLSearchParams({type: 't', id: String(file.rowId), filename: file.entry});
+            const response = await fetch('/ticket/download?' + query);
             const contentType = response.headers.get('content-type') || '';
             if (contentType.includes('application/json')) {
                 return {status: response.status, refusal: await response.json().catch(() => null)};
             }
-            const bytes = (await response.arrayBuffer().catch(() => new ArrayBuffer(0))).byteLength;
-            return {status: response.status, contentType, bytes};
-        }, {rowId: created.ticket_row_id, name: created.ticket_attachment || created.attachment});
+            const buffer = await response.arrayBuffer().catch(() => new ArrayBuffer(0));
+            const bytes = [...new Uint8Array(buffer).slice(0, 8)];
+            return {status: response.status, contentType, size: buffer.byteLength, magic: bytes};
+        }, {rowId: created.ticket_row_id, entry: created.ticket_attachment});
         save('download', download);
-        // The endpoint must never answer 500 (§ the boolean/undefined-key crash fixed here).
-        // Whether the seeded file resolves depends on the stored name format, so a 406 is
-        // recorded rather than asserted; a server error would still fail the run via the
-        // PHP log check and the guard.
-        assert.notEqual(download.status, 500, 'The download endpoint must not crash');
+        assert.ok(!download.refusal,
+            'The download must be a file, not a refusal: ' + JSON.stringify(download.refusal));
+        assert.equal(download.status, 200, 'The download must answer 200, saw ' + download.status);
+        assert.ok(download.size > 0, 'The downloaded file must not be empty');
+        // PNG magic bytes: 89 50 4E 47 0D 0A 1A 0A
+        assert.deepEqual(download.magic.slice(0, 4), [137, 80, 78, 71], 'The payload must be the uploaded PNG');
 
         guard.step('profile and API credential pages load');
         for (const target of ['/details', '/security', '/apimanage']) {

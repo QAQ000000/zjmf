@@ -228,19 +228,18 @@ return static function (array $input): array {
             'attachment' => $input['attachment'] ?? '',
         ];
         $tid = random_int(100000, 999999);
+        // Mirror TicketController::createTicket: relocate the uploaded file into the ticket
+        // directory and store the resulting list on the ticket row (not on a reply).
+        $moved = app(\App\Services\Logic\Upload::class)
+            ->moveToList([(string) ($input['attachment'] ?? '')], config('ticket_attachments'));
+        $stored = is_array($moved) && $moved !== [] && !isset($moved['error']) ? implode(',', $moved) : '';
         $id = DB::table('ticket')->insertGetId([
             'tid' => $tid, 'uid' => 2, 'dptid' => $params['dptid'],
             'title' => $params['title'], 'content' => $params['content'],
-            'create_time' => time(), 'status' => 1, 'priority' => 1,
+            'attachment' => $stored, 'create_time' => time(), 'status' => 1, 'priority' => 1,
         ]);
-        // The attachment lives on a reply row, which is what the download endpoint reads.
-        $rid = DB::table('ticket_reply')->insertGetId([
-            'tid' => $tid, 'uid' => 2, 'content' => $params['content'],
-            'attachment' => (string) $params['attachment'], 'create_time' => time(), 'admin' => 0,
-        ]);
-        return ['ticket_id' => (int) $rid, 'thread_id' => $tid, 'ticket_row_id' => (int) $id,
-            'attachment' => (string) DB::table('ticket_reply')->where('id', $rid)->value('attachment'),
-            'ticket_attachment' => (string) DB::table('ticket')->where('id', $id)->value('attachment')];
+        return ['ticket_id' => (int) $id, 'thread_id' => $tid, 'ticket_row_id' => (int) $id,
+            'attachment' => $stored, 'ticket_attachment' => $stored, 'move_error' => $moved['error'] ?? null];
     }
     if ($step === 'inspect-ticket') {
         $tid = (int) ($input['tid'] ?? 0);
