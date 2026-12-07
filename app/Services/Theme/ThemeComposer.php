@@ -21,6 +21,10 @@ final class ThemeComposer
         $view->with('Night', $night ? ' data-theme="dark"' : '');
         // The old language selector uses the URL path, not user-controlled auth attributes.
         $view->with('path', '/'.ltrim(request()->path(), '/'))->with('query', '');
+        // Templates have always read $Get['action'] to pick the login/register tab, but the
+        // variable was never assigned, so "?action=email" silently did nothing. It is plain
+        // request display data; authentication never reads it.
+        $view->with('Get', request()->query());
     }
 
     public function navigation(View $view): void
