@@ -270,6 +270,13 @@ return static function (array $input): array {
         DB::table('host')->where('id', 91001)->update(['domainstatus' => 'Active']);
         return ['upgrade_products' => DB::table('product_upgrade_products')->get()->count()];
     }
+    if ($step === 'renew-state') {
+        // A batch renewal writes an invoice of type renew for the host.
+        $row = DB::table('invoices as a')->join('invoice_items as b', 'b.invoice_id', '=', 'a.id')
+            ->where('b.type', 'renew')->where('a.status', 'Unpaid')->where('a.delete_time', 0)
+            ->orderByDesc('a.id')->first(['a.id', 'a.subtotal']);
+        return ['renew_invoice' => (int) ($row->id ?? 0), 'renew_amount' => $row->subtotal ?? null];
+    }
     if ($step === 'host-state') {
         $hostId = (int) ($input['host_id'] ?? 0);
         $row = DB::table('host')->where('id', $hostId)->first();

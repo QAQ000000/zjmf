@@ -125,6 +125,58 @@ async function main() {
         record('withdraw refuses over-balance request', Number(withdraw.json?.status) !== 200,
             {business: withdraw.json?.status, msg: withdraw.json?.msg});
 
+        // ---- Account security: each entry validates its payload ----------------
+        // These all depend on SMS / e-mail verification codes, so the end-to-end success path
+        // cannot run here. What must hold is the contract: an incomplete request is refused
+        // with a business status and never a 500.
+        guard.expect({method: 'POST', path: '/modify_password', business: 400, count: 1});
+        guard.step('password change refuses an empty payload');
+        const badPwd = await post('/modify_password', {});
+        save('bad-password', badPwd);
+        record('modify_password refuses empty payload', Number(badPwd.json?.status) === 400,
+            {business: badPwd.json?.status, msg: badPwd.json?.msg});
+
+        guard.expect({method: 'POST', path: '/modify_api_pwd', business: 400, count: 1});
+        guard.step('api key change refuses an empty payload');
+        const badApi = await post('/modify_api_pwd', {});
+        save('bad-api-pwd', badApi);
+        record('modify_api_pwd refuses empty payload', Number(badApi.json?.status) === 400,
+            {business: badApi.json?.status, msg: badApi.json?.msg});
+
+        guard.expect({method: 'POST', path: '/toggle_second_verify', business: 400, count: 1});
+        guard.step('second verification toggle validates its parameter');
+        const badToggle = await post('/toggle_second_verify', {second_verify: 'not-a-number'});
+        save('bad-toggle', badToggle);
+        record('toggle_second_verify validates input', Number(badToggle.json?.status) === 400,
+            {business: badToggle.json?.status, msg: badToggle.json?.msg});
+
+        guard.expect({method: 'POST', path: '/bind_phone_handle', business: 400, count: 1});
+        guard.step('phone binding refuses an incomplete request');
+        const badBind = await post('/bind_phone_handle', {});
+        save('bad-bind', badBind);
+        record('bind_phone_handle refuses empty payload', Number(badBind.json?.status) === 400,
+            {business: badBind.json?.status, msg: badBind.json?.msg});
+
+        // ---- Batch renewal: quote two hosts, then order ----------------------
+        guard.step('batch renewal quote covers the seeded hosts');
+        const batchQuote = await post('/host/batchrenewpage', {
+            host_ids: [fixture.host_id, fixture.suspended_host_id],
+            cycles: {[String(fixture.host_id)]: 'monthly', [String(fixture.suspended_host_id)]: 'monthly'},
+        });
+        save('batch-quote', batchQuote);
+        record('host/batchrenewpage answers 200', Number(batchQuote.json?.status) === 200,
+            {business: batchQuote.json?.status});
+
+        guard.step('batch renewal creates an invoice for the eligible host');
+        const batchOrder = await post('/host/batchrenew', {
+            host_ids: [fixture.host_id],
+            cycles: {[String(fixture.host_id)]: 'monthly'},
+        });
+        save('batch-order', batchOrder);
+        const afterBatch = await state('renew-state');
+        record('host/batchrenew creates an unpaid invoice', afterBatch.renew_invoice > 0,
+            {business: batchOrder.json?.status, invoice: afterBatch.renew_invoice});
+
         // ---- Contract: no template configured means a clear refusal -----------
         guard.step('contract post refuses without a template');
         const contract = await post('/contract/contract', {hid: fixture.host_id});
