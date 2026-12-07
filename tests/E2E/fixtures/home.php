@@ -270,6 +270,48 @@ return static function (array $input): array {
         DB::table('host')->where('id', 91001)->update(['domainstatus' => 'Active']);
         return ['upgrade_products' => DB::table('product_upgrade_products')->get()->count()];
     }
+    if ($step === 'prepare-signing') {
+        // A contract_pdf row in status 2 is "awaiting signature"; ContractSigning::upload only
+        // accepts that state and writes the signature back to sign_addr.
+        DB::table('configuration')->updateOrInsert(['setting' => 'contract_open'], ['value' => '1']);
+        $id = DB::table('contract_pdf')->insertGetId([
+            'pdf_num' => 'SWEEP-CONTRACT-1', 'contract_id' => 0, 'uid' => 2, 'host_id' => 0,
+            'status' => 2, 'pdf_address' => '', 'information' => 'sweep contract', 'ip' => '127.0.0.1',
+            'create_time' => time(), 'sign_addr' => '',
+        ]);
+        return ['contract_pdf_id' => (int) $id];
+    }
+    if ($step === 'contract-state') {
+        $id = (int) ($input['contract_pdf_id'] ?? 0);
+        $row = DB::table('contract_pdf')->where('id', $id)->first(['id', 'status', 'sign_addr']);
+        return ['sign_addr' => (string) ($row->sign_addr ?? ''), 'status' => (int) ($row->status ?? 0)];
+    }
+    if ($step === 'prepare-voucher') {
+        // Issuing a voucher needs a paid product invoice, a title, a mailing address and a
+        // courier row. The seeded paid invoice already exists (93002); add the other three.
+        DB::table('voucher_type')->insertOrIgnore([
+            'id' => 9801, 'uid' => 2, 'title' => 'Sweep Title Co', 'issue_type' => 1, 'voucher_type' => 1,
+            'tax_id' => '91310000SWEEP', 'bank' => 'Sweep Bank', 'account' => '6222000000000000',
+            'address' => 'Sweep Road 1', 'phone' => '021-00000000',
+            'create_time' => time(), 'update_time' => time(),
+        ]);
+        DB::table('voucher_post')->insertOrIgnore([
+            'id' => 9802, 'uid' => 2, 'username' => 'Sweep Receiver', 'province' => '310000',
+            'city' => '310100', 'region' => '310101', 'detail' => 'Sweep Road 2', 'phone' => '13800000000',
+            'post' => '200000', 'default' => 1,
+        ]);
+        DB::table('express')->insertOrIgnore([
+            'id' => 9803, 'name' => 'Sweep Express', 'price' => '0.00', 'create_time' => time(), 'update_time' => time(),
+        ]);
+        return ['voucher_type_id' => 9801, 'voucher_post_id' => 9802, 'express_id' => 9803,
+            'paid_invoice_id' => 93002];
+    }
+    if ($step === 'voucher-state') {
+        $row = DB::table('voucher')->where('uid', 2)->orderByDesc('id')->first();
+        return ['voucher_id' => (int) ($row->id ?? 0), 'voucher_total' => $row->total ?? null,
+            'voucher_status' => $row->status ?? null,
+            'linked' => $row ? DB::table('voucher_invoices')->where('voucher_id', $row->id)->count() : 0];
+    }
     if ($step === 'renew-state') {
         // A batch renewal writes an invoice of type renew for the host.
         $row = DB::table('invoices as a')->join('invoice_items as b', 'b.invoice_id', '=', 'a.id')

@@ -177,7 +177,40 @@ async function main() {
         record('host/batchrenew creates an unpaid invoice', afterBatch.renew_invoice > 0,
             {business: batchOrder.json?.status, invoice: afterBatch.renew_invoice});
 
+        // ---- Contract signing: a pending contract accepts a base64 signature --
+        guard.step('contract signing stores the signature');
+        const signing = await app.scenario('home', {step: 'prepare-signing'});
+        const signPayload = await post('/contract/contract_sign', {
+            id: signing.contract_pdf_id,
+            // 1x1 PNG data URL, the exact shape ContractSigning::upload expects.
+            sign: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        });
+        save('contract-sign', signPayload);
+        const signed = await app.scenario('home', {step: 'contract-state', contract_pdf_id: signing.contract_pdf_id});
+        save('contract-state', signed);
+        record('contract/contract_sign writes sign_addr', String(signed.sign_addr).length > 0,
+            {business: signPayload.json?.status, msg: signPayload.json?.msg, sign_addr: signed.sign_addr});
+
+        // ---- Voucher issuance: a paid invoice plus title/address/courier ------
+        // 1001 is the "a fee invoice was opened, go pay it" protocol status for issuance.
+        guard.acceptBusiness({method: 'POST', path: '/voucher/issuevoucher', statuses: [1001]});
+        guard.step('voucher issuance creates a voucher for the paid invoice');
+        const voucherPrep = await app.scenario('home', {step: 'prepare-voucher'});
+        const issued = await post('/voucher/issuevoucher', {
+            type_id: voucherPrep.voucher_type_id,
+            post_id: voucherPrep.voucher_post_id,
+            express_id: voucherPrep.express_id,
+            invoice_ids: [voucherPrep.paid_invoice_id],
+        });
+        save('voucher-issue', issued);
+        const voucherState = await app.scenario('home', {step: 'voucher-state'});
+        save('voucher-state', voucherState);
+        record('voucher/issuevoucher creates a linked voucher', voucherState.linked >= 1,
+            {business: issued.json?.status, msg: issued.json?.msg, voucher: voucherState.voucher_id,
+             linked: voucherState.linked});
+
         // ---- Contract: no template configured means a clear refusal -----------
+        guard.expect({method: 'POST', path: '/contract/contract', business: 400, count: 1});
         guard.step('contract post refuses without a template');
         const contract = await post('/contract/contract', {hid: fixture.host_id});
         save('contract', contract);

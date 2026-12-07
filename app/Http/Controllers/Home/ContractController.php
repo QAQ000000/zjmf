@@ -186,8 +186,8 @@ class ContractController extends CommonController
 	public function contractCreate()
 	{
 		$param = $this->request->param();
-		$hid = intval($param["hid"]);
-		$tplid = intval($param["tplid"]);
+		$hid = intval($param["hid"] ?? 0); // optional here; unguarded read was a 500
+		$tplid = intval($param["tplid"] ?? 0);
 		$uid = request()->uid;
 		if (empty($hid) && empty($tplid)) {
 			return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
