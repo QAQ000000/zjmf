@@ -35,7 +35,11 @@ if ($input['action'] === 'sweep') {
         // A zombie cannot clean up after itself, so treat it as gone.
         return !preg_match('/\)\s+Z\s/', $stat);
     };
+    // Scratch applications link app/config/vendor back into the project. A recursive
+    // delete that followed those links would empty the real checkout, so a symlink is
+    // always unlinked as an entry and never descended into.
     $removeTree = static function (string $path) use (&$removeTree): void {
+        if (is_link($path)) { @unlink($path); return; }
         if (!is_dir($path)) { @unlink($path); return; }
         foreach (scandir($path) ?: [] as $entry) {
             if ($entry === '.' || $entry === '..') continue;
@@ -43,6 +47,25 @@ if ($input['action'] === 'sweep') {
         }
         @rmdir($path);
     };
+    // Belt and braces: refuse to touch a tree that links back into the checkout at all.
+    // A scratch application always does, so this only ever fires on a hand-made directory,
+    // and it means a future bug in removeTree cannot reach the project again.
+    $linksProject = static function (string $dir): bool {
+        $project = realpath(dirname(__DIR__, 3));
+        if ($project === false) return false;
+        $entries = @scandir($dir) ?: [];
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') continue;
+            $path = $dir.'/'.$entry;
+            if (!is_link($path)) continue;
+            $target = realpath($path);
+            if ($target !== false && ($target === $project || str_starts_with($target, $project.'/'))) {
+                return true;
+            }
+        }
+        return false;
+    };
+
     $dropped = [];
     $removed = [];
     $kept = [];
@@ -58,6 +81,7 @@ if ($input['action'] === 'sweep') {
             // No usable marker: only remove directories old enough that no start-up
             // sequence can still be creating them. Never touch a database from here.
             if ((time() - (int) @filemtime($dir)) <= 3600) { $kept[] = $dir; continue; }
+            if ($linksProject($dir)) { $kept[] = $dir; continue; }
             $removeTree($dir);
             $removed[] = $dir;
             continue;
@@ -119,6 +143,7 @@ if ($input['action'] === 'create') {
         'orders' => __DIR__.'/../fixtures/orders.php',
         'checkout' => __DIR__.'/../fixtures/checkout.php',
         'sweep' => __DIR__.'/../fixtures/sweep.php',
+        'home' => __DIR__.'/../fixtures/home.php',
         'lifecycle' => __DIR__.'/../fixtures/lifecycle.php',
         default => throw new RuntimeException('Unknown E2E scenario'),
     };

@@ -49,11 +49,13 @@ Route::middleware(['user.check'])->group(function () {
     Route::post("viewticket", [App\Http\Controllers\Home\ViewClientsController::class, 'viewticket']);
     Route::post("submitticket", [App\Http\Controllers\Home\ViewClientsController::class, 'submitticket']);
     Route::get("affiliates", [App\Http\Controllers\Home\ViewClientsController::class, 'affiliates']);
-    Route::get("apps", [App\Http\Controllers\Home\ViewClientsController::class, 'apps']);
-    Route::post("apps", [App\Http\Controllers\Home\ViewClientsController::class, 'apps']);
-    Route::get("appincome", [App\Http\Controllers\Home\ViewClientsController::class, 'appincome']);
-    Route::get("apptransaction", [App\Http\Controllers\Home\ViewClientsController::class, 'apptransaction']);
-    Route::get("applog", [App\Http\Controllers\Home\ViewClientsController::class, 'applog']);
+    // The application store and developer marketplace were retired in b208657 together
+    // with DeveloperCatalogue, but these five entries kept pointing at a controller method
+    // whose Developer controller no longer exists, so they answered 500 instead of 404.
+    Route::any("apps", static fn () => abort(404));
+    Route::any("appincome", static fn () => abort(404));
+    Route::any("apptransaction", static fn () => abort(404));
+    Route::any("applog", static fn () => abort(404));
     Route::get("clientarea", [App\Http\Controllers\Home\ViewClientsController::class, 'clientarea']);
     Route::get("service", [App\Http\Controllers\Home\ViewClientsController::class, 'service']);
     Route::get("servicedetail", [App\Http\Controllers\Home\ViewClientsController::class, 'servicedetail']);

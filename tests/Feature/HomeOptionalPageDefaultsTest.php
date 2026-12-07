@@ -88,15 +88,8 @@ class HomeOptionalPageDefaultsTest extends TestCase
                 'getVoucherPostList' => ['data' => ['voucher_post' => [$row], 'total' => 31]],
                 'getAreaList' => ['data' => ['areas' => []]],
             ], 'Invoiceaddress'],
-            'developer apps' => ['apps', 'Developer', [
-                'getDeveloperAppList' => ['data' => ['products' => [$row], 'developer' => [], 'currency' => [], 'count' => 31]],
-            ], 'Apps'],
-            'developer transactions' => ['apptransaction', 'Developer', [
-                'getAppAccounts' => ['data' => ['accounts' => [$row], 'currency' => [], 'count' => 31]],
-            ], 'AppTransaction'],
-            'developer logs' => ['applog', 'Developer', [
-                'getDeveloperAppLogs' => ['data' => ['logs' => [['id' => 11, 'create_time' => 1, 'desc' => 'event', 'name' => 'app', 'username' => 'client']], 'count' => 31]],
-            ], 'AppLog'],
+            // The application store and developer marketplace were retired in b208657;
+            // apps/apptransaction/applog now answer 404 and have no controller to exercise.
         ];
     }
 

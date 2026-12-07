@@ -32,7 +32,7 @@
         "app/Http/Controllers/Home/RegisterController.php": 699,
         "app/Http/Controllers/Home/TicketController.php": 954,
         "app/Http/Controllers/Home/UserController.php": 1767,
-        "app/Http/Controllers/Home/ViewClientsController.php": 2179,
+        "app/Http/Controllers/Home/ViewClientsController.php": 2080,
         "app/Http/Controllers/Home/VoucherController.php": 716,
         "app/Http/Controllers/OpenApi/HostController.php": 1743,
         "app/Http/Controllers/OpenApi/LoginController.php": 719,

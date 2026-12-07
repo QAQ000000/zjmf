@@ -30,6 +30,8 @@ async function main() {
     // is the first phase whose fixture base seeds a realistic customer/product/order set.
     if (phase2) stages.push({name: 'admin-sweep', required: true, status: 'Not Run'});
     if (phase3) stages.push(...['checkout-browser', 'lifecycle-browser'].map(name => ({name, required: true, status: 'Not Run'})));
+    // The front-end sweep walks every public and client-area page in both session states.
+    if (phase3) stages.push({name: 'home-sweep', required: true, status: 'Not Run'});
     if (!phase3) stages.push({name: 'legacy-checkout-browser', required: false, status: 'Not Run', reason: 'Retired SQLite runner; use --phase 3 for the real MySQL replacement.'});
     stages.push({name: 'all-project-php', required: false, status: 'Not Run', reason: 'Selected MySQL suites only; no SQLite execution.'});
     async function stage(name, command, args, check = () => {}) {
@@ -76,6 +78,7 @@ async function main() {
         if (phase3) {
             await stage('checkout-browser', process.execPath, ['tests/E2E/checkout-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'checkout')]);
             await stage('lifecycle-browser', process.execPath, ['tests/E2E/lifecycle-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'lifecycle')]);
+            await stage('home-sweep', process.execPath, ['tests/E2E/home-sweep.cjs', '--candidate', candidate, '--output', path.join(output, 'home')]);
         }
     } finally {
         fs.rmSync(scratch, {recursive: true, force: true});
