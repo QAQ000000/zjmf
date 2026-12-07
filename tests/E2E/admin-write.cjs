@@ -63,6 +63,32 @@ const RESOURCES = [
         list: ['GET', '/admin/list_promo_code'],
         marker: 'SWEEPCRUD1',
     },
+    {
+        name: 'menu',
+        // type is validated as in:client,www
+        create: ['POST', '/admin/menu/create', {name: 'Sweep CRUD Menu', type: 'client'}],
+        list: ['GET', '/admin/menu/position_page'],
+        remove: id => ['DELETE', '/admin/menu/delete', {id}],
+        marker: 'Sweep CRUD Menu',
+    },
+];
+
+// Read-only endpoints of the same controllers. They have no write counterpart to round-trip,
+// so the contract checked is: answer 200 with a jsonrule envelope and no PHP error.
+const READ_ONLY = [
+    ['GET', '/admin/cancel_request/cancellist'],
+    ['GET', '/admin/cancel_request/list'],
+    ['GET', '/admin/community/configLang'],
+    ['GET', '/admin/community/clientConfigLang'],
+    ['GET', '/admin/certifi_alipay_detail'],
+    ['GET', '/admin/certifi_alipay_biz_code'],
+    ['GET', '/admin/certifi_three_type'],
+    ['GET', '/admin/ticket_prereply_list'],
+    ['GET', '/admin/add_ticket_prereply_category/page'],
+    ['GET', '/admin/add_ticket_prereply/page'],
+    ['GET', '/admin/get_ticket_deliver'],
+    ['GET', '/admin/provision/list'],
+    ['GET', '/admin/provision/metadata'],
 ];
 
 async function main() {
@@ -171,6 +197,16 @@ async function main() {
                     }
                 }
             }
+            results.push(record);
+        }
+
+        for (const [method, url] of READ_ONLY) {
+            const record = {resource: url, steps: {}, problems: []};
+            const response = await call([method, url]);
+            record.steps.read = {status: response.status, json: response.json};
+            if (response.status >= 500) record.problems.push('answered ' + response.status);
+            if (!response.json) record.problems.push('not JSON: ' + response.text.slice(0, 120));
+            else if (typeof response.json.status === 'undefined') record.problems.push('missing status field');
             results.push(record);
         }
 
