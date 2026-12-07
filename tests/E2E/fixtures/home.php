@@ -241,6 +241,30 @@ return static function (array $input): array {
         return ['ticket_id' => (int) $id, 'thread_id' => $tid, 'ticket_row_id' => (int) $id,
             'attachment' => $stored, 'ticket_attachment' => $stored, 'move_error' => $moved['error'] ?? null];
     }
+    if ($step === 'prepare-openapi') {
+        // OpenAPI login_api needs allow_resource_api, api_open and an api_password stored the
+        // same way the product's own "modify API key" flow stores it.
+        DB::table('configuration')->updateOrInsert(['setting' => 'allow_resource_api'], ['value' => '1']);
+        $apiPassword = (string) ($input['api_password'] ?? 'SweepApi!2345');
+        DB::table('clients')->where('id', 2)->update([
+            'api_open' => 1,
+            'api_password' => aesPasswordEncode($apiPassword),
+        ]);
+        $account = (string) DB::table('clients')->where('id', 2)->value('email');
+        $request = App\Http\LegacyRequest::create('/openapi/login_api', 'POST', [
+            'account' => $account,
+            'password' => $apiPassword,
+        ]);
+        app()->instance('request', $request);
+        $content = app(App\Http\Controllers\OpenApi\LoginController::class)->loginAPI()->getContent();
+        return [
+            'api_open' => 1,
+            'allow_resource_api' => 1,
+            'token' => json_decode($content, true)['jwt'] ?? null,
+            'login_response' => mb_substr((string) $content, 0, 200),
+            'account' => $account,
+        ];
+    }
     if ($step === 'inspect-ticket') {
         $tid = (int) ($input['tid'] ?? 0);
         $row = DB::table('ticket as t')->leftJoin('ticket_department as td', 't.dptid', '=', 'td.id')

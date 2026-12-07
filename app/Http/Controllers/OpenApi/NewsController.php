@@ -70,6 +70,10 @@ class NewsController extends \cmf\controller\HomeBaseController
 		$param = $request->param();
 		$params["html2"] = $param["id"];
 		$data = $this->ViewModel->newsContent($params);
+		// newsContent returns false for a missing article; writing a key to it was deprecated.
+		if (!is_array($data)) {
+			return json(["status" => 400, "msg" => "文章不存在"]);
+		}
 		$data["label"] = !empty($data["label"]) ? $data["label"] : "";
 		unset($data["parent_id"]);
 		unset($data["hidden"]);

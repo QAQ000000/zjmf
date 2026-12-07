@@ -70,6 +70,11 @@ class KnowledgebaseController extends \cmf\controller\HomeBaseController
 		$param = $request->param();
 		$params["html2"] = $param["id"];
 		$data = $this->ViewModel->helpContent($params);
+		// helpContent returns false when the article is missing; assigning a key to it raised
+		// "Automatic conversion of false to array is deprecated" and served an empty article.
+		if (!is_array($data)) {
+			return json(["status" => 400, "msg" => lang("NOT_FOUND") ?: "文章不存在"]);
+		}
 		$data["label"] = !empty($data["label"]) ? $data["label"] : "";
 		unset($data["parent_id"]);
 		unset($data["hidden"]);
