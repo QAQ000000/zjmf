@@ -1,13 +1,6 @@
 <template>
-<div>
-  <el-tabs class="custom-tabs" v-model="activeName">
-    <el-tab-pane :label="$lang.resource_user" name="resource">
-      <tableResource></tableResource>
-    </el-tab-pane>
-    <el-tab-pane lazy="" :label="$lang.agent" name="second">
-      <tableAgent></tableAgent>
-    </el-tab-pane>
-  </el-tabs>
+<div class="p-20" data-testid="resource-review-unavailable" role="status">
+  当前版本暂未提供资源方与代理入驻审核。
 </div>
 </template>
 

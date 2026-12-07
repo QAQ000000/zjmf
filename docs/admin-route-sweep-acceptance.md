@@ -1,25 +1,28 @@
 # 后台全路由扫页验收
 
-日期：2026-12-07。入口 `tests/E2E/admin-sweep.cjs`，接入 `scripts/test-billing-fullstack.cjs` 的 `--phase 2` 及以上。
+更新：2026-12-08。入口 `tests/E2E/admin-sweep.cjs`，接入 `scripts/test-billing-fullstack.cjs` 的 `--phase 2` 及以上。
 
 ## 目的
 
-前几版验收只走 5 条后台路径（登录、客户账单、账单详情、建单、主机选择），覆盖面和后台实际页面数量相差两个数量级。本阶段把 `resources/admin/src/restore-manifest.json` 里的 **213 条后台 SPA 路由**全部打开一遍，用真实登录、真实 Laravel、真实 MySQL 5.7 和真实编译后台，把"人工逐页点一遍"压缩成可重复的门禁。
+前几版验收只走 5 条后台路径（登录、客户账单、账单详情、建单、主机选择），覆盖面和后台实际页面数量相差两个数量级。本阶段读取实际编译产物的路由，包含 `admin-extensions.json` 扩展，当前 **214 条后台 SPA 路由**全部打开一遍，用真实登录、真实 Laravel、真实 MySQL 5.7 和真实编译后台，把"人工逐页点一遍"压缩成可重复的门禁。
 
 它不是功能验收：不点击按钮、不提交表单、不校验业务数值。它回答的是一个更基础的问题——**每个后台页面能不能在真实环境下加载出来**。
 
 ## 判据
 
-每条路由记录四类信号，任一非空即失败：
+每条路由记录下列信号，任一出现意外错误即失败：
 
 | 信号 | 说明 |
 | --- | --- |
-| `pageerror` | 未捕获的 JS 异常（含压缩后只剩 `r` 的裸拒绝，归入 `teardownRejections`） |
-| `consoleerrors` | `console.error` 文本；裸压缩标记与已知上游缺失端点的 404 单独归类 |
+| `pageerror` | 未捕获的 JS 异常；只有确切 `RouteCancel` 身份归入 `teardownRejections`，裸 `r` 必失败 |
+| `consoleerrors` | `console.error` 文本；确切路由取消和已知上游缺失端点的 404 单独归类 |
 | `http` | 4xx/5xx 响应，排除 `routes/admin.php` 中标注 `[missing in source]` 的前缀 |
 | `requestfailed` | 非 `ERR_ABORTED` 的网络失败 |
+| `business` | HTTP 200 JSON 内非成功的业务 `status` |
 
-此外要求 `.el-main` 已挂载且路由组件实例化（`mounted`），或该路由在 `ALLOWED` 中登记了空壳原因。
+此外等待路由过渡完成，要求当前路径与预期一致，最深层 router-view 的目标实例已连接 DOM，并有页面正文。父级布局不能代替目标组件；`ALLOWED` 仅允许明确空正文，不豁免路径、实例、接口或异常检查。客户子页统一传 `id`，等待真实客户名；主机详情还核对选中主机，扩展监控页核对专用标题。
+
+隔离库没有外部资源池账号，相关页面的初始化请求按页面、方法、完整路径、HTTP 200、业务 400 及精确配置提示声明，并要求对应次数全部发生，单列 `configured-refusal`，不计为资源池业务成功。其余业务错误仍失败。资源方/代理入驻审核后端在源项目中也不存在，`/resource-pool` 明确显示未提供并停止请求四个不存在的接口，单列 `unsupported-view`；它与现有资源池对接和国际资源外站入口不同。
 
 ### 允许清单
 
@@ -28,8 +31,12 @@
 - `/login`、`/forbidden`、`/404`、`/500`：渲染在认证外壳之外。
 - `/plug-management`：插件目录已退役。
 - `/edit-configurable-option1`：新建模式需要列表页持有的 `optionId`。
-- `/email-log-detail1`、`/email-preview`、`/senior-config`：靠列表页通过 `localStorage` 或 query 传参。
-- `/balance-details1`：账务流水页需要客户 ID，无 ID 时表格为空。
+- `/email-preview`：没有列表页传入的预览内容时允许空正文。
+- `/resource-pool-shop`：隔离库未配置外部资源池，要求精确的接口拒绝、可见提示及没有外部 iframe；单独报告为预期拒绝。
+
+邮件日志详情已增加真实邮件记录并传 `id`，核对正文；余额详情和高级配置分别传正确客户、商品 `id`，均不再豁免。
+
+`/system-updata` 直接访问缺少入口的 `lastVersion` 参数，按源码验证跳回首页；这条属于守卫跳转验收，另与编译路由的两个重定向分别报告，不声称完成升级页功能。
 
 ### 上游缺失端点
 
@@ -89,7 +96,7 @@ Chrome 的 "Failed to load resource ... 404" 控制台消息不带路径，无�
 
 ## 写接口回归
 
-扫页只保证 213 个页面能加载，页面背后的写接口另有 `tests/E2E/admin-write.cjs`，已接入 `--phase 3`。
+扫页检查当前编译出的 214 个路由及其初始化接口，不能代替每页完整功能验收，页面背后的写接口另有 `tests/E2E/admin-write.cjs`，已接入 `--phase 3`。
 
 | 类型 | 覆盖 |
 | --- | --- |
@@ -104,7 +111,8 @@ Chrome 的 "Failed to load resource ... 404" 控制台消息不带路径，无�
 | --- | --- |
 | `ThinkQueryBuilder` | 缺 `get($id)`，`select \`1\` from ...` 导致客户组详情 500 |
 | `TicketDepartmentController` | `email`/`host`/`port`/`login`/`password` 未判键 |
-| `ClientCareController` | `config("app.client_care_trigger")` 全项目不存在，`array_column(null)` 抛 TypeError |
+| `ClientCareController` | 缺少触发目录；此前转为空数组仍使合法规则全部拒绝，现按原 schema 恢复五种触发条件，并修正编辑路由和关联 ID |
+| `MenuController` | 编辑导航未保存新名称，现于原事务中保存并验证改名 |
 
 ## 残留清理
 
@@ -119,3 +127,11 @@ Chrome 的 "Failed to load resource ... 404" 控制台消息不带路径，无�
 ## 产物
 
 `output/playwright/admin-sweep-*/`（不提交）：`sweep.json` 逐路由明细、`result.json` 汇总、`seed.json` 种子记录、`failure.png`/`failure.html` 失败现场。
+
+## 2026-12-08 门禁修正
+
+原 19/19 写接口绿灯未全面检查业务成功与实际写入，不能作为六类完整 CRUD 的历史证据。当前每步断言 HTTP 与业务状态，创建按唯一 marker 定位新 ID，详情及列表核对同一记录，更新字段读回，删除后确认消失。客户关怀额外验证第二条规则关联、切为注册规则时清空旧关联。只读编辑表单先创建合法分类并传 ID。`admin-write-contract.test.cjs` 通过故障注入证明创建 400/406、写入无效、错 ID、更新无效、删除失败均使门禁失败。
+
+扫页与 CRUD 的统一执行结果见 [本批修复验收](recent-review-fixes-20261208.md)；此前仅扫原清单、只查 HTTP 和父组件的结果保留为历史范围，不能等同本次加强后的验收。
+
+最终分批复测：`sweep-verified` 214/214（198 条目标视图、2 条路由重定向、1 条保护跳转、12 条精确拒绝、1 条明确不支持页面），PHP 运行异常为零；`remaining-final/admin-write` 19/19 资源，客户关怀与导航改名真实读回通过。测试库清理凭证齐全。

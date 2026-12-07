@@ -1630,12 +1630,12 @@ class ZjmfFinanceApiController extends GetUserController
 	{
 		$param = $this->request->param();
 		$id = intval($param["id"] ?? 0);
-		$result = zjmfCurl($id, "cart/credit", [], 30, "GET");
-		if (($result["status"] ?? 400) == 200) {
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $result["data"] ?? []]);
-		} else {
-			return jsonrule(["status" => 400, "msg" => "接口请求失败"]);
-		}
+		$manual = ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->value("type") === "manual";
+		$result = $manual ? ["status" => 200, "data" => ["credit" => "", "currency" => ["prefix" => ""]]]
+			: zjmfCurl($id, "cart/credit", [], 30, "GET");
+		return (($result["status"] ?? 400) == 200)
+			? jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $result["data"] ?? []])
+			: jsonrule(["status" => 400, "msg" => "接口请求失败"]);
 	}
 	/**
 	 * @title 续费订单列表

@@ -1,16 +1,17 @@
 // Admin route sweep: opens every admin SPA route with a real login against real PHP + MySQL 5.7.
-// Failures are page errors, console errors, HTTP 4xx/5xx, failed requests or an empty main area.
+// Check the compiled router, endpoint business results and the actual target view.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {parseArgs} = require('node:util');
 const {chromium} = require('../../resources/admin/node_modules/playwright');
 const {createApplication} = require('./support/application.cjs');
+const {inspectBaseline, flattenRoutes} = require('../../resources/admin/tools/webpack-inventory.cjs');
+const {sweepRoutes, routeQuery, routeExpectation, responseProblem, isExpectedRefusal, refusalsComplete, renderedTarget, observeRequests, waitForTargetPage} = require('./support/admin-sweep-contract.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 
-// Routes that legitimately render without a main area, or are reached with a query the
-// sweep supplies. Every other route must render a non-empty `.el-main`.
+// Only allow an empty target body on these routes; mounting and errors remain mandatory.
 const ALLOWED = new Map([
     ['/login', 'unauthenticated entry; asserted separately by billing-browser'],
     ['/forbidden', 'error page renders outside the authenticated shell'],
@@ -20,10 +21,8 @@ const ALLOWED = new Map([
     // Create-mode configurable option form needs an optionId from the list page; opened
     // without one the SPA renders only the toolbar. The list route passes the sweep.
     ['/edit-configurable-option1', 'create-mode form requires an optionId only the list page holds'],
-    ['/email-log-detail1', 'opened from the email log list with an id; shell-only without one'],
     ['/email-preview', 'renders the payload handed over through localStorage by the list page'],
-    ['/senior-config', 'renders the payload handed over through localStorage by the list page'],
-    ['/balance-details1', 'credit history tab needs a customer id; table renders empty without one'],
+    ['/resource-pool-shop', 'no external resource pool configured; exact API refusal and visible message are required'],
 ]);
 
 // Endpoint prefixes whose routes are commented out as "[missing in source]": the upstream
@@ -60,54 +59,18 @@ async function main() {
     fs.mkdirSync(output, {recursive: true});
     assert.equal(fs.readdirSync(output).length, 0, 'Use an empty artifact directory to avoid stale Pass results');
 
-    const manifest = JSON.parse(fs.readFileSync(path.join(repo, 'resources/admin/src/restore-manifest.json'), 'utf8'));
     const app = await createApplication({candidate: values.candidate, output});
-    const seed = await app.scenario('sweep', {step: 'seed'});
-    fs.writeFileSync(path.join(output, 'seed.json'), JSON.stringify(seed, null, 2));
-
-    const query = route => {
-        // Detail routes address a record by id; lists default to page 1.
-        const map = {
-            '/customer-view/abstract': `uid=${seed.client_id}`,
-            '/customer-view/station-letterlog': `uid=${seed.client_id}`,
-            '/customer-view/abstractOld': `uid=${seed.client_id}`,
-            '/customer-view/bill': `uid=${seed.client_id}`,
-            '/customer-view/transactions': `uid=${seed.client_id}`,
-            '/customer-view/credit': `uid=${seed.client_id}`,
-            '/customer-view/tickets': `uid=${seed.client_id}`,
-            '/customer-view/log': `uid=${seed.client_id}`,
-            '/customer-view/noticelog': `uid=${seed.client_id}`,
-            '/customer-view/annex': `uid=${seed.client_id}`,
-            '/customer-view/smslog': `uid=${seed.client_id}`,
-            '/customer-view/emaillog': `uid=${seed.client_id}`,
-            '/customer-view/person': `uid=${seed.client_id}`,
-            '/customer-view/product-innerpage': `uid=${seed.client_id}&hid=${seed.host_id}`,
-            '/customer-view/product-list': `uid=${seed.client_id}`,
-            '/customer-view/promotion_plan': `uid=${seed.client_id}`,
-            '/customer-view/api-overview': `uid=${seed.client_id}`,
-            '/customer-view/follow-status': `uid=${seed.client_id}`,
-            '/order-detail': `id=${seed.order_id}`,
-            '/bill-detail': `id=${seed.invoice_id}&uid=${seed.client_id}`,
-            '/support-ticket-detail': `id=${seed.ticket_id}`,
-            '/add-support-ticket': `tid=${seed.ticket_thread_id}`,
-            '/edit-product': `id=${seed.product_id}`,
-            '/configure-edit': `id=${seed.product_id}`,
-            '/add-product-group': `id=${seed.product_group_id}`,
-            // Behave like the list page: open in create mode, not as a missing record.
-            '/edit-configurable-option1': `prePage=product-server&groupId=${seed.product_group_id}&pid=${seed.product_id}`,
-            // Detail pages that need a row the sweep cannot guarantee; open without one so the
-            // page must still render its shell instead of throwing on an undefined record.
-            '/email-log-detail1': '',
-            '/balance-details1': `uid=${seed.client_id}`,
-            '/assist-detail': `id=${seed.order_id}`,
-            '/menu_manage': '',
-        };
-        return map[route] ?? '';
-    };
-
     let browser, context = null, page;
     const results = [];
     try {
+        const seed = await app.scenario('sweep', {step: 'seed'});
+        fs.writeFileSync(path.join(output, 'seed.json'), JSON.stringify(seed, null, 2));
+        const routes = sweepRoutes(flattenRoutes(inspectBaseline(path.join(app.root, 'public/admin')).routes));
+        const extensions = JSON.parse(fs.readFileSync(path.join(repo, 'resources/admin/src/admin-extensions.json'), 'utf8'));
+        for (const extension of extensions.modules.filter(module => module.route)) {
+            assert.ok(routes.some(route => route.fullPath === extension.route), 'Missing compiled extension route ' + extension.route);
+        }
+        const query = route => routeQuery(route, seed);
         // A single page instance navigated 200+ times accumulates timers, caches and
         // listeners, which produced stale rejections unrelated to the route under test.
         // Recreate the context periodically and log in again; state stays per-batch.
@@ -147,17 +110,21 @@ async function main() {
         };
 
 
-        for (const entry of manifest.routes) {
+        for (const entry of routes) {
             if (batch >= BATCH_SIZE) await reopen();
             batch += 1;
             const route = entry.fullPath;
             const suffix = query(route);
+            const expectation = routeExpectation(entry);
+            const expectedPath = expectation.path;
+            const pendingResponses = new Set();
             const record = {route, view: entry.sources?.[0] ?? null, query: suffix, ok: true,
                 pageerrors: [], consoleerrors: [], http: [], requestfailed: [], upstreamMissing: [],
-                teardownRejections: [], pending404: [], inflightRequests: [], console404: [], mainLength: 0};
+                business: [], expectedRefusals: [], expectation, teardownRejections: [], pending404: [], inflightRequests: [], console404: [], mainLength: 0};
             // Let the previous route finish: its in-flight requests reject after we navigate
             // away, which is real behaviour but belongs to the route we left, not this one.
             await settleBeforeRoute();
+            const requests = observeRequests(page);
 
             const onPageError = error => {
                 // request.js rewrites the axios Cancel raised while leaving a route into a
@@ -203,16 +170,27 @@ async function main() {
                 record.consoleerrors.push(text);
             };
             const onResponse = response => {
-                const url = new URL(response.url());
-                if (url.origin !== app.url || response.status() < 400) return;
-                // 404 for an endpoint the upstream source never implemented is expected;
-                // everything else (including 500) is a real failure.
-                if (response.status() === 404) record.pending404.push(url.pathname);
-                if (response.status() === 404 && isUpstreamMissing(url.pathname)) {
-                    record.upstreamMissing.push(url.pathname);
-                    return;
-                }
-                record.http.push({status: response.status(), path: url.pathname});
+                const operation = (async () => {
+                    const url = new URL(response.url());
+                    if (url.origin !== app.url) return;
+                    if (response.status() >= 400) {
+                        if (response.status() === 404) record.pending404.push(url.pathname);
+                        if (response.status() === 404 && isUpstreamMissing(url.pathname)) {
+                            record.upstreamMissing.push(url.pathname);
+                            return;
+                        }
+                        record.http.push({status: response.status(), path: url.pathname});
+                        return;
+                    }
+                    if (!(response.headers()['content-type'] || '').includes('application/json')) return;
+                    const data = await response.json().catch(() => null);
+                    if (data && Object.hasOwn(data, 'status')) {
+                        const result = {path: url.pathname, method: response.request().method(), http: response.status(), business: data.status, message: data.msg};
+                        if (isExpectedRefusal(route, result)) record.expectedRefusals.push(result);
+                        else if (responseProblem(result)) record.business.push(result);
+                    }
+                })();
+                pendingResponses.add(operation);operation.finally(() => pendingResponses.delete(operation));
             };
             const onFailed = request => {
                 if (/ERR_ABORTED/.test(request.failure()?.errorText || '')) return;
@@ -238,22 +216,42 @@ async function main() {
                 // Pages that keep polling never reach networkidle; cap the wait so one such
                 // page cannot stall the whole sweep. Per-route wall time is recorded.
                 await page.waitForLoadState('networkidle', {timeout: 8000}).catch(() => {});
-                await page.waitForTimeout(250);
+                // out-in transitions unmount the old view before attaching the new one.
+                // networkidle alone can occur during that interval.
+                await waitForTargetPage(page, requests, expectedPath, ALLOWED.has(route));
                 record.settledMs = Date.now() - record.startedAt;
                 record.mainLength = await page.locator('.el-main').first().innerText().catch(() => '')
                     .then(text => text.trim().length).catch(() => 0);
-                // Some routes (email preview, senior config, balance detail) legitimately
-                // render only the authenticated shell until the record arrives, so gauge
-                // the mounted route component instead of innerText alone.
-                record.mounted = await page.evaluate(() => {
-                    const root = document.querySelector('.el-main');
-                    const vm = root && root.__vue__;
-                    if (!vm) return false;
-                    // Walk up to the component that the router rendered.
-                    let node = vm;
-                    while (node && node.$route === undefined) node = node.$parent;
-                    return Boolean(node && node.$route && node.$route.matched?.length);
-                }).catch(() => false);
+                record.expectedPath = expectedPath;
+                if (route.startsWith('/customer-view')) {
+                    await page.locator('.customerview').filter({hasText: 'Sweep Customer'}).waitFor({timeout: 10000});
+                    record.customerLoaded = true;
+                }
+                if (route === '/customer-view/product-innerpage') {
+                    await page.waitForFunction(hid => document.querySelector('.admin-host-selector input')?.value.startsWith('#' + hid + '-'), seed.host_id, {timeout: 10000});
+                    record.hostLoaded = seed.host_id;
+                }
+                if (route === '/upstream-expiry-monitor') await page.locator('#expiry-monitor-title').waitFor();
+                if (route === '/email-log-detail1') await page.getByText('Sweep mail body', {exact: true}).waitFor();
+                if (route === '/resource-pool-shop') {
+                    await page.getByText('请配置有效的 HTTPS 资源池地址并重新保存账号', {exact: true}).last().waitFor();
+                    assert.equal(await page.locator('.resource-pool iframe').count(), 0);
+                }
+                if (route === '/resource-pool') {
+                    await page.getByTestId('resource-review-unavailable').waitFor();
+                    assert.equal(record.inflightRequests.some(path => /^\/admin\/(resource_party\/|agent\/(agentlist|checkagent))/.test(path)), false,
+                        'Unavailable admission review must not issue missing-source requests');
+                }
+                // Inspect the deepest router-view after its required data has loaded.
+                record.target = await page.evaluate(() => {
+                    const vm = document.querySelector('#app')?.__vue__;
+                    const current = vm?.$router?.currentRoute;
+                    const instance = current?.matched?.at(-1)?.instances?.default;
+                    return {path: current?.path, mounted: Boolean(instance && !instance._isDestroyed && instance.$el?.isConnected),
+                        textLength: (instance?.$el?.textContent || '').trim().length};
+                });
+                record.mounted = record.target.mounted;
+
             } catch (error) {
                 record.pageerrors.push('navigation: ' + error.message);
             } finally {
@@ -262,6 +260,8 @@ async function main() {
                 page.off('console', onConsole);
                 page.off('response', onResponse);
                 page.off('requestfailed', onFailed);
+                requests.close();
+                await Promise.all([...pendingResponses]);
             }
             // Resolve the deferred console 404s: an unexplained 404 there is a real failure.
             if (record.console404.length) {
@@ -270,16 +270,17 @@ async function main() {
                     record.consoleerrors.push(...record.console404);
                 }
             }
-            record.rendered = record.mainLength > 0 || record.mounted;
+            record.rendered = renderedTarget(record.target || {}, expectedPath, ALLOWED.has(route));
             record.allowed = ALLOWED.has(route);
             record.ok = record.pageerrors.length === 0 && record.consoleerrors.length === 0
-                && record.http.length === 0 && record.requestfailed.length === 0
-                && (record.rendered || record.allowed);
+                && record.http.length === 0 && record.business.length === 0 && record.requestfailed.length === 0
+                && record.rendered && refusalsComplete(route, record.expectedRefusals);
             results.push(record);
             if (!record.ok) {
                 console.log('FAIL ' + route + ' main=' + record.mainLength
                     + (record.pageerrors.length ? ' pageerror=' + record.pageerrors.length : '')
                     + (record.consoleerrors.length ? ' console=' + record.consoleerrors.length : '')
+                    + (record.business.length ? ' business=' + JSON.stringify(record.business) : '')
                     + (record.http.length ? ' http=' + record.http.map(x => x.status + ' ' + x.path).join(',') : '')
                     + (record.requestfailed.length ? ' reqfail=' + record.requestfailed.length : ''));
             }
@@ -302,6 +303,8 @@ async function main() {
         }, null, 2));
         fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({status: failed.length || runtimeIssues.length ? 'Fail' : 'Pass',
             routes: results.length, passed: results.length - failed.length, failed: failed.map(row => row.route),
+            outcomes: Object.fromEntries(['target-view', 'router-redirect', 'guard-redirect', 'configured-refusal', 'unsupported-view']
+                .map(kind => [kind, results.filter(row => row.ok && row.expectation.kind === kind).length])),
             runtime_issue_count: runtimeIssues.length, route_cancel_routes: teardown.map(row => row.route),
             real_login: true, real_backend: true, real_mysql: true, seeded_records: seed}, null, 2));
         console.log(`admin sweep: ${results.length - failed.length}/${results.length} routes clean, `

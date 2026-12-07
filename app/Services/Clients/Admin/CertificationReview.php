@@ -133,7 +133,12 @@ final class CertificationReview
 
     public function getConfInfo()
     {
-        $conf = configuration(["certifi_open", "artificial_auto_send_msg", "certifi_is_upload", "certifi_business_btn", "certifi_business_open", "certifi_business_is_upload", "certifi_business_is_author", "certifi_business_author_path", "certifi_isbindphone"]);
+        $defaults = [
+            "certifi_open" => 2, "artificial_auto_send_msg" => 0, "certifi_is_upload" => 2,
+            "certifi_business_btn" => 0, "certifi_business_open" => 0, "certifi_business_is_upload" => 0,
+            "certifi_business_is_author" => 0, "certifi_business_author_path" => "", "certifi_isbindphone" => 0,
+        ];
+        $conf = configuration(array_keys($defaults)) + $defaults;
         $conf["certifi_is_upload"] = $conf["certifi_is_upload"] == 2 ? 0 : 1;
         $conf["certifi_open"] = $conf["certifi_open"] == 2 ? 0 : 1;
         if (!$conf["certifi_open"]) {

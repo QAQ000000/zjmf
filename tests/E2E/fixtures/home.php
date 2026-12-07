@@ -364,18 +364,31 @@ return static function (array $input): array {
             'api_password' => aesPasswordEncode($apiPassword),
         ]);
         $account = (string) DB::table('clients')->where('id', 2)->value('email');
-        $request = App\Http\LegacyRequest::create('/openapi/login_api', 'POST', [
-            'account' => $account,
-            'password' => $apiPassword,
+        DB::table('product_groups')->where('id', 900)->update(['gid' => 901]);
+        DB::table('news_type')->where('id', 990)->update(['parent_id' => 1]);
+        DB::table('invoices')->where('id', 93002)->update(['payment_status' => 'Paid']);
+        DB::table('invoice_items')->whereIn('id', [94001, 94002])->update(['type' => 'host']);
+        $combineInvoice = (array) DB::table('invoices')->where('id', 93001)->first();
+        $combineInvoice['id'] = 93003;
+        $combineInvoice['invoice_num'] = 'SWEEP-93003';
+        DB::table('invoices')->insertOrIgnore($combineInvoice);
+        DB::table('system_message')->insertOrIgnore([
+            'id' => 99501, 'uid' => 2, 'type' => 3, 'title' => 'OpenAPI sweep message',
+            'content' => 'OpenAPI sweep message body', 'create_time' => time(), 'read_time' => 0, 'delete_time' => 0,
         ]);
-        app()->instance('request', $request);
-        $content = app(App\Http\Controllers\OpenApi\LoginController::class)->loginAPI()->getContent();
+        DB::table('news_type')->insertOrIgnore(['id' => 994, 'parent_id' => 2, 'title' => 'OpenAPI help']);
+        DB::table('news_menu')->insertOrIgnore([
+            'id' => 99401, 'admin_id' => 1, 'parent_id' => 994, 'title' => 'OpenAPI help article',
+            'hidden' => '0', 'create_time' => time(), 'update_time' => time(), 'push_time' => time(),
+        ]);
+        DB::table('news')->insertOrIgnore(['relid' => 99401, 'content' => 'OpenAPI help article body']);
         return [
             'api_open' => 1,
             'allow_resource_api' => 1,
-            'token' => json_decode($content, true)['jwt'] ?? null,
-            'login_response' => mb_substr((string) $content, 0, 200),
             'account' => $account,
+            'message_id' => 99501,
+            'openapi_help_id' => 99401,
+            'combine_invoice_id' => 93003,
         ];
     }
     if ($step === 'inspect-ticket') {

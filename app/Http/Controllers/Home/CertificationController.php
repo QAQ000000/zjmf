@@ -10,7 +10,6 @@ use App\Services\Logic\CertificationMethod;
  */
 class CertificationController extends CommonController
 {
-	private $imagesave = "../public/upload/home/certification/image/";
 	private $getimage;
 	private $type;
 	public function initialize()
@@ -135,10 +134,14 @@ class CertificationController extends CommonController
 			return json(["status" => 400, "msg" => $msg]);
 		}
 		$data = $this->request->param();
-		$idcard = $data["idcard"];
-		$certifimodel = new \app\home\model\CertificationModel();
-		if ($certifimodel->checkOtherUsed($idcard, $clientid)) {
-			return json(["status" => 400, "msg" => lang("CERTIFI_CARD_HAS_USED_BY_OTHER")]);
+		foreach (["idcard", "real_name", "certifi_type", "bank", "phone"] as $field) {
+			if (isset($data[$field]) && !is_string($data[$field])) {
+				return json(["status" => 400, "msg" => "认证资料格式错误"]);
+			}
+		}
+		$cardtype = $data["card_type"] ?? 1;
+		if (!in_array($cardtype, [0, 1, "0", "1"], true)) {
+			return json(["status" => 400, "msg" => "证件类型错误"]);
 		}
 		$certifi_type = $data["certifi_type"] ?? "";
 		if (empty($certifi_type)) {
@@ -146,6 +149,15 @@ class CertificationController extends CommonController
 		}
 		if ($failure = CertificationMethod::failure($certifi_type, "personal", "认证方式错误")) {
 			return json($failure);
+		}
+		$validate = new \app\home\validate\CertificationValidate();
+		if (!$validate->scene($cardtype == 0 ? "gatRegion" : "personedit")->check(["auth_card_number" => $data["idcard"] ?? "", "auth_real_name" => $data["real_name"] ?? ""])) {
+			return json(["status" => 406, "msg" => $validate->getError()]);
+		}
+		$idcard = $data["idcard"];
+		$certifimodel = new \app\home\model\CertificationModel();
+		if ($certifimodel->checkOtherUsed($idcard, $clientid)) {
+			return json(["status" => 400, "msg" => lang("CERTIFI_CARD_HAS_USED_BY_OTHER")]);
 		}
 		$custom_fields_log = [];
 		if ($certifi_type != "artificial") {
@@ -196,8 +208,6 @@ class CertificationController extends CommonController
 				return json(["status" => 400, "msg" => lang("CFCATION_ISBINDPHONE_ERROR")]);
 			}
 		}
-		$validate = new \app\home\validate\CertificationValidate();
-		$cardtype = isset($data["card_type"]) ? $data["card_type"] : 1;
 		$data_re = [];
 		if ($cardtype == 0) {
 			$othercard["auth_user_id"] = $clientid;
@@ -206,11 +216,6 @@ class CertificationController extends CommonController
 			$othercard["auth_real_name"] = $data["real_name"];
 			$othercard["auth_card_type"] = 0;
 			$othercard["auth_card_number"] = $idcard;
-			if (!$validate->scene("gatRegion")->check($othercard)) {
-				$re["status"] = 406;
-				$re["msg"] = $validate->getError();
-				return json($re);
-			}
 			$pic = "";
 			$othercard["img_one"] = "";
 			$othercard["img_two"] = "";
@@ -254,16 +259,9 @@ class CertificationController extends CommonController
 			$certifi["bank"] = !empty($data["bank"]) ? $data["bank"] : "";
 			$certifi["phone"] = !empty($data["phone"]) ? $data["phone"] : "";
 			$certifi["auth_user_id"] = $clientid;
-			// The scene below validates these values; reading them unguarded first meant an
-			// incomplete submission raised undefined-key errors instead of a validation message.
-			$certifi["auth_real_name"] = $data["real_name"] ?? "";
-			$certifi["auth_card_type"] = $data["card_type"] ?? 0;
-			$certifi["auth_card_number"] = $data["idcard"];
-			if (!$validate->scene("personedit")->check($certifi)) {
-				$re["status"] = 406;
-				$re["msg"] = $validate->getError();
-				return json($re);
-			}
+			$certifi["auth_real_name"] = $data["real_name"];
+			$certifi["auth_card_type"] = $cardtype;
+			$certifi["auth_card_number"] = $idcard;
 			$pic = "";
 			$othercard["img_one"] = "";
 			$othercard["img_two"] = "";

@@ -14,7 +14,9 @@ async function main() {
         'AdminClientInvoiceTypeCompatibilityTest', 'AdminInvoiceSummaryQueryBudgetTest'];
     if (phase2) mysqlSuites.push('AdminHostSelectorTest', 'AdminInvoiceSearchAggregateTest');
     if (phase3) mysqlSuites.push('CheckoutRetryRedirectTest', 'GatewayReceiptAndProductRefundTest',
-        'PaidInvoiceFulfillmentTest', 'RenewalAndCreditRepaymentAccountingTest', 'UpgradeOrderWriterTransactionTest');
+        'PaidInvoiceFulfillmentTest', 'RenewalAndCreditRepaymentAccountingTest', 'UpgradeOrderWriterTransactionTest',
+        'HomeWriteValidationRegressionTest', 'OpenApiInvoiceItemTypeFallbackTest', 'AdminCertificationInfoDefaultsTest',
+        'AdminManualUpstreamCreditTest', 'AdminUpstreamProductBoundaryTest');
     const output = path.resolve(values.output || 'output/playwright/billing-acceptance-' + Date.now());
     fs.mkdirSync(output, {recursive: true});
     assert.equal(fs.readdirSync(output).length, 0, 'Use an empty acceptance output directory');
@@ -24,9 +26,9 @@ async function main() {
     fs.mkdirSync(path.join(scratch, 'cli-ini'));
     fs.writeFileSync(path.join(scratch, 'cli-ini/e2e.ini'), 'opcache.enable_cli=0\nopcache.jit=0\nopcache.jit_buffer_size=0\nmemory_limit=512M\n');
     env.PHP_INI_SCAN_DIR = (process.env.PHP_INI_SCAN_DIR || '') + ':' + path.join(scratch, 'cli-ini');
-    const stages = ['build', 'frontend', 'mysql-core', 'browser-guard', 'billing-browser'].map(name => ({name, required: true, status: 'Not Run'}));
+    const stages = ['app-size', 'build', 'frontend', 'mysql-core', 'browser-guard', 'billing-browser'].map(name => ({name, required: true, status: 'Not Run'}));
     if (phase2) stages.push(...['order-payment-browser', 'host-selector-browser'].map(name => ({name, required: true, status: 'Not Run'})));
-    // The sweep walks all 213 admin SPA routes; it is required from phase 2 on because that
+    // The sweep walks the compiled admin router, including extensions; required from phase 2 because that
     // is the first phase whose fixture base seeds a realistic customer/product/order set.
     if (phase2) stages.push({name: 'admin-sweep', required: true, status: 'Not Run'});
     if (phase3) stages.push(...['checkout-browser', 'lifecycle-browser'].map(name => ({name, required: true, status: 'Not Run'})));
@@ -47,6 +49,7 @@ async function main() {
         console.log(`${name}: ${row.status} (${row.seconds}s)`);
     }
     try {
+        await stage('app-size', env.APP_PHP, ['-d', 'opcache.enable_cli=0', '-d', 'opcache.jit=0', 'scripts/check-app-file-size.php']);
         await stage('build', process.execPath, ['resources/admin/tools/build.cjs', '--output', candidate]);
         await stage('frontend', 'npm', ['--prefix', 'resources/admin', 'test'], text => {
             const counts = Object.fromEntries([...text.matchAll(/^ℹ (pass|fail|skipped|cancelled|todo) (\d+)$/gm)].map(m => [m[1], Number(m[2])]));
@@ -70,7 +73,8 @@ async function main() {
             stages.find(row => row.name === 'mysql-core').suites = mysqlSuites;
         });
         await stage('browser-guard', process.execPath, ['--test', 'tests/E2E/browser-guard.test.cjs',
-            'tests/E2E/admin-sweep-classifier.test.cjs']);
+            'tests/E2E/admin-sweep-classifier.test.cjs', 'tests/E2E/admin-sweep-contract.test.cjs',
+            'tests/E2E/admin-write-contract.test.cjs', 'tests/E2E/openapi-contract.test.cjs']);
         await stage('billing-browser', process.execPath, ['tests/E2E/billing-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'browser')]);
         if (phase2) {
             await stage('order-payment-browser', process.execPath, ['tests/E2E/order-payment-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'orders')]);

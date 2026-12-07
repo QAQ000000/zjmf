@@ -1,9 +1,5 @@
-// Admin write interfaces that no test touched: twenty controllers behind the admin SPA.
-//
-// Rather than calling 58 write routes blindly, this drives the CRUD round trips that make a
-// write meaningful — create, read it back, update, then delete — for the controllers whose
-// contract is a plain resource. Everything runs against real PHP and isolated MySQL 5.7 with
-// a real administrator session obtained through /admin/login.
+// Six backend CRUD contracts plus thirteen read-only checks against real PHP,
+// isolated MySQL 5.7 and an administrator session obtained through /admin/login.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,70 +7,102 @@ const {parseArgs} = require('node:util');
 const {chromium} = require('../../resources/admin/node_modules/playwright');
 const {createApplication} = require('./support/application.cjs');
 
-// controller => [create, list, read, update, delete] routes plus a payload that satisfies the
-// controller's own validation. `idOf` extracts the new id from the create response.
-const RESOURCES = [
-    // Plain RESTful pairs (ClientGroup is the one controller with a resource-shaped contract).
-    {
-        name: 'client_group',
-        create: ['POST', '/admin/client_group', {group_name: 'Sweep CRUD Group', group_colour: '#123456', discount_percent: 0, susptermexempt: 0, separateinvoices: 0}],
-        list: ['GET', '/admin/client_group'],
-        read: id => ['GET', `/admin/client_group/${id}`],
-        update: id => ['PUT', `/admin/client_group/${id}`, {group_name: 'Sweep CRUD Group Renamed', group_colour: '#654321', discount_percent: 5, susptermexempt: 0, separateinvoices: 0}],
-        remove: id => ['DELETE', `/admin/client_group/${id}`],
-        idFrom: 'listByName',
-        marker: 'Sweep CRUD Group',
-        verify: (read, updated) => {
-            assert.ok(read, 'read must return the created row');
-            assert.match(JSON.stringify(updated), /Renamed/, 'update must rename the row');
-        },
-    },
-    // Legacy controllers: create is a POST to a named endpoint and the list is a separate
-    // GET; there is no per-id read, so the round trip is create -> list -> delete.
-    {
-        name: 'ticket_department',
-        create: ['POST', '/admin/add_ticket_department', {name: 'Sweep CRUD Dept', description: 'crud', email: 'dept@example.invalid', hidden: 0}],
-        // This controller exposes no GET list route; the round trip stops at create.
-        list: null,
-        marker: 'Sweep CRUD Dept',
-        expectCreateStatus: [200],
-    },
-    {
-        name: 'client_care',
-        create: ['POST', '/admin/client_care/create_care_post', {trigger: 'product_expire', content: 'Sweep CRUD care', status: 1, name: 'Sweep CRUD care'}],
-        list: ['GET', '/admin/client_care/care_list'],
-        marker: 'Sweep CRUD care',
-    },
-    {
-        name: 'currency',
-        create: ['POST', '/admin/currency/add_currency', {code: 'SWC', prefix: 'S', suffix: '', rate: 1}],
-        list: ['GET', '/admin/currency/currency_list'],
-        idFrom: 'marker',
-        marker: 'SWC',
-        listHas: /SWC/,
-    },
-    {
-        name: 'promo_code',
-        create: ['POST', '/admin/add_promo_code', {
-            code: 'SWEEPCRUD1', type: 1, value: '5.00', max_times: 10, used: 0,
-            start_time: Math.floor(Date.now() / 1000) - 3600,
-            expiration_time: Math.floor(Date.now() / 1000) + 86400,
-        }],
-        list: ['GET', '/admin/list_promo_code'],
-        marker: 'SWEEPCRUD1',
-    },
-    {
-        name: 'menu',
-        // type is validated as in:client,www
-        create: ['POST', '/admin/menu/create', {name: 'Sweep CRUD Menu', type: 'client'}],
-        list: ['GET', '/admin/menu/position_page'],
-        remove: id => ['DELETE', '/admin/menu/delete', {id}],
-        marker: 'Sweep CRUD Menu',
-    },
-];
+const {assertSuccess, roundTrip} = require('./support/admin-write-contract.cjs');
 
-// Read-only endpoints of the same controllers. They have no write counterpart to round-trip,
-// so the contract checked is: answer 200 with a jsonrule envelope and no PHP error.
+function resources() {
+    const group = {group_name: 'Sweep CRUD Group', group_colour: '#123456', discount_percent: 0, susptermexempt: 0, separateinvoices: 0};
+    const department = {name: 'Sweep CRUD Dept', description: 'crud', email: 'dept@example.invalid', hidden: 0};
+    const care = {trigger: 'product_after_order', name: 'Sweep CRUD care', ids: [9001], method: ['email'],
+        time: 7, range_type: 1, status: 0, mailtemp_id: 0, message_id: 0};
+    const currency = {code: 'SWC', prefix: 'S', suffix: '', format: 1, rate: 1};
+    const promo = {code: 'SWEEPCRUD1', type: 'fixed', value: '5.00', max_times: 10,
+        start_time: Math.floor(Date.now() / 1000) - 3600,
+        expiration_time: Math.floor(Date.now() / 1000) + 86400};
+    let sentinelId;
+    return [
+        {name: 'client_group', markerKey: 'group_name',
+            create: ['POST', '/admin/client_group', group], createBusiness: [201], createHttp: [201],
+            list: ['GET', '/admin/client_group'], rows: json => json.data,
+            read: id => ['GET', `/admin/client_group/${id}`], readRow: json => json.data,
+            update: id => ['PUT', `/admin/client_group/${id}`, {...group, group_name: group.group_name + ' Renamed', discount_percent: 5}],
+            updateBusiness: [203], remove: id => ['DELETE', `/admin/client_group/${id}`],
+            created: {group_name: group.group_name, discount_percent: 0},
+            updated: {group_name: group.group_name + ' Renamed', discount_percent: 5}},
+        {name: 'ticket_department', markerKey: 'name',
+            create: ['POST', '/admin/add_ticket_department', department],
+            list: ['GET', '/admin/list_ticket_department'], rows: json => json.data,
+            read: id => ['GET', `/admin/list_ticket_department/${id}`], readRow: json => json.data,
+            update: id => ['POST', '/admin/save_ticket_department', {...department, id, name: department.name + ' Renamed', customfieldname: []}],
+            remove: id => ['POST', '/admin/delete_ticket_department', {id}],
+            created: {name: department.name}, updated: {name: department.name + ' Renamed'}},
+        {name: 'client_care', markerKey: 'name', idKey: 'care_id',
+            before: async call => {
+                // A second rule prevents update()'s affected-row count (1) from masquerading as its ID.
+                assertSuccess(await call(['POST', '/admin/client_care/create_care_post',
+                    {...care, name: 'Sweep CRUD care sentinel', trigger: 'register_surpass', ids: undefined}]), 'care sentinel create');
+                const json = assertSuccess(await call(['GET', '/admin/client_care/care_list']), 'care sentinel list');
+                sentinelId = Number(json.care_list.find(row => row.name === 'Sweep CRUD care sentinel')?.care_id);
+                assert.ok(sentinelId > 0);
+                const condition = assertSuccess(await call(['GET', '/admin/client_care/search_condition']), 'care trigger catalogue');
+                assert.deepEqual(condition.trigger.map(row => row.name), ['product_after_order', 'product_before_order_due',
+                    'register_no_order', 'register_order_no_pay', 'register_surpass']);
+            },
+            create: ['POST', '/admin/client_care/create_care_post', care],
+            list: ['GET', '/admin/client_care/care_list?limit=100'], rows: json => json.care_list,
+            read: id => ['GET', `/admin/client_care/edit_care/${id}`], readRow: json => json.care,
+            update: id => ['POST', '/admin/client_care/edit_care_post', {...care, id, name: care.name + ' Renamed', ids: [9002], time: 9}],
+            remove: id => ['DELETE', `/admin/client_care/delete_care/${id}`],
+            created: {name: care.name, time: 7}, updated: {name: care.name + ' Renamed', time: 9},
+            verifyRead: (json, step, id) => {
+                assert.notEqual(id, sentinelId);
+                assert.deepEqual(json.link_products.map(Number), step === 'read' ? [9001] : [9002]);
+            },
+            afterUpdate: async (call, id, record) => {
+                const request = ['POST', '/admin/client_care/edit_care_post', {...care, id, name: care.name + ' Renamed',
+                    trigger: 'register_no_order', ids: undefined}];
+                const changed = await call(request);
+                record.steps.changeToRegistration = changed;
+                assertSuccess(changed, 'care change to registration');
+                const json = assertSuccess(await call(['GET', `/admin/client_care/edit_care/${id}`]), 'care registration readback');
+                assert.equal(json.care.trigger, 'register_no_order');
+                assert.deepEqual(json.link_products, [], 'registration rules must clear former product links');
+                const sentinel = assertSuccess(await call(['GET', `/admin/client_care/edit_care/${sentinelId}`]), 'care sentinel unchanged');
+                assert.deepEqual(sentinel.link_products, [], 'editing another rule must not attach links to the first rule');
+            },
+            afterDelete: async (call, id) => {
+                const json = assertSuccess(await call(['GET', `/admin/client_care/edit_care/${id}`]), 'care deleted read');
+                assert.deepEqual(json.care, []);
+                assert.deepEqual(json.link_products, []);
+                assertSuccess(await call(['DELETE', `/admin/client_care/delete_care/${sentinelId}`]), 'care sentinel delete');
+            }},
+        {name: 'currency', markerKey: 'code', create: ['POST', '/admin/currency/add_currency', currency],
+            list: ['GET', '/admin/currency/currency_list'], rows: json => json.currencies,
+            read: id => ['GET', `/admin/currency/edit_currency/${id}`], readRow: json => json.currency,
+            update: id => ['POST', '/admin/currency/edit_currency_post', {...currency, id, code: 'SWR', rate: 1.23}],
+            remove: id => ['DELETE', `/admin/currency/delete_currency/${id}`],
+            created: {code: currency.code, rate: 1}, updated: {code: 'SWR', rate: 1.23}},
+        {name: 'promo_code', markerKey: 'code', create: ['POST', '/admin/add_promo_code', promo],
+            list: ['GET', '/admin/list_promo_code?type=all'], rows: json => json.data,
+            // The per-id detail route is explicitly unimplemented; use the actual edit form contract.
+            read: id => ['GET', `/admin/save_promo_code/page?id=${id}`], readRow: json => json.promo_code,
+            update: id => ['POST', '/admin/save_promo_code', {...promo, id, code: 'SWEEPCRUD2', value: '6.34'}],
+            remove: id => ['POST', '/admin/delete_promo_code', {id}],
+            created: {code: promo.code, value: 5}, updated: {code: 'SWEEPCRUD2', value: 6.34}},
+        {name: 'menu', markerKey: 'name', create: ['POST', '/admin/menu/create', {name: 'Sweep CRUD Menu', type: 'client'}],
+            list: ['GET', '/admin/menu/position_page'], rows: json => json.data.client_menu_item,
+            read: id => ['GET', `/admin/menu/setting_page?menuid=${id}`],
+            readRow: (json, id) => json.data.menu.find(row => Number(row.id) === id),
+            update: id => ['POST', '/admin/menu/edit', {id, name: 'Sweep CRUD Menu Renamed', nav: [
+                {id: 'e2e-nav', name: 'Sweep navigation', url: '/e2e-menu', pid: 0, order: 0, fa_icon: '', nav_type: 1, relid: []}]}],
+            remove: id => ['DELETE', '/admin/menu/delete', {id}],
+            created: {name: 'Sweep CRUD Menu'}, updated: {name: 'Sweep CRUD Menu Renamed'},
+            verifyRead: (json, step) => {
+                if (step === 'afterUpdate') assert.equal(json.data.nav[0]?.name, 'Sweep navigation');
+            }},
+    ];
+}
+
+// These checks require HTTP 200, business status 200 and no PHP runtime warning.
 const READ_ONLY = [
     ['GET', '/admin/cancel_request/cancellist'],
     ['GET', '/admin/cancel_request/list'],
@@ -134,81 +162,27 @@ async function main() {
             }, {method, url, body});
         };
 
-        for (const resource of RESOURCES) {
+        for (const resource of resources()) {
             const record = {resource: resource.name, steps: {}, problems: []};
-            const created = await call(resource.create);
-            record.steps.create = created;
-            if (created.status >= 500) record.problems.push('create answered ' + created.status);
-
-            // The contract some of these legacy controllers honour is only "create answers a
-            // jsonrule envelope"; only those with a real GET list are checked for the row.
-            if (resource.expectCreateStatus) {
-                if (!resource.expectCreateStatus.includes(Number(created.json?.status))) {
-                    record.problems.push('create answered business ' + created.json?.status + ': ' + created.text);
-                }
-            }
-            if (!resource.list) {
-                results.push(record);
-                continue;
-            }
-            const list = await call(resource.list);
-            record.steps.list = {status: list.status};
-            if (list.status !== 200) record.problems.push('list answered ' + list.status);
-            if (!list.json) record.problems.push('list is not JSON');
-
-            // The created row must be visible in the list, which is what an operator checks.
-            if (resource.listHas && !resource.listHas.test(JSON.stringify(list.json || {}))) {
-                record.problems.push('the created row is missing from the list');
-            }
-
-            if (resource.read && resource.update && resource.remove) {
-                const id = findId(created.json) ?? findId(list.json) ?? findIdByMarker(list.json, resource.marker);
-                if (!id) {
-                    record.problems.push('could not resolve the created id');
-                } else {
-                    const read = await call(resource.read(id));
-                    record.steps.read = {status: read.status, json: read.json};
-                    if (read.status !== 200) record.problems.push('read answered ' + read.status);
-
-                    const updated = await call(resource.update(id));
-                    record.steps.update = {status: updated.status, json: updated.json};
-                    if (updated.status >= 500) record.problems.push('update answered ' + updated.status);
-
-                    const afterUpdate = await call(resource.read(id));
-                    try { resource.verify(read.json, afterUpdate.json); }
-                    catch (error) { record.problems.push(error.message); }
-
-                    const removed = await call(resource.remove(id));
-                    record.steps.remove = {status: removed.status};
-                    if (removed.status >= 500) record.problems.push('delete answered ' + removed.status);
-                }
-            } else if (resource.remove) {
-                // No per-id read: delete by the id found in the list and confirm it is gone.
-                const id = findIdByMarker(list.json, resource.marker);
-                if (!id) {
-                    record.problems.push('could not resolve the created id from the list');
-                } else {
-                    const removed = await call(resource.remove(id));
-                    record.steps.remove = {status: removed.status, json: removed.json};
-                    if (removed.status >= 500) record.problems.push('delete answered ' + removed.status);
-                    const listAgain = await call(resource.list);
-                    if (resource.listHas && resource.listHas.test(JSON.stringify(listAgain.json || {}))) {
-                        record.problems.push('the deleted row is still listed');
-                    }
-                }
-            }
+            try {await roundTrip(call, resource, record);}
+            catch (error) {record.problems.push(error.message);}
             results.push(record);
         }
 
-        for (const [method, url] of READ_ONLY) {
+        assertSuccess(await call(['POST', '/admin/add_ticket_prereply_category', {name: 'Sweep CRUD preset category'}]), 'preset category setup');
+        const categories = assertSuccess(await call(['GET', '/admin/ticket_prereply_list']), 'preset categories');
+        const categoryId = Number(categories.prereply.find(row => row.name === 'Sweep CRUD preset category')?.id);
+        assert.ok(categoryId > 0, 'read-only edit form needs an existing category');
+        for (const [method, baseUrl] of READ_ONLY) {
+            const url = baseUrl === '/admin/add_ticket_prereply_category/page' ? `${baseUrl}?id=${categoryId}` : baseUrl;
             const record = {resource: url, steps: {}, problems: []};
             const response = await call([method, url]);
             record.steps.read = {status: response.status, json: response.json};
-            if (response.status >= 500) record.problems.push('answered ' + response.status);
-            if (!response.json) record.problems.push('not JSON: ' + response.text.slice(0, 120));
-            else if (typeof response.json.status === 'undefined') record.problems.push('missing status field');
+            try {assertSuccess(response, url);}
+            catch (error) {record.problems.push(error.message);}
             results.push(record);
         }
+        assertSuccess(await call(['DELETE', `/admin/delete_ticket_prereply_category/${categoryId}`]), 'preset category cleanup');
 
         const runtimeIssues = app.runtimeIssues();
         const failed = results.filter(row => row.problems.length > 0);
@@ -228,50 +202,6 @@ async function main() {
     } finally {
         try {await context?.close(); await browser?.close();} finally {await app.close();}
     }
-}
-
-// Find the id of the row whose serialized form contains the marker we just created.
-function findIdByMarker(payload, marker) {
-    if (!marker) return null;
-    const walked = [];
-    const collect = value => {
-        if (!value || typeof value !== 'object') return;
-        if (Array.isArray(value)) { value.forEach(collect); return; }
-        walked.push(value);
-        Object.values(value).forEach(collect);
-    };
-    collect(payload);
-    for (const row of walked) {
-        if (!JSON.stringify(row).includes(marker)) continue;
-        for (const key of ['id', 'group_id', 'dptid', 'department_id', 'did']) {
-            const candidate = Number(row[key]);
-            if (Number.isInteger(candidate) && candidate > 0) return candidate;
-        }
-    }
-    return null;
-}
-
-// Create responses vary: some return the new id, others only the row.
-function findId(payload) {
-    const seen = new Set();
-    const walk = value => {
-        if (!value || typeof value !== 'object' || seen.has(value)) return null;
-        seen.add(value);
-        if (Array.isArray(value)) {
-            for (const item of value) { const found = walk(item); if (found) return found; }
-            return null;
-        }
-        for (const key of ['id', 'group_id', 'dptid', 'department_id']) {
-            const candidate = Number(value[key]);
-            if (Number.isInteger(candidate) && candidate > 0) return candidate;
-        }
-        for (const item of Object.values(value)) {
-            const found = walk(item);
-            if (found) return found;
-        }
-        return null;
-    };
-    return walk(payload);
 }
 
 if (require.main === module) main().catch(error => {console.error(error); process.exitCode = 1;});

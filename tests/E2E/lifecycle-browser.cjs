@@ -12,6 +12,15 @@ async function main() {
     const app = await createApplication({candidate: values.candidate, output});
     let browser, context, page, guard;
     const workers = [];
+    async function paymentState() {
+        return page.evaluate(() => {
+            const component = document.querySelector('#app')?.__vue__?.$router?.currentRoute?.matched?.at(-1)?.instances?.default;
+            return {hash: location.hash, form: component?.newPayFormData, loading: component?.tabBtnLoading,
+                surplus: component?.billInfo?.surplus,
+                inputs: [...document.querySelectorAll('.el-dialog__wrapper:not([style*="display: none"]) input')].map(input => ({placeholder: input.placeholder, value: input.value, disabled: input.disabled})),
+                validation: component?.$refs?.newPayForm?.fields?.map(field => ({prop: field.prop, state: field.validateState, message: field.validateMessage}))};
+        });
+    }
     try {
         const fixture = await app.scenario('lifecycle', {step: 'seed'});
         browser = await chromium.launch({executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
@@ -119,23 +128,36 @@ async function main() {
             external_notifications: 'disabled in isolated fixture; delivery not tested', real_queue_worker: true, real_mysql: true}, null, 2));
         console.log('PASS lifecycle: unpaid renewal → UI receipt → real worker → renewal dates; CLI upgrade → UI receipt → real worker → product change; UI refund → credit; independent historical host downgrade → credit');
         async function pay(invoiceId, amount, reference) {
+            const ready = Promise.all([
+                page.waitForResponse(response => new URL(response.url()).pathname === `/admin/invoice/summary/${invoiceId}` && response.request().method() === 'GET'),
+                page.waitForResponse(response => new URL(response.url()).pathname === '/admin/common/get_getways' && response.request().method() === 'GET'),
+            ]);
             await page.goto(app.url + `/admin/#/bill-detail?id=${invoiceId}&uid=2`);
+            for (const response of await ready) {
+                assert.equal(response.status(), 200);
+                assert.equal((await response.json()).status, 200);
+            }
             await page.getByRole('button', {name: '手动入账', exact: true}).click();
             const dialog = page.locator('.el-dialog__wrapper:visible');
-            // fill() writes the DOM value directly and Element UI's v-model never sees it, so
-            // the form validates an empty amount and the submit is skipped without a request.
-            // Typing emits the input events the component listens for.
+            // Hash navigation can retain an old networkidle flag. A receipt needs both
+            // the current invoice summary and its asynchronously loaded gateway selection.
+            await page.waitForFunction(() => [...document.querySelectorAll('.el-dialog__wrapper')]
+                .filter(element => getComputedStyle(element).display !== 'none')
+                .some(element => element.querySelector('input[placeholder="请选择付款方式"]')?.value.trim()));
             const amountInput = dialog.locator('form input').first();
             await amountInput.click();
             await amountInput.press('Control+A');
             await amountInput.pressSequentially(amount, {delay: 20});
             await amountInput.blur();
+            assert.equal(await amountInput.inputValue(), amount);
             await dialog.locator('input[placeholder="请输入付款流水号"]').fill(reference);
+            fs.writeFileSync(path.join(output, reference + '-before-submit.json'), JSON.stringify(await paymentState(), null, 2));
             const paid = page.waitForResponse(response => new URL(response.url()).pathname === '/admin/invoice/addpay' && response.request().method() === 'POST');
             await dialog.getByRole('button', {name: '确定', exact: true}).click();
             assert.equal((await (await paid).json()).status, 200);await dialog.waitFor({state: 'hidden'});await page.waitForLoadState('networkidle');
         }
     } catch (error) {
+        if (page) fs.writeFileSync(path.join(output, 'payment-state.json'), JSON.stringify(await paymentState().catch(() => null), null, 2));
         fs.writeFileSync(path.join(output, 'failure.json'), JSON.stringify({error: error.stack, workers, responses: guard?.responses, violations: guard?.violations, text: await page?.locator('body').innerText()}, null, 2));
         if (page) {fs.writeFileSync(path.join(output, 'failure.html'), await page.content());await page.screenshot({path: path.join(output, 'failure.png'), fullPage: true});}
         throw error;

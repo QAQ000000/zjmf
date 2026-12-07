@@ -195,17 +195,20 @@ final class AdminProductCatalog
 
 	public function getUpstreamProducts(array $params): array
 	{
-		if (isset($params["id"])) {
-			$id = $params["id"] ?? "";
+		if (array_key_exists("id", $params)) {
+			$id = is_int($params["id"]) || is_string($params["id"]) ? filter_var($params["id"], FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]) : false;
+			if ($id === false || !DB::table("zjmf_finance_api")->where("id", $id)->exists()) {
+				return ["status" => 400, "msg" => "上游接口不存在"];
+			}
 		} else {
 			$id = DB::table("zjmf_finance_api")->where("is_resource", 1)->orderBy("id", "desc")->value("id") ?: 0;
 		}
-		$list = getZjmfUpstreamProducts($id);
+		$list = $id ? getZjmfUpstreamProducts($id) : [];
 		$currency = DB::table("currencies")->where("default", 1)->value("code");
 		$upstream_currency = $list["currency"] ?? null;
-		$arr = getRate("json");
 		$rate = 1;
-		if ($currency != $upstream_currency) {
+		if ($id && $currency != $upstream_currency) {
+			$arr = getRate("json");
 			// 汇率接口不可用（离线/超时）时 $arr 为空，原实现会 bcdiv 除以 0；
 			// 这里退回 1 并保持接口可用，避免整页 500。
 			$base = is_array($arr) ? ($arr[$currency] ?? null) : null;

@@ -314,6 +314,13 @@ export default function (e, t, a) {
                   t.$message.error(t.$lang.there_an_error), t.tableLoading = !1, a.next = 29;
                   break;
                 case 11:
+                  r.data = Array.isArray(r.data) ? r.data : [];
+                  r.templates = Array.isArray(r.templates) ? r.templates : [];
+                  if (!r.data.length) {
+                    t.smsOptions = [], t.tableData = r.templates, t.total = r.total, t.tableLoading = !1, t.typeSelect = "";
+                    (t.tableData || []).forEach(function (row) { row.loading = !1, row.btnloading = !1; });
+                    return a.abrupt("return");
+                  }
                   if (e ? (r.templates || []).forEach(function (e) {
                     e.loading = !1, e.btnloading = !1;
                   }) : (r.templates || []).forEach(function (e) {

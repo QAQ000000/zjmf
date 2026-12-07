@@ -177,6 +177,7 @@ class MenuController extends AdminBaseController
 				$parentId = $ids[$v["fake_pid"]]["navid"] ?? 0;
 				\App\Support\ThinkDbBridge::name("nav")->where("id", $v["navid"])->update(["pid" => $parentId]);
 			}
+			\App\Support\ThinkDbBridge::name("menu")->where("id", $menu["id"])->update(["name" => $param["name"]]);
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();

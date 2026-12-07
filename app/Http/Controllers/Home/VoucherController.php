@@ -606,47 +606,46 @@ class VoucherController extends CommonController
 	{
 		$uid = request()->uid;
 		$param = $this->request->param();
+		$id = 0;
+		foreach (["id", "username", "province", "city", "region", "detail", "phone", "post", "default"] as $field) {
+			if (isset($param[$field]) && !is_string($param[$field]) && !is_int($param[$field])) {
+				return jsons(["status" => 400, "msg" => "收货地址格式错误"]);
+			}
+		}
 		if (isset($param["id"])) {
-			$id = intval($param["id"] ?? 0);
-			$tmp = \App\Support\ThinkDbBridge::name("voucher_post")->where("uid", $uid)->where("id", $id)->find();
-			if (empty($tmp)) {
+			$id = intval($param["id"]);
+			if (!\App\Support\ThinkDbBridge::name("voucher_post")->where("uid", $uid)->where("id", $id)->find()) {
 				return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
-			}
-		} else {
-			$tmp = ["username" => $param["username"] ?? "", "province" => $param["province"] ?? "", "city" => $param["city"] ?? "", "region" => $param["region"] ?? "", "detail" => $param["detail"] ?? "", "phone" => $param["phone"] ?? "", "post" => $param["post"] ?? "", "default" => $param["default"] ?? 0];
-			$repeat = serialize($tmp);
-			if ($repeat == \Illuminate\Support\Facades\Cache::get("voucher_address_post_" . $uid)) {
-				return jsons(["status" => 200, "msg" => "请求成功"]);
-			}
-			if (!\Illuminate\Support\Facades\Cache::get("voucher_address_post_" . $uid)) {
-				\think\facade\Cache::set("voucher_address_post_" . $uid, $repeat, 10);
 			}
 		}
 		$validate = new \app\home\validate\VoucherValidate();
 		if (!$validate->scene("voucher_post")->check($param)) {
 			return jsons(["status" => 400, "msg" => $validate->getError()]);
 		}
+		$data = ["uid" => $uid, "username" => $param["username"], "province" => $param["province"], "city" => $param["city"], "region" => $param["region"], "detail" => $param["detail"], "phone" => $param["phone"] ?? "", "post" => $param["post"] ?? "", "default" => $param["default"]];
+		$repeat = serialize(array_diff_key($data, ["uid" => true]));
+		if (!$id && $repeat === \Illuminate\Support\Facades\Cache::get("voucher_address_post_" . $uid)) {
+			return jsons(["status" => 200, "msg" => "请求成功"]);
+		}
 		$default = \App\Support\ThinkDbBridge::name("voucher_post")->where(function (\think\db\Query $query) use($id) {
 			if ($id) {
 				$query->where("id", "<>", $id);
 			}
 		})->where("default", 1)->where("uid", $uid)->find();
-		$data = ["uid" => $uid, "username" => $param["username"], "province" => $param["province"], "city" => $param["city"], "region" => $param["region"], "detail" => $param["detail"], "phone" => $param["phone"], "post" => $param["post"], "default" => $param["default"]];
-		if ($id) {
-			$data["update_time"] = time();
-			$res = \App\Support\ThinkDbBridge::name("voucher_post")->where("id", $id)->update($data);
-		} else {
-			$data["create_time"] = time();
-			$res = \App\Support\ThinkDbBridge::name("voucher_post")->insert($data);
-		}
+		$data[$id ? "update_time" : "create_time"] = time();
+		$res = $id
+			? \App\Support\ThinkDbBridge::name("voucher_post")->where("id", $id)->update($data)
+			: \App\Support\ThinkDbBridge::name("voucher_post")->insert($data);
 		if ($res) {
 			if (!empty($default) && $param["default"] == 1) {
 				\App\Support\ThinkDbBridge::name("voucher_post")->where("id", $default["id"])->update(["default" => 0, "update_time" => time()]);
 			}
+			if (!$id) {
+				\think\facade\Cache::set("voucher_address_post_" . $uid, $repeat, 10);
+			}
 			return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
-		} else {
-			return jsons(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
 		}
+		return jsons(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
 	}
 	/**
 	 * @title 收货地址删除

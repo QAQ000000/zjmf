@@ -361,7 +361,7 @@ Route::get("client_care/care_list", [App\Http\Controllers\Admin\ClientCareContro
 Route::get("client_care/create_care", [App\Http\Controllers\Admin\ClientCareController::class, 'createCare']);
 Route::post("client_care/create_care_post", [App\Http\Controllers\Admin\ClientCareController::class, 'createCarePost']);
 Route::get("client_care/edit_care/{id}", [App\Http\Controllers\Admin\ClientCareController::class, 'editCare']);
-Route::post("client_care/edit_care_post", [App\Http\Controllers\Admin\ClientCareController::class, 'editCare']);
+Route::post("client_care/edit_care_post", [App\Http\Controllers\Admin\ClientCareController::class, 'editCarePost']);
 Route::delete("client_care/delete_care/{id}", [App\Http\Controllers\Admin\ClientCareController::class, 'deleteCare']);
 Route::get("contract/setting", [App\Http\Controllers\Admin\ContractController::class, 'setting']);
 Route::post("contract/setting", [App\Http\Controllers\Admin\ContractController::class, 'settingPost']);

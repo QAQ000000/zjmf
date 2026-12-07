@@ -16,7 +16,7 @@ return static function (array $input): array {
         'allow_login_email' => '1', 'allow_login_phone' => '1', 'allow_id' => '1',
         'allow_second_verify' => '0', 'second_verify_action_home' => '',
         'main_tenance_mode' => '0', 'curlTime' => '1',
-        'company_name' => 'Admin Sweep E2E', 'clientarea_default_themes' => 'QRuser',
+        'company_name' => 'Admin Sweep E2E', 'clientarea_default_themes' => 'QRuser', 'allow_resource_api' => '1',
         'order_page_style' => 'qrccart', 'sale_setting' => '0',
         'home_sms_enabled' => '0', 'home_email_enabled' => '0',
         'shd_allow_email_send' => '0', 'shd_allow_sms_send' => '0', 'shd_allow_email_send_queue' => '1',
@@ -42,6 +42,7 @@ return static function (array $input): array {
         'username' => 'Sweep Customer', 'companyname' => 'Sweep Company', 'email' => 'sweep@example.invalid',
         'currency' => 1, 'status' => 1, 'defaultgateway' => $gateway, 'sale_id' => 0,
         'credit' => '10.00', 'is_open_credit_limit' => 0,
+        'api_open' => 1, 'api_password' => aesPasswordEncode('SweepApiPass001'), 'api_create_time' => $now,
     ]);
     DB::table('clients')->updateOrInsert(['id' => 3], [
         'username' => 'Sweep Customer Two', 'companyname' => 'Sweep Second', 'email' => 'sweep2@example.invalid',
@@ -84,6 +85,17 @@ return static function (array $input): array {
         'id' => 9101, 'name' => 'sweep-local', 'hostname' => 'sweep.example.invalid', 'username' => 'root',
         'password' => '', 'accesshash' => '', 'port' => 22, 'server_type' => 'other', 'gid' => 910,
         'disabled' => 0, 'active' => 1, 'ip_address' => '127.0.0.1', 'max_accounts' => 10,
+    ]);
+    DB::table('servers')->insertOrIgnore([
+        'id' => 9102, 'name' => 'Sweep DCIM', 'hostname' => 'dcim.example.invalid', 'username' => 'fixture',
+        'password' => aesPasswordEncode('fixture'), 'server_type' => 'dcim', 'disabled' => 1,
+    ]);
+    DB::table('dcim_servers')->insertOrIgnore([
+        'serverid' => 9102, 'auth' => '{}', 'area' => '[]', 'os' => '[]',
+        'flow_remind' => '[]', 'is_certifi' => '{}',
+    ]);
+    DB::table('zjmf_finance_api')->insertOrIgnore([
+        'id' => 9103, 'name' => 'Sweep manual upstream', 'type' => 'manual', 'product_num' => 0,
     ]);
 
     // Hosts: an active recurring one, a suspended one and an onetime one.
@@ -166,6 +178,11 @@ return static function (array $input): array {
         'subject' => 'Sweep subject', 'message' => 'sweep template body', 'language' => 'chinese',
         'disabled' => 0, 'create_time' => $now - 86400, 'update_time' => $now - 86400,
     ]);
+    DB::table('email_log')->insertOrIgnore([
+        'id' => 99402, 'uid' => 2, 'subject' => 'Sweep mail subject', 'message' => 'Sweep mail body',
+        'create_time' => $now, 'to' => 'sweep@example.invalid', 'cc' => '', 'bcc' => '',
+        'status' => 1, 'fail_reason' => '', 'is_admin' => 0,
+    ]);
 
     // Custom fields across both subjects so the field management screens have rows.
     DB::table('customfields')->insertOrIgnore([
@@ -177,8 +194,9 @@ return static function (array $input): array {
         'client_id' => 2, 'second_client_id' => 3, 'order_id' => 92001, 'invoice_id' => 93001,
         'host_id' => 91001, 'suspended_host_id' => 91002, 'product_id' => 9001, 'second_product_id' => 9002,
         'product_group_id' => 900, 'server_id' => 9101, 'server_group_id' => 910,
+        'dcim_server_id' => 9102, 'upstream_id' => 9103,
         'ticket_id' => 98001, 'ticket_thread_id' => 9801, 'department_id' => 970,
         'news_id' => 99101, 'news_category_id' => 990, 'knowledge_id' => 99201, 'knowledge_category_id' => 9921,
-        'promo_code_id' => 99301, 'email_template_id' => 99401, 'account_id' => 95001,
+        'promo_code_id' => 99301, 'email_template_id' => 99401, 'email_log_id' => 99402, 'account_id' => 95001,
     ];
 };

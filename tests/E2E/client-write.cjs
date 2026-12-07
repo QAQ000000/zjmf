@@ -118,12 +118,17 @@ async function main() {
             {business: transfer.json?.status, msg: transfer.json?.msg});
 
         // ---- Voucher: submitting without required data is a business refusal ---
-        guard.expect({method: 'POST', path: '/voucher/voucherpost', business: 400, count: 1});
+        guard.expect({method: 'POST', path: '/voucher/voucherpost', business: 400, count: 2});
         guard.step('invoice application refuses incomplete data');
         const voucher = await post('/voucher/voucherpost', {});
         save('voucher', voucher);
-        record('voucher/voucherpost refuses empty payload', Number(voucher.json?.status) !== 200,
+        record('voucher/voucherpost refuses empty payload', voucher.status === 200 && Number(voucher.json?.status) === 400,
             {business: voucher.json?.status, msg: voucher.json?.msg});
+        const voucherRetry = await post('/voucher/voucherpost', {});
+        save('voucher-invalid-retry', voucherRetry);
+        record('voucher/voucherpost refuses the same invalid payload on retry',
+            voucherRetry.status === 200 && Number(voucherRetry.json?.status) === 400,
+            {business: voucherRetry.json?.status, msg: voucherRetry.json?.msg});
 
         // ---- Withdrawal: no affiliate balance must be refused -----------------
         guard.expect({method: 'POST', path: '/withdraw', business: 400, count: 1});
@@ -248,8 +253,24 @@ async function main() {
         const noIdcard = await post('/person_certifi_post', {idcard: '', certifi_type: 'artificial'});
         save('no-idcard', noIdcard);
         record('person_certifi_post answers a business status for an empty id card',
-            Number.isFinite(Number(noIdcard.json?.status)),
+            noIdcard.status === 200 && Number(noIdcard.json?.status) === 406,
             {business: noIdcard.json?.status, msg: noIdcard.json?.msg});
+
+        guard.expect({method: 'POST', path: '/person_certifi_post', business: 406, count: 1});
+        guard.step('certification refuses a missing id card');
+        const missingIdcard = await post('/person_certifi_post', {real_name: 'Owner', certifi_type: 'artificial'});
+        save('missing-idcard', missingIdcard);
+        record('person_certifi_post refuses an omitted idcard field',
+            missingIdcard.status === 200 && Number(missingIdcard.json?.status) === 406,
+            {business: missingIdcard.json?.status, msg: missingIdcard.json?.msg});
+
+        guard.expect({method: 'POST', path: '/person_certifi_post', business: 400, count: 1});
+        guard.step('certification refuses an array id card');
+        const arrayIdcard = await post('/person_certifi_post', {idcard: ['bad'], real_name: 'Owner', certifi_type: 'artificial'});
+        save('array-idcard', arrayIdcard);
+        record('person_certifi_post refuses an array idcard field',
+            arrayIdcard.status === 200 && Number(arrayIdcard.json?.status) === 400,
+            {business: arrayIdcard.json?.status, msg: arrayIdcard.json?.msg});
 
         // ---- Contract: no template configured means a clear refusal -----------
         guard.expect({method: 'POST', path: '/contract/contract', business: 400, count: 1});

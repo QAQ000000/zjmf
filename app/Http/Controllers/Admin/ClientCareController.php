@@ -138,11 +138,7 @@ class ClientCareController extends AdminBaseController
 			// A missing trigger used to raise an undefined-key error and answer 500; the
 			// contract is a 400 business message.
 			$trigger = strtolower(trim((string) ($param["trigger"] ?? "")));
-			// app.client_care_trigger is not defined in this codebase (the upstream config was
-			// not carried over), so array_column() received null and threw a TypeError. Treat a
-			// missing trigger catalogue as empty: every trigger is then unknown, which is the
-			// same answer the original intended.
-			if (!in_array($trigger, array_column((array) config("app.client_care_trigger"), "name"), true)) {
+			if (!in_array($trigger, array_column(config("app.client_care_trigger"), "name"), true)) {
 				return jsonrule(["status" => 400, "msg" => lang("CLIENT_CARE_TIRGGER_NO_EXIST")]);
 			}
 			$type = explode("_", $trigger)[0];
@@ -178,7 +174,7 @@ class ClientCareController extends AdminBaseController
 			\App\Support\ThinkDbBridge::startTrans();
 			try {
 				$careid = \App\Support\ThinkDbBridge::name("client_care")->insertGetId($carefilter);
-				$ids = $param["ids"];
+				$ids = $param["ids"] ?? [];
 				if (!is_array($ids)) {
 					$ids = [$ids];
 				}
@@ -303,11 +299,7 @@ class ClientCareController extends AdminBaseController
 			// A missing trigger used to raise an undefined-key error and answer 500; the
 			// contract is a 400 business message.
 			$trigger = strtolower(trim((string) ($param["trigger"] ?? "")));
-			// app.client_care_trigger is not defined in this codebase (the upstream config was
-			// not carried over), so array_column() received null and threw a TypeError. Treat a
-			// missing trigger catalogue as empty: every trigger is then unknown, which is the
-			// same answer the original intended.
-			if (!in_array($trigger, array_column((array) config("app.client_care_trigger"), "name"), true)) {
+			if (!in_array($trigger, array_column(config("app.client_care_trigger"), "name"), true)) {
 				return jsonrule(["status" => 400, "msg" => lang("CLIENT_CARE_TIRGGER_NO_EXIST")]);
 			}
 			$type = explode("_", $trigger)[0];
@@ -342,16 +334,16 @@ class ClientCareController extends AdminBaseController
 			$carefilter = array_map("htmlspecialchars", $trim);
 			\App\Support\ThinkDbBridge::startTrans();
 			try {
-				$careid = \App\Support\ThinkDbBridge::name("client_care")->where("id", $id)->update($carefilter);
-				$ids = $param["ids"];
+				\App\Support\ThinkDbBridge::name("client_care")->where("id", $id)->update($carefilter);
+				$ids = $param["ids"] ?? [];
 				if (!is_array($ids)) {
 					$ids = [$ids];
 				}
+				\App\Support\ThinkDbBridge::name("client_care_product_links")->where("care_id", $id)->delete();
 				if (!empty($ids)) {
-					\App\Support\ThinkDbBridge::name("client_care_product_links")->where("care_id", $id)->delete();
-					foreach ($ids as $id) {
-						$links["care_id"] = $careid;
-						$links["product_id"] = $id;
+					foreach ($ids as $productId) {
+						$links["care_id"] = $id;
+						$links["product_id"] = $productId;
 						\App\Support\ThinkDbBridge::name("client_care_product_links")->insert($links);
 					}
 				}

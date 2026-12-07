@@ -138,6 +138,10 @@ final class Recharge
 		}
 		$uid = $this->context->request->uid;
 		$param = $this->context->request->param();
+		// The legacy float rule accepts exponent notation, which BC Math cannot read.
+		if (!is_numeric($param["amount"] ?? null) || !preg_match('/^\+?(?:\d+(?:\.\d*)?|\.\d+)$/D', (string) $param["amount"])) {
+			return jsons(["status" => 400, "msg" => "充值金额格式错误"]);
+		}
 		$validate = new \app\home\validate\RechargeValidate();
 		if (!$validate->check($param)) {
 			return jsons(["status" => 400, "msg" => $validate->getError()]);
