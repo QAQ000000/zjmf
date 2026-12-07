@@ -71,6 +71,16 @@
 | `resources/admin/src/views/AssistDetail.vue` | `agent.business_license.length` 在字段缺失时抛错 |
 | `resources/admin/src/views/AddNews.vue` | 富文本 iframe 不存在时读 `contentWindow.document` |
 
+## 残留清理
+
+崩溃或被强杀的运行不再遗留资源：
+
+- `create()` 在 `.e2e-owned.json` 里写入宿主 `pid`。清道夫只处理"有 marker 且宿主 PID 已消失"的数据库，因此 PHPUnit 的 `zjmf_test_*` 库（从不写 marker）和仍在运行的会话都不受影响。
+- 每次 `createApplication()` 启动前先跑一次清理，结果写入 `orphan-sweep.json`。
+- `SIGINT`/`SIGTERM`/`SIGHUP` 会先完成 `close()`（停 PHP 服务、删库、删目录）再按原信号退出。
+
+已验证三种边界：死宿主库与目录被删除；活宿主被保留；无 marker 的新目录被保留。PHPUnit 侧 `zjmf_test_*` 库不受影响。
+
 ## 产物
 
 `output/playwright/admin-sweep-*/`（不提交）：`sweep.json` 逐路由明细、`result.json` 汇总、`seed.json` 种子记录、`failure.png`/`failure.html` 失败现场。

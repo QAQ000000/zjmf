@@ -19,8 +19,64 @@ $marker = $root.'/.e2e-owned.json';
 if ($input['action'] === 'create') {
     if (is_file($marker)) throw new RuntimeException('Test database already owned');
     $pdo->exec("CREATE DATABASE `$database` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-    file_put_contents($marker, json_encode(['database' => $database]), LOCK_EX);
+    // Record the owning host pid so a run killed before its cleanup can be swept later.
+    // PHPUnit also creates zjmf_test_<24hex> databases, but it never writes a marker,
+    // so markers are the only evidence the sweeper acts on.
+    $owner = ['database' => $database, 'pid' => (int) ($input['owner_pid'] ?? getmypid()),
+        'root' => $root, 'created_at' => time()];
+    file_put_contents($marker, json_encode($owner, JSON_THROW_ON_ERROR), LOCK_EX);
     chmod($marker, 0600);
+}
+if ($input['action'] === 'sweep') {
+    $alive = static function (int $pid): bool {
+        if ($pid <= 0) return false;
+        $stat = @file_get_contents('/proc/'.$pid.'/stat');
+        if ($stat === false) return false;
+        // A zombie cannot clean up after itself, so treat it as gone.
+        return !preg_match('/\)\s+Z\s/', $stat);
+    };
+    $removeTree = static function (string $path) use (&$removeTree): void {
+        if (!is_dir($path)) { @unlink($path); return; }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') continue;
+            $removeTree($path.'/'.$entry);
+        }
+        @rmdir($path);
+    };
+    $dropped = [];
+    $removed = [];
+    $kept = [];
+    foreach (scandir('/tmp') ?: [] as $entry) {
+        if (!str_starts_with($entry, 'zjmf-e2e-') || str_starts_with($entry, 'zjmf-e2e-sweep-')) continue;
+        $dir = '/tmp/'.$entry;
+        if (!is_dir($dir)) continue;
+        $markerFile = $dir.'/.e2e-owned.json';
+        $owner = is_file($markerFile) ? json_decode((string) file_get_contents($markerFile), true) : null;
+        $owned = is_array($owner) && preg_match('/^zjmf_test_[0-9a-f]{24}$/D', (string) ($owner['database'] ?? ''));
+        if ($owned && $alive((int) ($owner['pid'] ?? 0))) { $kept[] = $dir; continue; }
+        if (!$owned) {
+            // No usable marker: only remove directories old enough that no start-up
+            // sequence can still be creating them. Never touch a database from here.
+            if ((time() - (int) @filemtime($dir)) <= 3600) { $kept[] = $dir; continue; }
+            $removeTree($dir);
+            $removed[] = $dir;
+            continue;
+        }
+        $candidate = (string) $owner['database'];
+        if ($candidate !== $database) {
+            try {
+                $pdo->exec("DROP DATABASE `$candidate`");
+                $dropped[] = $candidate;
+            } catch (Throwable $error) {
+                $kept[] = $dir;
+                continue;
+            }
+        }
+        $removeTree($dir);
+        $removed[] = $dir;
+    }
+    echo json_encode(['dropped_databases' => $dropped, 'removed_roots' => $removed, 'kept' => $kept])."\n";
+    exit;
 }
 $app = require __DIR__.'/bootstrap.php';
 if ($input['action'] === 'drop') {

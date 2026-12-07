@@ -370,7 +370,13 @@ export default function (t, e, a) {
         }
       },
       created: function () {
-        this.query = JSON.parse(localStorage.getItem("yxquery") || ""), this.searchlist(), this.getData(), this.getBaseArg(), this.getSendMethod();
+        // An absent or empty saved query is the normal first visit; parsing "" threw.
+        try {
+          this.query = JSON.parse(localStorage.getItem("yxquery") || "null") || {};
+        } catch (error) {
+          this.query = {};
+        }
+        this.searchlist(), this.getData(), this.getBaseArg(), this.getSendMethod();
       }
     },
     c = o,

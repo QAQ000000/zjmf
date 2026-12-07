@@ -24,7 +24,40 @@ async function freePort() {
     await new Promise(resolve => socket.close(resolve));
     return port;
 }
+// Remove leftovers from runs that were killed before they could clean up. Only
+// databases named by an owner marker whose pid is gone are touched, so PHPUnit's
+// zjmf_test_* databases and live runs are never candidates.
+async function sweepOrphans(output) {
+    let root;
+    try {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'zjmf-e2e-sweep-'));
+        fs.chmodSync(root, 0o755);
+        const env = {...process.env, ZJMF_E2E_ROOT: root,
+            // A placeholder name satisfies the harness guard; the sweeper only reads markers.
+            DB_DATABASE: 'zjmf_test_' + '0'.repeat(24), DB_HOST: '127.0.0.1', DB_PORT: '15357',
+            DB_USERNAME: process.env.ZJMF_TEST_MYSQL_USER || 'zjmf_tests',
+            DB_PASSWORD: process.env.ZJMF_TEST_MYSQL_PASSWORD || 'zjmf-isolated-tests',
+            APP_PHP: process.env.APP_PHP || '/www/server/php/84/bin/php'};
+        const result = JSON.parse(await invoke(env.APP_PHP, [path.join(__dirname, 'database.php')], {
+            env, cwd: root, input: JSON.stringify({action: 'sweep'}),
+        }));
+        if (output && fs.existsSync(output)) {
+            fs.writeFileSync(path.join(output, 'orphan-sweep.json'), JSON.stringify(result, null, 2));
+        }
+        return result;
+    } catch (error) {
+        // Sweeping is best effort: a failure must never block the acceptance run.
+        if (output && fs.existsSync(output)) {
+            fs.writeFileSync(path.join(output, 'orphan-sweep.json'), JSON.stringify({error: error.message}, null, 2));
+        }
+        return {error: error.message};
+    } finally {
+        if (root) fs.rmSync(root, {recursive: true, force: true});
+    }
+}
+
 async function createApplication({candidate, output, frontend = false}) {
+    await sweepOrphans(output);
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zjmf-e2e-'));
     fs.chmodSync(root, 0o755);
     const port = await freePort();
@@ -88,6 +121,7 @@ async function createApplication({candidate, output, frontend = false}) {
             if (issues.length) throw new Error('PHP runtime/log failures: ' + issues.join('\n'));
         },
         async close() {
+            if (typeof removeSignalCleanup === 'function') removeSignalCleanup();
             if (server && server.exitCode === null) {
                 server.kill('SIGTERM');
                 await new Promise(resolve => server.once('exit', resolve));
@@ -103,12 +137,30 @@ async function createApplication({candidate, output, frontend = false}) {
             fs.rmSync(root, {recursive: true, force: true});
         },
     };
+
+    // A killed run must still drop its database, remove its scratch tree and stop the
+    // PHP server. close() is async, so the handler keeps the process alive until the
+    // cleanup promise settles and only then re-raises the original signal.
+    const installSignalCleanup = () => {
+        const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+        const handler = signal => {
+            for (const name of signals) process.removeListener(name, handler);
+            const cleanup = run.close().catch(() => {});
+            // Keep the event loop alive on the cleanup promise, then exit as the signal asked.
+            cleanup.then(() => process.kill(process.pid, signal));
+            cleanup.catch(() => process.exit(1));
+        };
+        for (const name of signals) process.once(name, handler);
+        return () => { for (const name of signals) process.removeListener(name, handler); };
+    };
+    const removeSignalCleanup = installSignalCleanup();
+
     try {
         if (candidate) fs.cpSync(path.resolve(candidate), path.join(root, 'public/admin'), {recursive: true});
         else await invoke(process.execPath, ['resources/admin/tools/build.cjs', '--output', path.join(root, 'public/admin')], {
             env, log: path.join(output, 'build.log'),
         });
-        installed = await php('create', {password});
+        installed = await php('create', {password, owner_pid: process.pid});
         fs.writeFileSync(path.join(output, 'environment.json'), JSON.stringify({...installed, root, url, app_env: env.APP_ENV}, null, 2));
         fd = fs.openSync(path.join(output, 'server.log'), 'w');
         server = spawn(env.APP_PHP, ['-S', `127.0.0.1:${port}`, '-t', path.join(root, 'public'), path.join(__dirname, 'server.php')], {
