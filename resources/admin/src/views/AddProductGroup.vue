@@ -28,6 +28,7 @@
             <el-form-item :label="$lang.merchandise_group_slogan">
               <el-input size="small" :placeholder="$lang.such_as" v-model="addGroupForm.tagline"></el-input>
             </el-form-item>
+            <catalog-publication-settings v-model="addGroupForm.publication" entity="group" :record-id="id" />
             <el-form-item :label="$lang.order_form_template">
               <el-radio-group v-model="defaultPage">
                 <el-radio :label="0">{{ $lang.system_default }}</el-radio>
@@ -76,6 +77,7 @@ export default function (e, t, r) {
     n = (r("b0c0"), r("96cf"), r("1da1")),
     u = r("f421"),
     d = {
+      components: {CatalogPublicationSettings: r("catalog-publication-settings").default},
       metaInfo: {
         title: window.zjmf_cw_lang.commodity_settings
       },
@@ -86,6 +88,8 @@ export default function (e, t, r) {
           activeGatewayOption: [],
           defaultPage: 0,
           addGroupForm: {
+            publication: undefined,
+            tpl_type: "default",
             name: "",
             headline: "",
             tagline: "",
@@ -145,7 +149,9 @@ export default function (e, t, r) {
                   }
                   return t.abrupt("return", !1);
                 case 8:
-                  for (o in e.addGroupForm.name = a.data.productgroup.name, e.addGroupForm.headline = a.data.productgroup.headline, e.addGroupForm.tagline = a.data.productgroup.tagline, e.addGroupForm.order_frm_tpl = a.data.productgroup.order_frm_tpl, e.addGroupForm.gateways = a.data.allgateways, e.addGroupForm.hidden = a.data.productgroup.hidden, e.addGroupForm.gid = a.data.productgroup.gid, e.firstGroups = a.data.firstGroups, e.addGroupForm.order_frm_tpl = a.data.default_page, e.cart_themes = a.data.cart_themes, a.data.activeGatewayArr) n = {
+                  e.addGroupForm = Object.assign({}, e.addGroupForm, a.data.productgroup);
+                  e.defaultPage = e.addGroupForm.tpl_type === "custom" ? 1 : 0;
+                  for (o in e.addGroupForm.publication = a.data.productgroup.publication, e.addGroupForm.name = a.data.productgroup.name, e.addGroupForm.headline = a.data.productgroup.headline, e.addGroupForm.tagline = a.data.productgroup.tagline, e.addGroupForm.order_frm_tpl = a.data.productgroup.order_frm_tpl, e.addGroupForm.gateways = a.data.allgateways, e.addGroupForm.hidden = a.data.productgroup.hidden, e.addGroupForm.gid = a.data.productgroup.gid, e.firstGroups = a.data.firstGroups, e.addGroupForm.order_frm_tpl = a.data.productgroup.order_frm_tpl || a.data.default_page, e.cart_themes = a.data.cart_themes, a.data.activeGatewayArr) n = {
                     key: o,
                     value: a.data.activeGatewayArr[o]
                   }, e.activeGatewayOption.push(n);
@@ -205,7 +211,7 @@ export default function (e, t, r) {
                       t.next = 15;
                       break;
                     }
-                    return "custom" === e.prePage ? e.addGroupForm.type = 1 : "dcim" === e.prePage ? e.addGroupForm.type = 2 : e.addGroupForm.type = 3, e.id && (e.addGroupForm.id = e.id), 0 === e.defaultPage && (e.addGroupForm.order_frm_tpl = "default"), e.btnLoading = !0, t.next = 9, Object(u["p"])(e.addGroupForm);
+                    return "custom" === e.prePage ? e.addGroupForm.type = 1 : "dcim" === e.prePage ? e.addGroupForm.type = 2 : e.addGroupForm.type = 3, e.id && (e.addGroupForm.id = e.id), e.addGroupForm.tpl_type = e.defaultPage === 0 ? "default" : "custom", 0 === e.defaultPage && (e.addGroupForm.order_frm_tpl = "default"), e.btnLoading = !0, t.next = 9, Object(u["p"])(e.addGroupForm);
                   case 9:
                     a = t.sent, o = a.data, 200 !== o.status ? e.$message.error(o.msg) : (e.$message.success(o.msg), "dcim" === e.prePage ? e.$router.push("/dcim-product") : "dcimcloud" === e.prePage ? e.$router.push("/zjmfcloud-product") : e.$router.push("/product-server")), e.btnLoading = !1, t.next = 23;
                     break;

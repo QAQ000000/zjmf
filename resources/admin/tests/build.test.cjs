@@ -249,6 +249,10 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         assert.deepEqual(candidateFactories['admin-alert-contact'][0].require, []);
         assert.deepEqual(candidateFactories['admin-order-hosts'][0].require, ['a27e']);
         assert.deepEqual(candidateFactories['admin-order-actions'][0].require, []);
+        assert.deepEqual(candidateFactories['catalog-publication-settings'][0].require, []);
+        for (const id of ['1cb9', '9493', 'de58']) {
+            for (const factory of baselineFactories[id]) factory.require = [...factory.require, 'catalog-publication-settings'].sort();
+        }
         for (const id of ['343a', '92cc']) {
             for (const factory of baselineFactories[id]) factory.require = [...factory.require, 'admin-alert-contact'].sort();
         }

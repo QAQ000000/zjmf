@@ -213,7 +213,7 @@ class AdminProductEditWorkflowTest extends TestCase
     {
         $this->seedEditProduct(resourcePid: $resourcePid);
         $menu = $this->productMenuSnapshot();
-        DB::unprepared("CREATE TRIGGER reject_custom_field BEFORE INSERT ON customfields BEGIN SELECT RAISE(ABORT, 'fixture constraint'); END");
+        $this->rejectDatabaseWrite('reject_custom_field', 'INSERT', 'customfields', 'fixture constraint');
 
         $this->asProductEditor()->postJson('/admin/edit_product', $this->editProductPayload($this->relatedRowsPayload([
             'currency' => [1 => $this->productPricePayload(['monthly' => '7.25'])],
@@ -233,7 +233,7 @@ class AdminProductEditWorkflowTest extends TestCase
     {
         $this->seedEditProduct(resourcePid: $resourcePid);
         $menu = $this->productMenuSnapshot();
-        DB::unprepared("CREATE TRIGGER reject_menu_edit BEFORE UPDATE ON menus BEGIN SELECT RAISE(ABORT, 'fixture navigation constraint'); END");
+        $this->rejectDatabaseWrite('reject_menu_edit', 'UPDATE', 'menus', 'fixture navigation constraint');
 
         $this->asProductEditor()->postJson('/admin/edit_product', $this->editProductPayload())
             ->assertOk()->assertJsonPath('status', 400);
@@ -250,7 +250,7 @@ class AdminProductEditWorkflowTest extends TestCase
         $this->seedEditProduct(resourcePid: $resourcePid);
         $refreshAttempted = false;
         DB::listen(function (QueryExecuted $event) use (&$refreshAttempted): void {
-            if (str_contains($event->sql, 'select `id`, `name`, `location_version`, `stock_control`, `qty` from "products"')) {
+            if (str_contains(str_replace(['`', '"'], '', $event->sql), 'select id, name, location_version, stock_control, qty from products')) {
                 $this->assertSame(0, DB::transactionLevel());
                 $refreshAttempted = true;
                 throw new \RuntimeException('Fixture cache refresh query failed');

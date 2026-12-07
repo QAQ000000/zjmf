@@ -159,6 +159,7 @@ final class AdminProductCatalog
 		if (is_numeric($id) && !empty($id)) {
 			$product_groups = self::row(DB::table("product_groups")->select("id", "name", "headline", "tagline", "order_frm_tpl", "hidden", "order", "disabled_gateways", "type", "gid", "tpl_type", "alias", "is_upstream", "zjfm_api_id")->where("id", $id)->where($where));
 			$product_groups["customfields"] = DB::table("product_groups_customfields")->select("name", "value")->where("relid", $id)->get()->map(static fn ($row): array => (array) $row)->all();
+			$product_groups["publication"] = app(\App\Services\Catalog\PublicationSettings::class)->read('group', (int) $id);
 			$re["data"]["productgroup"] = $product_groups;
 			$disabled_gateways = explode(",", $product_groups["disabled_gateways"] ?? "");
 			foreach ($gatewayArr as $k => $v) {
@@ -307,6 +308,7 @@ final class AdminProductCatalog
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 		}, $product);
 		$re["data"]["product"] = $product;
+		$re["data"]["product"]["publication"] = app(\App\Services\Catalog\PublicationSettings::class)->read('product', $id);
 		$re["data"]["product_group"] = DB::table("product_groups")->select("id", "name")->where($where)->get()->map(static fn ($row): array => (array) $row)->all();
 		$pay_type = json_decode((string) $product["pay_type"], true);
 		$pay_type = is_array($pay_type) ? $pay_type : [];

@@ -8,7 +8,7 @@ final class ProductGroupRequest extends AdminFormRequest
 {
     public function validationData(): array
     {
-        return AdminRequestInput::all($this);
+        return \App\Services\Catalog\PublicationSettings::requestData(AdminRequestInput::all($this));
     }
 
     public function rules(): array
@@ -29,7 +29,7 @@ final class ProductGroupRequest extends AdminFormRequest
             'is_resource' => ['nullable'],
             'zjfm_api_id' => ['nullable'],
             'customfields' => ['nullable', 'array'],
-        ];
+        ] + \App\Services\Catalog\PublicationSettings::rules('group');
     }
 
     protected function messageKeys(): array

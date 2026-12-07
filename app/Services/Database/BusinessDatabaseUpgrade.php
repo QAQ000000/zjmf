@@ -15,7 +15,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'database-refactor-20261206';
+    public const VERSION = 'catalog-publication-20261208';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
@@ -61,6 +61,7 @@ final class BusinessDatabaseUpgrade
                 $run('permissions_structure', $schema->permissions(...));
                 $run('credit_structure', $schema->credit(...));
                 $run('business_constraints', $schema->lookups(...));
+                $run('catalog_publications', app(\App\Services\Catalog\CatalogPublicationSchema::class)->ensure(...));
                 $permissions = $run('permissions_data', static function (): array {
                     $normalization = app(RuleNormalization::class);
                     return $normalization->apply($normalization->preview()['fingerprint']);

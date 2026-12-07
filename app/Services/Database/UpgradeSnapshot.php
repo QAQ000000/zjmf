@@ -32,7 +32,7 @@ final class UpgradeSnapshot
         try {
             $this->privateFile($sql, '');
             $this->credentials($credentials, $connection);
-            $arguments = [$dumpBinary, '--defaults-extra-file='.$credentials, '--single-transaction', '--quick',
+            $arguments = [$dumpBinary, '--defaults-file='.$credentials, '--single-transaction', '--quick',
                 '--skip-lock-tables', '--skip-add-locks', '--no-tablespaces', '--set-gtid-purged=OFF',
                 '--hex-blob', '--result-file='.$sql];
             if ($objects['routines'] !== []) {
@@ -140,7 +140,7 @@ final class UpgradeSnapshot
             } finally {
                 $pdo->exec('SET FOREIGN_KEY_CHECKS='.$foreignKeys);
             }
-            $restore = new Process([$mysqlBinary, '--defaults-extra-file='.$credentials, '--binary-mode=1', '--database='.$database]);
+            $restore = new Process([$mysqlBinary, '--defaults-file='.$credentials, '--binary-mode=1', '--database='.$database]);
             $restore->setInput($input);
             $this->run($restore, 'Database snapshot recovery');
             $expected = array_intersect_key($manifest, $current);

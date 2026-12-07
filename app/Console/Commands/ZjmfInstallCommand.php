@@ -56,6 +56,7 @@ class ZjmfInstallCommand extends Command
                 return self::FAILURE;
             }
         }
+        app(\App\Services\Catalog\CatalogPublicationSchema::class)->ensure();
 
         $adminLogin = trim((string) $this->option('admin')) ?: 'admin';
         $adminEmail = trim((string) $this->option('email')) ?: 'admin@example.com';

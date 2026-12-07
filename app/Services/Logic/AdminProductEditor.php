@@ -111,6 +111,7 @@ final class AdminProductEditor
 
 	public function save(array $param, array $lang, bool $resource = false): array
 	{
+		app(\App\Services\Catalog\PublicationSettings::class)->validate('product', $param['publication'] ?? []);
 		try {
 			$id = (int) $param["id"];
 			$product = self::row(DB::table("products")->where("id", $id));
@@ -179,6 +180,7 @@ final class AdminProductEditor
 			$writer->saveUpgradePackages($id, $param["upgradepackages"] ?? null);
 			$description = $writer->saveLocalConfiguration($id, $param, $fields["config_option1"], $autoCreateOptions);
 			$description .= $writer->saveAffiliateSettings($id, $param, $fields["name"], $logFormat);
+			app(\App\Services\Catalog\PublicationSettings::class)->save('product', $id, $param['publication'] ?? []);
 			return $description;
 		});
 	}
@@ -223,6 +225,7 @@ final class AdminProductEditor
 					$param["currency"] ?? [], $prepared["detail"]["product_pricings"], $prepared["upstreamCurrency"]
 				));
 			}
+			app(\App\Services\Catalog\PublicationSettings::class)->save('product', $id, $param['publication'] ?? []);
 		});
 	}
 
@@ -282,6 +285,7 @@ final class AdminProductEditor
 				$description .= $writer->saveLocalConfiguration($id, $param, $fields["config_option1"], $autoCreateOptions);
 			}
 			active_log(sprintf($lang["Product_admin_edit"], $id, $description ?: "什么都没修改"));
+			app(\App\Services\Catalog\PublicationSettings::class)->save('product', $id, $param['publication'] ?? []);
 		});
 	}
 

@@ -250,6 +250,7 @@
             <el-radio v-for="(t, a) in cart_themes" :key="a" :label="t">{{ t }}</el-radio>
           </el-radio-group>
         </el-form-item>
+        <catalog-publication-settings v-model="addGroupForm.publication" entity="group" :record-id="addGroupForm.id" />
         <el-form-item v-if="seniorFlag" label="自定义字段">
           <span slot="label"> 自定义字段 <el-popover placement="top-start" title="" width="200" trigger="hover"> 用于在模板引擎中输出使用，正常用不到 <i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
           <el-button type="primary" size="mini" @click="addCustomFields">添加</el-button>
@@ -345,6 +346,7 @@ export default function (e, t, r) {
     batchClient = r("a27e"),
     p = {
       inject: ["reload"],
+      components: {CatalogPublicationSettings: r("catalog-publication-settings").default},
       metaInfo: {
         title: window.zjmf_cw_lang.commodity_management
       },
@@ -438,6 +440,7 @@ export default function (e, t, r) {
           btnLoading: !1,
           addGroupVis: !1,
           addGroupForm: {
+            publication: undefined,
             type: 1,
             name: "",
             headline: "",
@@ -1248,6 +1251,7 @@ export default function (e, t, r) {
           this.addGroupVis = !1;
         },
         addGroupClose: function (e) {
+          this.addGroupForm.publication = undefined;
           this.addGroupForm.headline = void 0, this.addGroupForm.tagline = void 0, this.addGroupForm.alias = void 0, this.seniorFlag = !1, this.addGroupForm.alias = "", this.isUsed = null, this.bmVerifyLoding = !1, this.createType = "1", this.addGroupForm.id = void 0, this.customfields = [], this.addGroupForm.name = "", this.$refs["addGroupFormRef"].resetFields(), this.$refs.addGroupFormRef.clearValidate(), this.addGroupForm.is_upstream = "", this.addGroupForm.zjmf_api_id = "";
         },
         getOsList: function () {

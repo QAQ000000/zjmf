@@ -125,16 +125,18 @@ class AdminProductUpstreamEditTest extends TestCase
         $this->assertDatabaseHas('products', [
             'id' => 4, 'upstream_pid' => 42, 'upstream_version' => 7, 'zjmf_api_id' => 8, 'server_group' => 8,
         ]);
-        $this->assertSame([1 => 72, 2 => 12, 3 => 144], DB::table('pricing')
-            ->where('type', 'product')->where('relid', 4)->orderBy('currency')->pluck('monthly', 'currency')->all());
+        $this->assertSame([1 => '72.00', 2 => '12.00', 3 => '144.00'], array_map(
+            static fn ($amount) => bcadd((string) $amount, '0', 2), DB::table('pricing')
+                ->where('type', 'product')->where('relid', 4)->orderBy('currency')->pluck('monthly', 'currency')->all()));
         $this->assertSame(3, DB::table('pricing')->where('type', 'product')->where('relid', 4)->count());
         $newGroup = DB::table('product_config_links')->where('pid', 4)->value('gid');
         $this->assertNotNull($newGroup);
         $this->assertNotEquals(11, $newGroup);
         $newOption = DB::table('product_config_options')->where('gid', $newGroup)->value('id');
         $newSub = DB::table('product_config_options_sub')->where('config_id', $newOption)->value('id');
-        $this->assertSame([1 => 21, 2 => 4, 3 => 42], DB::table('pricing')
-            ->where('type', 'configoptions')->where('relid', $newSub)->orderBy('currency')->pluck('monthly', 'currency')->all());
+        $this->assertSame([1 => '21.00', 2 => '4.00', 3 => '42.00'], array_map(
+            static fn ($amount) => bcadd((string) $amount, '0', 2), DB::table('pricing')
+                ->where('type', 'configoptions')->where('relid', $newSub)->orderBy('currency')->pluck('monthly', 'currency')->all()));
         $this->assertSame(3, DB::table('pricing')->where('type', 'configoptions')->where('relid', $newSub)->count());
         $this->assertDatabaseHas('product_config_links', ['pid' => 6, 'gid' => 11]);
         $this->assertDatabaseHas('product_config_groups', ['id' => 11, 'name' => 'Shared']);

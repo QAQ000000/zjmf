@@ -3,6 +3,19 @@
 use App\Http\Middleware\RequireContactPermission;
 use Illuminate\Support\Facades\Route;
 
+// Stable public documents precede the legacy one/two/three-segment theme catch-alls.
+Route::get('catalog', [App\Http\Controllers\Home\CatalogController::class, 'index'])->name('catalog.index');
+Route::get('catalog/index.md', [App\Http\Controllers\Home\CatalogController::class, 'documents']);
+Route::get('catalog/groups/{id}.md', [App\Http\Controllers\Home\CatalogController::class, 'group'])->where('id', '[1-9][0-9]{0,9}');
+Route::get('catalog/groups/{id}', [App\Http\Controllers\Home\CatalogController::class, 'group'])->where('id', '[1-9][0-9]{0,9}')->name('catalog.group');
+Route::get('catalog/products/{id}.md', [App\Http\Controllers\Home\CatalogController::class, 'product'])->where('id', '[1-9][0-9]{0,9}');
+Route::get('catalog/products/{id}', [App\Http\Controllers\Home\CatalogController::class, 'product'])->where('id', '[1-9][0-9]{0,9}')->name('catalog.product');
+Route::get('catalog/sitemap/{type}-{page}.xml', [App\Http\Controllers\Home\CatalogController::class, 'sitemapPage'])
+    ->where(['type' => 'catalog|groups|products', 'page' => '[1-9][0-9]{0,8}']);
+Route::get('sitemap.xml', [App\Http\Controllers\Home\CatalogController::class, 'sitemap']);
+Route::get('robots.txt', [App\Http\Controllers\Home\CatalogController::class, 'robots']);
+Route::get('catalog/{unmatched}', static fn () => abort(404))->where('unmatched', '.*');
+
 // Payment providers must reach callbacks without a client login session.
 Route::any('gateway/{_plugin}/{_controller}/{_action}', [App\Http\Controllers\Home\GatewayController::class, 'index'])
     ->where([
@@ -76,10 +89,10 @@ Route::middleware(['user.check'])->group(function () {
     Route::get("contracthost", [App\Http\Controllers\Home\ViewClientsController::class, 'contractHost']);
     Route::get("contract", [App\Http\Controllers\Home\ViewClientsController::class, 'contract']);
     Route::get("authorDown", [App\Http\Controllers\Home\ViewClientsController::class, 'authorDown']);
-    Route::get("cart", [App\Http\Controllers\Home\ViewCartController::class, 'cart']);
-    Route::post("cart", [App\Http\Controllers\Home\ViewCartController::class, 'cart']);
-    Route::any("store/{alias}", [App\Http\Controllers\Home\ViewCartController::class, 'cart']);
-    Route::any("buy/{alias}", [App\Http\Controllers\Home\ViewCartController::class, 'cart']);
+    Route::get("cart", [App\Http\Controllers\Home\ViewCartController::class, 'cart'])->middleware(App\Http\Middleware\CatalogPurchaseMetadata::class);
+    Route::post("cart", [App\Http\Controllers\Home\ViewCartController::class, 'cart'])->middleware(App\Http\Middleware\CatalogPurchaseMetadata::class);
+    Route::any("store/{alias}", [App\Http\Controllers\Home\ViewCartController::class, 'cart'])->middleware(App\Http\Middleware\CatalogPurchaseMetadata::class);
+    Route::any("buy/{alias}", [App\Http\Controllers\Home\ViewCartController::class, 'cart'])->middleware(App\Http\Middleware\CatalogPurchaseMetadata::class);
     Route::get("credit", [App\Http\Controllers\Home\ViewClientsController::class, 'credit']);
     Route::get("creditdetail", [App\Http\Controllers\Home\ViewClientsController::class, 'creditdetail']);
     Route::get("getLinkAgeList", [App\Http\Controllers\Home\ViewCartController::class, 'getLinkAgeList']);

@@ -16,7 +16,7 @@ final class DatabaseUpgradeCheck
 
     private const PROTECTED = ['clients', 'host', 'orders', 'invoices', 'invoice_items', 'accounts', 'credit',
         'pricing', 'customfields', 'customfieldsvalues', 'host_config_options', 'ticket', 'ticket_reply',
-        'servers', 'user', 'role_user', 'sessions', 'jobs', 'failed_jobs', 'migrations'];
+        'servers', 'user', 'role_user', 'sessions', 'jobs', 'failed_jobs', 'migrations', 'catalog_publications'];
 
     public function inspect(): array
     {
@@ -99,7 +99,8 @@ final class DatabaseUpgradeCheck
     public function verifySchema(): void
     {
         foreach ([['configuration', ['setting']], ['pricing', ['type', 'relid', 'currency']],
-            ['customfieldsvalues', ['fieldid', 'relid']], ['host_config_options', ['relid', 'configid']]] as [$table, $columns]) {
+            ['customfieldsvalues', ['fieldid', 'relid']], ['host_config_options', ['relid', 'configid']],
+            ['catalog_publications', ['subject_type', 'subject_id']]] as [$table, $columns]) {
             if (!collect(Schema::getIndexes($table))->contains(static fn ($index) => $index['unique'] && $index['columns'] === $columns)) {
                 throw new RuntimeException("Upgrade constraint is missing from $table.");
             }
@@ -107,9 +108,13 @@ final class DatabaseUpgradeCheck
         if (!Schema::hasColumns('credit', ['operation_type', 'invoice_id']) || !Schema::hasTable('auth_rule_aliases')) {
             throw new RuntimeException('Database upgrade structure is incomplete.');
         }
+        if (!Schema::hasColumns('catalog_publications', ['subject_type', 'subject_id', ...\App\Services\Catalog\PublicationSettings::FIELDS, 'created_at', 'updated_at'])) {
+            throw new RuntimeException('Catalog publication structure is incomplete.');
+        }
         foreach ([['credit', ['invoice_id', 'operation_type']], ['orders', ['invoiceid']],
             ['invoice_items', ['rel_id', 'type', 'invoice_id']], ['ticket_reply', ['tid', 'id']],
-            ['invoices', ['uid', 'delete_time', 'status', 'id']]] as [$table, $columns]) {
+            ['invoices', ['uid', 'delete_time', 'status', 'id']],
+            ['catalog_publications', ['subject_type', 'publish_mode', 'subject_id']]] as [$table, $columns]) {
             if (!collect(Schema::getIndexes($table))->contains(static fn ($index) => array_slice($index['columns'], 0, count($columns)) === $columns)) {
                 throw new RuntimeException("Upgrade lookup index is missing from $table.");
             }

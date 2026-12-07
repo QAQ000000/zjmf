@@ -1081,6 +1081,9 @@
             </el-col>
           </el-row>
         </el-tab-pane>
+        <el-tab-pane label="公开介绍" name="publication">
+          <catalog-publication-settings v-model="editProductFormData.publication" entity="product" :record-id="productId" />
+        </el-tab-pane>
       </el-tabs>
     </el-form>
   </el-row>

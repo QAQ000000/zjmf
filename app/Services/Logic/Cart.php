@@ -155,14 +155,14 @@ class Cart
 		}
 		return $cycle;
 	}
-	public function cataloguePricing(array $products, $currency, $uid): array
+	public function cataloguePricing(array $products, $currency, $uid, ?array $subIds = null): array
 	{
 		if (!$products) {
 			return [];
 		}
 
 		$productIds = array_unique(array_column($products, "id"));
-		$catalogue = $this->defaultConfigPrices($productIds, $currency, true);
+		$catalogue = $this->defaultConfigPrices($productIds, $currency, true, $subIds);
 
 		if ($uid) {
 			$discounts = \App\Support\ThinkDbBridge::name("user_product_bates")->alias("a")->field("a.type,a.bates,b.pid")
@@ -175,7 +175,7 @@ class Cart
 		return $catalogue;
 	}
 
-	private function defaultConfigPrices(array $productIds, $currency, bool $includeProductPrices = false): array
+	private function defaultConfigPrices(array $productIds, $currency, bool $includeProductPrices = false, ?array $subIds = null): array
 	{
 		$options = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.*,c.pid")
 			->join("product_config_groups b", "a.gid = b.id")->join("product_config_links c", "c.gid = b.id")
@@ -195,7 +195,7 @@ class Cart
 		if ($options) {
 			$prices->leftJoin("product_config_options_sub as sub", function ($join) {
 				$join->on("sub.id", "=", "price.relid")->where("price.type", "configoptions");
-			})->select("price.*", "sub.qty_minimum", "sub.qty_maximum", "sub.hidden as sub_hidden", "sub.config_id");
+			})->select("price.*", "sub.qty_minimum", "sub.qty_maximum", "sub.hidden as sub_hidden", "sub.config_id", "sub.option_name as sub_name");
 			$optionIds = array_unique(array_column($options, "id"));
 			$prices->where(function ($query) use ($optionIds, $stageIds, $productIds, $includeProductPrices) {
 				$query->where(static fn ($option) => $option->whereIn("sub.config_id", $optionIds)->where("sub.hidden", 0));
@@ -226,7 +226,8 @@ class Cart
 				}
 			}
 		}
-		$linkages = $roots ? (new ConfigOptions())->loadWebLinkageSelections($roots, request()->param("sub_id")) : [];
+		$selection = $subIds === null ? request()->param("sub_id") : ($subIds[0] ?? null);
+		$linkages = $roots ? (new ConfigOptions())->loadWebLinkageSelections($roots, $selection) : [];
 
 		return ["products" => $products, "options" => $byProduct, "option_prices" => $byOption, "stage_prices" => $stagePrices, "linkages" => $linkages];
 	}
@@ -238,16 +239,7 @@ class Cart
 
 	public function catalogueDefaultConfigPrice(array $catalogue, $pid, $currency, $billingcycle, &$rebate_total, &$setupfee_total = 0)
 	{
-		$options = $catalogue["options"][$pid] ?? [];
-		if ($options) {
-			$field_options = array_column($options, null, "id");
-			ksort($field_options);
-			$_options = $this->optionHandleLinkAgeLevel($field_options, $catalogue["linkages"] ?? null);
-			$filter_ids = array_column($_options, "id");
-			$options = array_filter($options, function ($v) use($filter_ids) {
-				return in_array($v["id"], $filter_ids);
-			});
-		}
+		$options = $this->catalogueDefaultOptions($catalogue, $pid);
 		$cyclePriceColumns = config("price_type")[$billingcycle] ?? [];
 		$config_total = 0;
 		$edition = getEdition();
@@ -300,6 +292,15 @@ class Cart
 			}
 		}
 		return $config_total;
+	}
+	public function catalogueDefaultOptions(array $catalogue, $pid): array
+	{
+		$options = $catalogue["options"][$pid] ?? [];
+		$fieldOptions = array_column($options, null, "id");
+		ksort($fieldOptions);
+		$selected = $this->optionHandleLinkAgeLevel($fieldOptions, $catalogue["linkages"] ?? null);
+		$ids = array_column($selected, "id");
+		return array_filter($options, static fn ($option) => in_array($option["id"], $ids));
 	}
 	private function catalogueStagePrice(array $prices, int $quantity, array $cycle): array
 	{

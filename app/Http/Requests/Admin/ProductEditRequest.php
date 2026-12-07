@@ -12,7 +12,7 @@ final class ProductEditRequest extends AdminFormRequest
 {
     public function validationData(): array
     {
-        $data = AdminRequestInput::all($this);
+        $data = \App\Services\Catalog\PublicationSettings::requestData(AdminRequestInput::all($this));
         if (empty($data['pay_type'])) {
             $this->validationResponse(406, lang('THERE_MUST_BE_A_VALID_PERIOD'));
         }
@@ -139,7 +139,7 @@ final class ProductEditRequest extends AdminFormRequest
             'upstream_price_type' => ['nullable'],
             'upstream_price_value' => ['nullable'],
             'welcome_email' => ['nullable'],
-        ];
+        ] + \App\Services\Catalog\PublicationSettings::rules('product');
     }
 
     protected function messageKeys(): array

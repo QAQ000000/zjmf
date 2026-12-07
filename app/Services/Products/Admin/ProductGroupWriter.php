@@ -31,6 +31,12 @@ final class ProductGroupWriter
 
     public function saveProductGroup(array $param, array $lang): array
     {
+        app(\App\Services\Catalog\PublicationSettings::class)->validate('group', $param['publication'] ?? []);
+        return DB::transaction(fn () => $this->persistProductGroup($param, $lang));
+    }
+
+    private function persistProductGroup(array $param, array $lang): array
+    {
         $des = "";
         $group_exist = self::row(DB::table("product_first_groups")->where("id", $param["gid"]));
         if (empty($group_exist)) {
@@ -143,6 +149,7 @@ final class ProductGroupWriter
                 $des .= "未做任何修改";
             }
             active_log(sprintf($lang["Product_admin_saveProductGroup"], $id, $des));
+            app(\App\Services\Catalog\PublicationSettings::class)->save('group', (int) $id, $param['publication'] ?? []);
             return ["status" => 200, "msg" => lang("UPDATE SUCCESS")];
         } else {
             $maxorder = $this->getOrderId("product_groups");
@@ -155,6 +162,7 @@ final class ProductGroupWriter
                 }
             }
             active_log(sprintf($lang["Product_admin_saveProductGroup_add"], $data["name"], $id));
+            app(\App\Services\Catalog\PublicationSettings::class)->save('group', (int) $id, $param['publication'] ?? []);
             return ["status" => 200, "msg" => lang("ADD SUCCESS")];
         }
     }

@@ -158,6 +158,7 @@ export default function (e, t, r) {
         title: window.zjmf_cw_lang.edit_commodity
       },
       components: {
+        CatalogPublicationSettings: r("catalog-publication-settings").default,
         service: m
       },
       data: function () {
@@ -194,6 +195,7 @@ export default function (e, t, r) {
           activeName: "details",
           upper_reaches_idOptions: [],
           editProductFormData: {
+            publication: undefined,
             clientscount_rule: 0,
             pay_ontrial_num_rule: 0,
             ptype: void 0,
@@ -922,7 +924,7 @@ export default function (e, t, r) {
                   }
                   return t.abrupt("return", !1);
                 case 7:
-                  for (n in e.upstream_auto_setup = c.data.product.upstream_auto_setup || "", e.typeOptions = [], c.data.type) e.typeOptions.push({
+                  for (n in e.editProductFormData.publication = c.data.product.publication, e.upstream_auto_setup = c.data.product.upstream_auto_setup || "", e.typeOptions = [], c.data.type) e.typeOptions.push({
                     value: n,
                     label: c.data.type[n]
                   });
