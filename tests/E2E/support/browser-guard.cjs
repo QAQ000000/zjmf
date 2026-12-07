@@ -1,4 +1,16 @@
 const assert = require('node:assert/strict');
+
+// Mirrors tests/E2E/admin-sweep.cjs: only an Error whose name AND message both carry the
+// RouteCancel identity is tolerated, so a minified single-letter or an impostor still fails.
+function isRouteCancelError(error) {
+    return Boolean(error) && typeof error === 'object'
+        && error.name === 'RouteCancel' && /^RouteCancel: /.test(error.message || '');
+}
+
+// Chrome reports the same uncaught rejection once more through the console.
+function isRouteCancelConsole(text) {
+    return String(text).startsWith('RouteCancel: ');
+}
 function observe(context, origin) {
     const violations = [], responses = [], tasks = [], pending = new Set(), expected = [], businessSuccess = [];
     let step = 'startup';
@@ -6,8 +18,18 @@ function observe(context, origin) {
     const inspectPage = page => {
         if (pages.has(page)) return;
         pages.add(page);
-        page.on('pageerror', error => violations.push({step, kind: 'pageerror', message: error.message, stack: error.stack}));
-        page.on('console', message => {if (message.type() === 'error') violations.push({step, kind: 'console.error', message: message.text()});});
+        page.on('pageerror', error => {
+            // RouteCancel is the router's own "the navigation made this request moot" signal.
+            // app/request.js rejects with a named Error, and the SPA leaves it uncaught by
+            // design, so it must not be counted against a page; every other uncaught error is.
+            if (isRouteCancelError(error)) return;
+            violations.push({step, kind: 'pageerror', name: error.name, message: error.message, stack: error.stack});
+        });
+        page.on('console', message => {
+            if (message.type() !== 'error') return;
+            if (isRouteCancelConsole(message.text())) return;
+            violations.push({step, kind: 'console.error', message: message.text()});
+        });
         page.on('requestfailed', request => {
             if (!/ERR_ABORTED/.test(request.failure()?.errorText || '')) violations.push({step, kind: 'requestfailed', url: request.url(), message: request.failure()?.errorText});
         });

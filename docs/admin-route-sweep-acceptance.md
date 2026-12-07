@@ -87,6 +87,25 @@
 
 Chrome 的 "Failed to load resource ... 404" 控制台消息不带路径，无法按端点匹配，因此延后到路由结束时结合已记录的响应路径统一归类：只有全部 404 都属于 `[missing in source]` 端点时才放行。
 
+## 写接口回归
+
+扫页只保证 213 个页面能加载，页面背后的写接口另有 `tests/E2E/admin-write.cjs`，已接入 `--phase 3`。
+
+| 类型 | 覆盖 |
+| --- | --- |
+| CRUD 往返 | `client_group`、`ticket_department`、`client_care`、`currency`、`promo_code`、`menu` |
+| 只读接口 | 取消申请、社区配置、认证设置、工单预设、工单投递、开通元数据（13 条） |
+
+每条都断言「创建后可在列表/详情读回」「更新生效」「删除后不再出现」，以及全程无 PHP 告警。
+
+发现并修复：
+
+| 位置 | 缺陷 |
+| --- | --- |
+| `ThinkQueryBuilder` | 缺 `get($id)`，`select \`1\` from ...` 导致客户组详情 500 |
+| `TicketDepartmentController` | `email`/`host`/`port`/`login`/`password` 未判键 |
+| `ClientCareController` | `config("app.client_care_trigger")` 全项目不存在，`array_column(null)` 抛 TypeError |
+
 ## 残留清理
 
 崩溃或被强杀的运行不再遗留资源：

@@ -78,3 +78,49 @@
 | `TicketController::downloadAttachment` | `rid`/`index` 未判存在、`$reply` 为空仍取下标，附件下载 500 |
 
 金额断言统一使用 `.11`/`.22`/`.33`/`.66` 这类重复数字，bcscale 截断会直接表现为错误总额。
+
+## 写接口回归
+
+扫页与闭环都只碰页面上的少数按钮。下面两套直接调用控制器，覆盖写动作本身。
+
+| 入口 | 范围 | 结果 |
+| --- | --- | --- |
+| `tests/E2E/client-write.cjs` | 前台 20 步：备注、自动续费、升级下单、停用申请、转移、退出、提单校验、批量续费、合同签署、发票申请、联系人、实名认证 | Pass |
+| `tests/E2E/admin-write.cjs` | 后台 19 项：6 组 CRUD 往返 + 13 个只读接口 | Pass |
+
+两者均接入 `--phase 3`。
+
+### 前台写接口覆盖清单
+
+| 动作 | 断言 |
+| --- | --- |
+| `host/remark` | 备注落库 |
+| `host/autorenew` | `initiative_renew` 变 1（参数是 `hostid`，不是 `id`） |
+| `upgrade/upgrade_product_post` + `checkout_upgrade_product` | 生成未付升级账单 |
+| `host/cancel` | 写入 `cancel_requests`（需商品 `cancel_control`） |
+| `host/transfer` | 未知 UID 拒绝 406 |
+| `host/batchrenewpage` + `host/batchrenew` | 两台主机报价 → 下单产生未付续费账单 |
+| `contract/contract_sign` | 签名文件写入 `sign_addr` |
+| `voucher/issuevoucher` | `voucher_invoices` 建立关联（1001 = 已开费用账单，属正常协议态） |
+| `contacts/save` + `contacts/index` | 创建后经 GET 列表读回 |
+| `person_certifi_post` | 未知方式 400、空身份证 406 |
+| `modify_password` / `modify_api_pwd` / `toggle_second_verify` / `bind_phone_handle` | 空载荷一律业务拒绝，不 500 |
+| `withdraw` / `voucher/voucherpost` | 超额、缺字段被拒 |
+
+**能力边界**：短信/邮件验证码类接口（绑定手机、改密、二次验证）与实名认证成功路径依赖外部驱动，本环境只验证其校验契约，不代表成功路径已验证。
+
+### 写接口发现并修复的缺陷
+
+| 位置 | 缺陷 |
+| --- | --- |
+| `ThinkQueryBuilder` | 缺 `get($id)`；TP5 语法落到 Laravel `get($columns)`，生成 ``select `1` from ...`` |
+| `HostController::postTransfer` | `host_id`/`remarks`/`transfer_uid` 未判键 |
+| `TicketDepartmentController` | `email`/`host`/`port`/`login`/`password` 未判键，而自身校验只要求 `name` |
+| `ClientCareController` | 对全项目不存在的 `config("app.client_care_trigger")` 调 `array_column()` |
+| `VoucherController` | 地址八字段未判键 |
+| `ContractController` | `hid`/`tplid` 未判键，而下一行就把「两者都空」当 400 |
+| `CertificationController` | `real_name`/`card_type` 未判键，随后才交给 validate scene |
+| `OpenApi/UserController` | `certifi_type`/`type` 在无认证记录时未判键 |
+| `OpenApi/News|Knowledgebase` | 对返回 `false` 的结果取键赋值 |
+
+九个缺陷同一模式：**沿用 TP5 宽松数组访问，PHP 8 下变成致命错误**。凡「先取值再校验」的写法都属此类。

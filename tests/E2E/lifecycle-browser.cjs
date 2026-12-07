@@ -121,7 +121,15 @@ async function main() {
         async function pay(invoiceId, amount, reference) {
             await page.goto(app.url + `/admin/#/bill-detail?id=${invoiceId}&uid=2`);
             await page.getByRole('button', {name: '手动入账', exact: true}).click();
-            const dialog = page.locator('.el-dialog__wrapper:visible');await dialog.locator('form input').first().fill(amount);
+            const dialog = page.locator('.el-dialog__wrapper:visible');
+            // fill() writes the DOM value directly and Element UI's v-model never sees it, so
+            // the form validates an empty amount and the submit is skipped without a request.
+            // Typing emits the input events the component listens for.
+            const amountInput = dialog.locator('form input').first();
+            await amountInput.click();
+            await amountInput.press('Control+A');
+            await amountInput.pressSequentially(amount, {delay: 20});
+            await amountInput.blur();
             await dialog.locator('input[placeholder="请输入付款流水号"]').fill(reference);
             const paid = page.waitForResponse(response => new URL(response.url()).pathname === '/admin/invoice/addpay' && response.request().method() === 'POST');
             await dialog.getByRole('button', {name: '确定', exact: true}).click();
