@@ -270,6 +270,10 @@ return static function (array $input): array {
         DB::table('host')->where('id', 91001)->update(['domainstatus' => 'Active']);
         return ['upgrade_products' => DB::table('product_upgrade_products')->get()->count()];
     }
+    if ($step === 'enable-certifi') {
+        DB::table('configuration')->updateOrInsert(['setting' => 'certifi_open'], ['value' => '1']);
+        return ['certifi_open' => 1];
+    }
     if ($step === 'prepare-signing') {
         // A contract_pdf row in status 2 is "awaiting signature"; ContractSigning::upload only
         // accepts that state and writes the signature back to sign_addr.

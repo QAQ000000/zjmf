@@ -254,8 +254,10 @@ class CertificationController extends CommonController
 			$certifi["bank"] = !empty($data["bank"]) ? $data["bank"] : "";
 			$certifi["phone"] = !empty($data["phone"]) ? $data["phone"] : "";
 			$certifi["auth_user_id"] = $clientid;
-			$certifi["auth_real_name"] = $data["real_name"];
-			$certifi["auth_card_type"] = $data["card_type"];
+			// The scene below validates these values; reading them unguarded first meant an
+			// incomplete submission raised undefined-key errors instead of a validation message.
+			$certifi["auth_real_name"] = $data["real_name"] ?? "";
+			$certifi["auth_card_type"] = $data["card_type"] ?? 0;
 			$certifi["auth_card_number"] = $data["idcard"];
 			if (!$validate->scene("personedit")->check($certifi)) {
 				$re["status"] = 406;

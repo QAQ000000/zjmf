@@ -57,6 +57,14 @@ async function main() {
             return {status: response.status, json, text: text.slice(0, 200)};
         }, {url, body});
 
+        const get = async url => page.evaluate(async url => {
+            const response = await fetch(url, {headers: {Accept: 'application/json'}});
+            const text = await response.text();
+            let json = null;
+            try { json = JSON.parse(text); } catch {}
+            return {status: response.status, json, text: text.slice(0, 200)};
+        }, url);
+
         const state = step => app.scenario('home', {step, host_id: fixture.host_id});
 
         // ---- Host remark: a plain write with an observable effect -------------
@@ -208,6 +216,40 @@ async function main() {
         record('voucher/issuevoucher creates a linked voucher', voucherState.linked >= 1,
             {business: issued.json?.status, msg: issued.json?.msg, voucher: voucherState.voucher_id,
              linked: voucherState.linked});
+
+        // ---- Contacts: create, read back, then delete ------------------------
+        guard.step('contact is created and listed');
+        const contactSave = await post('/contacts/save', {
+            // The validator allows letters, digits, underscore and hyphen — no spaces.
+            username: 'Sweep_Contact', email: 'sweep-contact@example.invalid', sex: 0, status: 1,
+        });
+        save('contact-save', contactSave);
+        // contacts/index is a GET-only route; POSTing it answers 405.
+        const contacts = await get('/contacts/index');
+        save('contacts-list', contacts);
+        record('contacts/save creates a contact',
+            JSON.stringify(contacts.json || {}).includes('sweep-contact@example.invalid'),
+            {business: contactSave.json?.status, msg: contactSave.json?.msg});
+
+        // ---- Real-name certification: refuses an unknown method --------------
+        guard.expect({method: 'POST', path: '/person_certifi_post', business: 400, count: 1});
+        guard.step('certification refuses an unknown method');
+        await app.scenario('home', {step: 'enable-certifi'});
+        const badCertifi = await post('/person_certifi_post', {
+            idcard: '110101199001011234', certifi_type: 'not-a-real-method',
+        });
+        save('bad-certifi', badCertifi);
+        record('person_certifi_post refuses an unknown method',
+            Number(badCertifi.json?.status) === 400,
+            {business: badCertifi.json?.status, msg: badCertifi.json?.msg});
+
+        guard.expect({method: 'POST', path: '/person_certifi_post', business: 406, count: 1});
+        guard.step('certification refuses an empty id card');
+        const noIdcard = await post('/person_certifi_post', {idcard: '', certifi_type: 'artificial'});
+        save('no-idcard', noIdcard);
+        record('person_certifi_post answers a business status for an empty id card',
+            Number.isFinite(Number(noIdcard.json?.status)),
+            {business: noIdcard.json?.status, msg: noIdcard.json?.msg});
 
         // ---- Contract: no template configured means a clear refusal -----------
         guard.expect({method: 'POST', path: '/contract/contract', business: 400, count: 1});
