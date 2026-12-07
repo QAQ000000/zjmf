@@ -412,9 +412,7 @@ class UserController extends \cmf\controller\HomeBaseController
 				$data["type"] = "certifi_person";
 			}
 		} else {
-			// A client who never submitted certification has no log row; indexing null here
-			// turned the first visit to the real-name endpoint into a 500.
-			if (($log["type"] ?? null) == "1") {
+			if (($log["type"] ?? null) == "1") { // no log row is the ordinary first visit
 				$data["type"] = "certifi_person";
 				$action = "personal";
 			} else {
@@ -431,8 +429,7 @@ class UserController extends \cmf\controller\HomeBaseController
 				}
 			}
 		}
-		// No certifi_log row is the normal first visit; indexing null made it a 500.
-		$default = ($log["certifi_type"] ?? null) ?: ($arr[0]["name"] ?? null ?: "artificial");
+		$default = ($log["certifi_type"] ?? null) ?: ($arr[0]["name"] ?? null ?: "artificial"); // null log = first visit
 		if (!isset($log["id"])) {
 			$certifi = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $uid)->find();
 			if (!isset($certifi["id"])) {

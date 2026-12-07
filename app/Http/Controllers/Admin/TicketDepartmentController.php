@@ -64,17 +64,17 @@ class TicketDepartmentController extends AdminBaseController
 		}
 		$data["name"] = $params["name"];
 		$data["description"] = $params["description"] ?: "";
-		$data["email"] = $params["email"];
+		$data["email"] = $params["email"] ?? ""; // optional in the rule set; unguarded read was a 500
 		$data["only_reg_client"] = !empty($params["only_reg_client"]) ? 1 : 0;
 		$data["only_client_open"] = !empty($params["only_client_open"]) ? 1 : 0;
 		$data["no_auto_reply"] = !empty($params["no_auto_reply"]) ? 1 : 0;
 		$data["feedback_request"] = !empty($params["feedback_request"]) ? 1 : 0;
 		$data["is_certifi"] = !empty($params["is_certifi"]) ? 1 : 0;
 		$data["hidden"] = !empty($params["hidden"]) ? 1 : 0;
-		$data["host"] = $params["host"] ?: "";
-		$data["port"] = $params["port"] ?: "";
-		$data["login"] = $params["login"] ?: "";
-		$data["password"] = cmf_encrypt($params["password"]);
+		$data["host"] = $params["host"] ?? ""; // optional; the update path already guarded these
+		$data["port"] = $params["port"] ?? "";
+		$data["login"] = $params["login"] ?? "";
+		$data["password"] = cmf_encrypt($params["password"] ?? "");
 		$data["is_product_order"] = !empty($params["is_product_order"]) ? $params["is_product_order"] : 0;
 		$data["is_open_auto_reply"] = !empty($params["is_open_auto_reply"]) ? $params["is_open_auto_reply"] : 0;
 		$data["minutes"] = !empty($params["minutes"]) ? $params["minutes"] : 0;
@@ -180,7 +180,7 @@ class TicketDepartmentController extends AdminBaseController
 		if (!empty($data["name"]) && $data["name"] != $info["name"]) {
 			$des .= "部门名称由“" . $info["name"] . "”改为“" . $data["name"] . "”，";
 		}
-		$data["email"] = $params["email"];
+		$data["email"] = $params["email"] ?? ""; // optional in the rule set; unguarded read was a 500
 		if (!empty($data["email"]) && $data["email"] != $info["email"]) {
 			$des .= "邮箱由“" . $info["email"] . "”改为“" . $data["email"] . "”，";
 		}

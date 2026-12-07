@@ -525,6 +525,28 @@ class ThinkQueryBuilder
         return $this;
     }
 
+    /**
+     * ThinkPHP 5.1 Collection-style `get($id)`: fetch one row by primary key.
+     * Without this, the call reached Laravel's `get($columns)`, which treated the id as a
+     * column list and produced "select `1` from ..." — a 500 for the client group detail.
+     */
+    public function get(int|string|array|null $id = null): mixed
+    {
+        if ($id === null) {
+            return $this->query->get();
+        }
+        // The builder wraps a query builder, not a model; every legacy table here keys on id.
+        $key = 'id';
+        if (is_array($id) && $id !== [] && array_is_list($id)) {
+            $rows = $this->query->whereIn($key, $id)->get();
+
+            return $rows->map(static fn ($row) => (array) $row)->all();
+        }
+        $row = $this->query->where($key, $id)->first();
+
+        return $row === null ? null : (array) $row;
+    }
+
     public function paginate(int|array|null $listRows = null, bool $simple = false, array $config = []): mixed
     {
         $perPage = is_int($listRows) ? $listRows : (int) ($listRows['list_rows'] ?? 15);

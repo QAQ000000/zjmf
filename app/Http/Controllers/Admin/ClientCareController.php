@@ -135,8 +135,14 @@ class ClientCareController extends AdminBaseController
 	{
 		if ($this->request->isPost()) {
 			$param = $this->request->param();
-			$trigger = strtolower(trim($param["trigger"]));
-			if (!in_array($trigger, array_column(config("app.client_care_trigger"), "name"))) {
+			// A missing trigger used to raise an undefined-key error and answer 500; the
+			// contract is a 400 business message.
+			$trigger = strtolower(trim((string) ($param["trigger"] ?? "")));
+			// app.client_care_trigger is not defined in this codebase (the upstream config was
+			// not carried over), so array_column() received null and threw a TypeError. Treat a
+			// missing trigger catalogue as empty: every trigger is then unknown, which is the
+			// same answer the original intended.
+			if (!in_array($trigger, array_column((array) config("app.client_care_trigger"), "name"), true)) {
 				return jsonrule(["status" => 400, "msg" => lang("CLIENT_CARE_TIRGGER_NO_EXIST")]);
 			}
 			$type = explode("_", $trigger)[0];
@@ -294,8 +300,14 @@ class ClientCareController extends AdminBaseController
 			if (!$id) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
-			$trigger = strtolower(trim($param["trigger"]));
-			if (!in_array($trigger, array_column(config("app.client_care_trigger"), "name"))) {
+			// A missing trigger used to raise an undefined-key error and answer 500; the
+			// contract is a 400 business message.
+			$trigger = strtolower(trim((string) ($param["trigger"] ?? "")));
+			// app.client_care_trigger is not defined in this codebase (the upstream config was
+			// not carried over), so array_column() received null and threw a TypeError. Treat a
+			// missing trigger catalogue as empty: every trigger is then unknown, which is the
+			// same answer the original intended.
+			if (!in_array($trigger, array_column((array) config("app.client_care_trigger"), "name"), true)) {
 				return jsonrule(["status" => 400, "msg" => lang("CLIENT_CARE_TIRGGER_NO_EXIST")]);
 			}
 			$type = explode("_", $trigger)[0];
