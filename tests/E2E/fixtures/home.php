@@ -217,6 +217,61 @@ return static function (array $input): array {
             'knowledge_id' => 99201, 'knowledge_category_id' => 9921,
         ];
     }
+    if ($step === 'prepare-billing') {
+        // A second and third unpaid invoice so combining two is a real operation, plus a
+        // zero-amount invoice to exercise the empty-type list branch.
+        $now = time();
+        DB::table('invoices')->insertOrIgnore([
+            ['id' => 93003, 'uid' => 2, 'invoice_num' => 'SWEEP-93003', 'type' => 'product', 'status' => 'Unpaid',
+                'subtotal' => '20.66', 'credit' => '0.00', 'tax' => '0.00', 'tax2' => '0.00', 'total' => '20.66',
+                'create_time' => $now - 7200, 'due_time' => $now + 86400 * 7, 'paid_time' => 0,
+                'payment' => 'e2e_manual', 'notes' => 'sweep second unpaid', 'delete_time' => 0],
+            ['id' => 93004, 'uid' => 2, 'invoice_num' => 'SWEEP-93004', 'type' => '', 'status' => 'Unpaid',
+                'subtotal' => '0.00', 'credit' => '0.00', 'tax' => '0.00', 'tax2' => '0.00', 'total' => '0.00',
+                'create_time' => $now - 3600, 'due_time' => $now + 86400 * 7, 'paid_time' => 0,
+                'payment' => 'e2e_manual', 'notes' => 'sweep zero invoice', 'delete_time' => 0],
+        ]);
+        DB::table('invoice_items')->insertOrIgnore([
+            ['id' => 94003, 'invoice_id' => 93003, 'uid' => 2, 'type' => 'product', 'rel_id' => 91001,
+                'description' => 'sweep second service', 'amount' => '20.66', 'taxed' => 0,
+                'due_time' => $now + 86400 * 7, 'payment' => 'e2e_manual', 'delete_time' => 0],
+        ]);
+        return ['unpaid_invoice_ids' => [93001, 93003], 'zero_invoice_id' => 93004];
+    }
+    if ($step === 'combined-state') {
+        $invoiceId = (int) ($input['invoice_id'] ?? 0);
+        $sources = array_map('intval', (array) ($input['sources'] ?? []));
+        $combined = DB::table('invoices')->where('id', $invoiceId)->first();
+        $children = DB::table('invoices')->whereIn('id', $sources)->pluck('combined_into')->all();
+        return [
+            'combined_status' => $combined->status ?? null,
+            'combined_total' => $combined->total ?? null,
+            'children_merged' => count(array_filter($children, static fn ($v) => (int) $v === $invoiceId)) === count($sources),
+            'children_combined_into' => $children,
+            'client_credit' => DB::table('clients')->where('id', 2)->value('credit'),
+        ];
+    }
+    if ($step === 'recharge-state') {
+        $known = array_map('intval', (array) ($input['invoice_ids'] ?? []));
+        $new = DB::table('invoices')->where('uid', 2)->where('type', 'recharge')
+            ->when($known !== [], static fn ($q) => $q->whereNotIn('id', $known))
+            ->orderByDesc('id')->first();
+        return [
+            'new_invoice_id' => (int) ($new->id ?? 0),
+            'new_invoice_type' => $new->type ?? null,
+            'new_invoice_status' => $new->status ?? null,
+            'item_amount' => $new ? DB::table('invoice_items')->where('invoice_id', $new->id)->value('amount') : null,
+        ];
+    }
+    if ($step === 'billing-state') {
+        return [
+            'invoice_ids' => DB::table('invoices')->where('uid', 2)->pluck('id')->map(static fn ($v) => (int) $v)->all(),
+            'credit_entries_before' => (int) ($input['before'] ?? 0),
+            'credit_entries_after' => DB::table('credit')->where('uid', 2)->count(),
+            'client_credit' => DB::table('clients')->where('id', 2)->value('credit'),
+            'accounts' => DB::table('accounts')->where('uid', 2)->orderBy('id')->get(['id', 'amount_in', 'gateway', 'trans_id']),
+        ];
+    }
     if ($step === 'renew') {
         // Drive the production renewal use case with the client context the controller sets.
         $hostId = (int) ($input['host_id'] ?? 0);

@@ -165,7 +165,9 @@ final class Recharge
 			return jsons(["msg" => "最大充值金额:{$userMaxRecharge}", "status" => 400]);
 		}
 		$userMaxCredit = configuration("addfunds_maximum_balance") * $rate;
-		if ($userMaxCredit < $credit + $param["amount"]) {
+		// $credit is a decimal string; adding it to the amount as floats turned
+		// "999999.90" + "0.10" into 1000000 and could reject or admit the wrong amount.
+		if (bccomp((string) $userMaxCredit, bcadd((string) $credit, (string) $param["amount"], 2), 2) < 0) {
 			return jsons(["msg" => "超出允许的余额上限:{$userMaxCredit}", "status" => 400]);
 		}
 		if (!$this->checkActivate($uid)) {
