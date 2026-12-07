@@ -613,7 +613,7 @@ class VoucherController extends CommonController
 				return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
 		} else {
-			$tmp = ["username" => $param["username"], "province" => $param["province"], "city" => $param["city"], "region" => $param["region"], "detail" => $param["detail"], "phone" => $param["phone"], "post" => $param["post"], "default" => $param["default"]];
+			$tmp = ["username" => $param["username"] ?? "", "province" => $param["province"] ?? "", "city" => $param["city"] ?? "", "region" => $param["region"] ?? "", "detail" => $param["detail"] ?? "", "phone" => $param["phone"] ?? "", "post" => $param["post"] ?? "", "default" => $param["default"] ?? 0];
 			$repeat = serialize($tmp);
 			if ($repeat == \Illuminate\Support\Facades\Cache::get("voucher_address_post_" . $uid)) {
 				return jsons(["status" => 200, "msg" => "请求成功"]);

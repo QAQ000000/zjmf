@@ -1632,9 +1632,9 @@ class HostController extends CommonController
 	{
 		$uid = $request->uid;
 		$param = $request->param();
-		$host_id = intval($param["host_id"]);
-		$remarks = $param["remarks"];
-		$transfer_uid = intval($param["transfer_uid"]);
+		$host_id = intval($param["host_id"] ?? 0); // unguarded read was a 500 on transfer
+		$remarks = $param["remarks"] ?? "";
+		$transfer_uid = intval($param["transfer_uid"] ?? 0);
 		if ($uid == $transfer_uid) {
 			return json(["status" => 406, "msg" => lang("YOU_CANNOT_TRANSFER_THE_PRODUC")]);
 		}

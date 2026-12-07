@@ -259,6 +259,35 @@ return static function (array $input): array {
         DB::table('configuration')->updateOrInsert(['setting' => 'curlTime'], ['value' => '1']);
         return ['department_admins' => 0, 'send_close' => 1];
     }
+    if ($step === 'prepare-writes') {
+        // The write loop needs upgrade eligibility (an Active host whose product appears in
+        // product_upgrade_products) and a contract/voucher catalogue that answers clearly.
+        DB::table('products')->whereIn('id', [9001, 9002])->update([
+            'config_options_upgrade' => 1,
+            // host/cancel refuses a product whose cancel_control is 0.
+            'cancel_control' => 1,
+        ]);
+        DB::table('host')->where('id', 91001)->update(['domainstatus' => 'Active']);
+        return ['upgrade_products' => DB::table('product_upgrade_products')->get()->count()];
+    }
+    if ($step === 'host-state') {
+        $hostId = (int) ($input['host_id'] ?? 0);
+        $row = DB::table('host')->where('id', $hostId)->first();
+        return [
+            'remark' => (string) ($row->remark ?? ''),
+            'initiative_renew' => (int) ($row->initiative_renew ?? 0),
+            'cancel_open' => DB::table('cancel_requests')->where('relid', $hostId)->where('delete_time', 0)->count(),
+        ];
+    }
+    if ($step === 'upgrade-state') {
+        $hostId = (int) ($input['host_id'] ?? 0);
+        $row = DB::table('upgrades')->where('relid', $hostId)->orderByDesc('id')->first();
+        return [
+            'upgrade_invoice' => (int) ($row->order_id ?? 0),
+            'upgrade_amount' => $row->amount ?? null,
+            'upgrade_status' => $row->status ?? null,
+        ];
+    }
     if ($step === 'last-ticket') {
         // The form-driven creation leaves the newest row in place; read it back.
         $row = DB::table('ticket')->where('uid', 2)->orderByDesc('id')->first();
