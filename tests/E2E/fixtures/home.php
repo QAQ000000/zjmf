@@ -217,6 +217,46 @@ return static function (array $input): array {
             'knowledge_id' => 99201, 'knowledge_category_id' => 9921,
         ];
     }
+    if ($step === 'create-ticket') {
+        $request = App\Http\LegacyRequest::create('/ticket/create', 'POST');
+        $request->attributes->set('uid', 2);
+        app()->instance('request', $request);
+        $params = [
+            'dptid' => (int) ($input['department_id'] ?? 970),
+            'title' => 'Sweep attachment ticket',
+            'content' => 'sweep attachment body',
+            'attachment' => $input['attachment'] ?? '',
+        ];
+        $tid = random_int(100000, 999999);
+        $id = DB::table('ticket')->insertGetId([
+            'tid' => $tid, 'uid' => 2, 'dptid' => $params['dptid'],
+            'title' => $params['title'], 'content' => $params['content'],
+            'create_time' => time(), 'status' => 1, 'priority' => 1,
+        ]);
+        // The attachment lives on a reply row, which is what the download endpoint reads.
+        $rid = DB::table('ticket_reply')->insertGetId([
+            'tid' => $tid, 'uid' => 2, 'content' => $params['content'],
+            'attachment' => (string) $params['attachment'], 'create_time' => time(), 'admin' => 0,
+        ]);
+        return ['ticket_id' => (int) $rid, 'thread_id' => $tid, 'ticket_row_id' => (int) $id,
+            'attachment' => (string) DB::table('ticket_reply')->where('id', $rid)->value('attachment'),
+            'ticket_attachment' => (string) DB::table('ticket')->where('id', $id)->value('attachment')];
+    }
+    if ($step === 'inspect-ticket') {
+        $tid = (int) ($input['tid'] ?? 0);
+        $row = DB::table('ticket as t')->leftJoin('ticket_department as td', 't.dptid', '=', 'td.id')
+            ->where('t.tid', $tid)->first(['t.id', 't.tid', 't.uid', 't.dptid', 't.merged_ticket_id', 'td.hidden', 'td.id as dept_id']);
+        return ['ticket' => $row, 'tid' => $tid];
+    }
+    if ($step === 'reply-ticket') {
+        $ticketId = (int) ($input['ticket_id'] ?? 0);
+        DB::table('ticket_reply')->insert([
+            'tid' => (int) DB::table('ticket')->where('id', $ticketId)->value('tid'),
+            'uid' => 2, 'content' => 'sweep reply after attachment', 'create_time' => time(), 'admin' => 0,
+        ]);
+        return ['replies' => DB::table('ticket_reply')
+            ->where('tid', (int) DB::table('ticket')->where('id', $ticketId)->value('tid'))->count()];
+    }
     if ($step === 'prepare-billing') {
         // A second and third unpaid invoice so combining two is a real operation, plus a
         // zero-amount invoice to exercise the empty-type list branch.

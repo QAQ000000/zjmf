@@ -822,14 +822,16 @@ class TicketController extends CommonController
 			$result["msg"] = "ID错误";
 			return json($result);
 		}
-		$rid = intval($params["rid"]);
-		$index = intval($params["index"]);
+		// A download request without rid/index arrived as undefined-key errors and answered
+		// 500; the reply may also be missing even when the id is present, in which case the
+		// original code indexed null.
+		$rid = intval($params["rid"] ?? 0);
+		$index = intval($params["index"] ?? 0);
 		$reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $ticket["id"])->where("id", $rid)->find();
 		if (empty($reply)) {
-			$result["status"] = 406;
-			$result["msg"] = "ID错误";
+			return jsons(["status" => 406, "msg" => "ID错误"]);
 		}
-		$attachment = array_filter(explode(",", $reply["attachment"]));
+		$attachment = array_filter(explode(",", (string) ($reply["attachment"] ?? "")));
 		if (empty($attachment[$index])) {
 			header("HTTP/1.1 404 NOT FOUND");
 			exit;
