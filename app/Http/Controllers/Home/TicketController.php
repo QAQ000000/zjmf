@@ -822,9 +822,7 @@ class TicketController extends CommonController
 			$result["msg"] = "ID错误";
 			return json($result);
 		}
-		// A download request without rid/index arrived as undefined-key errors and answered
-		// 500; the reply may also be missing even when the id is present, in which case the
-		// original code indexed null.
+		// Missing rid/index used to answer 500, and a missing reply indexed null.
 		$rid = intval($params["rid"] ?? 0);
 		$index = intval($params["index"] ?? 0);
 		$reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $ticket["id"])->where("id", $rid)->find();
