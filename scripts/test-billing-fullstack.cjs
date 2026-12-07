@@ -32,6 +32,8 @@ async function main() {
     if (phase3) stages.push(...['checkout-browser', 'lifecycle-browser'].map(name => ({name, required: true, status: 'Not Run'})));
     // The front-end sweep walks every public and client-area page in both session states.
     if (phase3) stages.push({name: 'home-sweep', required: true, status: 'Not Run'});
+    // Four front-end interaction loops (cart, host lifecycle, billing, ticket/auth).
+    if (phase3) stages.push(...['cart-loop', 'host-lifecycle', 'billing-loop', 'ticket-loop'].map(name => ({name, required: true, status: 'Not Run'})));
     if (!phase3) stages.push({name: 'legacy-checkout-browser', required: false, status: 'Not Run', reason: 'Retired SQLite runner; use --phase 3 for the real MySQL replacement.'});
     stages.push({name: 'all-project-php', required: false, status: 'Not Run', reason: 'Selected MySQL suites only; no SQLite execution.'});
     async function stage(name, command, args, check = () => {}) {
@@ -79,6 +81,10 @@ async function main() {
             await stage('checkout-browser', process.execPath, ['tests/E2E/checkout-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'checkout')]);
             await stage('lifecycle-browser', process.execPath, ['tests/E2E/lifecycle-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'lifecycle')]);
             await stage('home-sweep', process.execPath, ['tests/E2E/home-sweep.cjs', '--candidate', candidate, '--output', path.join(output, 'home')]);
+            await stage('cart-loop', process.execPath, ['tests/E2E/cart-loop.cjs', '--candidate', candidate, '--output', path.join(output, 'cart')]);
+            await stage('host-lifecycle', process.execPath, ['tests/E2E/host-lifecycle.cjs', '--candidate', candidate, '--output', path.join(output, 'host')]);
+            await stage('billing-loop', process.execPath, ['tests/E2E/billing-loop.cjs', '--candidate', candidate, '--output', path.join(output, 'billing')]);
+            await stage('ticket-loop', process.execPath, ['tests/E2E/ticket-loop.cjs', '--candidate', candidate, '--output', path.join(output, 'ticket')]);
         }
     } finally {
         fs.rmSync(scratch, {recursive: true, force: true});

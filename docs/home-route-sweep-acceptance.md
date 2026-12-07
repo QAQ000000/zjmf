@@ -55,6 +55,26 @@
 
 2026-12-07：**48/48 页通过，0 个 PHP 运行时问题**，退出码 0。
 
-## 后续
+## 四条交互闭环
 
-本阶段只做扫页，不点按钮、不提交表单。购物车选配联动、续费升降级、合并账单与充值、工单附件与退出登录这 4 条高风险闭环仍待按 `checkout-browser.cjs` 的模式补齐。
+扫页只保证页面能加载；下面四条闭环点击、提交并核对数据库：
+
+| 入口 | 覆盖 | 结果 |
+| --- | --- | --- |
+| `tests/E2E/cart-loop.cjs` | 配置联动、周期、数量、金额累加、游客加购→登录接管、多件维护与删除 | Pass |
+| `tests/E2E/host-lifecycle.cjs` | `/service` → `/servicedetail` → 跨客户 ID 拒绝 → 续费报价与账单 → 停用申请与撤销 | Pass |
+| `tests/E2E/billing-loop.cjs` | 账单列表 → 合并预览 33.00 → 合并两单 → 合并单未付 → 充值账单 → 发票列表 | Pass |
+| `tests/E2E/ticket-loop.cjs` | 部门 → 真实附件上传 → 带附件提单 → 回复 → 附件下载 → 资料/API → 错误密码拒绝 → 登出失效 | Pass |
+
+全部接入 `--phase 3`。
+
+### 闭环发现并修复的缺陷
+
+| 位置 | 缺陷 |
+| --- | --- |
+| `ViewClientsController::service` | `explode(',', '')` 得到 `['']`（真值），导致 `p.id in ('')` 恒不匹配，服务列表在导航项无 `relid` 时永远为空 |
+| `SeniorConf::aloneCheckConf` | `$conf[$config_id]` 未判键；主机配置项被移除后整页 500 |
+| `Billing/Home/Recharge` | `$credit + $amount` 浮点相加，`999999.90 + 0.10` 变成 `1000000`，恰好达上限的账户被误拒；改用 `bcadd`/`bccomp` |
+| `TicketController::downloadAttachment` | `rid`/`index` 未判存在、`$reply` 为空仍取下标，附件下载 500 |
+
+金额断言统一使用 `.11`/`.22`/`.33`/`.66` 这类重复数字，bcscale 截断会直接表现为错误总额。
