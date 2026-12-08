@@ -296,12 +296,18 @@ class HostController
 	public function replyTicket()
 	{
 		$params = input("post.");
-		if (empty($params["content"])) {
+		if (!is_string($params["content"] ?? null) || $params["content"] === "") {
 			$result["status"] = 406;
 			$result["msg"] = lang("TICKET_REPLY_CONTENT_EMPTY");
 			return jsonrule($result);
 		}
-		$tid = $params["id"] ?? 0;
+		$rawId = $params["id"] ?? null;
+		$tid = (is_int($rawId) || is_string($rawId))
+			? filter_var($rawId, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]) : false;
+		$token = $params["token"] ?? null;
+		if ($tid === false || !is_string($token) || $token === "") {
+			return jsonrule(["status" => 406, "msg" => lang("ID_ERROR")]);
+		}
 		$info = \App\Support\ThinkDbBridge::name("ticket")->where("id", $tid)->where("merged_ticket_id", 0)->find();
 		if (empty($tid) || empty($info) || empty($info["token"])) {
 			$result["status"] = 406;
@@ -309,7 +315,7 @@ class HostController
 			return jsonrule($result);
 		}
 		$id = $info["id"];
-		if (empty($params["token"]) || $info["token"] != $params["token"]) {
+		if (!is_string($info["token"]) || !hash_equals($info["token"], $token)) {
 			$result["status"] = 406;
 			$result["msg"] = lang("ID_ERROR");
 			return jsonrule($result);
@@ -372,42 +378,26 @@ class HostController
 	 */
 	public function execProvision(\think\Request $request)
 	{
+		$failure = static fn () => response()->json(["status" => 401, "msg" => "鉴权错误"], 401);
 		$module_name = $request->get("module_name");
-		if (empty($module_name)) {
-			return json(["status" => 400, "msg" => "模块名不能为空"]);
-		}
-		if (!preg_match("/^[a-zA-Z0-9_\\-]+\$/", $module_name)) {
-			return json(["status" => 400, "msg" => "模块名含有非法字符"]);
-		}
 		$module_func = $request->get("module_func");
-		if (empty($module_func)) {
-			return json(["status" => 400, "msg" => "模块方法不能为空"]);
+		if (!is_string($module_name) || preg_match('/\A[a-zA-Z0-9_-]+\z/', $module_name) !== 1
+			|| !is_string($module_func) || preg_match('/\A[a-zA-Z0-9_]+\z/', $module_func) !== 1) {
+			return $failure();
 		}
 		$ban = ["createaccount", "suspendaccount", "unsuspendaccount", "terminateaccount", "renew", "changepackage", "on", "off", "reboot", "hardoff", "hardreboot", "reinstall", "crackpassword", "rescuesystem", "vnc", "sync", "status", "managepanel", "chartdata", "usageupdate", "flowpacketpaid", "testlink", "trafficusage", "createticket", "replyticket", "clientbutton", "adminbutton", "chart", "fiveminutecron", "dailycron", "adminbuttonhide", "allowfunction", "clientareaoutput", "clientarea", "apiauth"];
-		if (in_array(strtolower($module_func), $ban)) {
-			return json(["status" => 400, "msg" => "不能使用该方法"]);
+		if (in_array(strtolower($module_func), $ban, true)) {
+			return $failure();
 		}
 		$func = $module_name . "_" . $module_func;
-		if (function_exists($func)) {
-			return json(["status" => 400, "msg" => "方法不属于模块"]);
+		$auth = $module_name . "_ApiAuth";
+		if (!app(\App\Services\Logic\Provision::class)->checkAndRequire($module_name)
+			|| !function_exists($auth) || call_user_func($auth, ["func" => $module_func]) !== true) {
+			return $failure();
 		}
-		$provision = new \app\common\logic\Provision();
-		if ($provision->checkAndRequire($module_name)) {
-			if (!function_exists($module_name . "_ApiAuth")) {
-				return json(["status" => 400, "msg" => "未实现鉴权方法"]);
-			}
-			$r = call_user_func($module_name . "_ApiAuth", ["func" => $module_func]);
-			if ($r) {
-				if (function_exists($func)) {
-					call_user_func($func);
-				} else {
-					return json(["status" => 400, "msg" => "方法不存在"]);
-				}
-			} else {
-				return json(["status" => 400, "msg" => "鉴权错误"]);
-			}
-		} else {
-			return json(["status" => 400, "msg" => "模块不存在"]);
+		if (!function_exists($func)) {
+			return json(["status" => 400, "msg" => "方法不存在"]);
 		}
+		return call_user_func($func);
 	}
 }
