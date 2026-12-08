@@ -29,9 +29,10 @@ final class RenewalInvoiceCreation
 	 * @param  int    $pay    是否直接余额支付
 	 * @param  int    $is_cron    是否自动任务生成的续费账单:如果是自动任务生成，且未支付，那么就不会删除已存在的续费账单重新生成
 	 * @param  int|null $expectedDue 定时任务所选产品的到期时间
+	 * @param bool $deferEmail 定时批量任务收集邮件候选，其他通知和手动操作不变
 	 * @return array
 	 */
-	public function createRenew($hostid, $pay = 0, $is_cron = false, ?int $expectedDue = null)
+	public function createRenew($hostid, $pay = 0, $is_cron = false, ?int $expectedDue = null, bool $deferEmail = false)
 	{
 		if (empty($hostid)) {
 			return ["status" => 400, "msg" => lang("ID_ERROR")];
@@ -139,7 +140,9 @@ final class RenewalInvoiceCreation
 		app(\App\Services\Bots\BotNotifications::class)->invoiceCreated((int) $invoiceId);
 		$host = $result["host"];
 		$description = "生成续费账单- Invoice ID:{$invoiceId} 金额:" . $host["amount"] . "成功";
-		app(\App\Services\Logic\Email::class)->sendEmailBase($hostid, "产品到期续费提示(第一次)", "invoice", true);
+		if (!$deferEmail) {
+			app(\App\Services\Logic\Email::class)->sendEmailBase($hostid, "产品到期续费提示(第一次)", "invoice", true);
+		}
 		$messageTypes = array_column(config("message_template_type"), "id", "name");
 		$sms = app(\App\Services\Logic\Sms::class);
 		$messageType = $messageTypes["renew_product_reminder"];
@@ -154,6 +157,10 @@ final class RenewalInvoiceCreation
 			$description .= " -产品Host ID:{$hostid} 自动续费已开启 -账单Invoice ID:{$invoiceId}";
 			$description .= $payment["status"] == 200 ? " 支付成功" : " 支付失败:" . $payment["msg"];
 			$result = $payment + ["invoice_id" => $invoiceId];
+		}
+		if ($deferEmail) {
+			$result["renewal_notice"] = ["uid" => (int) $host["uid"], "host_id" => (int) $hostid,
+				"expected_due" => (int) $host["nextduedate"], "invoice_id" => (int) $invoiceId];
 		}
 		$this->context->active_log_final($description, $host["uid"]);
 		return $result;

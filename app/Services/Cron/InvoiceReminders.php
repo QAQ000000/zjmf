@@ -31,6 +31,8 @@ final class InvoiceReminders
 				CronEffects::active_log_final("未付款充值账单 - 无未付款充值账单", 0, 5);
 			}
 		}
+		$renewalNotices = [];
+		$host_second = [];
 		$days = $config["cron_invoice_create_default_days"];
 		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.initiative_renew,a.nextduedate")->leftJoin("clients b", "a.uid=b.id")->whereIn("a.domainstatus", "Active,Suspended")->where("a.nextduedate", ">", 0)->where("a.nextduedate", "<=", CronEffects::strtotime(CronEffects::date("Y-m-d")) + $days * 24 * 3600 + 86400)->where("a.billingcycle", "<>", "free")->where("a.billingcycle", "<>", "onetime")->where("a.billingcycle", "<>", "ontrial")->select()->toArray();
 		if (!empty($host[0])) {
@@ -39,7 +41,10 @@ final class InvoiceReminders
 				if (CronEffects::checkHostIsCancel($v["id"])) {
 					continue;
 				}
-				$result = $invoice->createRenew($v["id"], $v["initiative_renew"], true, (int) $v["nextduedate"]);
+				$result = $invoice->createRenew($v["id"], $v["initiative_renew"], true, (int) $v["nextduedate"], true);
+				if (isset($result["renewal_notice"])) {
+					$renewalNotices[] = $result["renewal_notice"];
+				}
 				if ($result["status"] == 200) {
 					$this->context->audit(13, 0, 1);
 				}
@@ -51,10 +56,8 @@ final class InvoiceReminders
 			$day = $config["cron_invoice_unpaid_email"];
 			$host_second = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,b.initiative_renew,a.uid,p.name,a.domain,a.nextinvoicedate,a.create_time,a.nextduedate")->leftJoin("clients b", "a.uid=b.id")->join("products p", "p.id=a.productid")->whereIn("a.domainstatus", "Active,Suspended")->where("a.nextduedate", ">=", CronEffects::strtotime(CronEffects::date("Y-m-d")) + $day * 24 * 3600)->where("a.nextduedate", "<=", CronEffects::strtotime(CronEffects::date("Y-m-d")) + $day * 24 * 3600 + 86400 - 1)->where("a.billingcycle", "<>", "free")->where("a.billingcycle", "<>", "onetime")->where("a.billingcycle", "<>", "ontrial")->select()->toArray();
 			if (!empty($host_second[0])) {
-				$email = new \app\common\logic\Email();
 				foreach ($host_second as $vv) {
 					if (!CronEffects::cancelRequest($vv["id"])) {
-						$result = $email->sendEmailBase($vv["id"], "产品到期续费提示(第二次)", "invoice", true);
 						$message_template_type = array_column(CronEffects::config("message_template_type"), "id", "name");
 						$sms = new \app\common\logic\Sms();
 						$client = CronEffects::check_type_is_use($message_template_type[strtolower("second_renew_product_reminder")], $vv["uid"], $sms);
@@ -62,18 +65,17 @@ final class InvoiceReminders
 							$params = ["product_name" => $vv["name"], "hostname" => $vv["domain"], "product_end_time" => CronEffects::date("Y-m-d H:i:s", $vv["nextduedate"]), "product_terminate_time" => CronEffects::date("Y-m-d H:i:s", $vv["nextduedate"])];
 							$sms->sendSms($message_template_type[strtolower("second_renew_product_reminder")], $client["phone_code"] . $client["phonenumber"], $params, false, $vv["uid"]);
 						}
-						if ($result) {
-							CronEffects::active_log_final("账单未付款提醒 -  User ID:" . $vv["uid"] . "产品#Host ID:" . $vv["id"] . "发送邮件成功", $vv["uid"], 5);
-							$this->context->audit(12, 0, 1);
-						} else {
-							CronEffects::active_log_final("账单未付款提醒 -  User ID:" . $vv["uid"] . "产品#Host ID:" . $vv["id"] . "发送邮件失败", $vv["uid"], 5);
-						}
 					}
 				}
 			} else {
-				CronEffects::active_log_final("账单未付款提醒 - 无续费产品", 0, 5);
+				CronEffects::active_log_final("产品到期汇总提醒 - 无临近到期产品", 0, 5);
 			}
 		}
+		app(\App\Services\Notifications\Email\ProductExpiryDigest::class)->dispatch($renewalNotices, $host_second,
+            function (int $uid, int $count, bool $accepted): void {
+                CronEffects::active_log_final("产品到期汇总提醒 - User ID:{$uid} 候选 {$count} 台，" . ($accepted ? "发送或入队成功" : "未发送"), $uid, 5);
+                if ($accepted) $this->context->audit(12, 0, 1);
+            });
 		if (!empty($config["cron_invoice_pay_email"])) {
 			if ($config["cron_invoice_third_overdue_email"] > 0) {
 				$this->invoiceDueSend($config, 2);

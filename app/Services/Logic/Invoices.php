@@ -18,9 +18,9 @@ class Invoices
     }
 
     /** @see \App\Services\Billing\Core\RenewalInvoiceCreation::createRenew() */
-    public function createRenew($hostid, $pay = 0, $is_cron = false, ?int $expectedDue = null)
+    public function createRenew($hostid, $pay = 0, $is_cron = false, ?int $expectedDue = null, bool $deferEmail = false)
     {
-        return (new \App\Services\Billing\Core\RenewalInvoiceCreation($this->billingContext()))->createRenew($hostid, $pay, $is_cron, $expectedDue);
+        return (new \App\Services\Billing\Core\RenewalInvoiceCreation($this->billingContext()))->createRenew($hostid, $pay, $is_cron, $expectedDue, $deferEmail);
     }
 
     /** @see \App\Services\Billing\Core\CreditLimitInvoiceCreation::createCreditLimit() */

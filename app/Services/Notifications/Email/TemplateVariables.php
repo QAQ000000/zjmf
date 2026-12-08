@@ -25,7 +25,7 @@ final class TemplateVariables
                 $args = [["name" => lang("管理员名称"), "arg" => "{ADMIN_ACCOUNT_NAME}"], ["name" => lang("EMAIL_TEMPLATE_CLIENT_NAME"), "arg" => "{USERNAME}"], ["name" => lang("EMAIL_TEMPLATE_TICKET_REPLY_TIME"), "arg" => "{TICKET_REPLY_TIME}"], ["name" => lang("EMAIL_TEMPLATE_TICKET_DEPARTMENT"), "arg" => "{TICKET_DEPARTMENT}"], ["name" => lang("EMAIL_TEMPLATE_TICKET_ATUO_CLOSE_TIME"), "arg" => "{AUTO_TICKET_CLOSE_TIME}"], ["name" => lang("EMAIL_TEMPLATE_TICKET_TITLE"), "arg" => "{TICKETNUMBER_TICKETTITLE}"], ["name" => lang("EMAIL_TEMPLATE_TICKET_CREATETIME"), "arg" => "{TICKET_CREATETIME}"], ["name" => lang("EMAIL_TEMPLATE_TICKET_PRIORITY"), "arg" => "{TICKET_LEVEL}"], ["name" => lang("工单内容"), "arg" => "{TICKET_CONTNET}"], ["name" => lang("工单回复"), "arg" => "{TICKET_REPLY}"]];
                 break;
             case "notification":
-                $args = [];
+                $args = [["name" => "到期机器数量", "arg" => "{PRODUCT_COUNT}"], ["name" => "到期机器列表", "arg" => "{PRODUCT_LIST}"]];
                 break;
             case "admin":
                 $args = [["name" => lang("管理员名称"), "arg" => "{ADMIN_ACCOUNT_NAME}"], ["name" => lang("登录时间"), "arg" => "{ADMIN_LOGIN_DATA_TIME}"], ["name" => lang("登录IP"), "arg" => "{ADMIN_ACTION_IP}"]];
