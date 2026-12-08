@@ -108,9 +108,9 @@ function get_order_num_by_date(int $days = 7, $status = "")
 {
 	$start = strtotime(date("Y-m-d", strtotime("-" . ($days - 1) . " days")));
 	if (empty($status)) {
-		$count = \App\Support\ThinkDbBridge::name("orders")->field("from_unixtime(create_time, \"%Y-%m-%d\") date,count(id) count,sum(amount) amount_total")->where("create_time", ">=", $start)->where("delete_time", 0)->group("date")->select()->toArray();
+		$count = \App\Support\ThinkDbBridge::name("orders")->fieldRaw("from_unixtime(create_time, \"%Y-%m-%d\") date,count(id) count,sum(amount) amount_total")->where("create_time", ">=", $start)->where("delete_time", 0)->group("date")->select()->toArray();
 	} else {
-		$count = \App\Support\ThinkDbBridge::name("orders")->alias("a")->field("from_unixtime(a.create_time, \"%Y-%m-%d\") date,count(a.id) count,sum(amount) amount_total")->leftJoin("invoices b", "a.invoiceid=b.id")->where("a.create_time", ">=", $start)->where("b.status", $status)->where("b.delete_time", 0)->where("a.delete_time", 0)->group("date")->select()->toArray();
+		$count = \App\Support\ThinkDbBridge::name("orders")->alias("a")->fieldRaw("from_unixtime(a.create_time, \"%Y-%m-%d\") date,count(a.id) count,sum(amount) amount_total")->leftJoin("invoices b", "a.invoiceid=b.id")->where("a.create_time", ">=", $start)->where("b.status", $status)->where("b.delete_time", 0)->where("a.delete_time", 0)->group("date")->select()->toArray();
 	}
 	return array_values($count);
 }

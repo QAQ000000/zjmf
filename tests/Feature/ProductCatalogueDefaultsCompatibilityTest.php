@@ -44,6 +44,21 @@ final class ProductCatalogueDefaultsCompatibilityTest extends TestCase
         $this->withoutExceptionHandling();
     }
 
+    public function test_theme_group_ids_are_bound_and_group_product_filters_remain_structured(): void
+    {
+        $this->setPayType(['pay_type' => 'recurring']);
+        $theme = new ProductCatalogueViewData();
+        $this->assertSame([1], array_column($theme->firstGroups([], [1]), 'id'));
+        $this->assertSame([], $theme->firstGroups([], ['999) OR 1=1 --']));
+        $this->assertSame([1], array_column($theme->secondGroups([], [1]), 'id'));
+        $this->assertSame([], $theme->secondGroups([], ['999) OR 1=1 --']));
+        $currency = static fn () => ['id' => 1];
+        $this->assertSame([11], array_column($theme->product([], [11], $currency)['products'], 'id'));
+        $this->assertSame([], $theme->product([], [12], $currency)['products']);
+        $this->assertSame([11], array_column($theme->product([], [1], $currency, true)['products'], 'id'));
+        $this->assertSame([], $theme->product([], [2], $currency, true)['products']);
+    }
+
     public static function trialDefaults(): iterable
     {
         foreach (['index', 'search', 'theme'] as $entry) {

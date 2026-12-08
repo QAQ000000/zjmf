@@ -3,8 +3,6 @@
 namespace App\Support\ThinkQuery;
 
 use App\Support\ThinkCollection;
-use Closure;
-use InvalidArgumentException;
 
 final class Results
 {
@@ -43,49 +41,24 @@ final class Results
     }
     public function value(string $field, mixed $default = null): mixed
     {
-        // 旧版高频写法：value('FROM_UNIXTIME(create_time,\'%Y\') as year')
-        // 这类裸 SQL 表达式交给 Laravel 的 value() 会被当成列名，这里改用 selectRaw。
-        if (str_contains($field, '(')) {
-            $alias = '_val';
-            if (preg_match('/\s+as\s+([`\w]+)\s*$/i', $field, $m)) {
-                $alias = trim($m[1], '`');
-                $expr = preg_replace('/\s+as\s+[`\w]+\s*$/i', '', $field);
-            } else {
-                $expr = $field;
-            }
-            $row = (array) $this->context->query()->selectRaw($expr . ' as `' . $alias . '`')->first();
-            return $row[$alias] ?? $default;
-        }
-
-        if (str_contains($field, '.')) {
-            [$tbl, $col] = explode('.', $field, 2);
-            $quoted = '`' . trim($tbl, '` ') . '`.`' . trim($col, '` ') . '`';
-            $row = (array) $this->context->query()->selectRaw($quoted . ' as _val')->first();
+        $column = Identifiers::column($field);
+        if (str_contains($column, '.')) {
+            $row = (array) $this->context->query()->selectRaw(Identifiers::quote($column).' as _val')->first();
             return $row['_val'] ?? $default;
         }
-        $val = $this->context->query()->value($field);
+        $val = $this->context->query()->value($column);
         return $val ?? $default;
     }
     public function column(string|array $field, string $key = ''): array
     {
-        // 裸 SQL 表达式（FROM_UNIXTIME / CONCAT / IF 等）：交给 selectRaw 后取列
-        if (is_string($field) && str_contains($field, '(')) {
-            $alias = null;
-            $expr = $field;
-            if (preg_match('/\s+as\s+([`\w]+)\s*$/i', $field, $m)) {
-                $alias = trim($m[1], '`');
-                $expr = preg_replace('/\s+as\s+[`\w]+\s*$/i', '', $field);
-            }
-            $alias = $alias ?: '_expr';
-            $rows = $this->context->query()->selectRaw($expr . ' as `' . $alias . '`')
-                ->get()
-                ->map(fn ($r) => (array) $r)
-                ->all();
-            return array_column($rows, $alias);
+        if ($key !== '') $key = Identifiers::name($key);
+        if (is_array($field)) {
+            $field = array_map(Identifiers::column(...), $field);
+        } elseif (!str_contains($field, ',')) {
+            $field = Identifiers::column($field);
         }
-
         if (is_string($field) && str_contains($field, ',')) {
-            $cols = array_map('trim', explode(',', $field));
+            $cols = array_map(Identifiers::column(...), explode(',', $field));
             $rows = $this->context->query()->get($cols)->map(fn ($r) => (array) $r)->all();
             if ($key !== '') {
                 $out = [];
@@ -105,9 +78,8 @@ final class Results
         }
 
         if ($key === '' && is_string($field) && str_contains($field, '.')) {
-            [$tbl, $col] = explode('.', $field, 2);
-            $colName = trim($col, '` ');
-            $quoted = '`' . trim($tbl, '` ') . '`.`' . $colName . '`';
+            $colName = substr($field, strrpos($field, '.') + 1);
+            $quoted = Identifiers::quote($field);
             return $this->context->query()->selectRaw($quoted . " as `{$colName}`")->pluck($colName)->all();
         }
 

@@ -181,7 +181,7 @@ class PublicController extends BaseController
 					}
 				}
 			} else {
-				$send_clients = \App\Support\ThinkDbBridge::name("clients")->field("id,concat(phone_code,'',phonenumber) as mobile")->whereIn("id", $clients_get)->select()->toArray();
+				$send_clients = \App\Support\ThinkDbBridge::name("clients")->fieldRaw("id,concat(phone_code,'',phonenumber) as mobile")->whereIn("id", $clients_get)->select()->toArray();
 				foreach ($send_clients as $k => $v) {
 					if (!empty($v["mobile"])) {
 						$sms_logic->sendSmsBefore($v, $data["send_type"], $data["msgid"], $data["template"], $data["template"]["sms_operator"], false, $data["delay_time"]);

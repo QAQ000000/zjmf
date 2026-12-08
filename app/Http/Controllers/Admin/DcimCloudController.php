@@ -340,7 +340,7 @@ class DcimCloudController extends AdminBaseController
 				$q->where("a.name", "like", "%{$search}%")->whereOr("a.hostname", "like", "%{$search}%");
 			}
 		})->where("a.server_type", "dcimcloud")->count();
-		$data = \App\Support\ThinkDbBridge::name("servers")->alias("a")->field("a.id,a.name,a.hostname,a.username,a.password,a.port,a.secure,a.disabled,a.accesshash,count(DISTINCT b.id) server_num,c.reinstall_times,c.buy_times,c.reinstall_price,c.api_status,d.api_type,count(DISTINCT d.id) product_num")->leftJoin("host b", "b.serverid=a.id AND (b.domainstatus=\"Active\" OR b.domainstatus=\"Suspended\")")->leftJoin("dcim_servers c", "c.serverid=a.id")->leftJoin("products d", "a.gid=d.server_group AND d.api_type not in ('zjmf_api')")->where(function (\think\db\Query $q) use($search) {
+		$data = \App\Support\ThinkDbBridge::name("servers")->alias("a")->fieldRaw("a.id,a.name,a.hostname,a.username,a.password,a.port,a.secure,a.disabled,a.accesshash,count(DISTINCT b.id) server_num,c.reinstall_times,c.buy_times,c.reinstall_price,c.api_status,d.api_type,count(DISTINCT d.id) product_num")->leftJoin("host b", "b.serverid=a.id AND (b.domainstatus=\"Active\" OR b.domainstatus=\"Suspended\")")->leftJoin("dcim_servers c", "c.serverid=a.id")->leftJoin("products d", "a.gid=d.server_group AND d.api_type not in ('zjmf_api')")->where(function (\think\db\Query $q) use($search) {
 			if ($search !== "") {
 				$q->where("a.name", "like", "%{$search}%")->whereOr("a.hostname", "like", "%{$search}%");
 			}

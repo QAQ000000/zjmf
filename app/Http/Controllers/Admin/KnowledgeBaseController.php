@@ -37,8 +37,8 @@ class KnowledgeBaseController extends AdminBaseController
 		$param = $this->request->param();
 		$order = isset($param["order"][0]) ? trim($param["order"]) : "id";
 		$sort = isset($param["sort"][0]) ? trim($param["sort"]) : "DESC";
-		$categories = \App\Support\ThinkDbBridge::name("knowledge_base_links")->alias("kbl")->field("kbc.id,name,description,hidden,count(kbl.category_id) as num")->leftJoin("knowledge_base_cats kbc", "kbl.category_id = kbc.id")->group("kbl.category_id")->order($order, $sort)->select();
-		$tags = \App\Support\ThinkDbBridge::name("knowledge_base_tags")->field("tag,count(tag) as num")->group("tag")->select();
+		$categories = \App\Support\ThinkDbBridge::name("knowledge_base_links")->alias("kbl")->fieldRaw("kbc.id,name,description,hidden,count(kbl.category_id) as num")->leftJoin("knowledge_base_cats kbc", "kbl.category_id = kbc.id")->group("kbl.category_id")->order($order, $sort)->select();
+		$tags = \App\Support\ThinkDbBridge::name("knowledge_base_tags")->fieldRaw("tag,count(tag) as num")->group("tag")->select();
 		foreach ($tags as $key => $tag) {
 			$tags[$key] = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;

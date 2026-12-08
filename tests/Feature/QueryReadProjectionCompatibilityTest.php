@@ -13,8 +13,8 @@ final class QueryReadProjectionCompatibilityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertSame('1', getenv('ZJMF_TEST_MYSQL'));
+        $this->assertIsolatedTestDatabase();
         Schema::create('query_projection_fixture', static function (Blueprint $table): void {
             $table->integer('id')->primary();
             $table->integer('group_id');
@@ -32,7 +32,7 @@ final class QueryReadProjectionCompatibilityTest extends TestCase
     public function test_named_raw_bindings_keep_repeated_placeholders_and_false_zero_blank_null(): void
     {
         $query = ThinkDbBridge::name('query_projection_fixture')
-            ->where('id >= :min AND (label = :label OR id = :min)', ['min' => 1, 'label' => 'quoted ? 中文'])
+            ->whereRaw('id >= :min AND (label = :label OR id = :min)', ['min' => 1, 'label' => 'quoted ? 中文'])
             ->whereRaw('(amount >= :zero AND label <> :missing)', ['zero' => false, 'missing' => null]);
 
         $this->assertSame([1, 'quoted ? 中文', 1, false, null], $query->getBuilder()->getBindings());
@@ -58,11 +58,11 @@ final class QueryReadProjectionCompatibilityTest extends TestCase
         $this->assertSame('fallback', $query()->where('id', 3)->value('label', 'fallback'));
         $this->assertSame(0, $query()->where('id', 1)->value('amount', 99));
         $this->assertSame('fallback', $query()->where('id', 99)->value('label', 'fallback'));
-        $this->assertSame(3, $query()->where('id', 2)->value('COALESCE(amount, 0) as selected_amount'));
+        $this->assertSame(3, $query()->where('id', 2)->fieldRaw('COALESCE(amount, 0) as selected_amount')->value('selected_amount'));
         $this->assertSame([1 => '', 2 => 'quoted ? 中文', 3 => null, 4 => 'last'], $query()->column('id,label'));
         $this->assertSame([1 => '', 2 => 'quoted ? 中文', 3 => null, 4 => 'last'], $query()->column('label', 'id'));
         $this->assertSame([2 => ['id' => 2, 'label' => 'quoted ? 中文']], $query()->where('id', 2)->column('id,label', 'id'));
-        $this->assertSame([0, 3, 5, 7], $query()->column('COALESCE(amount, 0) as selected_amount'));
+        $this->assertSame([0, 3, 5, 7], $query()->fieldRaw('COALESCE(amount, 0) as selected_amount')->column('selected_amount'));
         $this->assertSame(0, $callbacks);
     }
 
@@ -94,8 +94,8 @@ final class QueryReadProjectionCompatibilityTest extends TestCase
         $this->assertSame(2, $query->count());
         $this->assertSame($columns, $query->getBuilder()->columns);
         $this->assertSame($bindings, $query->getBuilder()->getBindings());
-        $this->assertSame([['group_id' => 2, 'total' => 13]], $query->select()->toArray());
+        $this->assertSame([['group_id' => 2, 'total' => '13']], $query->select()->toArray());
         $this->assertSame(2, $query->count());
-        $this->assertSame([['group_id' => 2, 'total' => 13]], $query->select()->toArray());
+        $this->assertSame([['group_id' => 2, 'total' => '13']], $query->select()->toArray());
     }
 }

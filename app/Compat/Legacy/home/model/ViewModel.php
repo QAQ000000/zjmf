@@ -124,8 +124,8 @@ class ViewModel extends \think\Model
     public function productGroups($param, $tagDataVal)
     {
         if (is_array($tagDataVal) && count($tagDataVal) > 0) {
-            $in = " AND gid IN (" . implode(",", $tagDataVal) . ")";
-            return $this->product($param, $in);
+            return app(ProductCatalogueViewData::class)->product($param, $tagDataVal,
+                fn ($currencyId, $uid) => $this->currencyPriority($currencyId, $uid), true);
         }
     }
 

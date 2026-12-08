@@ -60,56 +60,28 @@ final class QueryStructure
         }
 
         if ($except) {
-            $exclude = is_array($field) ? $field : array_map('trim', explode(',', (string) $field));
-            try {
-                $cols = \Illuminate\Support\Facades\Schema::getColumnListing($this->context->table());
-                $keep = array_values(array_diff($cols, $exclude));
-                if (!empty($keep)) {
-                    $quoted = array_map(fn ($c) => '`' . $c . '`', $keep);
-                    $this->context->query()->selectRaw(implode(', ', $quoted));
-                    return $this->context->wrapper;
-                }
-            } catch (\Throwable) {
+            $exclude = is_array($field) ? $field : explode(',', (string) $field);
+            $exclude = array_map(Identifiers::name(...), $exclude);
+            $cols = \Illuminate\Support\Facades\Schema::getColumnListing($this->context->table());
+            $field = array_values(array_diff($cols, $exclude));
+            if ($field === []) {
+                throw new InvalidArgumentException('The excluded projection leaves no columns.');
             }
-            $this->context->query()->select('*');
-            return $this->context->wrapper;
         }
-
         if (is_string($field)) {
-            $field = trim($field);
-            if ($field === '' || $field === '*') {
-                $this->context->query()->select('*');
-                return $this->context->wrapper;
-            }
-            // Backtick-quote simple identifiers (e.g. reserved words like `desc`, `order`, `key`)
-            if (!str_contains($field, '(')) {
-                $parts = array_map(static function (string $part): string {
-                    $p = trim($part);
-                    if (preg_match('/^([a-zA-Z0-9_]+)\.([a-zA-Z0-9_]+)$/', $p, $m)) {
-                        return "`{$m[1]}`.`{$m[2]}`";
-                    }
-                    if (preg_match('/^[a-zA-Z0-9_]+$/', $p)) {
-                        return "`{$p}`";
-                    }
-                    return $p;
-                }, explode(',', $field));
-                $this->context->query()->selectRaw(implode(', ', $parts));
-                return $this->context->wrapper;
-            }
-            $this->context->query()->selectRaw($field);
-            return $this->context->wrapper;
+            $field = trim($field) === '' ? ['*'] : explode(',', $field);
         }
-
         if (is_array($field)) {
             $cols = [];
-            foreach ($field as $k => $v) {
-                if (is_string($k)) {
-                    $cols[] = "{$k} as {$v}";
-                } else {
-                    $cols[] = preg_match('/^[a-zA-Z0-9_]+$/', (string) $v) ? "`{$v}`" : $v;
+            foreach ($field as $key => $value) {
+                if (!is_string($value)) {
+                    throw new InvalidArgumentException('Expected a column identifier.');
                 }
+                $cols[] = is_string($key)
+                    ? Identifiers::quote($key, true).' as `'.Identifiers::name($value).'`'
+                    : Identifiers::projection($value);
             }
-            if (!empty($cols)) {
+            if ($cols !== []) {
                 $this->context->query()->selectRaw(implode(', ', $cols));
             }
         }
@@ -123,13 +95,11 @@ final class QueryStructure
     }
     public function wrapCol(string $col): mixed
     {
-        $col = trim($col);
-        if (str_contains($col, '.') && !str_contains($col, '(') && !str_contains($col, ' ')) {
-            $parts = explode('.', $col, 2);
-            return DB::raw('`' . trim($parts[0], '`') . '`.`' . trim($parts[1], '`') . '`');
-        }
-        return $col;
+        $column = Identifiers::column($col);
+        // Do not let Laravel prefix a qualified alias as if it were a physical table.
+        return str_contains($column, '.') ? DB::raw(Identifiers::quote($column)) : $column;
     }
+
     public function join(string|array $join, string $condition = '', string $type = 'INNER'): ThinkQueryBuilder
     {
         $tableSpec = $this->context->normalizeJoinTable($join);
@@ -166,17 +136,20 @@ final class QueryStructure
         $prefix = DB::connection()->getTablePrefix();
         $resolve = function (string $t): string {
             $t = preg_replace_callback('/__([A-Z0-9_]+)__/', static fn ($m) => strtolower($m[1]), $t);
-            return Str::snake($this->context->stripPrefix($t));
+            return Identifiers::name(Str::snake($this->context->stripPrefix($t)));
         };
         if (is_array($join)) {
             $table = $resolve((string) key($join));
-            $alias = current($join);
+            $alias = Identifiers::name((string) current($join));
             return DB::raw("`{$prefix}{$table}` as `{$alias}`");
         }
 
         $parts = preg_split('/\s+/', trim($join)) ?: [$join];
+        if (count($parts) > 3 || (count($parts) === 3 && strtolower($parts[1]) !== 'as')) {
+            throw new InvalidArgumentException('Expected a join table and optional alias.');
+        }
         $table = $resolve($parts[0]);
-        $alias = count($parts) >= 2 ? end($parts) : $table;
+        $alias = Identifiers::name(count($parts) >= 2 ? end($parts) : $table);
         return DB::raw("`{$prefix}{$table}` as `{$alias}`");
     }
     public function stripPrefix(string $table): string
@@ -233,7 +206,7 @@ final class QueryStructure
         if (empty($values)) {
             return $this->context->wrapper;
         }
-        $col = str_contains($field, '.') ? $field : "`{$field}`";
+        $col = Identifiers::quote($field);
         $placeholders = implode(', ', array_fill(0, count($values), '?'));
         $dir = strtolower($order) === 'desc' ? 'desc' : 'asc';
         $this->context->query()->orderByRaw("FIELD({$col}, {$placeholders}) {$dir}", array_values($values));
@@ -241,16 +214,15 @@ final class QueryStructure
     }
     public function group(string|array $group): ThinkQueryBuilder
     {
-        if (is_array($group)) {
-            $this->context->query()->groupByRaw(implode(', ', $group));
-        } else {
-            $this->context->query()->groupByRaw($group);
-        }
+        $columns = is_array($group) ? $group : explode(',', $group);
+        $columns = array_map(Identifiers::quote(...), $columns);
+        $this->context->query()->groupByRaw(implode(', ', $columns));
         return $this->context->wrapper;
     }
-    public function having(string $having): ThinkQueryBuilder
+
+    public function having(string $column, mixed $operator, mixed $value): ThinkQueryBuilder
     {
-        $this->context->query()->havingRaw($having);
+        $this->context->query()->having($this->context->wrapCol($column), $operator, $value);
         return $this->context->wrapper;
     }
     public function distinct(bool $distinct = true): ThinkQueryBuilder

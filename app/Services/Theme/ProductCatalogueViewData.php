@@ -13,10 +13,10 @@ final class ProductCatalogueViewData
 
     public function firstGroups($param, $tagDataVal)
     {
-        if (is_array($tagDataVal) && count($tagDataVal) > 0) {
-            $in = " AND id IN (" . implode(",", $tagDataVal) . ")";
-        }
-        $productgroups = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id,name,hidden,order")->where("hidden=0" . $in)->order("order", "asc")->select();
+        $filterproductgroups = [];
+        $productgroups = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id,name,hidden,order")->where("hidden", 0)->where(function (\think\db\Query $query) use ($tagDataVal) {
+            if (is_array($tagDataVal) && $tagDataVal !== []) $query->whereIn("id", $tagDataVal);
+        })->order("order", "asc")->select();
         foreach ($productgroups as $key => $productgroup) {
             $filterproductgroups[$key] = array_map(function ($v) {
                 return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
@@ -27,13 +27,11 @@ final class ProductCatalogueViewData
 
     public function secondGroups($param, $tagDataVal)
     {
-        $in = "";
         $secondGroups = [];
-        if (is_array($tagDataVal) && count($tagDataVal) > 0) {
-            $in = " AND id IN (" . implode(",", $tagDataVal) . ")";
-        }
-        $productgroups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name,headline,tagline,order,gid,order_frm_tpl,tpl_type")->where("hidden=0" . $in)->where("order_frm_tpl", "<>", "uuid")->order("order", "asc")->select();
-        $products = \App\Support\ThinkDbBridge::name("products")->field("count(`gid`) as count,gid")->group("gid")->select()->toArray();
+        $productgroups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name,headline,tagline,order,gid,order_frm_tpl,tpl_type")->where("hidden", 0)->where(function (\think\db\Query $query) use ($tagDataVal) {
+            if (is_array($tagDataVal) && $tagDataVal !== []) $query->whereIn("id", $tagDataVal);
+        })->where("order_frm_tpl", "<>", "uuid")->order("order", "asc")->select();
+        $products = \App\Support\ThinkDbBridge::name("products")->fieldRaw("count(`gid`) as count,gid")->group("gid")->select()->toArray();
         $products = array_column($products, "count", "gid");
         foreach ($productgroups as $key => $productgroup) {
             $secondGroups[$key] = array_map(function ($v) {
@@ -44,7 +42,7 @@ final class ProductCatalogueViewData
         return $secondGroups;
     }
 
-    public function product($params, $tagDataVal, callable $currencyPriority)
+    public function product($params, $tagDataVal, callable $currencyPriority, bool $byGroup = false)
     {
         $currencies = get_currency();
         $currenciesfilter = [];
@@ -60,13 +58,9 @@ final class ProductCatalogueViewData
         if (!$currencyid) {
             return jsons(["status" => 400, "msg" => lang("NO_THIS_CURRENCY")]);
         }
-        if (is_array($tagDataVal) && count($tagDataVal) > 0) {
-            $in = " AND id IN (" . implode(",", $tagDataVal) . ")";
-        }
-        if (empty($in)) {
-            $in = $tagDataVal;
-        }
-        $products = \App\Support\ThinkDbBridge::name("products")->field("id,type,gid,name,description,pay_method,tax,order,pay_type,api_type,upstream_version,upstream_price_type,upstream_price_value,stock_control,qty")->where("hidden=0" . $in)->where("p_uid", 0)->where("retired", 0)->order("order", "asc")->select()->toArray();
+        $products = \App\Support\ThinkDbBridge::name("products")->field("id,type,gid,name,description,pay_method,tax,order,pay_type,api_type,upstream_version,upstream_price_type,upstream_price_value,stock_control,qty")->where("hidden", 0)->where(function (\think\db\Query $query) use ($tagDataVal, $byGroup) {
+            if (is_array($tagDataVal) && $tagDataVal !== []) $query->whereIn($byGroup ? "gid" : "id", $tagDataVal);
+        })->where("p_uid", 0)->where("retired", 0)->order("order", "asc")->select()->toArray();
         foreach ($products as $kkk => $product) {
             $filterproducts[$kkk] = array_map(function ($v) {
                 return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;

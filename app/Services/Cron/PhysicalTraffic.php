@@ -15,7 +15,7 @@ final class PhysicalTraffic
 		$date = CronEffects::date("Y-m-d");
 		$month = CronEffects::date("Y-m-01");
 		$today = CronEffects::strtotime(CronEffects::date("Y-m-d 00:00:00"));
-		$hostQuery = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.dcimid,a.regdate,a.nextduedate,c.secure,c.hostname,c.username,c.password,c.port,c.accesshash,d.bill_type,d.flow_remind,e.percent,e.send_email")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->leftJoin("dcim_servers d", "a.serverid=d.serverid")->leftJoin("dcim_percent e", "a.id=e.hostid")->where("c.server_type", "dcim")->where("a.dcimid", ">", 0)->where("a.domainstatus=\"Active\" OR a.domainstatus=\"Suspended\"")->where("a.nextduedate=0 OR a.nextduedate>" . $time);
+		$hostQuery = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.dcimid,a.regdate,a.nextduedate,c.secure,c.hostname,c.username,c.password,c.port,c.accesshash,d.bill_type,d.flow_remind,e.percent,e.send_email")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->leftJoin("dcim_servers d", "a.serverid=d.serverid")->leftJoin("dcim_percent e", "a.id=e.hostid")->where("c.server_type", "dcim")->where("a.dcimid", ">", 0)->whereRaw("a.domainstatus=\"Active\" OR a.domainstatus=\"Suspended\"")->whereRaw("a.nextduedate=0 OR a.nextduedate>?", [$time]);
 		HostUpstreamBinding::where($hostQuery, "a", "b", "api_type", "normal");
 		HostUpstreamBinding::where($hostQuery, "a", "b", "type", "dcim");
 		HostUpstreamBinding::where($hostQuery, "a", "b", "config_option1", "rent");
@@ -73,7 +73,7 @@ final class PhysicalTraffic
 	public function updateHostFlow()
 	{
 		$time = CronEffects::time();
-		$hostQuery = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.serverid,a.dcimid,a.regdate,a.bwusage,a.bwlimit,a.lastupdate,c.secure,c.hostname,c.username,c.password,c.port,c.accesshash,d.bill_type,d.flow_remind,e.percent,e.send_email")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->leftJoin("dcim_servers d", "a.serverid=d.serverid")->leftJoin("dcim_percent e", "a.id=e.hostid")->where("c.server_type", "dcim")->where("a.dcimid", ">", 0)->where("a.domainstatus", "Active")->where("a.nextduedate=0 OR a.nextduedate>" . $time);
+		$hostQuery = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.serverid,a.dcimid,a.regdate,a.bwusage,a.bwlimit,a.lastupdate,c.secure,c.hostname,c.username,c.password,c.port,c.accesshash,d.bill_type,d.flow_remind,e.percent,e.send_email")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->leftJoin("dcim_servers d", "a.serverid=d.serverid")->leftJoin("dcim_percent e", "a.id=e.hostid")->where("c.server_type", "dcim")->where("a.dcimid", ">", 0)->where("a.domainstatus", "Active")->whereRaw("a.nextduedate=0 OR a.nextduedate>?", [$time]);
 		HostUpstreamBinding::where($hostQuery, "a", "b", "api_type", "normal");
 		HostUpstreamBinding::where($hostQuery, "a", "b", "type", "dcim");
 		HostUpstreamBinding::where($hostQuery, "a", "b", "config_option1", "rent");

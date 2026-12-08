@@ -38,8 +38,8 @@ class ReportsController extends AdminBaseController
 			foreach ($currencies as $currency) {
 				$data_temp["currency"] = $currency["code"];
 				$data_temp["is_default_currency"] = $currency["default"];
-				$data_temp["year_count"] = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency["code"])->field("FROM_UNIXTIME(pay_time,'%Y年%c月') as date")->field("sum(amount_in) as income")->field("sum(amount_out) as expenses")->field("sum(amount_in - amount_out) as last")->group("date")->limit($limit)->page($page)->order("pay_time desc")->select()->toArray();
-				$data_temp["year_count_num"] = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency["code"])->field("FROM_UNIXTIME(pay_time,'%Y年%c月') as date")->field("sum(amount_in) as income")->field("sum(amount_out) as expenses")->field("sum(amount_in - amount_out) as last")->group("date")->count();
+				$data_temp["year_count"] = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency["code"])->fieldRaw("FROM_UNIXTIME(pay_time,'%Y年%c月') as date")->fieldRaw("sum(amount_in) as income")->fieldRaw("sum(amount_out) as expenses")->fieldRaw("sum(amount_in - amount_out) as last")->group("date")->limit($limit)->page($page)->order("pay_time desc")->select()->toArray();
+				$data_temp["year_count_num"] = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency["code"])->fieldRaw("FROM_UNIXTIME(pay_time,'%Y年%c月') as date")->fieldRaw("sum(amount_in) as income")->fieldRaw("sum(amount_out) as expenses")->fieldRaw("sum(amount_in - amount_out) as last")->group("date")->count();
 				$data[] = $data_temp;
 			}
 		}
@@ -76,7 +76,7 @@ class ReportsController extends AdminBaseController
 			foreach ($currencies as $currency) {
 				$data_temp["currency"] = $currency["code"];
 				$data_temp["is_default_currency"] = $currency["default"];
-				$all = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency["code"])->field("sum(amount_in) as income")->field("sum(amount_out) as expenses")->field("sum(amount_in - amount_out) as last")->find();
+				$all = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency["code"])->fieldRaw("sum(amount_in) as income")->fieldRaw("sum(amount_out) as expenses")->fieldRaw("sum(amount_in - amount_out) as last")->find();
 				$all["currency_code"] = $currency["code"];
 				$all["currency_prefix"] = $currency["prefix"];
 				$data_temp["chart"] = $this->getStatisticYears($currency["code"], $currency["prefix"]);
@@ -97,7 +97,7 @@ class ReportsController extends AdminBaseController
 	{
 		$data["years"] = [];
 		$data["list"] = [];
-		$years = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency_code)->distinct("year")->column("FROM_UNIXTIME(pay_time,'%Y') as year");
+		$years = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency_code)->distinct("year")->fieldRaw("FROM_UNIXTIME(pay_time,'%Y') as year")->column('year');
 		if ($years) {
 			$data["years"] = $years;
 			foreach ($years as $item) {
@@ -105,7 +105,7 @@ class ReportsController extends AdminBaseController
 				$list_temp["data"] = [];
 				$start_time = strtotime($item . "-01-01");
 				$end_time = strtotime(((int) $item + 1) . "-01-01");
-				$years_month_data = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency_code)->where("pay_time", ">=", $start_time)->where("pay_time", "<", $end_time)->field("FROM_UNIXTIME(pay_time,'%c') as month")->field("sum(amount_in) as income")->field("sum(amount_out) as expenses")->field("sum(amount_in - amount_out) as last")->group("month")->order("month asc")->select()->toArray();
+				$years_month_data = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency_code)->where("pay_time", ">=", $start_time)->where("pay_time", "<", $end_time)->fieldRaw("FROM_UNIXTIME(pay_time,'%c') as month")->fieldRaw("sum(amount_in) as income")->fieldRaw("sum(amount_out) as expenses")->fieldRaw("sum(amount_in - amount_out) as last")->group("month")->order("month asc")->select()->toArray();
 				$years_months = array_column($years_month_data, "month");
 				$years_months_data = array_column($years_month_data, "last", "month");
 				for ($i = 1; $i <= 12; $i++) {
@@ -190,7 +190,7 @@ class ReportsController extends AdminBaseController
 		$clients = [];
 		if (isset($currencies[$currency_code])) {
 			// Filter before aggregation and ranking: no exchange rate is implied.
-			$clients = \App\Support\ThinkDbBridge::name("clients")->alias("c")->join("accounts a", "a.uid = c.id")->where("c.status", 1)->where("a.delete_time", 0)->where("a.currency", $currency_code)->field("c.id,c.username,c.companyname")->field("sum(a.amount_in) as income_sum,sum(a.amount_out) as expense_sum")->group("c.id,c.username,c.companyname")->select()->toArray();
+			$clients = \App\Support\ThinkDbBridge::name("clients")->alias("c")->join("accounts a", "a.uid = c.id")->where("c.status", 1)->where("a.delete_time", 0)->where("a.currency", $currency_code)->field("c.id,c.username,c.companyname")->fieldRaw("sum(a.amount_in) as income_sum,sum(a.amount_out) as expense_sum")->group("c.id,c.username,c.companyname")->select()->toArray();
 			foreach ($clients as &$client) {
 				$client["income_sum"] = round($client["income_sum"], 2);
 				$client["expense_sum"] = round($client["expense_sum"], 2);

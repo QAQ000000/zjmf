@@ -17,8 +17,8 @@ class QueryCompatibilityTest extends TestCase
 {
     public function test_explicit_null_and_raw_where_each_keep_their_fluent_semantics(): void
     {
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('1', getenv('ZJMF_TEST_MYSQL'));
+        $this->assertIsolatedTestDatabase();
         Schema::create('nullable_legacy_fields', function (Blueprint $table) {
             $table->integer('id');
             $table->string('value')->nullable();
@@ -33,7 +33,7 @@ class QueryCompatibilityTest extends TestCase
         $this->assertSame($query, $query->where('legacy.value', null));
         $this->assertSame([1], $query->column('legacy.id'));
         $this->assertSame([2, 3], ThinkDbBridge::name('nullable_legacy_fields')
-            ->where('id > 1')->order('id')->column('id'));
+            ->whereRaw('id > 1')->order('id')->column('id'));
         $this->assertSame([2], ThinkDbBridge::name('nullable_legacy_fields')
             ->where('value', '')->column('id'));
     }
@@ -79,8 +79,8 @@ class QueryCompatibilityTest extends TestCase
             ->where('status', ['<>', 1], ['<>', 4])->count());
         $this->assertSame(3, ThinkDbBridge::name('ticket')->where('uid', 7)
             ->where('status', ['<>', 1])->count());
-        $this->assertSame(2, ThinkDbBridge::name('ticket')->where('uid = ?', [7])
-            ->where('status > :minimum and status < :maximum', ['minimum' => 1, 'maximum' => 4])->count());
+        $this->assertSame(2, ThinkDbBridge::name('ticket')->whereRaw('uid = ?', [7])
+            ->whereRaw('status > :minimum and status < :maximum', ['minimum' => 1, 'maximum' => 4])->count());
         $this->assertSame(1, ThinkDbBridge::name('ticket')->where('uid', 7)->where('status', 2)->count());
     }
 

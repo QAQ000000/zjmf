@@ -165,7 +165,7 @@ function getAllPromoData($expiration = false)
 	$promo_data = \App\Support\ThinkDbBridge::name("promo_code")->field("id,code,type,recurring,value,recurring,expiration_time")->where(function (\think\db\Query $query) use($expiration) {
 		$time = time();
 		if (!$expiration) {
-			$query->where("expiration_time > {$time} or expiration_time = 0");
+			$query->whereRaw("expiration_time > ? or expiration_time = 0", [$time]);
 		}
 	})->select()->toArray();
 	$promo_code_filter = [];

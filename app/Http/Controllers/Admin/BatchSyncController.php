@@ -39,11 +39,11 @@ class BatchSyncController extends AdminBaseController
 			}
 		}
 		if (count($hostarr) > 0) {
-			$dbhost = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.id")->where("h.domainstatus='Active' AND serverid=1 AND  h.id not in (" . implode(",", $hostarr) . ")")->limit($param["limit"])->select()->toArray();
+			$dbhost = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.id")->where("h.domainstatus", "Active")->where("serverid", 1)->whereNotIn("h.id", $hostarr)->limit($param["limit"])->select()->toArray();
 		} else {
-			$dbhost = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.id")->where("h.domainstatus='Active' AND serverid=1")->limit($param["limit"])->select()->toArray();
+			$dbhost = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.id")->whereRaw("h.domainstatus='Active' AND serverid=1")->limit($param["limit"])->select()->toArray();
 		}
-		$dbhostcount = \App\Support\ThinkDbBridge::name("host")->alias("h")->where("h.domainstatus='Active' AND serverid=1")->count("h.id");
+		$dbhostcount = \App\Support\ThinkDbBridge::name("host")->alias("h")->whereRaw("h.domainstatus='Active' AND serverid=1")->count("h.id");
 		$host = new \app\common\logic\Host();
 		$host->is_admin = true;
 		$faildata = file_get_contents(CMF_ROOT . "data/faildata.txt");

@@ -11,7 +11,7 @@ final class ModuleTasks
 	public function UsageUpdate()
 	{
 		$time = CronEffects::time();
-		$hostQuery = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,c.type,a.uid")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.domainstatus", "Active")->where("a.nextduedate=0 OR a.nextduedate>" . $time)->where("a.serverid", ">", 0)->where("c.server_type", "normal")->where("c.type", "<>", "");
+		$hostQuery = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,c.type,a.uid")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.domainstatus", "Active")->whereRaw("a.nextduedate=0 OR a.nextduedate>?", [$time])->where("a.serverid", ">", 0)->where("c.server_type", "normal")->where("c.type", "<>", "");
 		HostUpstreamBinding::where($hostQuery, "a", "b", "api_type", "normal");
 		$host = $hostQuery->select()->toArray();
 		$provision = new \app\common\logic\Provision();

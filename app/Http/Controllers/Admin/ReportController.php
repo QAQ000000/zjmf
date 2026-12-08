@@ -184,7 +184,7 @@ class ReportController extends AdminBaseController
 	 */
 	private function get_sales_ranking()
 	{
-		$data = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("host h", "h.orderid = o.id")->join("products p", "h.productid = p.id")->field("p.id,p.name,sum(o.amount) as total_amount")->whereTime("o.create_time", "month")->where("p.id", ">", 0)->group("p.id")->order("total_amount", "desc")->limit(5)->select()->toArray();
+		$data = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("host h", "h.orderid = o.id")->join("products p", "h.productid = p.id")->fieldRaw("p.id,p.name,sum(o.amount) as total_amount")->whereTime("o.create_time", "month")->where("p.id", ">", 0)->group("p.id")->order("total_amount", "desc")->limit(5)->select()->toArray();
 		return $data;
 	}
 	/**
@@ -194,7 +194,7 @@ class ReportController extends AdminBaseController
 	{
 		$product_type = config("product_type");
 		$expiring = [];
-		$expiring = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("count(*) as expiring_count,p.type")->join("products p", "p.id = h.productid")->where("h.nextduedate", "between", [time(), strtotime("+7 days")])->where("h.domainstatus", "Active")->group("p.type")->select()->toArray();
+		$expiring = \App\Support\ThinkDbBridge::name("host")->alias("h")->fieldRaw("count(*) as expiring_count,p.type")->join("products p", "p.id = h.productid")->where("h.nextduedate", "between", [time(), strtotime("+7 days")])->where("h.domainstatus", "Active")->group("p.type")->select()->toArray();
 		foreach ($expiring as $k => $v) {
 			$expiring[$k]["key"] = $v["type"];
 			$expiring[$k]["name"] = $product_type[$v["type"]];
@@ -234,7 +234,7 @@ class ReportController extends AdminBaseController
 		$start_time = strtotime($firstday);
 		$end_time = strtotime($lastday . " 23:59:59");
 		$now_month_day = date("t");
-		$now_list = \App\Support\ThinkDbBridge::name("orders")->alias("a")->field("from_unixtime(a.create_time, \"%Y-%m-%d\") date,count(a.id) count,sum(amount) amount_total")->join("invoices b", "a.invoiceid=b.id")->whereBetweenTime("a.create_time", $start_time, $end_time)->where("b.status", "Paid")->where("b.delete_time", 0)->where("a.status", "<>", "Cancelled")->where("a.delete_time", 0)->group("date")->select()->toArray();
+		$now_list = \App\Support\ThinkDbBridge::name("orders")->alias("a")->fieldRaw("from_unixtime(a.create_time, \"%Y-%m-%d\") date,count(a.id) count,sum(amount) amount_total")->join("invoices b", "a.invoiceid=b.id")->whereBetweenTime("a.create_time", $start_time, $end_time)->where("b.status", "Paid")->where("b.delete_time", 0)->where("a.status", "<>", "Cancelled")->where("a.delete_time", 0)->group("date")->select()->toArray();
 		$now_list_days = array_column($now_list, "date");
 		for ($i = 1; $i <= $now_month_day; $i++) {
 			$day = date("Y-m-d", strtotime(date("Y-m-" . $i)));
@@ -250,7 +250,7 @@ class ReportController extends AdminBaseController
 		array_multisort($now_list_date, SORT_ASC, $now_list);
 		$pre_start_time = strtotime($firstday . "-1 month");
 		$pre_end_time = strtotime($lastday . " 23:59:59" . "-1 month");
-		$pre_list = \App\Support\ThinkDbBridge::name("orders")->alias("a")->field("from_unixtime(a.create_time, \"%Y-%m-%d\") date,count(a.id) count,sum(amount) amount_total")->leftJoin("invoices b", "a.invoiceid=b.id")->whereBetweenTime("a.create_time", $pre_start_time, $pre_end_time)->where("b.status", "Paid")->where("a.status", "<>", "Cancelled")->where("b.delete_time", 0)->where("a.delete_time", 0)->group("date")->select()->toArray();
+		$pre_list = \App\Support\ThinkDbBridge::name("orders")->alias("a")->fieldRaw("from_unixtime(a.create_time, \"%Y-%m-%d\") date,count(a.id) count,sum(amount) amount_total")->leftJoin("invoices b", "a.invoiceid=b.id")->whereBetweenTime("a.create_time", $pre_start_time, $pre_end_time)->where("b.status", "Paid")->where("a.status", "<>", "Cancelled")->where("b.delete_time", 0)->where("a.delete_time", 0)->group("date")->select()->toArray();
 		$pre_month_day = date("t", strtotime("-1 month"));
 		$pre_list_days = array_column($pre_list, "date");
 		for ($i = 1; $i <= $pre_month_day; $i++) {
@@ -297,7 +297,7 @@ class ReportController extends AdminBaseController
 	{
 		$start_time = $start_time ?? strtotime("-7 days");
 		$end_time = $end_time ?? time();
-		$group_day = \App\Support\ThinkDbBridge::name("orders")->alias("a")->field("from_unixtime(a.create_time, \"%Y-%m-%d\") date,count(a.id) count,sum(amount) amount_total")->leftJoin("invoices b", "a.invoiceid=b.id")->whereBetweenTime("a.create_time", $start_time, $end_time)->where("b.status", "Paid")->where("b.delete_time", 0)->where("a.status", "<>", "Cancelled")->where("a.delete_time", 0)->group("date")->select()->toArray();
+		$group_day = \App\Support\ThinkDbBridge::name("orders")->alias("a")->fieldRaw("from_unixtime(a.create_time, \"%Y-%m-%d\") date,count(a.id) count,sum(amount) amount_total")->leftJoin("invoices b", "a.invoiceid=b.id")->whereBetweenTime("a.create_time", $start_time, $end_time)->where("b.status", "Paid")->where("b.delete_time", 0)->where("a.status", "<>", "Cancelled")->where("a.delete_time", 0)->group("date")->select()->toArray();
 		$data["tomonth_order_count"] = 0;
 		$data["tomonth_order_amount_count"] = 0;
 		$data["tomonth"] = [];
@@ -306,7 +306,7 @@ class ReportController extends AdminBaseController
 		$data["pre_month"] = [];
 		$pre_start_time = strtotime("last month", $start_time);
 		$pre_end_time = strtotime("-1 month", $end_time);
-		$pre_month_group_day = \App\Support\ThinkDbBridge::name("orders")->alias("a")->field("from_unixtime(a.create_time, \"%Y-%m-%d\") date,count(a.id) count,sum(amount) amount_total")->leftJoin("invoices b", "a.invoiceid = b.id")->where("a.create_time", "between", [$pre_start_time, $pre_end_time])->where("b.status", "Paid")->where("b.delete_time", 0)->where("a.status", "<>", "Cancelled")->where("a.delete_time", 0)->group("date")->select()->toArray();
+		$pre_month_group_day = \App\Support\ThinkDbBridge::name("orders")->alias("a")->fieldRaw("from_unixtime(a.create_time, \"%Y-%m-%d\") date,count(a.id) count,sum(amount) amount_total")->leftJoin("invoices b", "a.invoiceid = b.id")->where("a.create_time", "between", [$pre_start_time, $pre_end_time])->where("b.status", "Paid")->where("b.delete_time", 0)->where("a.status", "<>", "Cancelled")->where("a.delete_time", 0)->group("date")->select()->toArray();
 		$tomonth_num = count($group_day);
 		$pre_month_num = count($pre_month_group_day);
 		if ($pre_month_num < $tomonth_num) {
@@ -473,7 +473,7 @@ class ReportController extends AdminBaseController
 			$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("default", 1)->find();
 			session(["currency" => $currency]);
 		}
-		$sum = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency["code"])->whereBetweenTime("create_time", $start, $end)->field("sum(amount_in - amount_out) as total ")->find();
+		$sum = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency["code"])->whereBetweenTime("create_time", $start, $end)->fieldRaw("sum(amount_in - amount_out) as total ")->find();
 		return $sum["total"];
 	}
 	private function getEveryMonthTotal($year_start) : array

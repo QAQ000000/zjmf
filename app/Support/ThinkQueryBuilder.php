@@ -27,14 +27,19 @@ class ThinkQueryBuilder
     public function __construct(string $table, ?Builder $query = null)
     {
         $table = trim($table);
+        if ($table === '' && $query !== null) {
+            $this->table = '';
+            $this->query = $query;
+            return;
+        }
         $prefix = DB::connection()->getTablePrefix();
         if (preg_match('/^([^\s]+)\s+(?:as\s+)?([a-zA-Z0-9_]+)$/i', $table, $m)) {
-            $this->table = Str::snake($m[1]);
-            $this->alias = $m[2];
+            $this->table = ThinkQuery\Identifiers::name(Str::snake($m[1]));
+            $this->alias = ThinkQuery\Identifiers::name($m[2]);
             $rawTable = ($prefix !== '' && !str_starts_with($this->table, $prefix)) ? $prefix . $this->table : $this->table;
             $this->query = $query ?? DB::table(DB::raw("`{$rawTable}` as `{$this->alias}`"));
         } else {
-            $this->table = Str::snake($table);
+            $this->table = ThinkQuery\Identifiers::name(Str::snake($table));
             $this->query = $query ?? DB::table($this->table);
         }
     }
@@ -98,6 +103,7 @@ class ThinkQueryBuilder
         } else {
             $aliasName = trim($alias);
         }
+        $aliasName = ThinkQuery\Identifiers::name($aliasName);
         $this->alias = $aliasName;
 
         // 子查询表：from 已经是 DB::raw('(select ...)')，直接补别名，
@@ -293,9 +299,9 @@ class ThinkQueryBuilder
     }
 
     /** @see ThinkQuery\QueryStructure::having() */
-    public function having(string $having): static
+    public function having(string $column, mixed $operator = null, mixed $value = null): static
     {
-        return (new ThinkQuery\QueryStructure($this->queryContext()))->having($having);
+        return (new ThinkQuery\QueryStructure($this->queryContext()))->having($column, $operator, $value);
     }
 
     /** @see ThinkQuery\QueryStructure::distinct() */

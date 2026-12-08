@@ -13,7 +13,8 @@ final class ThinkQueryResponsibilityCompatibilityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertSame('1', getenv('ZJMF_TEST_MYSQL'));
+        $this->assertIsolatedTestDatabase();
         Schema::create('query_responsibilities', static function (Blueprint $table): void {
             $table->integer('id');
             $table->integer('amount');

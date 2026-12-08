@@ -34,7 +34,7 @@ class RbacController extends AdminBaseController
 		$param = $this->request->param();
 		$order = isset($param["order"][0]) ? trim($param["order"]) : "a.id";
 		$sort = isset($param["sort"][0]) ? trim($param["sort"]) : "DESC";
-		$roles = \App\Support\ThinkDbBridge::name("role")->alias("a")->field("a.id,a.name,a.status,a.remark,group_concat(c.user_login) as user_login")->leftJoin("role_user b", "a.id = b.role_id")->leftJoin("user c", "c.id =  b.user_id")->group("a.id")->order($order, $sort)->select()->toArray();
+		$roles = \App\Support\ThinkDbBridge::name("role")->alias("a")->fieldRaw("a.id,a.name,a.status,a.remark,group_concat(c.user_login) as user_login")->leftJoin("role_user b", "a.id = b.role_id")->leftJoin("user c", "c.id =  b.user_id")->group("a.id")->order($order, $sort)->select()->toArray();
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "roles" => $roles]);
 	}
 	/**

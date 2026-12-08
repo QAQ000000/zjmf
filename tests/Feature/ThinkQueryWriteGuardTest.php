@@ -16,8 +16,8 @@ class ThinkQueryWriteGuardTest extends TestCase
     {
         parent::setUp();
 
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('1', getenv('ZJMF_TEST_MYSQL'));
+        $this->assertIsolatedTestDatabase();
 
         Schema::create('query_write_fixture', static function (Blueprint $table): void {
             $table->id();

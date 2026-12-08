@@ -13,7 +13,7 @@ final class CloudTraffic
 	public function updateDcimCloudHostFlow()
 	{
 		$time = CronEffects::time();
-		$hostQuery = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.dcimid", ">", 0)->whereIn("a.domainstatus", "Active,Suspended")->where("a.nextduedate=0 OR a.nextduedate>" . $time);
+		$hostQuery = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.dcimid", ">", 0)->whereIn("a.domainstatus", "Active,Suspended")->whereRaw("a.nextduedate=0 OR a.nextduedate>?", [$time]);
 		HostUpstreamBinding::where($hostQuery, "a", "b", "api_type", "normal");
 		HostUpstreamBinding::where($hostQuery, "a", "b", "type", "dcimcloud");
 		$host_count = $hostQuery->count();
@@ -23,7 +23,7 @@ final class CloudTraffic
 		if ($dcimcloud_hostflow <= 0 || $page_sum < $dcimcloud_hostflow) {
 			$dcimcloud_hostflow = 1;
 		}
-		$hostQuery = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.serverid,a.dcimid,a.regdate,a.domainstatus,a.suspendreason,c.hostname,c.username,c.password,c.secure,c.port,c.accesshash")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.dcimid", ">", 0)->whereIn("a.domainstatus", "Active,Suspended")->where("a.nextduedate=0 OR a.nextduedate>" . $time)->page($dcimcloud_hostflow, $pagelimit);
+		$hostQuery = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.serverid,a.dcimid,a.regdate,a.domainstatus,a.suspendreason,c.hostname,c.username,c.password,c.secure,c.port,c.accesshash")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.dcimid", ">", 0)->whereIn("a.domainstatus", "Active,Suspended")->whereRaw("a.nextduedate=0 OR a.nextduedate>?", [$time])->page($dcimcloud_hostflow, $pagelimit);
 		HostUpstreamBinding::where($hostQuery, "a", "b", "api_type", "normal");
 		HostUpstreamBinding::where($hostQuery, "a", "b", "type", "dcimcloud");
 		$host = $hostQuery->select()->toArray();
@@ -136,7 +136,7 @@ final class CloudTraffic
 		$date = CronEffects::date("Y-m-d");
 		$month = CronEffects::date("Y-m-01");
 		$today = CronEffects::strtotime(CronEffects::date("Y-m-d 00:00:00"));
-		$hostQuery = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcimid,a.domainstatus,a.regdate,a.nextduedate,c.secure,c.hostname,c.username,c.password,c.port,c.accesshash,d.bill_type,d.flow_remind,e.percent,e.send_email")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->leftJoin("dcim_servers d", "a.serverid=d.serverid")->leftJoin("dcim_percent e", "a.id=e.hostid")->where("a.dcimid", ">", 0)->where("a.domainstatus=\"Active\" OR a.domainstatus=\"Suspended\"")->where("a.nextduedate=0 OR a.nextduedate>" . $time);
+		$hostQuery = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcimid,a.domainstatus,a.regdate,a.nextduedate,c.secure,c.hostname,c.username,c.password,c.port,c.accesshash,d.bill_type,d.flow_remind,e.percent,e.send_email")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->leftJoin("dcim_servers d", "a.serverid=d.serverid")->leftJoin("dcim_percent e", "a.id=e.hostid")->where("a.dcimid", ">", 0)->whereRaw("a.domainstatus=\"Active\" OR a.domainstatus=\"Suspended\"")->whereRaw("a.nextduedate=0 OR a.nextduedate>?", [$time]);
 		HostUpstreamBinding::where($hostQuery, "a", "b", "api_type", "normal");
 		HostUpstreamBinding::where($hostQuery, "a", "b", "type", "dcimcloud");
 		$host = $hostQuery->select()->toArray();

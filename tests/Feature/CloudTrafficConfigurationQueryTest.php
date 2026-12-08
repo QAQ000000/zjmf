@@ -97,7 +97,7 @@ final class CloudTrafficConfigurationQueryTest extends TestCase
                 $this->assertStringContainsString('`id` not in (?)', $selections[$size - 1]['query']);
                 $this->assertContains(1, $selections[$size - 1]['bindings']);
             }
-            file_put_contents('/tmp/cloud-traffic-configuration-query-counts.jsonl', json_encode(compact('engine', 'shared', 'size') + ['before' => count($oldConfig), 'after' => count($newConfig)])."\n", FILE_APPEND);
+            file_put_contents(getenv('ZJMF_CLOUD_TRAFFIC_QUERY_LOG') ?: '/tmp/cloud-traffic-configuration-query-counts.jsonl', json_encode(compact('engine', 'shared', 'size') + ['before' => count($oldConfig), 'after' => count($newConfig)])."\n", FILE_APPEND);
         }
     }
 

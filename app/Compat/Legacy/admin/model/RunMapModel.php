@@ -108,7 +108,7 @@ class RunMapModel extends \think\Model
 			$query->where("datetime", "<=", $end_time);
 		};
 		$query_sql = \App\Support\ThinkDbBridge::name("run_croning")->field("unique_tab,datetime")->where($where)->group("datetime,unique_tab")->buildSql();
-		$res = \App\Support\ThinkDbBridge::table($query_sql)->alias("x")->field("count(unique_tab) as sum,datetime")->group("datetime")->order("datetime", "asc")->select()->toArray();
+		$res = \App\Support\ThinkDbBridge::table($query_sql)->alias("x")->fieldRaw("count(unique_tab) as sum,datetime")->group("datetime")->order("datetime", "asc")->select()->toArray();
 		return $res;
 	}
 	public function cronGetCountList($datetime, $status = null)
@@ -120,7 +120,7 @@ class RunMapModel extends \think\Model
 			$query->where("datetime", $datetime);
 		};
 		$query_sql = \App\Support\ThinkDbBridge::name("run_croning")->field("cron_type,unique_tab")->where($where)->group("cron_type,unique_tab")->buildSql();
-		$res = \App\Support\ThinkDbBridge::table($query_sql)->alias("x")->field("count(cron_type) as sum,cron_type")->group("cron_type")->select()->toArray();
+		$res = \App\Support\ThinkDbBridge::table($query_sql)->alias("x")->fieldRaw("count(cron_type) as sum,cron_type")->group("cron_type")->select()->toArray();
 		$res = array_column($res, "sum", "cron_type");
 		return $res;
 	}

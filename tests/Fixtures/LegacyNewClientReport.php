@@ -31,7 +31,7 @@ final class LegacyNewClientReport extends \App\Http\Controllers\Admin\ReportsCon
 
 	private function getNewClientYearsGroup()
 	{
-		$year = \App\Support\ThinkDbBridge::name("clients")->where("status", 1)->order("create_time asc")->value("FROM_UNIXTIME(create_time,'%Y') as year");
+		$year = \App\Support\ThinkDbBridge::name("clients")->where("status", 1)->order("create_time asc")->fieldRaw("FROM_UNIXTIME(create_time,'%Y') as year")->value('year');
 		$years_arr = [];
 		$now_year = date("Y");
 		if (!$year) {

@@ -1095,7 +1095,7 @@ class AgentController extends GetUserController
 				$query->whereBetweenTime("create_time", $start, $end);
 			}
 		};
-		$sum = \App\Support\ThinkDbBridge::name("accounts")->where($where)->field("sum(amount_in - amount_out) as total ")->find();
+		$sum = \App\Support\ThinkDbBridge::name("accounts")->where($where)->fieldRaw("sum(amount_in - amount_out) as total ")->find();
 		$total += $sum["total"];
 		if (!empty($ids[0])) {
 			$apply = \App\Support\ThinkDbBridge::name("credit")->alias("a")->where(function (\think\db\Query $query) use($start, $end) {
@@ -1363,7 +1363,7 @@ class AgentController extends GetUserController
 				->where("b.zjmf_api_id", $id)->whereIn("b.upstream_pid", $pids);
 			$count = $hostQuery()->distinct(true)->count("a.id");
 			$rows = $hostQuery()->leftJoin("invoices e", "d.invoice_id=e.id")
-				->field("a.id,b.name,a.dedicatedip,MAX(e.paid_time) as paid_time,a.nextduedate,a.billingcycle,a.billingcycle as billingcycle_zh,b.upstream_pid,
+				->fieldRaw("a.id,b.name,a.dedicatedip,MAX(e.paid_time) as paid_time,a.nextduedate,a.billingcycle,a.billingcycle as billingcycle_zh,b.upstream_pid,
             a.amount,a.amount as cost,a.amount as profit,a.notes,b.upstream_price_value,b.upstream_price_type")->withAttr("billingcycle_zh", function ($value) {
 				return config("billing_cycle")[$value];
 			})->withAttr("cost", function ($value, $data) use($percent) {

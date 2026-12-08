@@ -73,7 +73,7 @@ final class NewClientStatistics
     private function years(): array
     {
         $year = ThinkDbBridge::name('clients')->where('status', 1)->order('create_time asc')
-            ->value("FROM_UNIXTIME(create_time,'%Y') as year");
+            ->fieldRaw("FROM_UNIXTIME(create_time,'%Y') as year")->value('year');
         $years = [];
         $nowYear = date('Y');
         if (!$year) {

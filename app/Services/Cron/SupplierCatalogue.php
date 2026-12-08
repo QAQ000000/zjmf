@@ -154,7 +154,7 @@ final class SupplierCatalogue
 	public function updateUpstreamBw()
 	{
 		return null;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.dcimid,b.zjmf_api_id")->leftJoin("products b", "a.productid=b.id")->whereIn("b.api_type", "zjmf_api")->where("a.dcimid", ">", 0)->where("a.domainstatus", "Active")->where("a.nextduedate=0 OR a.nextduedate>" . CronEffects::time())->select()->toArray();
+		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.dcimid,b.zjmf_api_id")->leftJoin("products b", "a.productid=b.id")->whereIn("b.api_type", "zjmf_api")->where("a.dcimid", ">", 0)->where("a.domainstatus", "Active")->whereRaw("a.nextduedate=0 OR a.nextduedate>?", [CronEffects::time()])->select()->toArray();
 		if (empty($host)) {
 			return null;
 		}

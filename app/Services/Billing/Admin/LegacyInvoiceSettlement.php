@@ -75,7 +75,7 @@ final class LegacyInvoiceSettlement
 		if ($this->context->get_product_condition($id) == "payment") {
 			$Host = new \app\common\logic\Host();
 			$Host->is_admin = true;
-			$res = db("host")->field("id,")->where("id", $id)->find();
+			$res = db("host")->field("id")->where("id", $id)->find();
 			if ($res == "Suspended") {
 				$result = $Host->unsuspend($id);
 				$logic_run_map = new \app\common\logic\RunMap();

@@ -620,9 +620,9 @@ class PromoCodeController extends AdminBaseController
 		$now = time();
 		if ($type == "all") {
 		} elseif ($type == "expired") {
-			$db = $db->where("(expiration_time>0 AND expiration_time<{$now}) OR (max_times>0 && used>=max_times)");
+			$db = $db->whereRaw("(expiration_time>0 AND expiration_time<?) OR (max_times>0 && used>=max_times)", [$now]);
 		} else {
-			$db = $db->where("(expiration_time=0 OR expiration_time>{$now}) AND (max_times=0 || used<max_times)");
+			$db = $db->whereRaw("(expiration_time=0 OR expiration_time>?) AND (max_times=0 || used<max_times)", [$now]);
 		}
 		$data = $db->order("id", "DESC")->select()->toArray();
 		foreach ($data as $k => $v) {

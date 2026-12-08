@@ -1,6 +1,6 @@
 # ThinkPHP 查询兼容接口
 
-本文记录 Laravel 迁移项目当前的查询契约，核对日期为 2026-12-05。旧调用入口仍为 `think\Db`、`think\db\Query`、`think\Model` 和 `App\Support\ThinkQueryBuilder`，实际 SQL 构造、绑定和执行继续使用 Laravel Query Builder。本轮拆分只移动职责，不补齐完整 ThinkPHP ORM，也不改变既有查询语义。
+本文记录 Laravel 迁移项目当前的查询契约，核对日期为 2026-12-08。旧调用入口仍为 `think\Db`、`think\db\Query`、`think\Model` 和 `App\Support\ThinkQueryBuilder`，实际 SQL 构造、绑定和执行继续使用 Laravel Query Builder。兼容层不补齐完整 ThinkPHP ORM。2026-12-08 起普通字段/条件接口拒绝隐式 SQL，原始表达式调用须显式迁移，见下文。
 
 ## 实现与入口
 
@@ -26,7 +26,7 @@
 | --- | --- |
 | `where('id', 7)` | 等值条件，值由 Laravel 绑定 |
 | `where('deleted_at', null)` | 显式 null 等值，转换为 null 条件 |
-| `where('id > 7')` | 单参数字符串作为原始 SQL；与上一行的参数个数不同 |
+| `where('id > 7')` | 拒绝并抛 `InvalidArgumentException`，改用 `where('id', '>', 7)` 或 `whereRaw('id > ?', [7])` |
 | `where(['uid' => 7, 'status' => ['neq', 'Closed']])` | 关联数组各项按外层 AND 连接 |
 | `where([['uid', '=', 7], ['status', '<>', 'Closed']])` | tuple 数组；每项需 2–4 个元素 |
 | `where([['uid', '=', 7, 'OR'], ...])` | 第四项仅验证为 AND/OR；外层仍按调用的 `where` / `whereOr` 语义连接 |
@@ -40,7 +40,7 @@
 
 支持的旧操作符包括 `eq`、`neq/ne`、`gt`、`egt/gte`、`lt`、`elt/lte`、`in/not in/notin`、`between/not between/notbetween`、`null/not null/notnull`、`like/not like/notlike`。未列出的操作符按现有实现交给 Laravel；这不是接受任意 SQL 的接口承诺。`whereIn` / `whereNotIn` 接收数组、逗号字符串或 null，空串/null 变为空数组；经一般 `where` 的 `in` 分支对字符串使用逗号切分，边界不要与专用方法混同。
 
-`whereRaw`、带绑定数组的原始 `where` 将命名参数转换为位置参数；缺少的命名键绑定 null。字段名、原始条件、排序表达式和 `having` 不会因为值绑定而变成安全的标识符：动态输入应先由调用方限定字段/方向，不要把用户输入拼入原始 SQL。
+只有 `whereRaw` 将命名参数转换为位置参数；缺少的命名键绑定 null。`where(sql, bindings)` 的隐式原始 SQL 重载已经移除。同字段多比较 tuple 重载保留。普通列名（含限定列名和反引号引用）通过 `Identifiers` 白名单校验，非法字段抛异常；字段竖线的每个成员也要通过校验。`where([])`、`where('')` 仍为空操作。动态字段还须由调用方做业务白名单，标识符合法不等于允许用户读取该字段。
 
 空字符串与 null 不互换；`0`、`'0'`、`false` 的比较值保持传入类型后交给 Laravel/数据库。应用的空字符串中间件约定见 [AGENTS.md](../../AGENTS.md)。数据库的类型转换/排序规则由所选连接决定。
 
@@ -50,11 +50,11 @@
 
 `whereBetweenTime(field, start, end)` 以时间戳或 `strtotime` 解析，省略 end 时是 `start + 86399`。`whereTime(field, [start,end])` 等价于 between；`between/not between` 少于两个边界时不添加条件。`whereTime(field, 'today')` 是 `field > 当日零点`，不是自动补全到当日末尾的范围。`today/d`、`yesterday`、`week/w`、`month/m`、`year/y` 按 PHP 当前时区归一化；无法解析的时间在 `normalizeTimeBound` 中变为 0。
 
-`field(true|'*'|'')` 选全部列；字符串投影按旧格式拆分/引用简单字段，含函数的表达式交给 `selectRaw`。数组可使用 `['a.id' => 'host_id']` 别名；`field(field, true)` 尝试读取表结构排除列，无法读取或无保留列时退回 `*`。`fieldRaw(sql, bindings)` 保留显式绑定。投影方法会修改当前 Builder。
+`field(true|'*'|'')` 选全部列；普通投影只接受列名、`table.*`、可选别名与列名列表。数组可使用 `['a.id' => 'host_id']` 别名，键和值均校验。表达式须使用 `fieldRaw(sql, bindings)`；不再因为包含括号就执行 `selectRaw`。`field(field, true)` 校验排除列后读取表结构，没有保留列会抛异常，不再回退到全部列。投影方法会修改当前 Builder。
 
 `join` / `leftJoin` / `rightJoin` 支持表别名和 `__TABLE__` token；简单比较的右侧是限定列名时使用列 ON 比较，字面值使用绑定；不匹配该语法的片段作为原始 ON SQL。表前缀由兼容层归一化，详细模式见 `QueryStructure`，不要将复杂用户表达式当作连接字段传入。
 
-`order(null|'')` 不增加排序。`order` 只接受简单字段/限定字段及 asc/desc，支持逗号串和数组；不匹配的片段被忽略。表达式明确使用 `orderRaw`。`orderField` 用绑定参数构造 `FIELD(column, ...)`，空值列表不排序；MySQL `FIELD` 不属于可移植 SQL。`group` / `having` 是原始 SQL 表达式，不自动推断聚合字段。
+`order(null|'')` 不增加排序。`order` 只接受简单字段/限定字段及 asc/desc，支持逗号串和数组；不匹配的片段被忽略。表达式明确使用 `orderRaw`。`orderField` 用绑定参数构造 `FIELD(column, ...)`，空值列表不排序；MySQL `FIELD` 不属于可移植 SQL。`group` 只接受列名列表；`having(column, operator, value)` 使用列名校验与值绑定。聚合函数放在 `fieldRaw`，再按聚合别名筛选；复杂条件使用显式 `havingRaw`，表达式分组使用显式 `groupByRaw`。
 
 ## 分页与 UNION
 
@@ -84,16 +84,16 @@
 | `select()` | `ThinkCollection`；每行数组，`withAttr` 生效 |
 | `cursor()` | 惰性 `Generator`，逐行数组，`withAttr` 生效；不会预装载全集 |
 | `withAttr(name, callback)` | 按注册顺序设置字段；callback 接收当前字段值及当前行，前一个 callback 的变更可被后一个观察；缺列初值为 null |
-| `value(field, default)` | 标量；null/缺失回退 default，0/空串不回退；函数/限定字段使用原表达式投影；不应用 `withAttr` |
+| `value(field, default)` | 标量；null/缺失回退 default，0/空串不回退；限定字段安全引用；函数须先用 fieldRaw 投影到别名；不应用 `withAttr` |
 | `column(field, key?)` | 数组；不应用 `withAttr`，具体分支见下文 |
 | `count(field)` | int；分组查询使用 Laravel 分页计数，在 SQL 中计算组数 |
 | `sum` / `min` / `max` / `avg` | 委托 Laravel 聚合及原字段包装；不格式化成资金小数字符串 |
 
-`withAttr` 重复注册同一字段会替换 callback，保留 PHP 数组键原顺序。`fetchSql(true)->find()` 返回 `['sql' => SQL]`，`select()` 返回含 `?` 的 SQL 字符串，均不执行查询；`cursor()` 没有 fetchSql 特例，仍执行查询。与此相对，`buildSql()` 内联绑定值并加外层括号，用于旧派生表拼接；它不是 SQL+bindings 对象。现有字符串内联使用旧转义/替换规则，应优先使用 Builder 的绑定 API 编写新查询。
+`withAttr` 重复注册同一字段会替换 callback，保留 PHP 数组键原顺序。`fetchSql(true)->find()` 返回 `['sql' => SQL]`，`select()` 返回含 `?` 的 SQL 字符串，均不执行查询；`cursor()` 没有 fetchSql 特例，仍执行查询。与此相对，`buildSql()` 内联绑定值并加外层括号，用于旧派生表拼接；它不是 SQL+bindings 对象。内联复用 Laravel `toRawSql()`，由连接按 MySQL 当前 SQL mode 转义并识别字符串字面量里的问号。新查询仍优先直接传 Builder 保留绑定。
 
 `column` 的旧分支不是同一个 `pluck` 重载：
 
-- 函数表达式：投影后返回该表达式值的列表；该分支不使用 key。
+- 函数表达式字符串被拒绝：先用 `fieldRaw` 投影到显式别名，再调用 `column`。
 - 逗号字符串且给 key：返回以结果行 key 列为键的整行数组；key 要在投影中存在。
 - 逗号字符串正好两列且未给 key：以第一列值为键、第二列值为值；多于两列返回行列表。
 - 单个限定字段且未给 key：投影并按列名取列表；其余使用 Laravel `pluck(field, key)`。重复键按底层 pluck/数组赋值规则覆盖。
@@ -114,6 +114,8 @@
 
 ## 验证定位
 
+- [ThinkQuerySqlBoundaryTest](../../tests/Feature/ThinkQuerySqlBoundaryTest.php)：真实 MySQL 下拒绝隐式 SQL、反引号逃逸，核对无 SQL 执行及合法绑定。
+- [ThinkQueryCallsiteContractTest](../../tests/Feature/ThinkQueryCallsiteContractTest.php)：AST 扫描 app 的字面量字段、单字符串及插值/拼接条件，防止新增旧契约调用。
 - [QueryCompatibilityTest](../../tests/Feature/QueryCompatibilityTest.php)：显式 null、原始 where、OR 参与者及同字段多比较。
 - [UnionQueryCompatibilityTest](../../tests/Feature/UnionQueryCompatibilityTest.php)：绑定、切表、UNION 类型、排序和分页。
 - [ThinkQueryGroupingTest](../../tests/Feature/ThinkQueryGroupingTest.php)：分组 SQL 计数及严格 MySQL 条件测试。

@@ -185,7 +185,7 @@ trait TicketWrites
 		$host_obj = new \app\common\logic\Host();
 		$host_obj->createTicket($data["host_id"], $r);
 		if ($r) {
-			$ticket_deliver = \App\Support\ThinkDbBridge::name("ticket_deliver")->alias("a")->leftJoin("ticket_deliver_products b", "b.tdid = a.id")->leftJoin("ticket_deliver_department c", "c.tdid=b.tdid")->leftJoin("ticket d", "d.dptid=c.dptid")->leftJoin("host e", "e.id=d.host_id")->leftJoin("products f", "f.id=e.productid")->leftJoin("ticket_department_upstream g", "g.dptid=c.dptid AND f.zjmf_api_id=g.api_id")->field("a.is_open_auto_reply,a.bz,a.id")->where("e.productid=b.pid")->where("d.id", $r)->find();
+			$ticket_deliver = \App\Support\ThinkDbBridge::name("ticket_deliver")->alias("a")->leftJoin("ticket_deliver_products b", "b.tdid = a.id")->leftJoin("ticket_deliver_department c", "c.tdid=b.tdid")->leftJoin("ticket d", "d.dptid=c.dptid")->leftJoin("host e", "e.id=d.host_id")->leftJoin("products f", "f.id=e.productid")->leftJoin("ticket_department_upstream g", "g.dptid=c.dptid AND f.zjmf_api_id=g.api_id")->field("a.is_open_auto_reply,a.bz,a.id")->whereRaw("e.productid=b.pid")->where("d.id", $r)->find();
 			$td = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $this->request->dptid)->find();
 			if (!empty($ticket_deliver["id"])) {
 				$td["is_open_auto_reply"] = $ticket_deliver["is_open_auto_reply"];

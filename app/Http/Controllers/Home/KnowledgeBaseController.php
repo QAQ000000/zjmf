@@ -35,8 +35,8 @@ class KnowledgeBaseController extends CommonController
 	public function index()
 	{
 		$data = $this->request->param();
-		$categories = \App\Support\ThinkDbBridge::name("knowledge_base_links")->alias("kbl")->field("kbc.id,name,description,count(kbl.category_id) as num")->leftJoin("knowledge_base_cats kbc", "kbl.category_id = kbc.id")->where("")->where("hidden", 0)->group("kbl.category_id")->select();
-		$tags = \App\Support\ThinkDbBridge::name("knowledge_base_tags")->field("tag,count(tag) as num")->group("tag")->select();
+		$categories = \App\Support\ThinkDbBridge::name("knowledge_base_links")->alias("kbl")->fieldRaw("kbc.id,name,description,count(kbl.category_id) as num")->leftJoin("knowledge_base_cats kbc", "kbl.category_id = kbc.id")->where("")->where("hidden", 0)->group("kbl.category_id")->select();
+		$tags = \App\Support\ThinkDbBridge::name("knowledge_base_tags")->fieldRaw("tag,count(tag) as num")->group("tag")->select();
 		foreach ($tags as $key => $tag) {
 			$tags[$key] = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;

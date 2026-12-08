@@ -39,7 +39,7 @@ final class TicketTasksBeforeAutoReplyConfig
 	{
 		$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("is_auto_reply", 0)->select()->toArray();
 		foreach ($ticket as $key => $value) {
-			$ticket_deliver = \App\Support\ThinkDbBridge::name("ticket_deliver")->alias("a")->leftJoin("ticket_deliver_products b", "b.tdid = a.id")->leftJoin("ticket_deliver_department c", "c.tdid=b.tdid")->leftJoin("ticket d", "d.dptid=c.dptid")->leftJoin("host e", "e.id=d.host_id")->leftJoin("products f", "f.id=e.productid")->leftJoin("ticket_department_upstream g", "g.dptid=c.dptid AND f.zjmf_api_id=g.api_id")->field("a.is_open_auto_reply,a.bz,a.id")->where("e.productid=b.pid")->where("d.id", $value["id"])->find();
+			$ticket_deliver = \App\Support\ThinkDbBridge::name("ticket_deliver")->alias("a")->leftJoin("ticket_deliver_products b", "b.tdid = a.id")->leftJoin("ticket_deliver_department c", "c.tdid=b.tdid")->leftJoin("ticket d", "d.dptid=c.dptid")->leftJoin("host e", "e.id=d.host_id")->leftJoin("products f", "f.id=e.productid")->leftJoin("ticket_department_upstream g", "g.dptid=c.dptid AND f.zjmf_api_id=g.api_id")->field("a.is_open_auto_reply,a.bz,a.id")->whereRaw("e.productid=b.pid")->where("d.id", $value["id"])->find();
 			$td = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $value["dptid"])->find();
 			if (!empty($ticket_deliver["id"])) {
 				$td["is_open_auto_reply"] = $ticket_deliver["is_open_auto_reply"];

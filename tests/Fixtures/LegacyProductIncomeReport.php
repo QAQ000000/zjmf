@@ -26,7 +26,7 @@ final class LegacyProductIncomeReport extends \App\Http\Controllers\Admin\Report
 						$new_order_num = 0;
 						$renew_order_amount = 0;
 						$renew_order_num = 0;
-						$new_order = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("invoice_items im", "im.rel_id = h.id")->leftJoin("invoices i", "im.invoice_id = i.id")->whereIn("i.status", ["Paid", "Refunded"])->where("i.type", "product")->where("h.productid", $p_item["id"])->where("i.paid_time", "between", [$start_time, $end_time])->field("sum(im.amount) as amount,count(distinct h.id) as num,group_concat(distinct i.id) as ids ")->find();
+						$new_order = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("invoice_items im", "im.rel_id = h.id")->leftJoin("invoices i", "im.invoice_id = i.id")->whereIn("i.status", ["Paid", "Refunded"])->where("i.type", "product")->where("h.productid", $p_item["id"])->where("i.paid_time", "between", [$start_time, $end_time])->fieldRaw("sum(im.amount) as amount,count(distinct h.id) as num,group_concat(distinct i.id) as ids ")->find();
 						$new_order_amount = $new_order["amount"];
 						$new_order_num = $new_order["num"];
 						if ($new_order["ids"]) {
@@ -36,7 +36,7 @@ final class LegacyProductIncomeReport extends \App\Http\Controllers\Admin\Report
 							$new_order_refund = bcsub($new_order_refund, $credit_refund);
 							$new_order_amount = bcsub($new_order_amount, $new_order_refund, 2);
 						}
-						$renew = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("invoice_items im", "im.rel_id = h.id")->leftJoin("invoices i", "im.invoice_id = i.id")->leftJoin("products p", "p.id = h.productid")->where("i.status", "Paid")->where("i.type", "renew")->where("im.type", "renew")->where("p.id", $p_item["id"])->whereBetweenTime("paid_time", $start_time, $end_time)->field("count( distinct im.id) as num,group_concat( distinct i.id) as ids ")->find();
+						$renew = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("invoice_items im", "im.rel_id = h.id")->leftJoin("invoices i", "im.invoice_id = i.id")->leftJoin("products p", "p.id = h.productid")->where("i.status", "Paid")->where("i.type", "renew")->where("im.type", "renew")->where("p.id", $p_item["id"])->whereBetweenTime("paid_time", $start_time, $end_time)->fieldRaw("count( distinct im.id) as num,group_concat( distinct i.id) as ids ")->find();
 						$ids = array_unique(explode(",", $renew["ids"]));
 						$renew_order_amount = \App\Support\ThinkDbBridge::name("invoices")->where("id", "in", $ids)->sum("subtotal");
 						$renew_order_num = $renew["num"];
@@ -58,7 +58,7 @@ final class LegacyProductIncomeReport extends \App\Http\Controllers\Admin\Report
 				$item["products"] = $products;
 			}
 		}
-		$year = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("invoices i", "i.id = o.invoiceid")->where("i.status", "Paid")->where("i.delete_time", 0)->order("i.create_time", "asc")->group("year")->value("FROM_UNIXTIME(i.create_time,'%Y') as year");
+		$year = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("invoices i", "i.id = o.invoiceid")->where("i.status", "Paid")->where("i.delete_time", 0)->order("i.create_time", "asc")->group("year")->fieldRaw("FROM_UNIXTIME(i.create_time,'%Y') as year")->value('year');
 		$years = [];
 		$now_year = date("Y");
 		if ($year) {

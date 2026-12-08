@@ -199,13 +199,13 @@ class GetUserController extends AdminBaseController
 		if (empty($wheres[0]) || empty($start_time)) {
 			$wheres = [];
 		}
-		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("orders o", "i.id=o.invoiceid")->join("clients c", "i.uid=c.id")->field("i.id as invoiceid")->where("i.status", "=", "Paid")->where("o.delete_time", 0)->where($wheres)->where("c.sale_id", $uid)->where("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->select()->toArray();
+		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("orders o", "i.id=o.invoiceid")->join("clients c", "i.uid=c.id")->field("i.id as invoiceid")->where("i.status", "=", "Paid")->where("o.delete_time", 0)->where($wheres)->where("c.sale_id", $uid)->whereRaw("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->select()->toArray();
 		$wheres1 = $this->getTimes($time, "paid_time", $start_time);
 		if (empty($wheres1[0]) || empty($start_time)) {
 			$wheres1 = [];
 		}
-		$rowsun = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("orders o", "i.id=o.invoiceid")->join("clients c", "i.uid=c.id")->field("i.id as invoiceid")->where("i.status", "=", "Unpaid")->where("o.delete_time", 0)->where($wheres1)->where("c.sale_id", $uid)->where("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->select()->toArray();
-		$rowsm = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("orders o", "i.id=o.invoiceid")->join("clients c", "i.uid=c.id")->field("i.id as invoiceid")->where("o.delete_time", 0)->where($wheres1)->where("c.sale_id", $uid)->where("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->select()->toArray();
+		$rowsun = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("orders o", "i.id=o.invoiceid")->join("clients c", "i.uid=c.id")->field("i.id as invoiceid")->where("i.status", "=", "Unpaid")->where("o.delete_time", 0)->where($wheres1)->where("c.sale_id", $uid)->whereRaw("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->select()->toArray();
+		$rowsm = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("orders o", "i.id=o.invoiceid")->join("clients c", "i.uid=c.id")->field("i.id as invoiceid")->where("o.delete_time", 0)->where($wheres1)->where("c.sale_id", $uid)->whereRaw("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->select()->toArray();
 		$wheres2 = $this->getTimes($time, "paid_time", $start_time);
 		if (empty($wheres2[0]) || empty($start_time)) {
 			$wheres2 = [];
@@ -237,7 +237,7 @@ class GetUserController extends AdminBaseController
 		$paidInvoices = static fn () => ThinkDbBridge::name("invoices")->alias("i")
 			->join("clients c", "i.uid=c.id")->where("i.status", "Paid")->where($paidTime)
 			->where("i.delete_time", 0)->where("c.sale_id", $uid)
-			->where("(i.use_credit_limit = 0 OR (i.use_credit_limit = 1 AND i.invoice_id > 0))");
+			->whereRaw("(i.use_credit_limit = 0 OR (i.use_credit_limit = 1 AND i.invoice_id > 0))");
 
 		$items = $paidInvoices()->join("invoice_items ii", "ii.invoice_id=i.id")
 			->join("host h", "h.id=ii.rel_id")->field("ii.amount")->select();
@@ -246,7 +246,7 @@ class GetUserController extends AdminBaseController
 			$sum = bcadd($sum, $item["amount"], 2);
 		}
 		$refunds = $paidInvoices()->join("accounts a", "a.invoice_id=i.id")
-			->field("sum(a.amount_out) as amount_out")->where("a.refund", ">", 0)
+			->fieldRaw("sum(a.amount_out) as amount_out")->where("a.refund", ">", 0)
 			->group("i.id")->select();
 		foreach ($refunds as $refund) {
 			$sum = bcsub($sum, $refund["amount_out"], 2);
@@ -305,7 +305,7 @@ class GetUserController extends AdminBaseController
 	{
 		$where[] = ["i.paid_time", ">=", strtotime(date("Y-m", time()))];
 		$where[] = ["i.paid_time", "<", strtotime(date("Y-m", time()) . "+1 month")];
-		$rows1 = \App\Support\ThinkDbBridge::name("invoice_items")->alias("in")->join("host h", "h.id=in.rel_id")->join("products p", "p.id=h.productid")->leftJoin("sale_products sp", "p.id=sp.pid")->leftJoin("sales_product_groups spg", "spg.id=sp.gid")->join("invoices i", "i.id=in.invoice_id")->join("clients c", "i.uid=c.id")->join("currencies cu", "cu.id = c.currency")->field("i.uid,h.id as hostid,in.id,in.invoice_id,in.amount,spg.bates,p.name,c.username,c.companyname,in.type,spg.is_renew,spg.updategrade,cu.suffix,h.domain,h.dedicatedip")->where("i.status", "=", "Paid")->where("c.sale_id", $uid)->where($where)->where("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->select()->toArray();
+		$rows1 = \App\Support\ThinkDbBridge::name("invoice_items")->alias("in")->join("host h", "h.id=in.rel_id")->join("products p", "p.id=h.productid")->leftJoin("sale_products sp", "p.id=sp.pid")->leftJoin("sales_product_groups spg", "spg.id=sp.gid")->join("invoices i", "i.id=in.invoice_id")->join("clients c", "i.uid=c.id")->join("currencies cu", "cu.id = c.currency")->field("i.uid,h.id as hostid,in.id,in.invoice_id,in.amount,spg.bates,p.name,c.username,c.companyname,in.type,spg.is_renew,spg.updategrade,cu.suffix,h.domain,h.dedicatedip")->where("i.status", "=", "Paid")->where("c.sale_id", $uid)->where($where)->whereRaw("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->select()->toArray();
 		$rows1 = array_values($rows1);
 		$sum = 0;
 		$sum1 = 0;

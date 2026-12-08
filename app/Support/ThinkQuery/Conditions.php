@@ -41,23 +41,12 @@ final class Conditions
                 }
                 return $this->context->wrapper;
             }
-            if (is_array($op) && $condition === null) {
-                $sql = $field;
-                $bindings = [];
-                if (array_is_list($op)) {
-                    $bindings = $op;
-                } else {
-                    $sql = preg_replace_callback('/:([a-zA-Z0-9_]+)/', static function ($m) use ($op, &$bindings) {
-                        $bindings[] = $op[$m[1]] ?? null;
-                        return '?';
-                    }, $sql);
-                }
-                $this->context->query()->whereRaw($sql, $bindings);
-                return $this->context->wrapper;
+            if (is_array($op)) {
+                throw new InvalidArgumentException('Expected comparison tuples; use whereRaw() for SQL bindings.');
             }
             if ($op === null && $condition === null) {
                 if ($argumentCount === 1) {
-                    $this->context->query()->whereRaw($field);
+                    throw new InvalidArgumentException('A string WHERE requires a value; use whereRaw() for SQL.');
                 } else {
                     $this->context->applyWhere($field, '=', null);
                 }
@@ -130,6 +119,7 @@ final class Conditions
             if (!is_string($column) || trim($column) === '' || !is_string($operator)) {
                 throw new InvalidArgumentException('Invalid WHERE column or operator.');
             }
+            foreach (explode('|', $column) as $part) Identifiers::column($part);
             $normalized[] = [$column, $operator, $value];
         }
 
@@ -137,8 +127,9 @@ final class Conditions
     }
     public function applyWhere(string $col, string $op, mixed $val, string $boolean = 'and'): void
     {
+        $boolean = Identifiers::boolean($boolean);
         if (str_contains($col, '|')) {
-            $cols = array_filter(array_map('trim', explode('|', $col)));
+            $cols = array_map(Identifiers::column(...), explode('|', $col));
             $method = $boolean === 'or' ? 'orWhere' : 'where';
             $this->context->query()->{$method}(function (Builder $sub) use ($cols, $op, $val) {
                 $wrapper = $this->context->newQuery($sub);
@@ -183,14 +174,14 @@ final class Conditions
     {
         $values ??= [];
         $vals = is_array($values) ? $values : ($values === '' ? [] : explode(',', $values));
-        $this->context->query()->whereIn($this->context->wrapCol($field), $vals, $boolean);
+        $this->context->query()->whereIn($this->context->wrapCol($field), $vals, Identifiers::boolean($boolean));
         return $this->context->wrapper;
     }
     public function whereNotIn(string $field, array|string|null $values, string $boolean = 'and'): ThinkQueryBuilder
     {
         $values ??= [];
         $vals = is_array($values) ? $values : ($values === '' ? [] : explode(',', $values));
-        $this->context->query()->whereNotIn($this->context->wrapCol($field), $vals, $boolean);
+        $this->context->query()->whereNotIn($this->context->wrapCol($field), $vals, Identifiers::boolean($boolean));
         return $this->context->wrapper;
     }
     public function whereLike(string $field, mixed $value, string $boolean = 'and'): ThinkQueryBuilder
@@ -205,12 +196,12 @@ final class Conditions
     }
     public function whereNull(string $field, string $boolean = 'and'): ThinkQueryBuilder
     {
-        $this->context->query()->whereNull($this->context->wrapCol($field), $boolean);
+        $this->context->query()->whereNull($this->context->wrapCol($field), Identifiers::boolean($boolean));
         return $this->context->wrapper;
     }
     public function whereNotNull(string $field, string $boolean = 'and'): ThinkQueryBuilder
     {
-        $this->context->query()->whereNotNull($this->context->wrapCol($field), $boolean);
+        $this->context->query()->whereNotNull($this->context->wrapCol($field), Identifiers::boolean($boolean));
         return $this->context->wrapper;
     }
     public function whereRaw(string $sql, array $bind = [], string $boolean = 'and'): ThinkQueryBuilder
@@ -229,7 +220,7 @@ final class Conditions
     public function whereBetween(string $field, array|string $values, string $boolean = 'and'): ThinkQueryBuilder
     {
         $vals = is_array($values) ? $values : explode(',', $values);
-        $this->context->query()->whereBetween($this->context->wrapCol($field), $vals, $boolean);
+        $this->context->query()->whereBetween($this->context->wrapCol($field), $vals, Identifiers::boolean($boolean));
         return $this->context->wrapper;
     }
 }

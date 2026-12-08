@@ -18,8 +18,8 @@ class UnionQueryCompatibilityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('1', getenv('ZJMF_TEST_MYSQL'));
+        $this->assertIsolatedTestDatabase();
         $this->originalPrefix = DB::connection()->getTablePrefix();
         DB::connection()->setTablePrefix('compat_');
         Schema::create('union_rows', function (Blueprint $table) {

@@ -148,7 +148,7 @@ final class GlobalSearch
         } else {
             $param = $flag;
         }
-        $datacl = \App\Support\ThinkDbBridge::name("clients")->field("c.id,c.id as url,c.email as values1,c.username as values2,c.email as values3,c.status")->alias("c")->leftJoin("certifi_log cl", "cl.uid=c.id")->where("cl.status=2")->where(function (\think\db\Query $query) use($param, $value) {
+        $datacl = \App\Support\ThinkDbBridge::name("clients")->field("c.id,c.id as url,c.email as values1,c.username as values2,c.email as values3,c.status")->alias("c")->leftJoin("certifi_log cl", "cl.uid=c.id")->whereRaw("cl.status=2")->where(function (\think\db\Query $query) use($param, $value) {
             foreach ($param as $v) {
                 $query->whereOr($v, "like", "%{$value}%");
             }

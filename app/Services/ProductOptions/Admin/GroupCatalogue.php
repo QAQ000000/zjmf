@@ -45,7 +45,7 @@ final class GroupCatalogue
         if (isset($param["type"]) && $param["type"] > 0 && $param["type"] < 4) {
             $where[] = ["pg.type", "=", \intval($param["type"])];
         }
-        $result = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pg.name as pg_name,p.name as p_name,p.id as p_id,CONCAT(pg.name,\"：\",p.name) as link,pg.type")->leftJoin("product_groups pg", "p.gid = pg.id")->where($where)->select();
+        $result = \App\Support\ThinkDbBridge::name("products")->alias("p")->fieldRaw("pg.name as pg_name,p.name as p_name,p.id as p_id,CONCAT(pg.name,\"：\",p.name) as link,pg.type")->leftJoin("product_groups pg", "p.gid = pg.id")->where($where)->select();
         return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "products" => $result];
     }
 
@@ -63,7 +63,7 @@ final class GroupCatalogue
                 return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
             }, $groups ?: []);
             $pids = \App\Support\ThinkDbBridge::name("product_config_links")->field("pid")->where("gid", $gid)->select();
-            $prolink = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pg.name as pg_name,p.name as p_name,p.id as p_id,CONCAT(pg.name,\"：\",p.name) as link,pg.type")->leftJoin("product_groups pg", "p.gid = pg.id")->where($where)->select();
+            $prolink = \App\Support\ThinkDbBridge::name("products")->alias("p")->fieldRaw("pg.name as pg_name,p.name as p_name,p.id as p_id,CONCAT(pg.name,\"：\",p.name) as link,pg.type")->leftJoin("product_groups pg", "p.gid = pg.id")->where($where)->select();
             $options = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->where("linkage_pid", 0)->where("linkage_top_pid", 0)->select();
             return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "group" => $groupsfilter, "pid" => $pids, "product" => $prolink, "options" => $options, "edition" => getEdition()];
         }
@@ -72,7 +72,7 @@ final class GroupCatalogue
 
     public function duplicateGroups()
     {
-        $result = \App\Support\ThinkDbBridge::name("product_config_groups")->alias("pcg")->field("id,name,description,CONCAT(name,\"--\",description) as links")->where("global", 1)->select();
+        $result = \App\Support\ThinkDbBridge::name("product_config_groups")->alias("pcg")->fieldRaw("id,name,description,CONCAT(name,\"--\",description) as links")->where("global", 1)->select();
         if ($result) {
             return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "groups" => $result];
         }
@@ -82,7 +82,7 @@ final class GroupCatalogue
     public function configOptionsCheckOs()
     {
         $microtime = microtime(true);
-        $products = \App\Support\ThinkDbBridge::name("products")->alias("a")->leftJoin("servers s", "s.gid=a.server_group")->leftJoin("product_config_links b", "a.id=b.pid")->leftJoin("shd_product_config_options c", "b.gid=c.gid")->field("a.id as pid,a.name,s.server_type as type")->where("(s.server_type='dcimcloud' OR s.server_type='dcim') AND s.gid>0 AND a.server_group>0 AND c.option_type=5 AND (a.api_type='normal' OR a.api_type='')")->order("a.id", "desc")->select()->toArray();
+        $products = \App\Support\ThinkDbBridge::name("products")->alias("a")->leftJoin("servers s", "s.gid=a.server_group")->leftJoin("product_config_links b", "a.id=b.pid")->leftJoin("shd_product_config_options c", "b.gid=c.gid")->field("a.id as pid,a.name,s.server_type as type")->whereRaw("(s.server_type='dcimcloud' OR s.server_type='dcim') AND s.gid>0 AND a.server_group>0 AND c.option_type=5 AND (a.api_type='normal' OR a.api_type='')")->order("a.id", "desc")->select()->toArray();
         return ["status" => 200, "products" => $products];
     }
 }

@@ -23,9 +23,9 @@ function getCountryCode()
 {
 	$lang = think_cookie("language") ?: "zh-cn";
 	if ($lang == "zh-cn") {
-		$sms = \App\Support\ThinkDbBridge::name("sms_country")->field("concat(\"+\",phone_code) as phone_code,concat(\"+\",phone_code,\"(\",name_zh,\")\") as link")->order("phone_code asc")->select()->toArray();
+		$sms = \App\Support\ThinkDbBridge::name("sms_country")->fieldRaw("concat(\"+\",phone_code) as phone_code,concat(\"+\",phone_code,\"(\",name_zh,\")\") as link")->order("phone_code asc")->select()->toArray();
 	} else {
-		$sms = \App\Support\ThinkDbBridge::name("sms_country")->field("concat(\"+\",phone_code) as phone_code,concat(\"+\",phone_code,\"(\",name,\")\") as link")->order("phone_code asc")->select()->toArray();
+		$sms = \App\Support\ThinkDbBridge::name("sms_country")->fieldRaw("concat(\"+\",phone_code) as phone_code,concat(\"+\",phone_code,\"(\",name,\")\") as link")->order("phone_code asc")->select()->toArray();
 	}
 	return $sms;
 }

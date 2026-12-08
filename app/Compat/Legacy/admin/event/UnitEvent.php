@@ -23,7 +23,7 @@ class UnitEvent
 	 */
 	public function ticketList()
 	{
-		$rows = db("ticket")->whereIn("status", "Open,CustomerReply")->field("count(id) as count,id,title,last_reply_time")->order("last_reply_time", "desc")->limit(20)->select();
+		$rows = db("ticket")->whereIn("status", "Open,CustomerReply")->fieldRaw("count(id) as count,id,title,last_reply_time")->order("last_reply_time", "desc")->limit(20)->select();
 		$aid = cmf_get_current_admin_id();
 		$assign_count = db("ticket")->where("flag", $aid)->whereIn("status", "Open,CustomerReply")->count("id");
 		$rows["assign_count"] = $assign_count;
@@ -44,7 +44,7 @@ class UnitEvent
 	 */
 	public function activeUser()
 	{
-		$rows = db("clients")->whereTime("lastlogin", "-90 day")->field("count(id) as count,id,username,lastloginip,lastlogin")->limit(50)->order("id", "desc")->select();
+		$rows = db("clients")->whereTime("lastlogin", "-90 day")->fieldRaw("count(id) as count,id,username,lastloginip,lastlogin")->limit(50)->order("id", "desc")->select();
 		return $rows;
 	}
 	/**

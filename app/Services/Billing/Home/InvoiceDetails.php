@@ -30,7 +30,7 @@ final class InvoiceDetails
 		if (input("?status")) {
 			$where["i.status"] = input("status", "", "htmlspecialchars");
 		}
-		$rows = db("invoice_items")->where($where)->field("id,create_time,due_time,description,amount,type,rel_id,")->withAttr("type", function ($value, $data) {
+		$rows = db("invoice_items")->where($where)->field("id,create_time,due_time,description,amount,type,rel_id")->withAttr("type", function ($value, $data) {
 			if ($value == "recharge") {
 				return "充值";
 			} elseif ($value == "product") {

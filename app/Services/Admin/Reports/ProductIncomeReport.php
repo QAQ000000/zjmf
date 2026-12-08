@@ -37,7 +37,7 @@ final class ProductIncomeReport
         }
         $year = \App\Support\ThinkDbBridge::name('orders')->alias('o')->join('invoices i', 'i.id=o.invoiceid')
             ->where('i.status', 'Paid')->where('i.delete_time', 0)->order('i.create_time', 'asc')
-            ->group('year')->value("FROM_UNIXTIME(i.create_time,'%Y') as year");
+            ->group('year')->fieldRaw("FROM_UNIXTIME(i.create_time,'%Y') as year")->value('year');
         $years = [];
         $nowYear = date('Y');
         if ($year) {
