@@ -25,6 +25,9 @@ final class BotAudience
         if ($category === 'test') {
             return $admin !== null;
         }
+        if ($category === 'security') {
+            return $admin !== null && (int) ($context['admin_id'] ?? 0) === $ownerId && $uid === 0;
+        }
         if (!$admin || !$client || !AdminClientScope::allows((array) $admin, (array) $client)
             || !$this->ownsContext((int) $client->id, $context)) {
             return false;
@@ -62,6 +65,16 @@ final class BotAudience
         }
         if (!empty($context['reply_id']) && !DB::table('ticket_reply')->where('id', (int) $context['reply_id'])
             ->where('tid', (int) ($context['ticket_id'] ?? 0))->exists()) {
+            return false;
+        }
+        if (!empty($context['refund_id']) && !DB::table('accounts')->where('id', (int) $context['refund_id'])
+            ->where('uid', $uid)->where('invoice_id', (int) ($context['invoice_id'] ?? 0))
+            ->where('refund', '>', 0)->where('delete_time', 0)->exists()) {
+            return false;
+        }
+        if (!empty($context['upgrade_id']) && !DB::table('upgrades')->where('id', (int) $context['upgrade_id'])
+            ->where('uid', $uid)->where('relid', (int) ($context['host_id'] ?? 0))
+            ->where('paid', 'Y')->where('status', 'Completed')->exists()) {
             return false;
         }
         if (isset($context['expected_due'])) {

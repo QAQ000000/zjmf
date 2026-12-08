@@ -30,7 +30,7 @@ trait HostLifecycle
 	 * @param  int     $send   是否发送暂停邮件
 	 * @return [type]          [description]
 	 */
-	public function suspend($id, $reason_type = "other", $reason = "", $send = 0)
+	public function suspend($id, $reason_type = "other", $reason = "", $send = 0, string $notificationTemplate = '')
 	{
 		if ($reason_type === "self") {
 			$this->requireManagementPermission();
@@ -75,7 +75,8 @@ trait HostLifecycle
 					$host["uid"], 2, $id, afterCommit: true);
 			});
 			$this->afterHostCommit(
-				fn () => app(\App\Services\Bots\BotNotifications::class)->hostChanged((int) $id, 'suspended', 'host:suspended:'.$id.':'.\Illuminate\Support\Str::uuid(), $host),
+				fn () => app(\App\Services\Bots\BotNotifications::class)->hostChanged((int) $id, 'suspended', 'host:suspended:'.$id.':'.\Illuminate\Support\Str::uuid(),
+					$host + ['bot_template_name' => $notificationTemplate]),
 				fn () => $send ? app(Email::class)->sendEmailBase($id, "Service_Suspension_Notification", "product", true) : null,
 				function () use ($host, $reason): void {
 					$template = array_column(config("message_template_type"), "id", "name")["host_suspend"];

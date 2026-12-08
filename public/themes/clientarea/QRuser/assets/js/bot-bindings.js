@@ -5,7 +5,7 @@
     if (!root) return;
     const modal = document.getElementById('botBindingModal');
     const container = root.querySelector('[data-bot-channels]');
-    const categories = {invoice: '账单', ticket: '工单', product: '产品'};
+    const categories = {invoice: '账单', ticket: '工单', product: '产品', security: '账号安全', account: '账户'};
     let alive = true, busy = false, challenge = null, pollTimer = null;
     const node = (tag, text, className) => {
         const element = document.createElement(tag);

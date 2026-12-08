@@ -108,6 +108,9 @@ final class AdminOrderWriter
             }
             $recordOrder($orderId);
             app(\App\Services\Bots\BotNotifications::class)->invoiceCreated($invoiceId);
+            foreach ($hosts as $host) {
+                app(\App\Services\Bots\BotCommerceNotifications::class)->orderCreated((int) $host['hid']);
+            }
 
             return [
                 'order_id' => $orderId,

@@ -50,7 +50,7 @@
 export default function (module, exports, requireModule) {
   requireModule.r(exports);
   const api = requireModule('bot-api').request;
-  const categories = {order: '订单', ticket: '工单', product: '产品'};
+  const categories = {order: '订单', ticket: '工单', product: '产品', security: '账号安全'};
   exports.default = {
     data() {
       return {channels: [], loading: false, busy: false, error: '', categories,

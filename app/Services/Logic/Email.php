@@ -419,6 +419,8 @@ class Email
 	}
 	public function sendEmailBind($email, $action = "bind email", $sync = false)
 	{
+		app(\App\Services\Bots\BotAccountNotifications::class)->accountBound(
+			(int) request()->attributes->get("uid", 0), (string) $action);
 		if (!$email) {
 			return false;
 		}
@@ -427,12 +429,12 @@ class Email
 		if (empty($template)) {
 			$template = \App\Support\ThinkDbBridge::name("email_templates")->where("language", "")->where("name", "邮箱绑定通知")->where("disabled", 0)->find();
 		}
-		$template = array_map(function ($v) {
-			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-		}, $template);
 		if (!$template) {
 			return false;
 		}
+		$template = array_map(function ($v) {
+			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
+		}, $template);
 		$client = \App\Support\ThinkDbBridge::name("clients")->where("email", $email)->find();
 		$username = $client["username"];
 		$phonenumber = $client["phonenumber"];

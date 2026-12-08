@@ -34,7 +34,8 @@ final class BotBindingWorkflowTest extends TestCase
         $bindings->confirm($challenge['id'], 'client', 7);
         $this->assertDatabaseCount('bot_bindings', 1);
         $row = DB::table('bot_bindings')->sole();
-        $this->assertEquals(['invoice' => true, 'ticket' => true, 'product' => true], json_decode($row->preferences, true));
+        $this->assertEquals(['invoice' => true, 'ticket' => true, 'product' => true, 'security' => true, 'account' => true],
+            json_decode($row->preferences, true));
         $this->assertSame('999', $row->external_id);
         $this->assertSame('confirmed', $bindings->status($challenge['id'], 'client', 7)['status']);
         $this->assertTrue(app(BotUpdates::class)->handle($channel, $update, 'polling'));
@@ -57,7 +58,7 @@ final class BotBindingWorkflowTest extends TestCase
         } catch (InvalidArgumentException) {
             $this->assertDatabaseCount('bot_bindings', 2);
         }
-        $this->assertSame(['order' => true, 'ticket' => true, 'product' => true],
+        $this->assertSame(['order' => true, 'ticket' => true, 'product' => true, 'security' => true],
             json_decode(DB::table('bot_bindings')->where('owner_type', 'admin')->value('preferences'), true));
     }
 

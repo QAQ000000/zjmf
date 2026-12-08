@@ -139,6 +139,7 @@ final class PaidUpgradeCompletion
 			}
 
 			if ($completed) {
+				app(\App\Services\Bots\BotCommerceNotifications::class)->upgradeCompleted($upgradeId, $hostId);
 				try {
 					$host = UpgradeQueryResults::firstRow(DB::table("host as a")
 						->leftJoin("products as b", "a.productid", "=", "b.id")->select("b.upgrade_email")->where("a.id", $hostId));

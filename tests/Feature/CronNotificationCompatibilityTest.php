@@ -25,7 +25,8 @@ class CronNotificationCompatibilityTest extends TestCase
         }
         $this->services['HostModel'] = Mockery::mock('overload:app\\common\\model\\HostModel');
         parent::setUp();
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertSame('mysql', DB::connection()->getDriverName());
+        $this->assertIsolatedTestDatabase();
         Schema::create('configuration', function (Blueprint $table) {
             $table->string('setting')->primary();
             $table->text('value');

@@ -57,6 +57,7 @@ class ClientsModel extends \think\Model
 				active_log_final(sprintf($this->lang["User_home_regist"], "邮箱", $user["email"]), $userId, 0, 0, 2);
 			}
 			$email = new \app\common\logic\Email();
+			app(\App\Services\Bots\BotAccountNotifications::class)->registered((int) $userId);
 			$email->sendEmailBase($userId, "注册成功", "general", true);
 			$message_template_type = array_column(config("message_template_type"), "id", "name");
 			$sms = new \app\common\logic\Sms();
@@ -352,6 +353,7 @@ class ClientsModel extends \think\Model
 			$userinfo["username"] = $result["username"];
 			$param["id"] = $result["id"];
 			$param["username"] = $result["username"];
+			app(\App\Services\Bots\BotAccountNotifications::class)->loggedIn("client", (int) $result["id"], $clientIP, $data["lastlogin"]);
 			updateUgp($result["id"]);
 			return ["jwt" => createJwt($userinfo, clientPassword: $result["password"]), "status" => 200, "msg" => "登录成功"];
 			if ($is_market) {

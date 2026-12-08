@@ -171,6 +171,9 @@ final class CheckoutOrderWriter
             $hostIds = array_column($hosts, 'hid');
             $this->writeInvoiceUrl($invoiceId, $hostIds);
             app(\App\Services\Bots\BotNotifications::class)->invoiceCreated($invoiceId);
+            foreach ($hosts as $host) {
+                app(\App\Services\Bots\BotCommerceNotifications::class)->orderCreated((int) $host['hid']);
+            }
             if ($downstream !== null) {
                 $streamInfo = [
                     'downstream_url' => $downstream['downstream_url'],

@@ -24,7 +24,7 @@
   <div v-for="item in emailForm.child" :key="item.id" class="emailedit_module">
     <div class="mb-10">{{ item.language ? item.language : $lang.the_default }}{{ $lang.versions }}</div>
     <el-input size="small" :placeholder="$lang.enter_content" v-model="item.subject"></el-input>
-    <tinymce-editor ref="editorRef" :height="700" :insertTxt="insertTxt" v-model="item.message"></tinymce-editor>
+    <tinymce-editor ref="editorRef" :height="700" :insertTxt="insertTxt" template-images v-model="item.message"></tinymce-editor>
     <bot-template-editor :template-id="item.id" />
   </div>
   <el-row>

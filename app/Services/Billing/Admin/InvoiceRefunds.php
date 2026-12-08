@@ -143,6 +143,7 @@ final class InvoiceRefunds
 		$uid = $result["uid"];
 		$amount = $result["amount"];
 		$res = $result["payment_id"];
+		app(\App\Services\Bots\BotCommerceNotifications::class)->invoiceRefunded((int) $res);
 		$host = \App\Support\ThinkDbBridge::name("orders")->alias("a")->field("b.id,a.uid,a.id as orderid,a.amount")->leftJoin("host b", "a.id = b.orderid")->where("a.invoiceid", $invoice_id)->where("a.delete_time", 0)->find();
 		if ($host && $res && $email) {
 			$email_logic = new \app\common\logic\Email();

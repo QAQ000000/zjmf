@@ -154,6 +154,7 @@ class TicketController extends \cmf\controller\HomeBaseController
 		$data["token"] = md5(uniqid() . randStr() . $data["tid"] . mt_rand(100, 999));
 		$r = \App\Support\ThinkDbBridge::name("ticket")->insertGetId($data);
 		if ($r) {
+			app(\App\Services\Bots\BotNotifications::class)->ticketCreated((int) $r);
 			ticketDeliver($r);
 			$create_time = time();
 			foreach ($customfields as $v) {
@@ -216,8 +217,9 @@ class TicketController extends \cmf\controller\HomeBaseController
 				$reply["admin_id"] = 1;
 				$reply["admin"] = "admin";
 				$reply["attachment"] = "";
-				\App\Support\ThinkDbBridge::name("ticket_reply")->insertGetId($reply);
+				$replyId = \App\Support\ThinkDbBridge::name("ticket_reply")->insertGetId($reply);
 				\App\Support\ThinkDbBridge::name("ticket")->where("id", $r)->update(["is_auto_reply" => 1, "admin_unread" => 1, "last_reply_time" => time()]);
+				app(\App\Services\Bots\BotNotifications::class)->ticketReplied((int) $r, (int) $replyId, true);
 				active_log(sprintf("自动回复工单成功#User ID:%d - Ticket ID:%s - %s", $uid, $r, $params["title"]), $uid);
 			}
 		}
@@ -346,6 +348,7 @@ class TicketController extends \cmf\controller\HomeBaseController
 			$r2 = \App\Support\ThinkDbBridge::name("ticket")->where("id", $data["tid"])->update(["admin_unread" => 1, "last_reply_time" => time(), "status" => 3]);
 			if ($r1 && $r2) {
 				\App\Support\ThinkDbBridge::commit();
+				app(\App\Services\Bots\BotNotifications::class)->ticketReplied((int) $data["tid"], (int) $r1, false);
 				ticketReplyDeliver($r1);
 				$result["status"] = 200;
 				$result["msg"] = "回复成功";

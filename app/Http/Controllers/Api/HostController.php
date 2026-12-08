@@ -253,6 +253,7 @@ class HostController
 		if ($received === []) {
 			return json($success);
 		}
+		app(\App\Services\Bots\BotNotifications::class)->ticketReplied((int) $id, (int) $received["reply"], true);
 		try {
 			pushTicketReply($received["reply"]);
 		} catch (\Throwable $exception) {
@@ -330,6 +331,7 @@ class HostController
 			\App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->update(["last_reply_time" => time(), "client_unread" => 1, "status" => 2]);
 			$r = \App\Support\ThinkDbBridge::name("ticket_reply")->insertGetId($data);
 			\App\Support\ThinkDbBridge::commit();
+			app(\App\Services\Bots\BotNotifications::class)->ticketReplied((int) $id, (int) $r, true);
 			pushTicketReply($r);
 			$result["status"] = 200;
 			$result["msg"] = lang("TICKET_REPLY_SUCCESS");

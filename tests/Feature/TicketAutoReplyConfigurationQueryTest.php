@@ -86,7 +86,11 @@ final class TicketAutoReplyConfigurationQueryTest extends TestCase
             [$before, $oldQueries, $oldFetched] = $this->execute(true);
             $this->assertSame($before, $actual);
             $this->assertCount($size, $actual['rows']['ticket_reply']);
-            $this->assertSame(1 + $size, $this->selects($queries));
+            // The independent robot channel checks its optional schema once per request.
+            $schemaChecks = count(array_filter($queries, static fn ($query): bool =>
+                str_contains($query['query'], 'information_schema.tables') && str_contains($query['query'], 'shd_bot_channels')));
+            $this->assertSame($size === 1 ? 1 : 0, $schemaChecks);
+            $this->assertSame(1 + $size + $schemaChecks, $this->selects($queries));
             $this->assertSame(1 + 2 * $size, $this->selects($oldQueries));
             $configReads = array_values(array_filter($queries, static fn ($query): bool => str_contains($query['query'], '(SELECT 1) AS seed')));
             $this->assertCount($size, $configReads);
@@ -95,7 +99,7 @@ final class TicketAutoReplyConfigurationQueryTest extends TestCase
                 $this->assertMatchesRegularExpression('/limit 1\) as `shd_reply_route`/', $query['query']);
                 $this->assertMatchesRegularExpression('/limit 1\) as `shd_reply_department`/', $query['query']);
             }
-            $this->assertSame(2 * $size, array_sum(array_column($fetched, 'rows')));
+            $this->assertSame(2 * $size + $schemaChecks, array_sum(array_column($fetched, 'rows')));
             $this->assertSame(($routed ? 3 : 2) * $size, array_sum(array_column($oldFetched, 'rows')));
             $this->assertSame(array_fill(0, $size, 1), array_column($actual['rows']['ticket'], 'is_auto_reply'));
         }

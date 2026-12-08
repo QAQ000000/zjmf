@@ -82,7 +82,7 @@ final class BotDelivery
             ->where('c.id', $row->channel_id)->where('c.revision', $row->channel_revision)
             ->where('b.owner_type', $row->owner_type)->where('b.owner_id', $row->owner_id)
             ->where('b.enabled', 1)->where('c.enabled', 1)->select('b.*', 'c.token')->first();
-        if ($target === null || ($row->category !== 'test' && !(json_decode($target->preferences, true)[$row->category] ?? false))
+        if ($target === null || ($row->category !== 'test' && !(BotBindings::preferences($row->owner_type, $target->preferences)[$row->category] ?? false))
             || !app(BotAudience::class)->allows($row->owner_type, $row->owner_id, $row->category, $context)) {
             return null;
         }

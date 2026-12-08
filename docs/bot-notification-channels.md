@@ -128,3 +128,5 @@ npm test
 前端全量测试 189/189 通过，零失败、跳过或取消。`tests/E2E/admin-notification-menu-browser.cjs` 使用真实登录、编译前端、PHP 和隔离 MySQL 5.7，验证旧缓存直达、通知分组与选中高亮、实际菜单点击、刷新和普通管理员权限缓存；五阶段全部通过，两个异常监听均为零，隔离库已删除。证据为 `output/playwright/admin-notification-menu-verified-role-20261208/`。初装三层菜单通过浏览器验收，现有库四层菜单、客户与财务分组通过状态回归；未运行整个项目 PHP 套件和独立的旧版浏览器对照套件。
 
 已将同份验收候选重新编译发布到当前 `public/admin/`，增加 2 个哈希 JS，保留旧资源。入口 SHA256 为 `cbe8d1decec70a2d0c920a0ff169e6b03d03bfd058b2a8218ee5e20c14c44a92`；475 个构建资源及 54 个引用静态文件通过 HTTP 校验，运行时 466 个保护文件未改，`config.js` 哈希保持一致。入口、清单及新增资源为 `www:www 0644`。回滚快照为 `storage/backups/admin-releases/notification-menu-refresh-20261208/`，发布证据为 `output/notification-menu-refresh-release-20261208/`。刷新后台页面即可加载新菜单，无需再次升级数据库。
+
+登录、账号绑定、注册、新订单、退款、升降级、工单与信用额/流量通知的后续补齐，以及同日再次发布的实际验收记录见 [机器人通知与邮件对照](bot-notification-parity.md)。

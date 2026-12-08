@@ -11,7 +11,13 @@ final class BotBindings
 
     public static function defaults(string $ownerType): array
     {
-        return array_fill_keys($ownerType === 'client' ? ['invoice', 'ticket', 'product'] : ['order', 'ticket', 'product'], true);
+        return array_fill_keys($ownerType === 'client' ? ['invoice', 'ticket', 'product', 'security', 'account']
+            : ['order', 'ticket', 'product', 'security'], true);
+    }
+
+    public static function preferences(string $ownerType, string $stored): array
+    {
+        return array_map('boolval', json_decode($stored, true) ?: []) + self::defaults($ownerType);
     }
 
     public static function activeOwner(string $type, int $id): bool
@@ -28,11 +34,11 @@ final class BotBindings
         if (!BotSchema::available()) return [];
         $bindings = DB::table('bot_bindings')->where('owner_type', $type)->where('owner_id', $id)->get()->keyBy('channel_id');
         return DB::table('bot_channels')->orderBy('id')->get()->filter(static fn ($channel) => $channel->enabled || isset($bindings[$channel->id]))
-            ->map(static function ($channel) use ($bindings): array {
+            ->map(static function ($channel) use ($bindings, $type): array {
                 $binding = $bindings[$channel->id] ?? null;
                 return ['platform' => $channel->platform, 'label' => $channel->label, 'enabled' => (bool) $channel->enabled,
                     'binding' => $binding ? ['id' => $binding->id, 'display_name' => $binding->display_name,
-                        'enabled' => (bool) $binding->enabled, 'preferences' => json_decode($binding->preferences, true)] : null];
+                        'enabled' => (bool) $binding->enabled, 'preferences' => self::preferences($type, $binding->preferences)] : null];
             })->values()->all();
     }
 
@@ -100,7 +106,7 @@ final class BotBindings
             $channel = DB::table('bot_channels')->where('platform', $platform)->lockForUpdate()->first();
             $row = $channel ? $this->bindingQuery($channel->id, $type, $id)->lockForUpdate()->first() : null;
             if (!$row) throw new InvalidArgumentException('机器人尚未绑定');
-            $current = array_map('boolval', json_decode($row->preferences, true)) + self::defaults($type);
+            $current = self::preferences($type, $row->preferences);
             $preferences = array_replace($current, array_map('boolval', $input['preferences'] ?? []));
             $enabled = (bool) ($input['enabled'] ?? $row->enabled);
             if ($enabled === (bool) $row->enabled && $preferences === $current) return;

@@ -29,6 +29,10 @@ export default function (module, exports, requireModule) {
         insertTxt: {
           type: String,
           default: ""
+        },
+        templateImages: {
+          type: Boolean,
+          default: false
         }
       },
       data: function () {
@@ -42,6 +46,18 @@ export default function (module, exports, requireModule) {
             toolbar: "bold italic underline strikethrough | fontsizeselect | forecolor backcolor | alignleft aligncenter alignright alignjustify | bullist numlist | outdent indent blockquote | undo redo | link unlink image fullpage code | removeformat",
             image_advtab: !0,
             convert_urls: !1,
+            setup: editor => {
+              if (!this.templateImages) return;
+              editor.on('PreInit', () => editor.parser.addAttributeFilter('src', nodes => {
+                for (const node of nodes) {
+                  const source = node.attr('src');
+                  if (node.name !== 'img' || !/\{[A-Z][A-Z0-9_]*\}/.test(source)) continue;
+                  // TinyMCE restores data-mce-src when serializing the original template.
+                  node.attr('data-mce-src', source);
+                  node.attr('src', 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7');
+                }
+              }));
+            },
             images_upload_handler: function (blobInfo, success, failure) {
               const form = new FormData();
               form.append("image", blobInfo.blob(), blobInfo.filename());

@@ -103,7 +103,16 @@ class BotNotifications
             if ($name === '') {
                 return;
             }
+            if ($action === 'suspended' && str_starts_with((string) $host->suspendreason, 'uncertifi-')) {
+                $name = '未实名暂停提示';
+            }
+            if ($action === 'suspended' && ($before['bot_template_name'] ?? '') !== '') {
+                $name = $before['bot_template_name'];
+            }
             $context = ['client_id' => (int) $host->uid, 'host_id' => $hostId];
+            if ($action === 'suspended') {
+                $context['variables']['{DESCRIPTION}'] = explode('-', (string) $host->suspendreason, 2)[1] ?? '';
+            }
             if ($action === 'created') {
                 $occurrence = 'host:created:'.$hostId.':'.(int) $host->regdate;
                 $templateId = (int) DB::table('products')->where('id', $host->productid)->value('welcome_email');
@@ -111,7 +120,26 @@ class BotNotifications
                     $context['template_id'] = $templateId;
                 }
             }
+            if ($action === 'terminated') {
+                $templateId = (int) DB::table('products')->where('id', $host->productid)->value('auto_terminate_email');
+                if ($templateId > 0) {
+                    $context['template_id'] = $templateId;
+                }
+            }
             $this->client('product', $name, 'product', $hostId, (int) $host->uid, $occurrence, $context);
+        });
+    }
+
+    public function ticketClosed(int $ticketId, int $closedAt): void
+    {
+        $this->attempt(function () use ($ticketId, $closedAt): void {
+            $ticket = DB::table('ticket')->where('id', $ticketId)->where('status', 4)->where('update_time', $closedAt)->first(['uid']);
+            if (!$ticket || (int) $ticket->uid <= 0) {
+                return;
+            }
+            $this->client('ticket', '工单自动关闭提醒', 'support', $ticketId, (int) $ticket->uid,
+                'ticket:closed:'.$ticketId.':'.$closedAt, ['client_id' => (int) $ticket->uid, 'ticket_id' => $ticketId,
+                    'variables' => ['{TICKET_REPLY_TIME}' => date('Y-m-d H:i:s', $closedAt)]]);
         });
     }
 
@@ -173,7 +201,7 @@ class BotNotifications
         app(BotPublisher::class)->publish($category, $name, $type, $relid, 'client', $uid, $occurrence, $context);
     }
 
-    private function admins(string $category, string $name, string $type, int $relid, string $occurrence, array $context): void
+    public function admins(string $category, string $name, string $type, int $relid, string $occurrence, array $context): void
     {
         DB::table('user as u')->where('u.user_type', 1)->where('u.user_status', 1)
             ->whereExists(static fn ($query) => $query->selectRaw('1')->from('bot_bindings as b')

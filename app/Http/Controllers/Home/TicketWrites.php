@@ -202,8 +202,9 @@ trait TicketWrites
 				$reply["admin_id"] = 1;
 				$reply["admin"] = "admin";
 				$reply["attachment"] = "";
-				\App\Support\ThinkDbBridge::name("ticket_reply")->insertGetId($reply);
+				$replyId = \App\Support\ThinkDbBridge::name("ticket_reply")->insertGetId($reply);
 				\App\Support\ThinkDbBridge::name("ticket")->where("id", $r)->update(["is_auto_reply" => 1, "admin_unread" => 1, "last_reply_time" => time()]);
+				app(\App\Services\Bots\BotNotifications::class)->ticketReplied((int) $r, (int) $replyId, true);
 				active_log(sprintf("自动回复工单成功#User ID:%d - Ticket ID:%s - %s", $uid, $r, $params["title"]), $uid);
 			}
 		}

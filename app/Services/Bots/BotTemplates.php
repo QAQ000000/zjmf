@@ -17,7 +17,7 @@ final class BotTemplates
         $table = $ownerType === 'admin' ? 'user' : 'clients';
         $language = DB::table($table)->where('id', $ownerId)->value('language') ?: configuration('language');
         $language = $language === 'zh-cn' ? '' : (string) $language;
-        $type = $type === 'credit_limit' ? 'invoice' : $type;
+        $type = $context['template_type'] ?? ($type === 'credit_limit' ? 'invoice' : $type);
         // Support mail has separate administrator templates in the same catalogue.
         $types = $ownerType === 'admin' && $type === 'support' ? ['admin', 'support'] : [$type];
         foreach (array_unique([$language, '']) as $selectedLanguage) {
@@ -86,6 +86,15 @@ final class BotTemplates
         $result = [];
         foreach (array_merge($variables->base(), $variables->forType('general'), $variables->forType($type)) as $row) {
             $result[$row['arg']] ??= ['name' => $row['name'], 'variable' => $row['arg']];
+        }
+        $extra = match ($type) {
+            'invoice', 'credit_limit' => ['{REFUND_AMOUNT}' => '退款金额'],
+            'general' => ['{EPW_TYPE}' => '绑定类型', '{EPW_ACCOUNT}' => '绑定账号'],
+            'admin', 'product' => ['{DESCRIPTION}' => '说明'],
+            default => [],
+        };
+        foreach ($extra as $token => $name) {
+            $result[$token] = ['name' => $name, 'variable' => $token];
         }
 
         return array_values($result);

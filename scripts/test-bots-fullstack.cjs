@@ -5,7 +5,8 @@ const {invoke, repo} = require('../tests/E2E/support/application.cjs');
 
 const classes = ['BotBindingWorkflowTest', 'BotChannelHttpTest', 'BotPollingTransportTest',
     'BotTemplateAndDeliveryTest', 'BotTemplateHttpTest', 'BotBusinessNotificationsTest',
-    'BotAudienceTest', 'BotRemindersTest', 'BusinessDatabaseUpgradeTest', 'CatalogPublicationUpgradeTest',
+    'BotAudienceTest', 'BotRemindersTest', 'BotAccountNotificationsTest', 'BotCommerceParityTest',
+    'BotNotificationPreferencesTest', 'BotTicketNotificationParityTest', 'BusinessDatabaseUpgradeTest', 'CatalogPublicationUpgradeTest',
     'EmailLegacyTemplateRenderingTest', 'EmailOptionalContextRenderingTest', 'LegacyNotificationQueueContractTest'];
 
 async function main() {
@@ -65,6 +66,8 @@ async function main() {
             ['-d', 'opcache.enable_cli=0', '-d', 'opcache.jit=0', 'scripts/check-app-file-size.php']);
         await stage('browser', process.execPath, ['tests/E2E/bots-browser.cjs', '--candidate', candidate,
             '--output', path.join(output, 'browser')]);
+        await stage('login-browser', process.execPath, ['tests/E2E/bot-login-browser.cjs', '--candidate', candidate,
+            '--output', path.join(output, 'login-browser')]);
         ledger.status = 'Pass';
     } catch (error) {
         ledger.status = 'Fail';ledger.error = error.message;throw error;

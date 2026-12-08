@@ -29,7 +29,7 @@ final class CreditEnforcement
 				$message_template_type = array_column(CronEffects::config("message_template_type"), "id", "name");
 				if (!empty($host[0])) {
 					foreach ($host as $v) {
-						$result = $logic_host->suspend($v["id"], "due", $reason);
+						$result = $logic_host->suspend($v["id"], "due", $reason, 0, '信用额账单未支付暂停产品');
 						$logic_run_map = new \app\common\logic\RunMap();
 						$model_host = new \app\common\model\HostModel();
 						$data_i = [];

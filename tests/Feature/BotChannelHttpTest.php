@@ -95,6 +95,35 @@ final class BotChannelHttpTest extends TestCase
         $this->postJson('/admin/bots/channels/telegram/toggle', ['enabled' => true])->assertOk()->assertJsonPath('status', 400);
     }
 
+    public function test_client_can_disable_security_and_account_without_changing_other_subscriptions(): void
+    {
+        DB::table('bot_bindings')->insert(['channel_id' => app(BotChannels::class)->get('telegram')->id,
+            'owner_type' => 'client', 'owner_id' => 7, 'external_id' => '7', 'chat_id' => '7',
+            'preferences' => '{"invoice":false,"ticket":true,"product":true}']);
+        $this->withToken($this->clientToken())->getJson('/bots/bindings')->assertOk()
+            ->assertJsonPath('data.0.binding.preferences.security', true)->assertJsonPath('data.0.binding.preferences.account', true);
+        $this->putJson('/bots/telegram/binding', ['preferences' => ['security' => false, 'account' => false]])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->getJson('/bots/bindings')->assertOk()->assertJsonPath('data.0.binding.preferences.invoice', false)
+            ->assertJsonPath('data.0.binding.preferences.security', false)->assertJsonPath('data.0.binding.preferences.account', false)
+            ->assertJsonPath('data.0.binding.preferences.product', true);
+        $this->putJson('/bots/telegram/binding', ['preferences' => ['order' => true]])->assertOk()->assertJsonPath('status', 400);
+    }
+
+    public function test_administrator_can_disable_own_security_without_client_only_subscription_keys(): void
+    {
+        DB::table('bot_bindings')->insert(['channel_id' => app(BotChannels::class)->get('telegram')->id,
+            'owner_type' => 'admin', 'owner_id' => 2, 'external_id' => '2', 'chat_id' => '2',
+            'preferences' => '{"order":false,"ticket":true,"product":true}']);
+        $this->withSession(['ADMIN_ID' => 2, 'AUTH_ROLE_IDS_2' => [2]])->getJson('/admin/me/bots/bindings')->assertOk()
+            ->assertJsonPath('data.0.binding.preferences.security', true);
+        $this->putJson('/admin/me/bots/telegram/binding', ['preferences' => ['security' => false]])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->getJson('/admin/me/bots/bindings')->assertOk()->assertJsonPath('data.0.binding.preferences.order', false)
+            ->assertJsonPath('data.0.binding.preferences.security', false)->assertJsonPath('data.0.binding.preferences.product', true);
+        $this->putJson('/admin/me/bots/telegram/binding', ['preferences' => ['account' => true]])->assertOk()->assertJsonPath('status', 400);
+    }
+
     public function test_missing_schema_keeps_pages_readable_and_rejects_writes_without_lazy_table_creation(): void
     {
         Schema::drop('bot_challenges');

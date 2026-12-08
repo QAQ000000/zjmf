@@ -16,6 +16,7 @@ class ClientNotifications
         }
 
         $ip = get_client_ip(0, true);
+        app(\App\Services\Bots\BotAccountNotifications::class)->loggedIn('client', $uid, $ip);
         $params = [
             'username' => $data['username'],
             'account' => $data['username'],

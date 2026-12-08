@@ -15,9 +15,11 @@ final class TicketTasks
 			$tickets = \App\Support\ThinkDbBridge::name("ticket")->field("tid,id,uid")->where("status", "<>", 4)->where("status", 2)->where("last_reply_time", ">", 0)->where("last_reply_time", "<=", CronEffects::time() - $hour * 3600)->select()->toArray();
 			$id = array_column($tickets, "id") ?: [];
 			if (!empty($id)) {
-				$result = \App\Support\ThinkDbBridge::name("ticket")->whereIn("id", $id)->update(["status" => 4, "update_time" => CronEffects::time()]);
+				$closedAt = CronEffects::time();
+				$result = \App\Support\ThinkDbBridge::name("ticket")->whereIn("id", $id)->update(["status" => 4, "update_time" => $closedAt]);
 				if ($result) {
 					foreach ($id as $v) {
+						app(\App\Services\Bots\BotNotifications::class)->ticketClosed((int) $v, $closedAt);
 						$email_logic = new \app\common\logic\Email();
 						$email_logic->sendEmailBase($v, "工单自动关闭提醒", "support", true);
 					}
@@ -60,8 +62,9 @@ final class TicketTasks
 					$data["admin_id"] = 1;
 					$data["admin"] = "admin";
 					$data["attachment"] = "";
-					\App\Support\ThinkDbBridge::name("ticket_reply")->insertGetId($data);
+					$replyId = \App\Support\ThinkDbBridge::name("ticket_reply")->insertGetId($data);
 					\App\Support\ThinkDbBridge::name("ticket")->where("id", $data["tid"])->update(["is_auto_reply" => 1, "admin_unread" => 1, "last_reply_time" => CronEffects::time()]);
+					app(\App\Services\Bots\BotNotifications::class)->ticketReplied((int) $data["tid"], (int) $replyId, true);
 					CronEffects::active_log_final(sprintf("自动回复工单成功#User ID:%d - Ticket ID:%s - %s", $value["uid"], $value["tid"], $value["title"]), $value["uid"], 5);
 				}
 			}

@@ -26,7 +26,7 @@ final class BotPublisher
                 return;
             }
             $bindings = $this->bindings($ownerType, $ownerId)->get()->filter(
-                static fn ($binding) => (bool) (json_decode($binding->preferences, true)[$category] ?? false));
+                static fn ($binding) => BotBindings::preferences($binding->owner_type, $binding->preferences)[$category] ?? false);
             if ($bindings->isEmpty() || !app(BotAudience::class)->allows($ownerType, $ownerId, $category, $context)) {
                 return;
             }

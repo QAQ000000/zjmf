@@ -93,6 +93,16 @@ test('notification updates preserve other subscriptions and cancelled unbind sen
     fixture.component.beforeDestroy.call(fixture.page);
 });
 
+test('administrator notification choices include account security and save an explicit disabled preference', async () => {
+    const calls = [];
+    const fixture = mount('components/BotBindings.vue', async (url, method, body) => {calls.push({url, method, body: body && plain(body)});return [];});
+    assert.deepEqual(plain(fixture.page.categories), {order: '订单', ticket: '工单', product: '产品', security: '账号安全'});
+    const row = {platform: 'telegram', binding: {enabled: true, preferences: {order: false, ticket: true, product: true, security: true}}};
+    const selected = fixture.page.selected(row.binding.preferences).filter(key => key !== 'security');
+    await fixture.page.update(row, {preferences: fixture.page.preferences(selected)});
+    assert.deepEqual(calls[0].body.preferences, {order: false, ticket: true, product: true, security: false});
+});
+
 test('leaving the profile before challenge creation completes cannot reopen a dialog or start polling', async () => {
     let release;const timers = [];
     const fixture = mount('components/BotBindings.vue', () => new Promise(resolve => {release = resolve;}), {
