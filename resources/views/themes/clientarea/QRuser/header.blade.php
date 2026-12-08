@@ -49,9 +49,6 @@ class="vertical-collpsed"@endif
         <header id="page-topbar">
             <div class="navbar-header">
                 <div class="d-flex">
-                    <div class="dropdown d-none d-lg-inline-block ml-1">
-                        <a class="btn header-item" href="/catalog">商品介绍</a>
-                    </div>
                     <div class="navbar-brand-box" style="height: 70px;">
                         <a href="{{ Theme::url(($Setting['web_jump_url'] ?? null), false) }}" class="logo logo-dark">
 @if(($Setting['logo_url_home_mini'] ?? null) !='')
