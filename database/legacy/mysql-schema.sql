@@ -5333,9 +5333,6 @@ ALTER TABLE `shd_certifi_company` ADD COLUMN `custom_fields10` VARCHAR(200) NOT 
 ALTER TABLE `shd_plugin` ADD COLUMN `help_url` VARCHAR(2000) NOT NULL DEFAULT '' COMMENT '帮助文档';
 ALTER TABLE `shd_nav` ADD `menu_type` TINYINT(7) NOT NULL DEFAULT '1';
 INSERT INTO `shd_configuration` (`setting`,`value`) VALUES ('login_error_switch',0);
-INSERT INTO `shd_configuration` (`setting`,`value`) VALUES ('login_error_max_num',0);
-INSERT INTO `shd_configuration` (`setting`,`value`) VALUES ('allow_resource_api_realname',0);
-INSERT INTO `shd_configuration` (`setting`,`value`) VALUES ('allow_resource_api_phone',0);
 DROP TABLE IF EXISTS `shd_menus`;
 CREATE TABLE `shd_menus` (
   `id` int(11) NOT NULL AUTO_INCREMENT,

@@ -114,14 +114,9 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 if ($input['action'] === 'create') {
     $status = Artisan::call('zjmf:install', ['--admin' => 'codex-e2e-admin', '--password' => $input['password'],
-        '--email' => 'billing-e2e@example.invalid', '--domain' => getenv('APP_URL'), '--site-name' => 'Isolated Billing E2E', '--skip-migrate' => true, '--no-interaction' => true]);
+        '--email' => 'billing-e2e@example.invalid', '--domain' => getenv('APP_URL'), '--site-name' => 'Isolated Billing E2E', '--no-interaction' => true]);
     file_put_contents($root.'/install.log', Artisan::output());
     if ($status !== 0) throw new RuntimeException('Isolated install failed: '.Artisan::output());
-    foreach (['down' => [], 'zjmf:normalize-configuration' => ['--apply' => true], 'migrate' => ['--force' => true], 'up' => []] as $command => $options) {
-        $status = Artisan::call($command, $options);
-        file_put_contents($root.'/install.log', Artisan::output(), FILE_APPEND);
-        if ($status !== 0) throw new RuntimeException('Isolated '.$command.' failed: '.Artisan::output());
-    }
     foreach (['captcha_trigger_mode' => 'off', 'allow_login_admin_captcha' => '0', 'is_captcha' => '0',
         'second_verify_admin' => '0', 'second_verify_action_admin' => '', 'shd_process_paid_invoice' => '1',
         'cancellation_time' => '1', 'admin_ip_check' => '0', 'system_install_last' => '0',

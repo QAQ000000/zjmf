@@ -139,7 +139,7 @@ chmod -R 775 storage bootstrap/cache
 
 - **全新空库安装与常规升级**：
   - 旧 ThinkPHP Web 安装程序（`/install.html`、`api/install/*`）及静态升级脚本（`public/upgrade/`）已移除，在线覆盖升级入口已禁用，避免覆写 Laravel 代码库。
-  - 全新空 MySQL 库初始化请使用 CLI 命令。它会导入 `database/legacy/mysql-schema.sql`、执行 Laravel 迁移、创建超管与站点配置、补齐默认导航及历史数据标记，最后生成 `data/install.lock`。
+  - 全新空 MySQL 库初始化请使用 CLI 命令。当前基线已去除三个重复配置键，不需要额外 `down` / `zjmf:normalize-configuration --apply` / `up`，也不应使用 `--skip-migrate` 绕过完整安装。它会导入 `database/legacy/mysql-schema.sql`、执行 Laravel 迁移、创建超管与站点配置、补齐默认导航及历史数据标记，最后生成 `data/install.lock`。
     ```bash
     /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:install --admin=admin --password='YourStrongPassword' --site-name='Your Company' --domain='https://your-domain'
     ```
