@@ -836,7 +836,6 @@ Route::post("link_knowledge/save", [App\Http\Controllers\Admin\LinkKnowledgeCont
 Route::get("link_knowledge/create", [App\Http\Controllers\Admin\LinkKnowledgeController::class, 'create']);
 Route::post("link_knowledge/add", [App\Http\Controllers\Admin\LinkKnowledgeController::class, 'add']);
 Route::delete("link_knowledge/delete", [App\Http\Controllers\Admin\LinkKnowledgeController::class, 'delete']);
-Route::post("cron/exec", [App\Http\Controllers\Admin\CronUrlController::class, 'index']);
 Route::get("system/info", [App\Http\Controllers\Admin\SystemController::class, 'getInfo']);
 Route::get("system/commoninfo", [App\Http\Controllers\Admin\SystemController::class, 'getcommoninfo']);
 Route::get("system/update_content", [App\Http\Controllers\Admin\SystemController::class, 'getUpdateContent']);

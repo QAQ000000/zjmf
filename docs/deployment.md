@@ -121,6 +121,8 @@ chmod -R 775 storage bootstrap/cache
   ```
   PHP 路径应使用站点对应的 PHP 8.4 CLI。迁移后根目录没有 `think` 文件，旧的 `php .../think cron` 和 `think queue:work --daemon` 命令均需替换。宝塔任务尾部的 `Successful` 可能无条件输出，需保留 PHP 的退出码并核对任务日志。
 
+  全站计划任务仅通过 CLI 执行；`/admin/cron/exec` HTTP 入口已移除，超级管理员也不可通过网页请求触发。后台仅保留自动任务配置。升级时如启用路由缓存，须清理或重新生成。
+
   自动任务包含不同执行频率，应按上述周期调度。每日任务在本地日期达到 `cron_day_start_time` 后的首次调用中启动，错过整点可在同一天补跑。每日和半小时任务在开始时记录本次执行，单个步骤抛出异常后其余步骤继续，命令会输出失败步骤并返回非零退出码。
 
   默认应用时区为 `Asia/Shanghai`，可用 `APP_TIMEZONE` 覆盖。调整时区后，常驻 Worker 需重启才能读取新配置。同一部署的调度进程应使用相同的 Laravel 缓存和前缀，供 `zjmf:cron` 获取互斥锁。

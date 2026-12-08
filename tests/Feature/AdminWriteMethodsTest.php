@@ -81,7 +81,6 @@ class AdminWriteMethodsTest extends TestCase
         yield 'refresh upstream finance API' => ['POST', 'zjmf_finance_api/17/status'];
         yield 'send batch message' => ['POST', 'sendmessage_post'];
         yield 'delete knowledge link' => ['DELETE', 'link_knowledge/delete'];
-        yield 'run cron' => ['POST', 'cron/exec'];
         yield 'create resource token' => ['POST', 'agent/token'];
         yield 'add custom content field' => ['POST', 'news/addCustomParam'];
         yield 'add custom content field alias' => ['POST', 'news/addcustomparam'];
