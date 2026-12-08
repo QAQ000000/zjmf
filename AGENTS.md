@@ -30,6 +30,7 @@ This repository is the Laravel 13 migration of **ZJMF (智简魔方) v3.5.8**, o
    - `app/Providers/ZjmfServiceProvider.php` skips `require_once` on PHP 7.2 ionCube-encoded files under `public/plugins/` (e.g., 4 legacy addons) so `class_exists()` returns `false` instead of triggering a PHP 8.4 fatal error.
    - When running PHP CLI commands as `root` in local/server environments, ensure `storage/` and `bootstrap/cache/` remain writable by the web server user (`www:www`).
 6. **Legacy Code Integrity**: Avoid modifying `public/plugins/` vendor SDKs unless fixing a verified PHP 8.4 compatibility issue. Keep refactors minimal and scoped to the reported bug or compatibility layer.
+7. **UI 文案保持精简**：编写或修改 UI 时，不添加多余的说明、描述或引导文案；仅保留操作必需的文字，并保持简洁。
 
 ## Git Commit Workflow
 
