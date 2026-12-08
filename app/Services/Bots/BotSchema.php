@@ -119,10 +119,12 @@ final class BotSchema
         }
         $common = ['app' => 'admin', 'type' => 'admin_url', 'status' => 1];
         $optional = Schema::hasColumn('auth_rule', 'order') ? ['order' => 730] : [];
+        $menu = app(NotificationChannelMenu::class);
+        $groupId = $menu->parentId() ?? 1913;
         foreach ([['BotChannelsController', '机器人渠道', '/bot-channels', ['index' => '查看机器人渠道', 'save' => '配置机器人渠道', 'toggle' => '启停机器人渠道', 'test' => '测试机器人渠道']],
             ['BotDeliveriesController', '机器人通知日志', '/bot-deliveries', ['index' => '查看机器人通知日志']]] as [$controller, $title, $url, $actions]) {
             $name = 'app\\admin\\controller\\'.$controller;
-            DB::table('auth_rule')->updateOrInsert(['name' => $name], $common + ['pid' => 2110,
+            DB::table('auth_rule')->updateOrInsert(['name' => $name], $common + ['pid' => $groupId,
                 'title' => $title, 'url' => $url, 'is_display' => 1] + $optional);
             $parent = DB::table('auth_rule')->where('name', $name)->value('id');
             foreach ($actions as $action => $label) {
@@ -130,6 +132,7 @@ final class BotSchema
                     'pid' => $parent, 'title' => $label, 'is_display' => 0]);
             }
         }
+        $menu->apply();
         app(SiteDataCache::class)->clear();
     }
 }

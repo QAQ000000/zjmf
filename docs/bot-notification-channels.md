@@ -4,7 +4,7 @@
 
 ## 配置与绑定
 
-后台进入“机器人渠道”，保存 Bot Token，选择轮询或 Webhook，然后启用。Token 不回显，留空保留原值。修改配置、Token 或接收方式前先停用。
+后台在“通知渠道设置”下进入“机器人渠道”，保存 Bot Token，选择轮询或 Webhook，然后启用。同一分类下可查看“机器人通知日志”；原“短信邮件设置”已更名，邮件、短信原有子菜单保留。Token 不回显，留空保留原值。修改配置、Token 或接收方式前先停用。
 
 每个平台全站一个机器人；用户和管理员可各自绑定多个不同平台。同一 Telegram 账号可以绑定一个客户及一个管理员，不能绑定两个同类站内身份。
 
@@ -120,3 +120,5 @@ npm test
 现有 6 个本项目 Worker 和同库旧项目 Worker 已按原用户、命令、工作目录和环境恢复，临时环境记录已移除。新增 Supervisor 配置 `/etc/supervisor/conf.d/zjmf-laravel13-bots.conf`，管理 `zjmf-laravel13-bot-poll` 和 `zjmf-laravel13-bot-notifications`，均以 `www` 和 PHP 8.4 运行。未配置渠道时轮询待机，不调用 Telegram。
 
 维护模式已关闭，定时任务启动锁已释放，后台、健康检查、公开目录和前台绑定 JS 返回 200；未登录机器人接口按原契约返回业务 405，无有效 Secret 的回调返回 HTTP 403。操作证据为 `output/bots-upgrade-20261208/result.json`。本次未推送远端，未使用真实 Telegram Token 发送消息。
+
+后续菜单调整已同步当前库：将“短信邮件设置”更名为“通知渠道设置”，机器人渠道与日志移入该分类。规则 ID、角色授权及其他菜单字段不变；原始三行已备份，核对记录为 `output/notification-menu-20261208/result.json`。安装/升级初始化同样使用此归属。已登录页面可重新登录刷新本地菜单缓存，无需重新构建前端。

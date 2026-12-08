@@ -7,6 +7,7 @@ use App\Services\Bots\BotBindings;
 use App\Services\Bots\BotChannels;
 use App\Services\Bots\BotSchema;
 use App\Services\Bots\BotUpdates;
+use App\Services\Bots\NotificationChannelMenu;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -163,5 +164,36 @@ final class BotBindingWorkflowTest extends TestCase
         $challenge = app(BotBindings::class)->challenge('telegram', $type, $id);
         app(BotUpdates::class)->handle(app(BotChannels::class)->get('telegram'), $this->telegramUpdate($challenge['url'], $updateId), 'polling');
         app(BotBindings::class)->confirm($challenge['id'], $type, $id);
+    }
+
+    public function test_bot_menus_join_the_existing_notification_category_without_changing_grants_or_other_children(): void
+    {
+        (require database_path('migrations/2026_11_28_000003_add_admin_navigation_columns_to_auth_rule.php'))->up();
+        foreach ([550, 1913] as $groupId) {
+            DB::table('auth_rule')->whereIn('id', [550, 1913])->delete();
+            DB::table('auth_rule')->insert(['id' => $groupId, 'name' => 'app\\admin\\controller\\ConfigMessageController',
+                'title' => '短信邮件设置', 'pid' => 1909, 'is_display' => 1, 'order' => 626,
+                'language_map' => json_encode(['CN' => '短信邮件设置', 'HK' => '短信郵件設置', 'US' => 'SMS mail settings', 'FR' => 'Notifications'])]);
+            $ids = DB::table('auth_rule')->whereIn('url', ['/bot-channels', '/bot-deliveries'])->pluck('id')->all();
+            DB::table('auth_access')->delete();
+            DB::table('auth_access')->insert(['role_id' => 2, 'rule_id' => $ids[0], 'rule_name' => 'Fixture grant']);
+            $grants = DB::table('auth_access')->get()->all();
+            $other = DB::table('auth_rule')->insertGetId(['name' => 'fixture-email-child', 'title' => '邮件模板', 'pid' => $groupId]);
+            $original = DB::table('auth_rule')->find($other);
+            app(BotSchema::class)->ensure();
+            $this->assertSame($ids, DB::table('auth_rule')->whereIn('url', ['/bot-channels', '/bot-deliveries'])->pluck('id')->all());
+            $this->assertSame([$groupId], DB::table('auth_rule')->whereIn('id', $ids)->distinct()->pluck('pid')->all());
+            $row = DB::table('auth_rule')->find($groupId);
+            $this->assertSame('通知渠道设置', $row->title);
+            $this->assertSame('Notifications', json_decode($row->language_map, true)['FR']);
+            $this->assertSame('通知渠道設置', json_decode($row->language_map, true)['HK']);
+            $this->assertSame('Notification Channels', json_decode($row->language_map, true)['US']);
+            $this->assertEquals($original, DB::table('auth_rule')->find($other));
+            $this->assertEquals($grants, DB::table('auth_access')->get()->all());
+            $before = DB::table('auth_rule')->orderBy('id')->get()->all();
+            app(NotificationChannelMenu::class)->apply();
+            $this->assertEquals($before, DB::table('auth_rule')->orderBy('id')->get()->all());
+            DB::table('auth_rule')->where('id', $other)->delete();
+        }
     }
 }
