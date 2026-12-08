@@ -176,7 +176,7 @@ class="vertical-collpsed"@endif
 @endif
                             <form action="/logout" method="post" class="m-0">
                                 @csrf
-                                <button type="submit" class="dropdown-item text-danger">
+                                <button type="submit" class="dropdown-item text-danger" style="height:40px;line-height:40px;padding:0 20px;font-family:inherit;">
                                     <i class="bx bx-power-off font-size-16 align-middle mr-1 text-danger"></i>
                                     <span key="t-logout">{{ $Lang['log_out'] ?? '' }}</span>
                                 </button>
