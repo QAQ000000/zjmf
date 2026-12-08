@@ -2,8 +2,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const os = require('node:os');
 const {inspectBaseline, selectBaseline} = require('../tools/baseline.cjs');
 const {compileStylesheet, parseStyleSource, recoverStylesheet, writeStyleSource} = require('../tools/styles.cjs');
+
+test('external layout styles preserve source order and scoped compilation', context => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zjmf-layout-style-'));
+    context.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+    fs.writeFileSync(path.join(dir, 'top.css'), '.top { color: red; }\n');
+    const scope = 'data-v-12345678';
+    const inline = '<style>.before {display:block}</style><style scoped data-scope="' + scope + '">.top { color: red; }</style>';
+    const external = '<style>.before {display:block}</style><style scoped data-scope="' + scope + '" src="./top.css"></style>';
+    assert.equal(compileStylesheet(parseStyleSource(external, path.join(dir, 'MainLayout.vue')), 'fixture.css'),
+        compileStylesheet(parseStyleSource(inline), 'fixture.css'));
+});
 
 test('restores deep selectors, nested media, keyframes and global assets in cascade order', () => {
     const scope = 'data-v-01234567';

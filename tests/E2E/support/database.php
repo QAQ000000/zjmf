@@ -139,6 +139,7 @@ if ($input['action'] === 'create') {
         'client_id' => 2, 'admin' => 'codex-e2e-admin', 'schema_source' => 'real zjmf:install and migrations'])."\n";
 } elseif ($input['action'] === 'scenario') {
     $fixture = match ($input['name'] ?? '') {
+        'menus' => __DIR__.'/../fixtures/menus.php',
         'bots' => __DIR__.'/../fixtures/bots.php',
         'catalog' => __DIR__.'/../fixtures/catalog.php',
         'hosts' => __DIR__.'/../fixtures/hosts.php',

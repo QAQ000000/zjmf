@@ -39,6 +39,23 @@ test('the tagged inventory retains route dependencies and every registration in 
     assert.equal(fs.existsSync(extractedDirectory), false);
 });
 
+test('scope inventory accepts normal boolean arguments as well as minified flags', async context => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-normal-scope-'));
+    context.after(() => fs.rmSync(scratch, {recursive: true, force: true}));
+    await selectBaseline({}, directory => {
+        fs.cpSync(directory, scratch, {recursive: true});
+        const original = inspectBaseline(scratch);
+        const definition = original.modules['7abe'][0];
+        const file = path.join(scratch, definition.file);
+        const source = fs.readFileSync(file, 'utf8');
+        const factory = readFactory(scratch, definition);
+        const updated = factory.replace(/,!1,null,"([a-f0-9]{8})",null/g, ',false,null,"$1",null');
+        assert.notEqual(updated, factory);
+        fs.writeFileSync(file, source.slice(0, definition.range.start[2]) + updated + source.slice(definition.range.end[2]));
+        assert.deepEqual(inspectBaseline(scratch).modules['7abe'][0].scopeIds.slice().sort(), definition.scopeIds.slice().sort());
+    });
+});
+
 test('temporary output rejects the live tree and input tree even through a symbolic link', t => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-output-test-'));
     t.after(() => fs.rmSync(scratch, {recursive: true, force: true}));

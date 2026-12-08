@@ -186,7 +186,9 @@ function defineModule(asset, id, node, coordinates) {
         walk.simple(node, {
             CallExpression(call) {
                 const [,,,functional,,scope] = call.arguments;
-                if (functional?.type === 'UnaryExpression' && functional.operator === '!' &&
+                const boolean = functional?.type === 'UnaryExpression' && functional.operator === '!'
+                    || functional?.type === 'Literal' && typeof functional.value === 'boolean';
+                if (boolean &&
                     scope?.type === 'Literal' && /^[a-f0-9]{8}$/.test(scope.value)) scopeIds.add(`data-v-${scope.value}`);
             },
         });

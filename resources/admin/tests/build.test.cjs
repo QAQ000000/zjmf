@@ -130,11 +130,12 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
     await selectBaseline({}, async (directory, revision) => {
         const regenerated = path.join(scratch, 'regenerated');
         const checkedIn = path.join(__dirname, '../src');
-        const extensions = require('../src/admin-extensions.json').modules;
+        const extensionManifest = require('../src/admin-extensions.json');
+        const extensions = extensionManifest.modules;
         assert.throws(() => recoverSources(directory, checkedIn, revision), /empty output directory/);
         recoverSources(directory, regenerated, revision);
         const sourceFiles = snapshot(regenerated, true);
-        const addedSources = ['admin-extensions.json', ...extensions.map(extension => extension.source)];
+        const addedSources = ['admin-extensions.json', ...extensions.map(extension => extension.source), ...(extensionManifest.sources || [])];
         const restoredManifest = JSON.parse(fs.readFileSync(path.join(regenerated, 'restore-manifest.json'), 'utf8'));
         const activeSource = entry => !retiredChunks.includes(chunkOf(entry.original)) &&
             !retiredFactories.some(item => item.chunk === chunkOf(entry.original) && item.id === entry.id);
@@ -269,8 +270,13 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         }
         // ProductServer sends partial product updates through the existing admin client.
         baselineFactories['1cb9'][0].require = [...baselineFactories['1cb9'][0].require, 'a27e'].sort();
-        // The global search pages use the existing client directly, avoiding duplicated f6b0 factories.
-        baselineFactories['7abe'][0].require = [...baselineFactories['7abe'][0].require, 'a27e'].sort();
+        const layoutDependencies = baselineFactories['7abe'][0].require;
+        const layoutParts = ['7abe', 'admin-layout-top', 'admin-layout-aside', 'admin-menu'];
+        assert.deepEqual([...new Set(layoutParts.flatMap(id => candidateFactories[id][0].require))]
+            .filter(id => !layoutParts.includes(id)).sort(),
+        [...new Set([...layoutDependencies.filter(id => id !== 'f6b0'), 'a27e'])].sort(),
+        'Layout responsibilities preserve external dependencies while removing the unused search helper');
+        baselineFactories['7abe'][0].require = ['18a3', '2877', '65e4', '6723', '750b', 'admin-layout-aside', 'admin-layout-top', 'b3ad', 'cd9f', 'fcc5'].sort();
         // Product detail owns a bounded host selector in its existing async chunk.
         baselineFactories['71bc'][0].require = [...baselineFactories['71bc'][0].require, 'admin-host-selector'].sort();
         // CustomerProduct initializes its popover state with plain objects.

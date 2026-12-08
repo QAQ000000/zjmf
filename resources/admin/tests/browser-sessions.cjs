@@ -39,7 +39,7 @@ async function exercise({site, pageFor, frozen}) {
     await operator.reload();
     await operator.getByRole('row').filter({hasText: '2025-01'}).waitFor();
     if (!frozen) {
-        assert.equal(await operator.evaluate(() => localStorage.getItem('resourcesMenuVersion')), '20261205-resources-1');
+        assert.equal(await operator.evaluate(() => localStorage.getItem('resourcesMenuVersion')), null);
     }
     const menu = await operator.evaluate(() => JSON.parse(localStorage.getItem('menuList')));
     assert.ok(menu[0].list.some(item => item.url === '/permissions-edit'));
@@ -60,7 +60,7 @@ async function exercise({site, pageFor, frozen}) {
     assert.equal((await postLogout.json()).status, 405);
     const sessionCalls = site.calls.filter(call => call.flow === 'operator');
     assert.deepEqual(sessionCalls.filter(call => call.endpoint === 'GET system/systemAuthRuleLanguage')
-        .map(call => call.query.languagesys), frozen ? ['US', 'HK', 'CN'] : ['CN', 'US', 'HK', 'CN']);
+        .map(call => call.query.languagesys), frozen ? ['US', 'HK', 'CN'] : ['CN', 'CN', 'US', 'US', 'HK', 'HK', 'CN', 'CN']);
     assert.equal(sessionCalls.filter(call => call.endpoint === (frozen ? 'GET logout' : 'POST logout')).length, 1);
     await operator.close();
 
@@ -93,12 +93,12 @@ async function exercise({site, pageFor, frozen}) {
             {id: 1903, name: 'international', type: 'international', title: '国际资源', url: 'https://www.doopre.com/'},
         ]};
         const recovery = await pageFor(recoveryFlow, true, {
-            storage: {menuList: JSON.stringify(menu)},
+            storage: {menuList: JSON.stringify(menu), resourcesMenuVersion: '20261205-resources-1'},
             fixtures: {'GET system/systemAuthRuleLanguage': () => ({status: 200, data: [...menu, resources]})},
         });
         await recovery.goto(site.url + '#/annual-statistics');
         await recovery.getByRole('row').filter({hasText: '2025-01'}).waitFor();
-        await recovery.waitForFunction(() => localStorage.getItem('resourcesMenuVersion') === '20261205-resources-1');
+        await recovery.waitForFunction(() => JSON.parse(localStorage.getItem('menuList')).some(item => item.id === 1895));
         await recovery.locator('.top_navs').getByText('资源与商店', {exact: true}).hover();
         const upstream = recovery.locator('.menu-sub-nav').getByRole('link', {name: '上下游', exact: true});
         await upstream.waitFor();
@@ -109,7 +109,7 @@ async function exercise({site, pageFor, frozen}) {
         await recovery.getByRole('row').filter({hasText: '2025-01'}).waitFor();
         await recovery.locator('.top_navs').getByText('资源与商店', {exact: true}).waitFor();
         assert.equal(site.calls.filter(call => call.flow === recoveryFlow &&
-            call.endpoint === 'GET system/systemAuthRuleLanguage').length, 1);
+            call.endpoint === 'GET system/systemAuthRuleLanguage').length, 2);
         await recovery.close();
     }
 

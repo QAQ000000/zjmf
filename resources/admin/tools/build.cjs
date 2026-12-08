@@ -287,7 +287,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
             throw new Error('Baseline stylesheet changed for ' + original);
         }
         const file = path.join(sources, source);
-        const blocks = parseStyleSource(fs.readFileSync(file, 'utf8'));
+        const blocks = parseStyleSource(fs.readFileSync(file, 'utf8'), file);
         const css = compileStylesheet(blocks, original);
         replacements.set(original, {file: withContentHash(original, css), content: css});
     }

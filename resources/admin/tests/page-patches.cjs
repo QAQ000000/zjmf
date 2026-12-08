@@ -10,7 +10,7 @@ function loadPage(directory, inventory, id, window, stubs, globals = {}) {
     function requireModule(moduleId) {
         if (Object.hasOwn(stubs, moduleId)) return stubs[moduleId];
         if (cache.has(moduleId)) return cache.get(moduleId).exports;
-        if (![id, '1da1', '96cf', 'ade3'].includes(moduleId)) return {};
+        if (![id, '1da1', '96cf', 'ade3', 'admin-layout-top', 'admin-layout-aside', 'admin-menu'].includes(moduleId)) return {};
 
         const definition = inventory.modules[moduleId][0];
         const source = readFactory(directory, definition);
@@ -123,7 +123,7 @@ async function verifyRetiredAddonMenus(directory, inventory) {
     loadPage(directory, inventory, '7abe', {zjmf_cw_lang: {}}, {
         '2877': {a(component) { options.push(component); return {exports: component}; }},
         '7ded': {d(params) { requests.push(params); return menuResponse(); }},
-    }, {localStorage: {getItem: key => cache[key] ?? null, setItem: (key, value) => { cache[key] = value; }}});
+    }, {localStorage: {getItem: key => cache[key] ?? null, setItem: (key, value) => { cache[key] = value; }, removeItem: key => {delete cache[key];}}});
     const header = options.find(component => component.methods?.activeMenus);
     assert.ok(header, 'Compiled admin header contains the menu filter');
     const saved = [
@@ -198,10 +198,9 @@ async function verifyRetiredAddonMenus(directory, inventory) {
     assert.deepEqual(JSON.parse(cache.activeNav).map(item => item.id), [2098, 2100, 2110]);
     assert.deepEqual(plain(dispatches[0]), ['addsubMenu', JSON.parse(cache.activeNav)]);
     assert.deepEqual(plain(dispatches[1]), ['addshowAside', true]);
-    assert.equal(cache.resourcesMenuVersion, '20261205-resources-1');
     const completedRequests = requests.length;
     await page.refreshResourcesMenu();
-    assert.equal(requests.length, completedRequests, 'A successful cache migration runs only once');
+    assert.equal(requests.length, completedRequests + 1, 'Each layout creation can request the current permitted menu');
 
     delete cache.resourcesMenuVersion;
     cache.activeNav = JSON.stringify([{id: 10, url: '/existing-sidebar'}]);
@@ -209,14 +208,13 @@ async function verifyRetiredAddonMenus(directory, inventory) {
     page.$route.path = '/unlisted-page';
     dispatches.length = 0;
     await page.refreshResourcesMenu();
-    assert.deepEqual(JSON.parse(cache.activeNav), [{id: 10, url: '/existing-sidebar'}],
-        'Recovering the resource root preserves an unrelated page sidebar');
-    assert.equal(cache.showAside, 'true');
-    assert.deepEqual(dispatches, [], 'An unmatched route does not change sidebar state or page width');
+    assert.deepEqual(JSON.parse(cache.activeNav), [], 'A fresh permitted menu clears stale sidebar nodes when the route is no longer present');
+    assert.equal(cache.showAside, 'false');
+    assert.deepEqual(plain(dispatches), [['addsubMenu', []], ['addshowAside', false]]);
 
     let invoked = 0;
     header.created.call({zjmf_lang_type: '', screenWidth: 1920, $route: {name: 'homePage'},
-        setActiveNav() {}, $valIsNull: value => value == null, refreshResourcesMenu() { invoked++; }});
+        activeMenus: value => value, setActiveNav() {}, $valIsNull: value => value == null, refreshResourcesMenu() { invoked++; }});
     assert.equal(invoked, 1, 'The existing authenticated layout triggers stale menu recovery at creation');
 }
 

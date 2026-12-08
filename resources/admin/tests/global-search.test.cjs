@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const {parseComponent, compile, compileToFunctions} = require('vue-template-compiler');
 const Vue = require('vue');
 
-const descriptor = parseComponent(readFileSync(join(__dirname, '../src/views/MainLayout.vue'), 'utf8'));
+const {descriptor, loadLayout} = require('./layout-fixture.cjs');
 const clone = value => JSON.parse(JSON.stringify(value));
 const response = groups => ({data: {status: 200, data: [groups]}});
 const categories = ['Client', 'Products', 'Tickets', 'Invoice', 'Customfields'];
@@ -22,24 +22,12 @@ const groups = () => Object.fromEntries(categories.map(category => [category, gr
 
 function fixture(request = async () => response(groups())) {
     const calls = [], messages = [], routes = [], callbacks = [];
-    const factory = vm.runInNewContext('(' + descriptor.script.content.replace('export default ', '') + ')', {
-        __adminRender0() {}, __adminStaticRenderFns0: [],
-        __adminRender1() {}, __adminStaticRenderFns1: [],
-        __adminRender2() {}, __adminStaticRenderFns2: [],
-        document: {body: {clientWidth: 1440}}, window: {zjmf_cw_lang: {}},
-        localStorage: {getItem: () => null},
-    });
     const modules = {
         '2877': {a: component => ({exports: component})},
         f6b0: {D: () => assert.fail('Use the existing request client instead of a duplicated f6b0 helper')},
         a27e: {a: input => {calls.push(clone(input)); return request(input);}},
     };
-    const requireModule = id => modules[id] || {};
-    requireModule.r = () => {};
-    requireModule.n = () => ({});
-    const exports = {};
-    factory({}, exports, requireModule);
-    const component = exports.default.components.Top;
+    const component = loadLayout(modules).components.Top;
     const page = {
         $lang: {request_failed: 'Request failed', no_relevant_data_could_be_found: 'No results'},
         $route: {fullPath: '/fixture'}, $router: {push: route => routes.push(clone(route))},

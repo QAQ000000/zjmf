@@ -1,0 +1,19 @@
+.menu-sub-nav .el-menu {
+  color: #333;
+  background: #fff;
+  text-align: center;
+}
+.menu-sub-nav .el-menu .el-menu-item {
+  padding: 0 10px;
+  color: #333;
+  background: #fff;
+}
+.menu-sub-nav .el-menu .el-menu-item a {
+  display: block;
+}
+.menu-sub-nav .el-menu .el-menu-item:hover,.menu-sub-nav .el-menu .sub-active {
+  background: #eceff4 !important;
+}
+.menu-sub-nav .el-menu--popup {
+  min-width: auto;
+}
