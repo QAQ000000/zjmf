@@ -188,6 +188,7 @@ class OauthController
 		if ((int) $client["status"] !== 1) {
 			return json(["status" => 400, "msg" => self::DISABLED_ACCOUNT]);
 		}
+		$client["password"] = \App\Support\PasswordHashes::upgrade("clients", (int) $client["id"], (string) $password, $client["password"]);
 		$token = bin2hex(random_bytes(16));
 		$this->tokens->storeAccessToken($token, $client, false);
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["access_token" => $token]]);

@@ -310,6 +310,9 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if ($passwordLogin && ($error = $checkCaptcha($data, "finish_login"))) {
 				return json($error);
 			}
+			if ($passwordLogin) {
+				$client["password"] = \App\Support\PasswordHashes::upgrade("clients", (int) $client["id"], $data["password"], $client["password"]);
+			}
 			$_data = ["lastlogin" => time(), "lastloginip" => $clientIP];
 			\App\Support\ThinkDbBridge::name("clients")->where("id", $client["id"])->update($_data);
 			$userinfo["id"] = $client["id"];
@@ -317,7 +320,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 			login_sms_remind($client);
 			active_log_final(sprintf($this->lang["User_home_login"], $active_log_final, $account, $client["id"]), $client["id"], 1, 0, 2);
 			updateUgp($client["id"]);
-			$jwt = createJwt($userinfo, 7200);
+			$jwt = createJwt($userinfo, 7200, $client["password"]);
 			userSetCookie($jwt);
 			return json(["jwt" => $jwt, "status" => 200, "msg" => "login successful"]);
 		}

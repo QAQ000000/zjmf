@@ -424,7 +424,7 @@ class UserController extends AdminBaseController
 				return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
 			}
 			if (isset($params["user_pass"][0])) {
-				if ($exist["user_pass"] != cmf_password($params["user_pass"])) {
+				if (!cmf_compare_password($params["user_pass"], $exist["user_pass"])) {
 					$token = md5(uniqid()) . md5(uniqid());
 					\App\Support\ThinkDbBridge::name("user_token")->where("user_id", $uid)->update(["token" => $token]);
 				}

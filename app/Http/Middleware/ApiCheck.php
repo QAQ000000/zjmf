@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Support\ThinkDbBridge;
+use App\Support\PasswordHashes;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -44,10 +45,9 @@ class ApiCheck
 
         $api = ThinkDbBridge::name('api')
             ->where('username', $username)
-            ->where('password', md5($password))
             ->find();
 
-        if (empty($api)) {
+        if (empty($api) || !PasswordHashes::verify($password, $api['password'], api: true)) {
             return $this->failure('账号或密码错误', $ipKey, $accountKey);
         }
 
@@ -55,6 +55,8 @@ class ApiCheck
         if (!empty($allowedIps) && !in_array($clientIp, $allowedIps, true)) {
             return $this->failure('当前IP不允许访问', $ipKey, $accountKey);
         }
+
+        PasswordHashes::upgrade('api', (int) $api['id'], $password, $api['password'], api: true);
 
         return $next($request);
     }

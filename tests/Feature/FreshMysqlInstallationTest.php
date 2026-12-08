@@ -51,7 +51,7 @@ final class FreshMysqlInstallationTest extends TestCase
     public function test_empty_database_installs_with_all_migrations_without_normalization_or_maintenance(string $prefix): void
     {
         DB::connection()->setTablePrefix($prefix);
-        $this->assertSame([], Schema::getTableListing());
+        $this->assertSame([], Schema::getTableListing(DB::connection()->getDatabaseName()));
         $this->app->setBasePath($this->root);
         $this->app->useDatabasePath($this->originalDatabase);
         $this->app->useStoragePath($this->root.'/storage');
@@ -72,6 +72,7 @@ final class FreshMysqlInstallationTest extends TestCase
         $this->assertFalse(Schema::hasTable('configuration_duplicate_rows'));
         $admin = DB::table('user')->where('id', 1)->first();
         $this->assertSame('freshadmin', $admin->user_login);
+        $this->assertSame('bcrypt', password_get_info($admin->user_pass)['algoName']);
         $this->assertTrue(cmf_compare_password('SyntheticFresh123!', $admin->user_pass));
         $this->assertSame('Fresh install', DB::table('configuration')->where('setting', 'company_name')->value('value'));
         $this->assertSame('https://fresh.example.test', DB::table('configuration')->where('setting', 'domain')->value('value'));

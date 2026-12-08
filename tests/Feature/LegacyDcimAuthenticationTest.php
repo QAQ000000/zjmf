@@ -38,11 +38,27 @@ final class LegacyDcimAuthenticationTest extends TestCase
     {
         $this->postJson(self::ROUTE, ['id' => 0], $this->credentials('dcim'))
             ->assertOk()->assertJsonPath('msg', lang('ID_ERROR'));
+        $upgraded = DB::table('api')->where('username', 'dcim')->value('password');
+        $this->assertSame('bcrypt', password_get_info($upgraded)['algoName']);
+        $this->assertTrue(password_verify(self::PASSWORD, $upgraded));
         $this->postJson(self::ROUTE, ['id' => 0], $this->credentials('dcim', prefix: ''))
             ->assertOk()->assertJsonPath('msg', lang('ID_ERROR'));
+        $this->assertSame($upgraded, DB::table('api')->where('username', 'dcim')->value('password'));
         $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.17'])
             ->postJson(self::ROUTE, ['id' => 0], $this->credentials('dcim'))
             ->assertOk()->assertJsonPath('msg', '当前IP不允许访问');
+    }
+
+    public function test_wrong_password_and_disallowed_ip_do_not_upgrade_legacy_hashes(): void
+    {
+        $stored = md5(self::PASSWORD);
+        $this->postJson(self::ROUTE, ['id' => 0], $this->credentials('dcim', 'wrong'))
+            ->assertOk()->assertJsonPath('msg', '账号或密码错误');
+        $this->assertSame($stored, DB::table('api')->where('username', 'dcim')->value('password'));
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.17'])
+            ->postJson(self::ROUTE, ['id' => 0], $this->credentials('dcim'))
+            ->assertOk()->assertJsonPath('msg', '当前IP不允许访问');
+        $this->assertSame($stored, DB::table('api')->where('username', 'dcim')->value('password'));
     }
 
     public function test_failed_authentication_is_throttled_per_normalized_account_and_ip(): void

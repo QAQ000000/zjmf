@@ -109,6 +109,7 @@ class ClientsModel extends \think\Model
 				}
 				tp_cache($action . "_" . $mobile, null);
 				tp_cache($action . "_" . $email, null);
+				$result["password"] = \App\Support\PasswordHashes::upgrade("clients", (int) $result["id"], $user["password"], $result["password"]);
 				session(["user" => is_array($result) ? $result : $result->toArray()]);
 				$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
 				$this->where("id", $result["id"])->update($data);
@@ -193,6 +194,7 @@ class ClientsModel extends \think\Model
 				}
 				tp_cache($action . "_" . $mobile, null);
 				tp_cache($action . "_" . $id, null);
+				$result["password"] = \App\Support\PasswordHashes::upgrade("clients", (int) $result["id"], $user["password"], $result["password"]);
 				session(["user" => is_array($result) ? $result : $result->toArray()]);
 				$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
 				$this->where("id", $result["id"])->update($data);
@@ -278,6 +280,7 @@ class ClientsModel extends \think\Model
 				}
 				tp_cache($action . "_" . $mobile, null);
 				tp_cache($action . "_" . $email, null);
+				$result["password"] = \App\Support\PasswordHashes::upgrade("clients", (int) $result["id"], $user["password"], $result["password"]);
 				session(["user" => is_array($result) ? $result : $result->toArray()]);
 				$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
 				$this->where("id", $result["id"])->update($data);
@@ -406,7 +409,7 @@ class ClientsModel extends \think\Model
 				if ($result["status"] != 1) {
 					return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
 				}
-				if (cmf_password($user["password"]) == $result["password"]) {
+				if (cmf_compare_password($user["password"], $result["password"])) {
 					return json(["status" => 400, "msg" => lang("新密码不能与原密码一样")]);
 				}
 				if (!empty($result)) {
@@ -422,7 +425,7 @@ class ClientsModel extends \think\Model
 				if ($result["status"] != 1) {
 					return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
 				}
-				if (cmf_password($user["password"]) == $result["password"]) {
+				if (cmf_compare_password($user["password"], $result["password"])) {
 					return json(["status" => 400, "msg" => lang("新密码不能与原密码一样")]);
 				}
 				if (!empty($result)) {

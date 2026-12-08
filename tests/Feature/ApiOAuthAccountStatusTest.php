@@ -104,7 +104,7 @@ final class ApiOAuthAccountStatusTest extends TestCase
     #[DataProvider('sessionInvalidations')]
     public function test_session_challenge_and_access_token_stop_working_when_account_changes(string $field, mixed $value): void
     {
-        $jwt = createJwt(['id' => 7, 'username' => 'OAuth fixture'], clientPassword: cmf_password(self::PASSWORD));
+        $jwt = createJwt(['id' => 7, 'username' => 'OAuth fixture'], clientPassword: DB::table('clients')->where('id', 7)->value('password'));
         $_COOKIE[self::COOKIE] = $jwt;
         $challenge = $this->challenge();
         $this->automaticAuthorization($challenge)->assertJsonPath('status', 200)
@@ -123,11 +123,12 @@ final class ApiOAuthAccountStatusTest extends TestCase
     public function test_interactive_login_uses_new_password_even_in_same_second_as_change(): void
     {
         require_once __DIR__.'/../Fixtures/login_verification_effects.php';
-        $jwt = createJwt(['id' => 7, 'username' => 'OAuth fixture'], clientPassword: cmf_password(self::PASSWORD));
+        $storedPassword = DB::table('clients')->where('id', 7)->value('password');
+        $jwt = createJwt(['id' => 7, 'username' => 'OAuth fixture'], clientPassword: $storedPassword);
         $_COOKIE[self::COOKIE] = $jwt;
         $this->challenge();
         $password = 'Synthetic-new-OAuth!';
-        $this->assertTrue(ClientPasswordChange::save(['id' => 7, 'password' => cmf_password(self::PASSWORD)], $password));
+        $this->assertTrue(ClientPasswordChange::save(['id' => 7, 'password' => $storedPassword], $password));
         $this->getJson(self::API.'logined')->assertOk()->assertJsonPath('data.user', '');
 
         $response = $this->postJson(self::API.'accountGetAccessToken', [

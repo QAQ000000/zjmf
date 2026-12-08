@@ -67,6 +67,7 @@ trait AdminLoginActions
 				if (($error = $this->verifyLoginCode((string) $result["user_email"])) !== null) {
 					$this->error($error);
 				}
+				$result["user_pass"] = \App\Support\PasswordHashes::upgrade("user", (int) $result["id"], $pass, $result["user_pass"], "user_pass");
 				session(["ADMIN_ID" => $result["id"]]);
 				session(["name" => $result["user_login"]]);
 				$result["last_login_ip"] = get_client_ip(0, true);
@@ -268,6 +269,7 @@ trait AdminLoginActions
 				if ($result["id"] != 1 && empty($groups)) {
 					$this->error(lang("USE_DISABLED"));
 				}
+				$result["user_pass"] = \App\Support\PasswordHashes::upgrade("user", (int) $result["id"], $pass, $result["user_pass"], "user_pass");
 				session(["ADMIN_ID" => $result["id"]]);
 				session(["name" => $result["user_login"]]);
 				session(["admin_login_info" => md5($ip)]);

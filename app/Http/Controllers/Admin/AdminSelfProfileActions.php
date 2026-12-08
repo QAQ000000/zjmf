@@ -112,7 +112,7 @@ trait AdminSelfProfileActions
 			try {
 				\App\Support\ThinkDbBridge::name("user")->where("id", $uid)->update($insert);
 				if (isset($params["user_pass"][0])) {
-					if ($exist["user_pass"] != cmf_password($params["user_pass"])) {
+					if (!cmf_compare_password($params["user_pass"], $exist["user_pass"])) {
 						$dec .= " - 修改了密码";
 						$token = md5(uniqid()) . md5(uniqid());
 						\App\Support\ThinkDbBridge::name("user_token")->where("user_id", $uid)->update(["token" => $token]);

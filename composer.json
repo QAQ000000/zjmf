@@ -12,7 +12,7 @@
         "guzzlehttp/guzzle": "^7.9",
         "laravel/framework": "^13.0",
         "laravel/tinker": "^3.0",
-        "phpmailer/phpmailer": "^6.9",
+        "phpmailer/phpmailer": "^7.4",
         "tecnickcom/tcpdf": "^6.7"
     },
     "require-dev": {

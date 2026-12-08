@@ -12,20 +12,14 @@ if (!function_exists('cmf_remove_xss')) {
 if (!function_exists('cmf_password')) {
     function cmf_password(string $pw, string $authCode = ''): string
     {
-        if ($authCode === '') {
-            $authCode = (string) (config('database.authcode') ?: (function_exists('configuration') ? configuration('web_authcode') : ''));
-        }
-        return '###' . md5(md5($authCode . $pw));
+        return \App\Support\PasswordHashes::make($pw);
     }
 }
 
 if (!function_exists('cmf_compare_password')) {
     function cmf_compare_password(string $password, string $passwordInDb): bool
     {
-        if (str_starts_with($passwordInDb, '###')) {
-            return hash_equals($passwordInDb, cmf_password($password));
-        }
-        return password_verify($password, $passwordInDb);
+        return \App\Support\PasswordHashes::verify($password, $passwordInDb);
     }
 }
 

@@ -87,7 +87,7 @@ final class Catalogue
 		$postfields["url"] = request()->domain();
 		$res = $this->context->driver->post("createCwApi", $postfields, 30);
 		if ($res["status"] == "success") {
-			$insert = ["username" => $username, "password" => md5($password), "ip" => $ip, "create_time" => $this->context->time(), "is_auto" => 1];
+			$insert = ["username" => $username, "password" => cmf_password($password), "ip" => $ip, "create_time" => $this->context->time(), "is_auto" => 1];
 			if (!empty($exist)) {
 				$r = DB::table("api")->where("id", $exist["id"])->update($insert);
 			} else {

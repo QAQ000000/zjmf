@@ -81,7 +81,7 @@ class ApiController extends AdminBaseController
 			$result["msg"] = "用户名已存在";
 			return jsonrule($result);
 		}
-		$insert = ["username" => $params["username"], "password" => md5($params["password"]), "ip" => $params["ip"], "create_time" => time()];
+		$insert = ["username" => $params["username"], "password" => cmf_password($params["password"]), "ip" => $params["ip"], "create_time" => time()];
 		\App\Support\ThinkDbBridge::name("api")->insert($insert);
 		$result["status"] = 200;
 		$result["msg"] = lang("ADD SUCCESS");
