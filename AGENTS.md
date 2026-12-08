@@ -31,6 +31,9 @@ This repository is the Laravel 13 migration of **ZJMF (智简魔方) v3.5.8**, o
    - When running PHP CLI commands as `root` in local/server environments, ensure `storage/` and `bootstrap/cache/` remain writable by the web server user (`www:www`).
 6. **Legacy Code Integrity**: Avoid modifying `public/plugins/` vendor SDKs unless fixing a verified PHP 8.4 compatibility issue. Keep refactors minimal and scoped to the reported bug or compatibility layer.
 7. **UI 文案保持精简**：编写或修改 UI 时，不添加多余的说明、描述或引导文案；仅保留操作必需的文字，并保持简洁。
+8. **单文件行数上限**：每个代码文件不得超过 600 行，按职责合理拆分。
+9. **代码保持简洁**：优先编写简洁、清晰、易维护的代码，避免不必要的抽象和重复。
+10. **优先复用成熟方案**：编写代码前先检查项目已有能力和成熟依赖；当满足需求且接入成本低于从头实现时，优先复用，避免重复造轮子。
 
 ## Git Commit Workflow
 
