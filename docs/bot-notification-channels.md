@@ -106,3 +106,17 @@ npm test
 早期失败记录原样保留：真实安装暴露权限表可选列差异，浏览器脚本暴露空白页访问 localStorage，第三次浏览器运行被 SIGTERM 中断。修复并清理后，最终完整闭环通过。扩大测试发现旧全局替身在全目录发现时污染模块测试，最终验收显式传入必选测试文件，并检查每类均执行非零用例；既有 SQLite 专用队列及触发器测试已适配本批 MySQL 验证。
 
 未运行全项目 PHP 套件、真实 Telegram 平台投递及正式库升级/前端发布。最终源码摘要、后续专项和独立 JUnit 核对记录在同目录 `verification.json`。
+
+## 2026-12-08 本地环境升级记录
+
+用户授权升级后，当前 `idc` / `shd_` 业务库已原库升级到 `bot-channels-20261208`，MySQL 5.7.43 和原连接保持不变。期间暂停本项目队列、同库旧项目 PHP 7.2 队列及定时任务启动器，进入维护模式后备份并升级。
+
+备份 SQL 为 53,404,794 字节，SHA256 与清单一致，目录 `0700`、文件 `0600`。升级脚本验证 21 张保护表，额外核对业务条数、金额、插件/付款派发与履约/续费/升降级/商品及公开设置表哈希。原有 68 份邮件模板的旧列逐行哈希完全一致，只新增 5 份默认模板，均未启用邮件。机器人五张表为空，未配置或开启实际渠道；重复升级返回 `already_current`。
+
+数据库恢复点为 `storage/app/private/database-upgrades/database-refactor-20261208132903-2fe14a76ac0d/manifest.json`，后台回滚快照为 `storage/backups/admin-releases/bots-20261208/`，均不纳入 Git。
+
+已将完整浏览器验收使用的同一份候选发布到 `public/admin/`，增加 3 个哈希 JS 文件，保留旧资源。475 个构建资源及 54 个引用静态文件通过发布器 HTTP 哈希验证，入口 SHA256 为 `ae12efc53ffefb87f7c09518581af23817fd194b0be80564cd6b48f3f797b87f`。`config.js` 与保护资源未改变，本次资源和入口均为 `www:www 0644`。
+
+现有 6 个本项目 Worker 和同库旧项目 Worker 已按原用户、命令、工作目录和环境恢复，临时环境记录已移除。新增 Supervisor 配置 `/etc/supervisor/conf.d/zjmf-laravel13-bots.conf`，管理 `zjmf-laravel13-bot-poll` 和 `zjmf-laravel13-bot-notifications`，均以 `www` 和 PHP 8.4 运行。未配置渠道时轮询待机，不调用 Telegram。
+
+维护模式已关闭，定时任务启动锁已释放，后台、健康检查、公开目录和前台绑定 JS 返回 200；未登录机器人接口按原契约返回业务 405，无有效 Secret 的回调返回 HTTP 403。操作证据为 `output/bots-upgrade-20261208/result.json`。本次未推送远端，未使用真实 Telegram Token 发送消息。

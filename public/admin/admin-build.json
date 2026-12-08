@@ -1,6 +1,6 @@
 {
   "baseline": "2012eacff48761c8a702f2ada13a3c1bd76e5d4a",
-  "entrySha256": "a95ae7dc9f20c7278205fe54234172fff328dfcfca3fb9c8df9a002495c22f23",
+  "entrySha256": "ae12efc53ffefb87f7c09518581af23817fd194b0be80564cd6b48f3f797b87f",
   "assets": {
     "css/About~f71cff67.afd188db.css": "afd188db881bfe6fbca73760338d22b204ce68bcbbbad49b0fac094a863607ea",
     "css/AddCustomFields~f71cff67.d6dc8968.css": "d6dc8968d2545e8803386409dfdcd849129295dc695a8106f4a29fabb936cddd",
@@ -297,11 +297,11 @@
     "js/DcimTraffic~31ecd969.6d3c73e9.js": "6d3c73e9e66b7e08db4fef8ff6ecc5ba320e73baa0f75bda7fa68f6838ed08bf",
     "js/EditConfigurableOption1~31ecd969.8fd9dc7f.js": "8fd9dc7f86fa69e05a6019e47cb7e16747f445ab3740f2c7af8479231fab1322",
     "js/EditConfigurableOptionGroup~31ecd969.70206d35.js": "70206d35d946682ff01c7582d8999dd61dd1195df5b3e328eb9b4af3ee2c8b83",
-    "js/EditPerson~31ecd969.471ffb95.js": "471ffb954600563485f964cf1e2d8214a4723a6ca0b7805c486c3830298fe678",
+    "js/EditPerson~31ecd969.034b881f.js": "034b881fb735c0577d8bfa7a30a28ca1dea9fd23c36da55bfb4cacadf5ab1e71",
     "js/EditProduct~31ecd969.109ec65e.js": "109ec65e1c97a25ca3156a3104027dacbc9e71fe73a3293e6bdc820eb20dea8d",
     "js/EditProduct~3b812b8f.e0170880.js": "e0170880f10e1b9e5729bbb0b976f349fcb205a3cdca7888aa64efa3fedca828",
     "js/EditProduct~ca2dc83e.8afa22a3.js": "8afa22a31a022bae001a04c332cb2024932035ab4ccf75111dfd052370e4ec01",
-    "js/EmailEdit~31ecd969.1434edb5.js": "1434edb547620b350f603cedc13f0470d024fc89974fdd7a228d93aa279fe932",
+    "js/EmailEdit~31ecd969.46677c38.js": "46677c3843225d480547e2568950b198f3bdd97d4ff96a051db93f17099f2c24",
     "js/EmailList~31ecd969.c58a9338.js": "c58a9338852962d3bd956956353412d055d13a6f6c92931ceb657db6f4d2cb42",
     "js/EmailLogDetail1~f71cff67.18734a18.js": "18734a18eba65a0f8dbe6a980a147b976de710038a220e7b8f9f88ecdf01d75f",
     "js/EmailLog~31ecd969.755e5599.js": "755e5599d542f0c3923d62c937ee27578d496956c7d1a7fe961cac05423380e0",
@@ -390,7 +390,7 @@
     "js/ZjmfApi~31ecd969.b2fb6041.js": "b2fb6041637492bb22feefa204c63341869a8cf4a529b17008261dac8b343392",
     "js/addSupplier~f71cff67.ecd79f90.js": "ecd79f9091b29f5b2f3a45095b1782c7ad37aa48af01d0957b22d27ae4ed1663",
     "js/app~40302777.2c46df08.js": "ea5a5800f91152e4dbb2e2bc9ad3f35dfec5ce07cb8e2241b2180e645ac27518",
-    "js/app~5a11b65b.1b6aa288.js": "1b6aa28829c8d33896e8731ed3c2fa9d120df6444baab35f0d0b9d93ae117abd",
+    "js/app~5a11b65b.b0481fcd.js": "b0481fcda6a06047cc455ada79c6c6d70a78ab83c943627d7c28cd79de338417",
     "js/app~d0ae3f07.39fae96a.js": "39fae96a32bc92c4e255cf330f7092bb573e3dc06b72c7125dd6bcd1c3a39aa9",
     "js/assistApply~f71cff67.92b63dab.js": "92b63dabaa0da8f6e8684d84b277fa36064f7d9f3f7c5d8424105b237585bec5",
     "js/assistDetail~f71cff67.50626f61.js": "50626f616e6250ec5e8aed94f29e30c1559abd6a827a7c24a7dcb9ce3d91e4d4",
@@ -910,12 +910,12 @@
     "mappedJsFiles": 256,
     "selectedJsFiles": 256,
     "selectedCssFiles": 156,
-    "routeRecords": 214,
+    "routeRecords": 216,
     "routeRootRecords": 11,
-    "uniqueRouteModules": 212,
-    "uniqueRouteChunks": 202,
-    "factories": 3108,
-    "uniqueModuleIds": 2313,
+    "uniqueRouteModules": 214,
+    "uniqueRouteChunks": 203,
+    "factories": 3113,
+    "uniqueModuleIds": 2318,
     "duplicatedFactoryIds": 101,
     "nonidenticalDuplicateIds": 98,
     "uniqueScopeIdsByCss": 175,
@@ -1185,11 +1185,11 @@
     "js/DcimTraffic~31ecd969.41484962.js": "js/DcimTraffic~31ecd969.6d3c73e9.js",
     "js/EditConfigurableOption1~31ecd969.8ea9d53c.js": "js/EditConfigurableOption1~31ecd969.8fd9dc7f.js",
     "js/EditConfigurableOptionGroup~31ecd969.d35925c0.js": "js/EditConfigurableOptionGroup~31ecd969.70206d35.js",
-    "js/EditPerson~31ecd969.cb5f7a14.js": "js/EditPerson~31ecd969.471ffb95.js",
+    "js/EditPerson~31ecd969.cb5f7a14.js": "js/EditPerson~31ecd969.034b881f.js",
     "js/EditProduct~31ecd969.1e7b9aef.js": "js/EditProduct~31ecd969.109ec65e.js",
     "js/EditProduct~3b812b8f.a200485a.js": "js/EditProduct~3b812b8f.e0170880.js",
     "js/EditProduct~ca2dc83e.8e0820b5.js": "js/EditProduct~ca2dc83e.8afa22a3.js",
-    "js/EmailEdit~31ecd969.5606c279.js": "js/EmailEdit~31ecd969.1434edb5.js",
+    "js/EmailEdit~31ecd969.5606c279.js": "js/EmailEdit~31ecd969.46677c38.js",
     "js/EmailList~31ecd969.979ba646.js": "js/EmailList~31ecd969.c58a9338.js",
     "js/EmailLogDetail1~f71cff67.89f1aef1.js": "js/EmailLogDetail1~f71cff67.18734a18.js",
     "js/EmailLog~31ecd969.e87940bf.js": "js/EmailLog~31ecd969.755e5599.js",
@@ -1308,7 +1308,7 @@
     "js/statisticstaskQueue~31ecd969.a015e876.js": "js/statisticstaskQueue~31ecd969.9f09746a.js",
     "js/taskQueue~31ecd969.cd10ea73.js": "js/taskQueue~31ecd969.838d723c.js",
     "js/vendors~index~5d5f8003.0edd28d4.js": "js/vendors~index~5d5f8003.7bc3af2e.js",
-    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.1b6aa288.js"
+    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.b0481fcd.js"
   },
   "restoredModules": [
     "4c5e",
@@ -2907,6 +2907,33 @@
     }
   ],
   "extensions": [
+    {
+      "id": "bot-api",
+      "chunk": "app~5a11b65b",
+      "source": "factories/bot-api.js"
+    },
+    {
+      "id": "bot-bindings",
+      "chunk": "app~5a11b65b",
+      "source": "components/BotBindings.vue"
+    },
+    {
+      "id": "bot-template-editor",
+      "chunk": "app~5a11b65b",
+      "source": "components/BotTemplateEditor.vue"
+    },
+    {
+      "id": "bot-channels",
+      "chunk": "app~5a11b65b",
+      "source": "views/BotChannels.vue",
+      "route": "/bot-channels"
+    },
+    {
+      "id": "bot-deliveries",
+      "chunk": "app~5a11b65b",
+      "source": "views/BotDeliveries.vue",
+      "route": "/bot-deliveries"
+    },
     {
       "id": "admin-alert-contact",
       "chunk": "app~5a11b65b",
