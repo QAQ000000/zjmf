@@ -128,6 +128,7 @@ final class SingleRenewal
 				$this->context->renewal->deleteHostUnpaidUpgradeInvoice($hid);
 			}
 			$paid = (new RenewalInvoiceReplacement($this->context))->applyReplacementPayment($invoice_id, $uid, $amount_old, (string) $amount);
+			app(\App\Services\Bots\BotNotifications::class)->invoiceCreated((int) $invoice_id);
 			$context = $this->context;
 			DB::afterCommit(static function () use ($uid, $hid, $invoice_id, $context): void {
 				try {

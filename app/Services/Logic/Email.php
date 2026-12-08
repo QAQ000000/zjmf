@@ -550,16 +550,7 @@ class Email
 	}
 	protected function replaceArg($content, $uid, $type, $relid)
 	{
-		if ($type == "admin") {
-			$client = [];
-		} else {
-			$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-		}
-		$searchAdd1 = array_column($this->getReplaceArg("general"), "arg");
-		$searchAdd2 = array_column($this->getBaseArg(), "arg");
-		$searchBase = array_merge($searchAdd1, $searchAdd2);
-		$replaceBase = [$client["username"] ?? "", $client["companyname"] ?? "", $client["email"] ?? "", !empty($client["lastlogin"]) ? date("Y-m-d H:i:s", $client["lastlogin"]) : "", $client["lastloginip"] ?? "", configuration("company_name") ?? "智简魔方", mt_rand(100000, 999999), date("Y-m-d"), configuration("domain"), configuration("system_url"), configuration("domain") . configuration("logo_url")];
-		$content = str_replace($searchBase, $replaceBase, $content);
+		$content = app(\App\Services\Notifications\Email\TemplateMessageRenderer::class)->base($content, $uid, $type);
 		return $this->getContent($content, $type, $relid);
 	}
 	protected function getContent($content, $type, $relid)

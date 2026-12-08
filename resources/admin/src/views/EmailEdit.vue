@@ -25,6 +25,7 @@
     <div class="mb-10">{{ item.language ? item.language : $lang.the_default }}{{ $lang.versions }}</div>
     <el-input size="small" :placeholder="$lang.enter_content" v-model="item.subject"></el-input>
     <tinymce-editor ref="editorRef" :height="700" :insertTxt="insertTxt" v-model="item.message"></tinymce-editor>
+    <bot-template-editor :template-id="item.id" />
   </div>
   <el-row>
     <el-col class="tac" :span="24">
@@ -54,7 +55,9 @@ export default function (e, t, a) {
     r = __adminStaticRenderFns0,
     i = (a("99af"), a("4160"), a("b0c0"), a("159b"), a("96cf"), a("1da1")),
     l = a("2f11"),
+    botTemplateEditor = a("bot-template-editor"),
     s = {
+      components: {BotTemplateEditor: botTemplateEditor.default},
       metaInfo: {
         title: window.zjmf_cw_lang.mail_editing
       },

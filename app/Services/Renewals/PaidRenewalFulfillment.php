@@ -136,6 +136,8 @@ final class PaidRenewalFulfillment
 			});
 			if ($completed) {
 				DB::afterCommit(function () use ($module, $host) {
+						app(\App\Services\Bots\BotNotifications::class)->hostChanged((int) $host['hostid'], 'renewed',
+							'host:renewed:'.$host['hostid'].':'.$host['nextduedate']);
 					try {
 						$this->notifyRenewal($module, $host);
 					} catch (\Throwable $error) {

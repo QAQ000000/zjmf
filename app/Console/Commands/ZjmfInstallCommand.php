@@ -57,6 +57,7 @@ class ZjmfInstallCommand extends Command
             }
         }
         app(\App\Services\Catalog\CatalogPublicationSchema::class)->ensure();
+        app(\App\Services\Bots\BotSchema::class)->ensure();
 
         $adminLogin = trim((string) $this->option('admin')) ?: 'admin';
         $adminEmail = trim((string) $this->option('email')) ?: 'admin@example.com';

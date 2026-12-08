@@ -125,6 +125,7 @@ final class DcimCreationAllocation
             DB::table('host')->where('id', $this->hostId)->update(['domainstatus' => 'Active'] + $data + HostUpstreamBinding::snapshot($host));
             $savePanelPassword?->__invoke();
             DB::table('dcim_creation_allocations')->where('host_id', $this->hostId)->delete();
+            app(\App\Services\Bots\BotNotifications::class)->hostChanged($this->hostId, 'created', 'host:allocation:'.$this->hostId, $host);
 
             return true;
         });

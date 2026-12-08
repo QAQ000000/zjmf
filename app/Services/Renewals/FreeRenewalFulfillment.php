@@ -39,6 +39,8 @@ final class FreeRenewalFulfillment
 		}
 		[$res, $next_time, $up] = $renewal;
 		DB::afterCommit(function () use ($res, $next_time, $up): void {
+			app(\App\Services\Bots\BotNotifications::class)->hostChanged((int) $res['hostid'], 'renewed',
+				'host:renewed:'.$res['hostid'].':'.$next_time);
 			$Host = new Host();
 			$Host->is_admin = $this->context->renewal->is_admin;
 			try {

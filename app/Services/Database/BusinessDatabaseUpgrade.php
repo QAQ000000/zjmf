@@ -15,7 +15,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'catalog-publication-20261208';
+    public const VERSION = 'bot-channels-20261208';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
@@ -62,6 +62,7 @@ final class BusinessDatabaseUpgrade
                 $run('credit_structure', $schema->credit(...));
                 $run('business_constraints', $schema->lookups(...));
                 $run('catalog_publications', app(\App\Services\Catalog\CatalogPublicationSchema::class)->ensure(...));
+                $run('bot_channels', app(\App\Services\Bots\BotSchema::class)->ensure(...));
                 $permissions = $run('permissions_data', static function (): array {
                     $normalization = app(RuleNormalization::class);
                     return $normalization->apply($normalization->preview()['fingerprint']);

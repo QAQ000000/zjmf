@@ -25,6 +25,7 @@ $request = Illuminate\Http\Request::capture();
 $app->instance('request', $request);
 $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
 $kernel->bootstrap();
+(require __DIR__.'/bot-telegram.php')();
 // No real upstream/payment requests are part of the first billing acceptance flow.
 $app->bind(App\Services\Http\LegacyHttpClient::class, static fn () => new class extends App\Services\Http\LegacyHttpClient {
     public function request($url, $data = [], $timeout = 30, $request = 'POST', $header = []) {

@@ -210,6 +210,7 @@ final class Recharge
 			return jsons(["status" => 400, "msg" => "天!!! 启动支付失败了..."]);
 		}
 
+		app(\App\Services\Bots\BotNotifications::class)->invoiceCreated((int) $invoice_id);
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["invoice_id" => $invoice_id]]);
 	}
 	public function checkActivate($uid)

@@ -1,6 +1,33 @@
 {
   "modules": [
     {
+      "id": "bot-api",
+      "chunk": "app~5a11b65b",
+      "source": "factories/bot-api.js"
+    },
+    {
+      "id": "bot-bindings",
+      "chunk": "app~5a11b65b",
+      "source": "components/BotBindings.vue"
+    },
+    {
+      "id": "bot-template-editor",
+      "chunk": "app~5a11b65b",
+      "source": "components/BotTemplateEditor.vue"
+    },
+    {
+      "id": "bot-channels",
+      "chunk": "app~5a11b65b",
+      "source": "views/BotChannels.vue",
+      "route": "/bot-channels"
+    },
+    {
+      "id": "bot-deliveries",
+      "chunk": "app~5a11b65b",
+      "source": "views/BotDeliveries.vue",
+      "route": "/bot-deliveries"
+    },
+    {
       "id": "admin-alert-contact",
       "chunk": "app~5a11b65b",
       "source": "components/AdminAlertContact.vue"

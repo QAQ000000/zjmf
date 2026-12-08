@@ -109,6 +109,7 @@ final class CreditLimitInvoiceCreation
 			if ($this->creditLimitDebt($uid)->whereIn("id", $sourceIds)->update(["invoice_id" => $invoiceId]) !== count($sourceIds)) {
 				throw new \RuntimeException("Credit debts changed before billing");
 			}
+			app(\App\Services\Bots\BotNotifications::class)->invoiceCreated((int) $invoiceId);
 			return ["status" => 200, "invoice_id" => $invoiceId, "amount" => $amount];
 		});
 	}

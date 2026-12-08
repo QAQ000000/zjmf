@@ -136,6 +136,7 @@ final class RenewalInvoiceCreation
 		}
 
 		$invoiceId = $result["invoice_id"];
+		app(\App\Services\Bots\BotNotifications::class)->invoiceCreated((int) $invoiceId);
 		$host = $result["host"];
 		$description = "生成续费账单- Invoice ID:{$invoiceId} 金额:" . $host["amount"] . "成功";
 		app(\App\Services\Logic\Email::class)->sendEmailBase($hostid, "产品到期续费提示(第一次)", "invoice", true);

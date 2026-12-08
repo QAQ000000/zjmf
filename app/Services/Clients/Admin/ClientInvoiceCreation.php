@@ -88,6 +88,7 @@ final class ClientInvoiceCreation
         } catch (\Exception $e) {
             return jsonrule(["status" => 400, "msg" => lang("ADD FAIL")]);
         }
+        app(\App\Services\Bots\BotNotifications::class)->invoiceCreated((int) $id);
         return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS"), "invoiceid" => $id]);
     }
 }

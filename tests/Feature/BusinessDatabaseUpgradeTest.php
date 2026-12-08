@@ -38,7 +38,7 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->createProductEditTables([
             'configuration', 'clients', 'host', 'accounts', 'credit', 'invoices', 'pricing', 'customfields',
             'customfieldsvalues', 'host_config_options', 'orders', 'invoice_items', 'ticket_reply',
-            'auth_rule', 'auth_access', 'role', 'role_user', 'user', 'cart_session',
+            'auth_rule', 'auth_access', 'role', 'role_user', 'user', 'cart_session', 'email_templates',
         ]);
         DB::statement('CREATE TABLE `external_audit` (`id` INT NOT NULL PRIMARY KEY, `payload` TEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
         DB::statement("INSERT INTO `external_audit` VALUES (42, 'external data must remain')");

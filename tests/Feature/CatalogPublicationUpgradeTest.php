@@ -46,7 +46,7 @@ final class CatalogPublicationUpgradeTest extends TestCase
         $this->createProductEditTables([
             'configuration', 'clients', 'host', 'accounts', 'credit', 'invoices', 'pricing', 'customfields',
             'customfieldsvalues', 'host_config_options', 'orders', 'invoice_items', 'ticket_reply',
-            'auth_rule', 'auth_access', 'role', 'role_user', 'user',
+            'auth_rule', 'auth_access', 'role', 'role_user', 'user', 'email_templates',
         ]);
         DB::table('clients')->insert(['id' => 7, 'username' => 'Keep customer', 'credit' => '20.66']);
         DB::table('invoices')->insert(['id' => 101, 'uid' => 7, 'total' => '12.34', 'subtotal' => '12.34', 'status' => 'Unpaid']);
@@ -73,7 +73,7 @@ final class CatalogPublicationUpgradeTest extends TestCase
         $this->assertFalse($upgrade->preview()['completed']);
         $result = $upgrade->apply($root, true, '/www/server/mysql/bin/mysql', '/www/server/mysql/bin/mysqldump');
         $this->assertSame('completed', $result['status']);
-        $this->assertSame('catalog-publication-20261208', $result['version']);
+        $this->assertSame(BusinessDatabaseUpgrade::VERSION, $result['version']);
         $this->assertSame($database, DB::connection()->getDatabaseName());
         $this->assertDatabaseHas('clients', ['id' => 7, 'username' => 'Keep customer', 'credit' => '20.66']);
         $this->assertDatabaseHas('invoices', ['id' => 101, 'uid' => 7, 'total' => '12.34', 'status' => 'Unpaid']);

@@ -53,6 +53,7 @@ final class BatchRenewal
 			return (new RenewalInvoiceReplacement($this->context))->replacementError($e);
 		}
 		$invoice_id = $res["data"]["invoice_id"];
+		app(\App\Services\Bots\BotNotifications::class)->invoiceCreated((int) $invoice_id);
 		DB::afterCommit(function () use ($hids, $uid, $invoice_id): void {
 			foreach ($hids as $hid) {
 				try {

@@ -397,7 +397,7 @@ class HostUpstreamDispatchTest extends TestCase
         if ($failure === 'lookup') {
             Schema::table('res_products', fn (Blueprint $table) => $table->dropColumn('current_rate'));
         } elseif ($failure === 'write') {
-            DB::unprepared("CREATE TRIGGER block_invoice_cost BEFORE UPDATE OF cost ON invoices BEGIN SELECT RAISE(ABORT, 'fixture cost write failure'); END");
+            $this->rejectDatabaseWrite('block_invoice_cost', 'UPDATE OF cost', 'invoices', 'fixture cost write failure');
         }
         $requests = [];
         $stateAtCostRequest = null;

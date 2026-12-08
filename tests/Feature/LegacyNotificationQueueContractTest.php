@@ -17,9 +17,12 @@ use RuntimeException;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 
+require_once __DIR__.'/../Support/QueueContractSupport.php';
+
 class LegacyNotificationQueueContractTest extends TestCase
 {
     use ProductEditDatabase;
+    use QueueContractAssertions;
 
     private QueueContractEmailProbe $email;
     private QueueContractSmsProbe $sms;
@@ -29,18 +32,18 @@ class LegacyNotificationQueueContractTest extends TestCase
     {
         parent::setUp();
         $this->assertSame('testing', app()->environment());
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertIsolatedTestDatabase();
+        $connection = config('database.default');
         $this->previousReporting = error_reporting(E_ALL & ~E_DEPRECATED);
         config([
-            'database.connections.sqlite.prefix' => 'shd_',
+            'database.connections.'.$connection.'.prefix' => 'shd_',
             'queue.default' => 'database',
-            'queue.connections.database.connection' => 'sqlite',
+            'queue.connections.database.connection' => $connection,
             'queue.connections.database.table' => 'laravel_jobs',
             'queue.failed.driver' => 'database-uuids',
-            'queue.failed.database' => 'sqlite',
+            'queue.failed.database' => $connection,
         ]);
-        DB::purge('sqlite');
+        DB::purge($connection);
         $this->app->forgetInstance('queue.failer');
         foreach (['2026_11_28_000001_create_failed_jobs_table.php', '2026_11_28_000002_create_laravel_jobs_table.php'] as $file) {
             (require database_path('migrations/'.$file))->up();
@@ -363,7 +366,8 @@ class LegacyNotificationQueueContractTest extends TestCase
         if (!$smsDisabled) {
             $smsPayload = $this->jobPayload($jobs[3], SendSmsJob::class, 'sms');
             $this->assertSame(13, $smsPayload['type']);
-            $this->assertSame(['order_id' => 41, 'order_total_fee' => 15.25], $smsPayload['param']);
+            $amount = DB::connection()->getDriverName() === 'mysql' ? '15.25' : 15.25;
+            $this->assertSame(['order_id' => 41, 'order_total_fee' => $amount], $smsPayload['param']);
         }
 
         $this->runWorker('sms');
@@ -371,7 +375,7 @@ class LegacyNotificationQueueContractTest extends TestCase
         $this->assertCount($smsDisabled ? 0 : 1, $this->sms->deliveries);
         if (!$smsDisabled) {
             $this->assertSame(41, $this->sms->deliveries[0][1]['order_id']);
-            $this->assertSame(15.25, $this->sms->deliveries[0][1]['order_total_fee']);
+            $this->assertSame($amount, $this->sms->deliveries[0][1]['order_total_fee']);
         }
         $this->assertDatabaseCount('laravel_jobs', 3);
     }
@@ -584,81 +588,4 @@ class LegacyNotificationQueueContractTest extends TestCase
         return $transport;
     }
 
-    private function runWorker(string $queue, int $tries = 3): void
-    {
-        $this->artisan('queue:work', [
-            'connection' => 'database', '--queue' => $queue, '--once' => true,
-            '--tries' => $tries, '--sleep' => 0, '--timeout' => 30, '--force' => true,
-        ])->assertExitCode(0);
-    }
-
-    private function jobPayload(object $queued, string $jobClass, string $queue): array
-    {
-        $this->assertSame($queue, $queued->queue);
-        $wrapper = json_decode($queued->payload, true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame($jobClass, $wrapper['displayName']);
-        $command = unserialize($wrapper['data']['command'], ['allowed_classes' => [$jobClass]]);
-        $this->assertInstanceOf($jobClass, $command);
-
-        return $command->payload;
-    }
-}
-
-class QueueContractEmailProbe extends Email
-{
-    public array $calls = [];
-    public array $requestContexts = [];
-    public bool $throws = false;
-    public mixed $result = true;
-
-    public function __construct() {}
-
-    public function sendEmailBaseFinal($relid, $name, $type = 'product', $sync = false, $admin = false, $cc = '', $bcc = '', $message = '', $attachments = '', $adminid = '', $ip = '')
-    {
-        $this->calls[] = func_get_args();
-        $this->requestContexts[] = [getDomain(), getRootUrl(), $this->is_admin];
-        if ($this->throws) {
-            throw new RuntimeException('Synthetic notification transport failure');
-        }
-
-        return $this->result;
-    }
-}
-
-class QueueContractMailTransport
-{
-    public array $calls = [];
-    public array $result = ['status' => 'success'];
-
-    public function send(array $message): array
-    {
-        $this->calls[] = $message;
-
-        return $this->result;
-    }
-}
-
-class QueueContractSmsProbe extends Sms
-{
-    public array $deliveries = [];
-    public array $requestContexts = [];
-    public bool $throws = false;
-    public array $result = ['status' => 'success', 'content' => 'Synthetic delivery'];
-
-    public function __construct() {}
-
-    public function getSmsOperator($rangeType) { return 'synthetic'; }
-
-    public function send($param, $templateParam, $rangeType)
-    {
-        $this->deliveries[] = func_get_args();
-        $this->requestContexts[] = [getDomain(), getRootUrl()];
-        if ($this->throws) {
-            throw new RuntimeException('Synthetic notification transport failure');
-        }
-
-        return $this->result;
-    }
-
-    public function sms_log($type, $range_type, $phone, $params, $uid = '', $status = 1, $admin = 0, $wx = 0, $msg = '', $content = '') { return 1; }
 }

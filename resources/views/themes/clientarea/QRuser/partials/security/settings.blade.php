@@ -255,25 +255,6 @@ API
                     <!-- Security-item END -->
                     @endif
 
-                    @if(($Bot ?? null)==1)
-                    <div class="security-item">
-                        <div class="security-item-icon bg-primary">
-                            <i class="far fa-link"></i>
-                        </div>
-                        <div class="security-item-info">
-                            <div class="security-item-text">
-                                <h4 class="security-item-title">
-                                    {{ $Lang['interflow_license'] ?? '' }}                                </h4>
-                                <div class="security-item-desc">
-                                    {{ $Lang['interflow_license_details'] ?? '' }}                                </div>
-                            </div>
-
-                            <a class="btn btn-primary w-md waves-effect waves-light"
-                               onclick="showInterflowlicenseHandleClick()">{{ $Lang['license'] ?? '' }}</a>
-                        </div>
-                    </div>
-                    <!-- Security-item END -->
-                    @endif
                 </div>
             </div>
         </div>

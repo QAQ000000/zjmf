@@ -205,8 +205,8 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         assert.deepEqual(compiled.orphans, []);
         const routes = routeContracts(compiled);
         assert.deepEqual(result.extensions, extensions);
-        assert.equal(routes.length, 214);
-        assert.deepEqual(routes.filter(route => route.fullPath !== '/upstream-expiry-monitor'),
+        assert.equal(routes.length, routeContracts(baseline).filter(route => !retiredPaths.includes(route.fullPath)).length + extensions.filter(extension => extension.route).length);
+        assert.deepEqual(routes.filter(route => !extensions.some(extension => extension.route === route.fullPath)),
             routeContracts(baseline).filter(route => !retiredPaths.includes(route.fullPath)));
         assert.equal(compiled.modules['62b6'], undefined);
         assert.equal(compiled.chunks['ModulePlugin~f71cff67'], undefined);
@@ -250,6 +250,12 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         assert.deepEqual(candidateFactories['admin-order-hosts'][0].require, ['a27e']);
         assert.deepEqual(candidateFactories['admin-order-actions'][0].require, []);
         assert.deepEqual(candidateFactories['catalog-publication-settings'][0].require, []);
+        assert.deepEqual(candidateFactories['bot-api'][0].require, ['a27e']);
+        for (const id of ['bot-bindings', 'bot-template-editor', 'bot-channels', 'bot-deliveries']) {
+            assert.deepEqual(candidateFactories[id][0].require, ['bot-api']);
+        }
+        baselineFactories['92cc'][0].require = [...baselineFactories['92cc'][0].require, 'bot-bindings'].sort();
+        baselineFactories['45d6'][0].require = [...baselineFactories['45d6'][0].require, 'bot-template-editor'].sort();
         for (const id of ['1cb9', '9493', 'de58']) {
             for (const factory of baselineFactories[id]) factory.require = [...factory.require, 'catalog-publication-settings'].sort();
         }
@@ -274,8 +280,10 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         baselineFactories['4d11'][0].require = baselineFactories['4d11'][0].require.filter(id => id !== '8bd6');
         const router = baselineFactories.a18c[0];
         router.require = [...router.require, 'admin-alert-contact'].sort();
-        router.asyncModule = [...router.asyncModule.filter(id => !baseline.modules[id]?.every(retiredDefinition)), 'upstream-expiry-monitor'].sort();
-        router.loadChunk = router.loadChunk.filter(chunk => !retiredChunks.includes(chunk));
+        router.asyncModule = [...router.asyncModule.filter(id => !baseline.modules[id]?.every(retiredDefinition)),
+            ...extensions.filter(extension => extension.route).map(extension => extension.id)].sort();
+        router.loadChunk = [...new Set([...router.loadChunk.filter(chunk => !retiredChunks.includes(chunk)),
+            ...extensions.filter(extension => extension.route).map(extension => extension.chunk)])].sort();
         // Module 71bc uses the already-loaded admin client to POST the JNLP download.
         const jnlpModule = baselineFactories['71bc'].find(factory => factory.chunk === 'CustomerProductInnerpage~7d49c497');
         jnlpModule.require = [...jnlpModule.require, 'a27e'].sort();

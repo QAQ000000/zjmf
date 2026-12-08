@@ -47,6 +47,7 @@
       </el-form-item>
     </el-col>
   </el-form>
+  <bot-bindings />
   <second :secondVerifyVis="secondVerifyVis" :secondAction="secondAction" @secondClose="secondVerifyVis = false" @secondeVerifySuccess="secondeVerifySuccess"></second>
 </div>
 </template>
@@ -64,6 +65,7 @@ export default function (e, a, t) {
     o = t("7ded"),
     l = t("bbcf"),
     alertContact = t("admin-alert-contact"),
+    botBindings = t("bot-bindings"),
     c = {
       inject: ["reload"],
       data: function () {
@@ -127,6 +129,7 @@ export default function (e, a, t) {
       mounted: function () {},
       components: {
         second: l["a"],
+        BotBindings: botBindings.default,
         AdminAlertContact: alertContact.default
       },
       methods: {

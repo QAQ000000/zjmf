@@ -95,6 +95,7 @@ final class InvoiceAccountingItems
 		if ($result === null) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
+		app(\App\Services\Bots\BotNotifications::class)->invoiceCreated($id);
 		foreach ($result["logs"] as $log) {
 			$this->context->active_log_final($log, $result["uid"], 6, $id);
 		}

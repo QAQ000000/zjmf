@@ -123,6 +123,7 @@ final class DatabaseUpgradeCheck
         if (strtolower($status['type'] ?? '') !== 'varchar(32)') {
             throw new RuntimeException('Invoice status structure is incomplete.');
         }
+        app(\App\Services\Bots\BotSchema::class)->verify();
     }
 
     private function configurationRowsHash(): string

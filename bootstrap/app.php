@@ -26,6 +26,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function () {
+            require __DIR__.'/../routes/bots.php';
             Route::middleware(['web', 'cross.domain', 'admin.check'])
                 ->prefix(config('zjmf.admin_prefix', 'admin'))
                 ->group(base_path('routes/admin.php'));

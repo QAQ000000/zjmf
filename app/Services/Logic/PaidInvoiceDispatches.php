@@ -32,6 +32,7 @@ final class PaidInvoiceDispatches
             $data['operation'] = $operation;
         }
         DB::table('paid_invoice_dispatches')->upsert($data, ['invoice_id', 'paid_time'], ['invoice_id']);
+        app(\App\Services\Bots\BotNotifications::class)->invoicePaid($invoiceId, (int) $invoice->paid_time);
 
         return (int) DB::table('paid_invoice_dispatches')->where('invoice_id', $invoiceId)
             ->where('paid_time', $invoice->paid_time)->value('id');

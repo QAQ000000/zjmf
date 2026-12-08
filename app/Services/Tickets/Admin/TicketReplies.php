@@ -65,6 +65,7 @@ final class TicketReplies
             $result["msg"] = lang("TICKET_REPLY_FAILED");
         }
         if ($result["status"] == 200) {
+            app(\App\Services\Bots\BotNotifications::class)->ticketReplied((int) $id, (int) $r, true);
             $arr_admin = ["relid" => $id, "name" => "工单已回复提醒", "type" => "support", "sync" => true, "admin" => false, "ip" => get_client_ip6()];
             $curl_multi_data[0] = ["url" => "async", "data" => $arr_admin];
             $message_template_type = array_column(config("message_template_type"), "id", "name");

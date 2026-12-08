@@ -117,6 +117,7 @@ final class TicketCreation
         $data["last_reply_time"] = time();
         $r = \App\Support\ThinkDbBridge::name("ticket")->insertGetId($data);
         if ($r) {
+            app(\App\Services\Bots\BotNotifications::class)->ticketCreated((int) $r, true);
             if (!empty($params["send"])) {
                 $email = new \app\common\logic\Email();
                 $email->is_admin = true;

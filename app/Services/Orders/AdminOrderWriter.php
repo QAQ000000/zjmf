@@ -107,6 +107,7 @@ final class AdminOrderWriter
                 $invoices->recordPaidInvoiceDispatch($invoiceId);
             }
             $recordOrder($orderId);
+            app(\App\Services\Bots\BotNotifications::class)->invoiceCreated($invoiceId);
 
             return [
                 'order_id' => $orderId,

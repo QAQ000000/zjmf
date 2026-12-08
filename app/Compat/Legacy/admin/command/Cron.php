@@ -35,6 +35,7 @@ class Cron extends \think\console\Command
 					throw new \RuntimeException("Paid invoice dispatches remain pending");
 				}
 			});
+			$this->runCronStep("dispatch-bot-notifications", fn () => app(\App\Services\Bots\BotPublisher::class)->recover());
 			$this->runCronStep("daily", fn () => $this->dailyCronJob($config));
 			$this->runCronStep("database-backup", fn () => $this->databaseBackup($config));
 			$this->runCronStep("hourly", fn () => $this->hourlyCronJob($config));
@@ -116,6 +117,7 @@ class Cron extends \think\console\Command
 		updateConfiguration("last_dailycron_invocation_time", $now->timestamp);
 		$steps = [
 			"invoice" => fn () => $this->invoice($config),
+			"bot-reminders" => fn () => app(\App\Services\Bots\BotReminders::class)->run($config),
 			"ticket" => fn () => $this->ticket($config),
 			"dcimFlowCls" => $this->dcimFlowCls(...),
 			"dcimCloudFlowCls" => $this->dcimCloudFlowCls(...),

@@ -22,6 +22,31 @@ function replaceOnce(source, search, replacement) {
     return source.replace(search, () => replacement);
 }
 
+function extensionRoutes(source, extensions) {
+    const tree = parse('(' + source + ')', {sourceType: 'script'});
+    let routes;
+    const visit = node => {
+        if (!node || typeof node !== 'object') return;
+        if (node.type === 'VariableDeclarator' && node.id?.name === 'routes') routes = node.init;
+        for (const [key, value] of Object.entries(node)) {
+            if (['loc', 'comments', 'tokens'].includes(key)) continue;
+            if (Array.isArray(value)) value.forEach(visit);
+            else if (value && typeof value === 'object') visit(value);
+        }
+    };
+    visit(tree);
+    const property = (node, key) => node?.properties?.find(item => (item.key.name ?? item.key.value) === key)?.value;
+    const layout = routes?.elements?.find(node => property(node, 'path')?.value === '/');
+    const children = property(layout, 'children');
+    if (!children || children.type !== 'ArrayExpression') throw new Error('Expected the admin layout route');
+    const existing = new Set(children.elements.map(node => '/' + property(node, 'path')?.value));
+    const additions = extensions.filter(item => item.route && !existing.has(item.route)).map(({route, id, chunk}) =>
+        '{path:' + JSON.stringify(route.slice(1)) + ',name:' + JSON.stringify(id) +
+        ',component:function(){return requireModule.e(' + JSON.stringify(chunk) + ').then(requireModule.bind(null,' + JSON.stringify(id) + '))}}');
+    const offset = children.end - 2;
+    return source.slice(0, offset) + (children.elements.length && additions.length ? ',' : '') + additions.join(',') + source.slice(offset);
+}
+
 function compileComponent(file, source, component) {
     const descriptor = parseComponent(source, {deindent: false});
     if (!descriptor.script || Boolean(descriptor.template) !== component.views[0].template) {
@@ -185,6 +210,8 @@ function emitEntry(template, initialAssets, replacements, hasFavicon) {
 async function buildAdmin(directory, output, revision, sources = sourceDirectory) {
     const target = assertOutputDirectory(output, directory);
     const sourceManifest = JSON.parse(fs.readFileSync(path.join(sources, 'restore-manifest.json'), 'utf8'));
+    const extensionManifest = path.join(sources, 'admin-extensions.json');
+    const extensions = fs.existsSync(extensionManifest) ? JSON.parse(fs.readFileSync(extensionManifest, 'utf8')).modules : [];
     const index = inspectBaseline(directory, revision);
     const retiredChunks = sourceManifest.retiredChunks ?? [];
     const retiredDefinitions = sourceManifest.retiredFactories ?? [];
@@ -223,7 +250,8 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         changes.push({
             start: definition.range.start[2],
             end: definition.range.end[2],
-            text: await compileFactory(module.id === '56d7' ? inlineAdminRichContent(source) : source),
+            text: await compileFactory(module.id === '56d7' ? inlineAdminRichContent(source) :
+                module.id === 'a18c' ? extensionRoutes(source, extensions) : source),
         });
         factoryChanges.set(definition.file, changes);
     }
@@ -236,9 +264,6 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         changes.push(retiredFactoryRange(fs.readFileSync(path.join(directory, definition.file), 'utf8'), definition));
         factoryChanges.set(definition.file, changes);
     }
-    const extensionManifest = path.join(sources, 'admin-extensions.json');
-    const extensions = fs.existsSync(extensionManifest)
-        ? JSON.parse(fs.readFileSync(extensionManifest, 'utf8')).modules : [];
     // Insert at a shared anchor in reverse so each chunk follows the manifest order.
     for (const extension of extensions.toReversed()) {
         const {id, chunk, source} = extension;

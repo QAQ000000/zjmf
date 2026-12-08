@@ -22,7 +22,6 @@
         "app/Http/Controllers/Admin/UpperReachesController.php": 1274,
         "app/Http/Controllers/Admin/UserController.php": 727,
         "app/Http/Controllers/Admin/ZjmfFinanceApiController.php": 1752,
-        "app/Http/Controllers/Api/HostController.php": 602,
         "app/Http/Controllers/Api/ProductController.php": 845,
         "app/Http/Controllers/Home/CertificationController.php": 734,
         "app/Http/Controllers/Home/ContractController.php": 728,
@@ -30,7 +29,6 @@
         "app/Http/Controllers/Home/HostController.php": 2832,
         "app/Http/Controllers/Home/LoginController.php": 742,
         "app/Http/Controllers/Home/RegisterController.php": 699,
-        "app/Http/Controllers/Home/TicketController.php": 954,
         "app/Http/Controllers/Home/UserController.php": 1767,
         "app/Http/Controllers/Home/ViewClientsController.php": 2080,
         "app/Http/Controllers/Home/VoucherController.php": 715,
@@ -39,7 +37,6 @@
         "app/Http/Controllers/OpenApi/ProductController.php": 915,
         "app/Http/Controllers/OpenApi/UserController.php": 973,
         "app/Models/Product.php": 855,
-        "app/Services/Logic/Host.php": 1135,
         "app/Services/Logic/Menu.php": 775,
         "app/Services/Logic/Shop.php": 767,
         "app/Services/Logic/UpperReaches.php": 623
