@@ -20,7 +20,7 @@
           <el-form-item :label="$lang.email" prop="email">
             <el-input :style='{   width: "200px" }' size="small" autocomplete="off" :placeholder="$lang.enter_email" clearable="" v-model="formData.email"></el-input>
           </el-form-item>
-          <admin-alert-contact :form="formData" :saved="savedContact" />
+          <admin-alert-contact :form="formData" />
           <el-form-item :label="$lang.password" prop="pwd">
             <el-input :style='{   width: "200px" }' size="small" type="password" maxlength="64" autocomplete="new-password" :placeholder="$lang.please_enter_password" clearable="" v-model="formData.pwd"></el-input>
           </el-form-item>
@@ -280,8 +280,6 @@ export default function (e, t, a) {
           this.$router.go(-1);
         },
         assignment: function () {
-          delete this.submitFormInfo.other_contact;
-          delete this.submitFormInfo.other_contact_type;
           Object.assign(this.submitFormInfo, alertContact.payload(this.formData, this.savedContact));
           this.submitFormInfo.role_id = this.formData.adminName, this.submitFormInfo.user_login = this.formData.userName, this.submitFormInfo.user_nickname = this.formData.realName, this.submitFormInfo.user_email = this.formData.email, this.submitFormInfo.user_pass = this.formData.pwd, this.submitFormInfo.signature = this.formData.signature, this.submitFormInfo.user_status = this.formData.disable ? 0 : 1, this.submitFormInfo.language = this.formData.language, this.submitFormInfo.dept_id = this.formData.department, this.submitFormInfo.is_sale = this.formData.is_sale, this.submitFormInfo.sale_is_use = this.formData.sale_is_use, this.submitFormInfo.only_mine = this.formData.only_mine, this.submitFormInfo.is_receive = this.formData.is_receive;
         },

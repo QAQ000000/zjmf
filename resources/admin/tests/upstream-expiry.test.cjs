@@ -32,7 +32,7 @@ const rules = {
 };
 const ok = data => ({data: {status: 200, data}});
 
-test('personal contacts can be edited and cleared with second verification and an empty password', async () => {
+test('personal mobile editing preserves second verification and an empty password', async () => {
     const saves = [];
     const page = mount(load('views/EditPerson.vue', {
         'admin-alert-contact': contacts,
@@ -50,18 +50,16 @@ test('personal contacts can be edited and cleared with second verification and a
     });
     await page.getAdminData();
     assert.equal(page.formData.mobile, '+86-13800138000');
-    assert.equal(page.formData.other_contact, '');
+    assert.equal(Object.hasOwn(page.formData, 'other_contact'), false);
     assert.equal(page.formData.user_pass, '');
     await page.editAdminDataApi();
     assert.equal(Object.hasOwn(saves[0], 'other_contact'), false);
     assert.equal(Object.hasOwn(saves[0], 'other_contact_type'), false);
     assert.equal(Object.hasOwn(saves[0], 'other_contact_configured'), false);
     saves.length = 0;
-    contacts.default.methods.setType.call({form: page.formData}, '');
-    assert.equal(page.formData.other_contact, '');
+    assert.equal(Object.hasOwn(page.formData, 'other_contact'), false);
     page.resetForm();
-    assert.equal(page.formData.other_contact_type, 'wecom');
-    contacts.default.methods.setType.call({form: page.formData}, '');
+    assert.equal(page.formData.mobile, '+86-13800138000');
     page.formData.user_email = 'updated@example.test';
     page.second_verify_admin = 1;
     page.second_verify_action_admin = ['modify_password'];
@@ -71,33 +69,25 @@ test('personal contacts can be edited and cleared with second verification and a
     await page.secondeVerifySuccess('123456');
     assert.equal(saves[0].code, '123456');
     assert.equal(saves[0].user_pass, '');
-    assert.equal(saves[0].other_contact_type, '');
-    assert.equal(saves[0].other_contact, '');
+    assert.equal(Object.hasOwn(saves[0], 'other_contact_type'), false);
+    assert.equal(Object.hasOwn(saves[0], 'other_contact'), false);
     assert.equal(saves[0].user_email, 'updated@example.test');
 });
 
-test('admin create and edit payloads include contact fields, with reset restoring loaded values', () => {
+test('admin create and edit keep mobile editable without retired contact fields', () => {
     const page = mount(load('views/AdminEdit.vue', {'admin-alert-contact': contacts}).default,
         {$lang: {}, $refs: {elForm: {resetFields() {}}}});
-    const entered = {mobile: '+1-2025550199', other_contact_type: 'text', other_contact: 'On call'};
-    Object.assign(page.formData, entered);
+    Object.assign(page.formData, {mobile: '+1-2025550199', other_contact_type: 'webhook', other_contact: 'old URL'});
     page.assignment();
-    for (const [key, value] of Object.entries(entered)) assert.equal(page.submitFormInfo[key], value);
-    page.savedContact = contacts.values({...entered, other_contact_configured: true});
-    contacts.default.methods.setType.call({form: page.formData}, '');
-    page.assignment();
-    assert.equal(page.submitFormInfo.other_contact, '');
-    assert.equal(page.submitFormInfo.other_contact_type, '');
-    page.resetForm();
-    assert.equal(page.formData.other_contact_type, 'text');
-    assert.equal(page.formData.other_contact, '');
-    page.assignment();
+    assert.equal(page.submitFormInfo.mobile, '+1-2025550199');
     assert.equal(Object.hasOwn(page.submitFormInfo, 'other_contact_type'), false);
     assert.equal(Object.hasOwn(page.submitFormInfo, 'other_contact'), false);
-    page.formData.other_contact = 'New number';
+    page.savedContact = contacts.values({mobile: '13800138000'});
+    page.resetForm();
+    assert.equal(page.formData.mobile, '13800138000');
+    page.formData.mobile = '';
     page.assignment();
-    assert.equal(page.submitFormInfo.other_contact, 'New number');
-    assert.equal(page.submitFormInfo.other_contact_type, 'text');
+    assert.equal(page.submitFormInfo.mobile, '');
 });
 
 test('editing administrator details sanitizes browser storage and only dispatches a display profile', async () => {
@@ -120,8 +110,8 @@ test('editing administrator details sanitizes browser storage and only dispatche
     const expected = {id: 12, user_login: 'operator', user_nickname: 'Operator'};
     assert.deepEqual(JSON.parse(localStorage.getItem('userInfo')), expected);
     assert.deepEqual(dispatched, [['addmanagerInfo', expected]]);
-    assert.equal(page.formData.other_contact, '');
-    assert.equal(page.savedContact.other_contact_configured, true);
+    assert.equal(Object.hasOwn(page.formData, 'other_contact'), false);
+    assert.equal(Object.hasOwn(page.savedContact, 'other_contact_configured'), false);
     assert.equal(Object.hasOwn(page.formData, 'user_pass'), false);
 });
 

@@ -205,7 +205,9 @@ final class AdminListPaginationConsistencyTest extends TestCase
     {
         $this->createProductEditTables(['accounts', 'clients', 'currencies', 'host', 'invoice_items',
             'invoices', 'products', 'sale_ladder', 'sales_product_groups', 'upgrades']);
-        DB::connection()->getPdo()->sqliteCreateFunction('find_in_set', static fn ($id, $ids) => in_array((string) $id, explode(',', $ids), true), 2);
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('find_in_set', static fn ($id, $ids) => in_array((string) $id, explode(',', $ids), true), 2);
+        }
         DB::table('clients')->insert([
             ['id' => 10, 'sale_id' => 1, 'username' => 'Matched customer'],
             ['id' => 20, 'sale_id' => 1, 'username' => 'Other customer'],
@@ -255,7 +257,7 @@ final class AdminListPaginationConsistencyTest extends TestCase
                 ->assertJsonPath('count', 2)->assertJsonPath('list.0.id', 2);
             if ($url === '/admin/adminuser') {
                 $page->assertJsonPath('list.0.mobile', '****1111')
-                    ->assertJsonPath('list.0.other_contact_configured', true)->assertJsonMissingPath('list.0.other_contact');
+                    ->assertJsonMissingPath('list.0.other_contact_configured')->assertJsonMissingPath('list.0.other_contact_type')->assertJsonMissingPath('list.0.other_contact');
             }
         }
     }

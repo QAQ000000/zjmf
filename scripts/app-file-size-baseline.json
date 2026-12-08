@@ -19,7 +19,6 @@
         "app/Http/Controllers/Admin/SaleController.php": 1243,
         "app/Http/Controllers/Admin/TicketDepartmentController.php": 700,
         "app/Http/Controllers/Admin/UpperReachesController.php": 1274,
-        "app/Http/Controllers/Admin/UserController.php": 727,
         "app/Http/Controllers/Admin/ZjmfFinanceApiController.php": 1752,
         "app/Http/Controllers/Api/ProductController.php": 845,
         "app/Http/Controllers/Home/CertificationController.php": 734,

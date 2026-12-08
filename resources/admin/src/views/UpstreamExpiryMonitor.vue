@@ -261,7 +261,7 @@ export default function (module, exports, requireModule) {
       return {
         rules: null, lastRun: {}, admins: [], smsTemplates: [], suppliers: [], hostStatuses: [],
         loadingConfig: false, saving: false, running: false, configError: '', activeTab: 'list',
-        channels: {email: '邮件', sms: '短信', webhook: 'Webhook'},
+        channels: {email: '邮件', sms: '短信'},
         monitorStatuses: {mismatch: '存在差异', normal: '正常', error: '拉取失败', out_of_scope: '已退出监控'},
         directions: {upstream_earlier: '上游更早', local_earlier: '本地更早'},
         deliveryStatuses: {sent: '已发送', failed: '失败', skipped: '已跳过'},

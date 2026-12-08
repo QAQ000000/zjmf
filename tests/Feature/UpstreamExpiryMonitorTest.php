@@ -9,13 +9,10 @@ use App\Services\Logic\Sms;
 use App\Services\Upstream\ExpiryMonitor;
 use App\Services\Upstream\ExpiryMonitorSettings;
 use App\Services\Upstream\ExpiryUpstream;
-use App\Services\Upstream\ExpiryWebhook;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
-use InvalidArgumentException;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
@@ -25,6 +22,8 @@ use Tests\TestCase;
 
 final class UpstreamExpiryMonitorTest extends TestCase
 {
+    use \Tests\Support\UpstreamExpiryDatabase;
+
     private const DUE = 1800000000;
     private const API = '/admin/upstream_expiry_monitor/';
     private const RULE = 'app\\admin\\controller\\UpstreamExpiryMonitorController';
@@ -32,19 +31,10 @@ final class UpstreamExpiryMonitorTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertSame('1', getenv('ZJMF_TEST_MYSQL'));
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->createTables();
-        $this->app->instance(ExpiryWebhook::class, new class extends ExpiryWebhook {
-            protected function resolve(string $host): array
-            {
-                return match ($host) {
-                    'hooks.example.test' => ['8.8.8.8'],
-                    'mixed.example.test' => ['8.8.8.8', '10.0.0.7'],
-                    default => [],
-                };
-            }
-        });
         $this->withoutExceptionHandling();
     }
 
@@ -277,7 +267,7 @@ final class UpstreamExpiryMonitorTest extends TestCase
         $this->getJson(self::API.'logs?id=0')->assertJsonPath('status', 400);
     }
 
-    public function test_admin_endpoints_and_aggregate_email_sms_and_webhook(): void
+    public function test_admin_endpoints_and_aggregate_email_and_sms(): void
     {
         $this->host(1, 'zjmf_api', 91);
         $this->host(2, 'zjmf_api', 92);
@@ -306,7 +296,7 @@ final class UpstreamExpiryMonitorTest extends TestCase
             ->assertJsonPath('data.host_status_options.1.value', 'Active')
             ->assertJsonPath('data.host_status_options.1.label', config('public.domainstatus.Active.name'))
             ->assertJsonPath('data.admins.0.mobile', '****0000')
-            ->assertJsonPath('data.admins.0.notification_channels.webhook', true)
+            ->assertJsonMissingPath('data.admins.0.notification_channels.webhook')
             ->assertJsonPath('data.sms_templates.0.id', 3)
             ->assertDontSee('fixture-secret');
         $this->postJson(self::API.'config', ['diff_days' => -1])->assertJsonPath('status', 400);
@@ -314,23 +304,26 @@ final class UpstreamExpiryMonitorTest extends TestCase
         $this->postJson(self::API.'config', ['sms_template_id' => 123])->assertJsonPath('status', 400);
         $this->postJson(self::API.'config', [
             'enabled' => 0, 'frequency' => 'hourly', 'direction' => 'both', 'diff_days' => 1,
-            'admin_ids' => [1], 'channels' => ['email', 'sms', 'webhook'], 'sms_template_id' => 3,
+            'admin_ids' => [1], 'channels' => ['email', 'sms'], 'sms_template_id' => 3,
         ])->assertJsonPath('status', 200)->assertJsonPath('data.sms_template_id', 3);
 
-        $lock = Cache::lock('upstream-expiry-monitor', 60);
-        $this->assertTrue($lock->get());
+        $config = DB::connection()->getConfig();
+        $other = new \PDO("mysql:host={$config['host']};port={$config['port']};dbname={$config['database']}",
+            $config['username'], $config['password']);
+        $key = 'upstream-expiry:'.sha1(DB::connection()->getDatabaseName().':'.DB::connection()->getTablePrefix());
+        $lock = $other->prepare('SELECT GET_LOCK(?, 0)');
+        $lock->execute([$key]);
+        $this->assertSame(1, (int) $lock->fetchColumn());
         try {
             $this->postJson(self::API.'run')->assertJsonPath('status', 409);
         } finally {
-            $lock->release();
+            $other->prepare('SELECT RELEASE_LOCK(?)')->execute([$key]);
         }
         $response = $this->postJson(self::API.'run')->assertJsonPath('status', 200)
             ->assertJsonPath('data.mismatch', 2);
-        $this->assertSame(3, $response->json('data.delivery.sent'), DB::table('upstream_expiry_alert_logs')->get(['channel', 'status', 'error_message'])->toJson());
+        $this->assertSame(2, $response->json('data.delivery.sent'), DB::table('upstream_expiry_alert_logs')->get(['channel', 'status', 'error_message'])->toJson());
         $batchId = $response->json('data.delivery.batch_id');
-        Http::assertSentCount(1);
-        Http::assertSent(fn ($request) => $request['msgtype'] === 'text'
-            && str_contains($request['text']['content'], '#1') && str_contains($request['text']['content'], '#2'));
+        Http::assertNothingSent();
         $this->assertSame(1, $this->state(1)->alert_count);
         $this->assertSame(1, $this->state(2)->alert_count);
         $this->getJson(self::API.'config')->assertJsonPath('data.last_run.delivery.batch_id', $batchId);
@@ -339,9 +332,9 @@ final class UpstreamExpiryMonitorTest extends TestCase
         $this->getJson(self::API.'list?keyword=Product&order=diff_seconds&sort=asc&limit=1&page=2')
             ->assertJsonPath('data.count', 2)->assertJsonPath('data.list.0.host_id', 2);
         $this->getJson(self::API.'list?order=unrecognized')->assertJsonPath('status', 400);
-        $this->getJson(self::API.'logs?channel=webhook&status=sent')->assertJsonPath('data.count', 1)
+        $this->getJson(self::API.'logs?channel=email&status=sent')->assertJsonPath('data.count', 1)
             ->assertJsonPath('data.list.0.batch_id', $batchId)->assertJsonPath('data.list.0.host_ids', [1, 2])
-            ->assertJsonPath('data.list.0.target', 'wecom')->assertDontSee('fixture-secret');
+            ->assertJsonPath('data.list.0.target', '管理员邮箱')->assertDontSee('fixture-secret');
     }
 
     #[RunInSeparateProcess]
@@ -368,69 +361,68 @@ final class UpstreamExpiryMonitorTest extends TestCase
         $this->getJson(self::API.'config')->assertJsonPath('status', 401);
     }
 
-    public function test_admin_contact_profiles_preserve_second_verification_and_password(): void
+    public function test_retired_contacts_are_ignored_and_mobile_keeps_second_verification(): void
     {
+        $old = ['other_contact_type' => 'webhook', 'other_contact' => 'https://hooks.example.test/old-secret'];
+        DB::table('user')->where('id', 1)->update($old);
         updateConfiguration('second_verify_admin', 1);
         updateConfiguration('second_verify_action_admin', 'modify_password');
-        $payload = ['id' => 1, 'mobile' => '86-13800000000', 'other_contact_type' => 'webhook',
-            'other_contact' => 'https://hooks.example.test/receiver?key=fixture-secret', 'user_pass' => '', 're_user_pass' => ''];
+        $payload = ['id' => 1, 'mobile' => '86-13800000000', 'user_pass' => '', 're_user_pass' => '']
+            + ['other_contact_type' => 'text', 'other_contact' => 'replacement'];
         $before = DB::table('user')->find(1)->user_pass;
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/user/edit_self_info', $payload)
             ->assertJsonPath('msg', '验证码不能为空');
         tp_cache('modify_password_admin_root@example.test', '135790');
         $this->postJson('/admin/user/edit_self_info', $payload + ['code' => '135790'])->assertJsonPath('status', 200);
         $this->assertSame($before, DB::table('user')->find(1)->user_pass);
+        $this->assertSame($old['other_contact'], DB::table('user')->find(1)->other_contact);
         $this->getJson('/admin/user/edit_self_info_page')->assertJsonPath('data.user.mobile', '86-13800000000')
-            ->assertJsonPath('data.user.other_contact_configured', true)
+            ->assertJsonMissingPath('data.user.other_contact_type')->assertJsonMissingPath('data.user.other_contact_configured')
             ->assertJsonMissingPath('data.user.other_contact')->assertJsonMissingPath('data.user.user_pass');
         $this->getJson('/admin/adminuser?search=root')->assertJsonPath('list.0.mobile', '****0000')
-            ->assertJsonPath('list.0.notification_channels.webhook', true)
-            ->assertJsonMissingPath('list.0.other_contact')->assertDontSee('fixture-secret');
-        tp_cache('modify_password_admin_root@example.test', '135792');
-        $this->postJson('/admin/user/edit_self_info', ['id' => 1, 'code' => '135792', 'mobile' => '13800138000'])
-            ->assertJsonPath('status', 200);
-        $this->assertSame($payload['other_contact'], DB::table('user')->find(1)->other_contact);
-
+            ->assertJsonMissingPath('list.0.notification_channels.webhook')->assertDontSee('old-secret');
         $other = [
             'user_login' => 'newadmin', 'user_nickname' => 'New Admin', 'user_pass' => 'Password1234',
             'role_id' => 1, 'user_status' => 1, 'signature' => '', 'language' => 'zh-cn',
-            'user_email' => 'new@example.test', 'is_sale' => 0, 'is_receive' => 0,
-            'mobile' => '+12025550150', 'other_contact_type' => 'text', 'other_contact' => '联系值班管理员',
-        ];
+            'user_email' => 'new@example.test', 'is_sale' => 0, 'is_receive' => 0, 'mobile' => '+12025550150',
+        ] + $old;
         $this->postJson('/admin/adminuser', $other)->assertJsonPath('status', 200);
         $id = DB::table('user')->where('user_login', 'newadmin')->value('id');
+        $this->assertSame('', DB::table('user')->find($id)->other_contact);
         $this->getJson('/admin/adminuser/'.$id)->assertJsonPath('user.mobile', '+12025550150')
-            ->assertJsonPath('user.other_contact_configured', true)->assertJsonMissingPath('user.other_contact')
-            ->assertJsonMissingPath('user.user_pass');
-        $otherUpdate = $other;
-        unset($otherUpdate['other_contact'], $otherUpdate['other_contact_type']);
-        $this->postJson('/admin/adminuser/update', array_replace($otherUpdate, [
-            'id' => $id, 'user_pass' => '', 'mobile' => '+12025550151',
-        ]))->assertJsonPath('status', 200);
-        $this->assertSame($other['other_contact'], DB::table('user')->find($id)->other_contact);
-        $this->postJson('/admin/adminuser/update', array_replace($other, [
-            'id' => $id, 'other_contact' => '新的值班联系方式', 'user_pass' => '',
-        ]))->assertJsonPath('status', 200);
-        $this->assertSame('新的值班联系方式', DB::table('user')->find($id)->other_contact);
+            ->assertJsonMissingPath('user.other_contact_type')->assertJsonMissingPath('user.other_contact_configured')
+            ->assertJsonMissingPath('user.other_contact')->assertJsonMissingPath('user.user_pass');
+        DB::table('user')->where('id', $id)->update($old);
         $this->postJson('/admin/adminuser/update', array_replace($other, [
             'id' => $id, 'mobile' => '', 'other_contact_type' => '', 'other_contact' => '', 'user_pass' => '',
         ]))->assertJsonPath('status', 200);
-        $this->getJson('/admin/adminuser/'.$id)->assertJsonPath('user.mobile', '')
-            ->assertJsonPath('user.other_contact_type', '')->assertJsonPath('user.other_contact_configured', false)
-            ->assertJsonMissingPath('user.other_contact');
-        tp_cache('modify_password_admin_root@example.test', '135791');
-        $this->postJson('/admin/user/edit_self_info', array_replace($payload, [
-            'mobile' => '', 'other_contact_type' => '', 'other_contact' => '', 'code' => '135791',
-        ]))->assertJsonPath('status', 200);
-        $this->getJson('/admin/user/edit_self_info_page')->assertJsonPath('data.user.other_contact_type', '')
-            ->assertJsonPath('data.user.other_contact_configured', false)->assertJsonPath('data.user.mobile', '')
-            ->assertJsonMissingPath('data.user.other_contact');
-        $this->postJson('/admin/user/edit_self_info', array_replace($payload, [
-            'other_contact' => 'https://mixed.example.test/receiver',
-        ]))->assertJsonPath('status', 400);
+        $this->assertSame('', DB::table('user')->find($id)->mobile);
+        $this->assertSame($old['other_contact'], DB::table('user')->find($id)->other_contact);
         $this->postJson('/admin/adminuser/update', array_replace($other, [
             'id' => $id, 'mobile' => 'invalid', 'user_pass' => '',
         ]))->assertJsonPath('status', 400);
+    }
+
+    public function test_stored_webhook_channels_are_filtered_and_never_dispatched(): void
+    {
+        $settings = app(ExpiryMonitorSettings::class);
+        updateConfiguration('upstream_expiry_monitor_rules', json_encode([
+            'channels' => ['webhook', 'email', 'sms'], 'admin_ids' => [1],
+        ], JSON_THROW_ON_ERROR));
+        $this->assertSame(['email', 'sms'], $settings->rules()['channels']);
+        $this->assertSame(['email', 'sms'], $settings->save([])['channels']);
+        $this->withSession(['ADMIN_ID' => 1])->postJson(self::API.'config', ['channels' => ['webhook']])
+            ->assertJsonPath('status', 400);
+        Http::preventStrayRequests();
+        Http::fake();
+        $result = app(\App\Services\Upstream\ExpiryAlerts::class)->send([[
+            'host_id' => 1, 'product_name' => 'Product', 'dedicatedip' => '', 'domain' => 'example.test',
+            'supplier_name' => 'Supplier', 'local_nextduedate' => self::DUE, 'upstream_nextduedate' => self::DUE,
+            'direction' => 'upstream_earlier', 'diff_days' => 1,
+        ]], ['admin_ids' => [1], 'channels' => ['webhook'], 'sms_template_id' => 0], time());
+        $this->assertSame(0, $result['sent']);
+        $this->assertSame(0, DB::table('upstream_expiry_alert_logs')->count());
+        Http::assertNothingSent();
     }
 
     public function test_granted_user_management_actions_cannot_assign_or_modify_the_superadmin_role(): void
@@ -465,38 +457,6 @@ final class UpstreamExpiryMonitorTest extends TestCase
         $this->assertSame('root', DB::table('user')->find(1)->user_login);
         $this->assertSame([1, 2], DB::table('role_user')->where('user_id', 3)->orderBy('role_id')->pluck('role_id')->all());
         $this->assertSame(1, DB::table('role_user')->where('role_id', 2)->where('user_id', 2)->count());
-    }
-
-    public static function blockedWebhooks(): array
-    {
-        return array_map(fn ($url) => [$url], [
-            'file:///tmp/fixture', 'http://127.0.0.1/hook', 'http://169.254.1.2/hook', 'http://[::1]/hook',
-            'http://[::ffff:127.0.0.1]/hook', 'http://2130706433/hook', 'https://mixed.example.test/hook',
-            'https://name@hooks.example.test/hook', 'https://hooks.example.test/hook#fragment',
-        ]);
-    }
-
-    #[DataProvider('blockedWebhooks')]
-    public function test_webhook_rejects_nonpublic_and_ambiguous_urls(string $url): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        app(ExpiryWebhook::class)->endpoint($url);
-    }
-
-    public function test_webhook_formats_and_provider_failures(): void
-    {
-        Http::preventStrayRequests();
-        Http::fake(['https://hooks.example.test/*' => Http::sequence()
-            ->push(['errcode' => 123])->push(['code' => 0])->push([], 302)->push([], 204)]);
-        $hook = app(ExpiryWebhook::class);
-        $url = 'https://hooks.example.test/notify';
-        $this->assertSame(['hooks.example.test', 443, '8.8.8.8'], $hook->endpoint($url));
-        $this->assertFalse($hook->send('dingtalk', $url, 'summary', []));
-        $this->assertTrue($hook->send('feishu', $url, 'summary', []));
-        $this->assertFalse($hook->send('webhook', $url, 'summary', []));
-        $this->assertTrue($hook->send('webhook', $url, 'summary', [['host_id' => 1]]));
-        Http::assertSent(fn ($request) => ($request['content'] ?? []) === ['text' => 'summary']);
-        Http::assertSent(fn ($request) => ($request['hosts'] ?? []) === [['host_id' => 1]]);
     }
 
     public static function frequencies(): array
@@ -538,123 +498,4 @@ final class UpstreamExpiryMonitorTest extends TestCase
             'nextduedate' => $due, 'billingcycle' => $cycle]);
     }
 
-    private function createTables(): void
-    {
-        Schema::create('configuration', function (Blueprint $table): void {
-            $table->string('setting')->primary();
-            $table->text('value');
-            $table->integer('create_time')->default(0);
-            $table->integer('update_time')->default(0);
-        });
-        Schema::create('auth_rule', function (Blueprint $table): void {
-            $table->id();
-            foreach (['name', 'title', 'app', 'type', 'url', 'language_map'] as $column) {
-                $table->string($column)->default('');
-            }
-            foreach (['pid', 'is_display', 'order', 'status'] as $column) {
-                $table->integer($column)->default(0);
-            }
-        });
-        Schema::create('auth_access', function (Blueprint $table): void {
-            $table->id();
-            $table->integer('role_id');
-            $table->integer('rule_id');
-        });
-        Schema::create('user', function (Blueprint $table): void {
-            $table->id();
-            foreach (['user_login', 'user_nickname', 'user_email', 'user_pass', 'mobile', 'signature', 'last_login_ip'] as $column) {
-                $table->string($column)->default('');
-            }
-            $table->string('language')->default('zh-cn');
-            $table->integer('user_status')->default(1);
-            $table->integer('user_type')->default(1);
-            $table->integer('last_login_time')->default(time());
-            foreach (['last_act_time', 'is_sale', 'sale_is_use', 'only_mine', 'is_receive', 'create_time'] as $column) {
-                $table->integer($column)->default(0);
-            }
-        });
-        Schema::create('role', function (Blueprint $table): void {
-            $table->id();
-            $table->string('name');
-            $table->string('auth_role')->default('');
-            $table->integer('status')->default(1);
-        });
-        Schema::create('role_user', function (Blueprint $table): void {
-            $table->integer('user_id');
-            $table->integer('role_id');
-        });
-        Schema::create('user_token', function (Blueprint $table): void {
-            $table->integer('user_id');
-            $table->string('device_type');
-            $table->string('token');
-        });
-        Schema::create('ticket_department', function (Blueprint $table): void {
-            $table->id();
-            $table->string('name');
-        });
-        Schema::create('ticket_department_admin', function (Blueprint $table): void {
-            $table->integer('admin_id');
-            $table->integer('dptid');
-        });
-        Schema::create('activity_log', function (Blueprint $table): void {
-            foreach (['create_time', 'description', 'user', 'usertype', 'uid', 'ipaddr', 'type', 'activeid', 'port', 'type_data_id'] as $column) {
-                $table->string($column)->default('');
-            }
-        });
-        Schema::create('admin_log', fn (Blueprint $table) => $table->string('sessionid'));
-        Schema::create('message_template', function (Blueprint $table): void {
-            $table->id();
-            $table->string('title');
-            $table->string('sms_operator')->default('fixture');
-            $table->integer('range_type');
-            $table->integer('status');
-        });
-        Schema::create('products', function (Blueprint $table): void {
-            $table->id();
-            $table->string('name');
-            $table->string('api_type');
-            $table->integer('zjmf_api_id');
-        });
-        Schema::create('host', function (Blueprint $table): void {
-            $table->id();
-            foreach (['productid', 'uid', 'dcimid', 'nextduedate', 'binding_zjmf_api_id'] as $column) {
-                $table->integer($column)->default(0);
-            }
-            foreach (['domain', 'domainstatus', 'dedicatedip', 'assignedips', 'billingcycle', 'binding_api_type'] as $column) {
-                $table->string($column)->default('');
-            }
-        });
-        Schema::create('clients', function (Blueprint $table): void {
-            $table->id();
-            $table->string('username');
-        });
-        Schema::create('zjmf_finance_api', function (Blueprint $table): void {
-            $table->id();
-            foreach (['name', 'hostname', 'username', 'password', 'type'] as $column) {
-                $table->string($column)->default('');
-            }
-            $table->integer('is_resource')->default(0);
-        });
-        Schema::create('customfields', function (Blueprint $table): void {
-            $table->id();
-            $table->integer('relid');
-            $table->string('type');
-            $table->string('fieldname');
-        });
-        Schema::create('customfieldsvalues', function (Blueprint $table): void {
-            $table->integer('relid');
-            $table->integer('fieldid');
-            $table->string('value');
-        });
-        DB::table('role')->insert(['id' => 1, 'name' => '超级管理员']);
-        DB::table('user')->insert(['id' => 1, 'user_login' => 'root', 'user_email' => 'root@example.test', 'user_pass' => cmf_password('OldPassword1')]);
-        DB::table('role_user')->insert(['user_id' => 1, 'role_id' => 1]);
-        DB::table('user')->insert(['id' => 2, 'user_login' => 'operator']);
-        DB::table('user')->insert(['id' => 3, 'user_login' => 'disabled', 'user_status' => 0]);
-        DB::table('clients')->insert(['id' => 7, 'username' => 'client-user']);
-        foreach ([1, 2] as $id) {
-            DB::table('zjmf_finance_api')->insert(['id' => $id, 'name' => "Supplier {$id}", 'hostname' => "https://supplier-{$id}.example.test"]);
-        }
-        (require base_path('database/migrations/2026_12_02_000001_create_upstream_expiry_monitor.php'))->up();
-    }
 }

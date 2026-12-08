@@ -37,7 +37,7 @@
         </el-form-item>
       </el-col>
       <el-col :span="16" :xs="24" :md="16">
-        <admin-alert-contact :form="formData" :saved="savedForm || {}" />
+        <admin-alert-contact :form="formData" />
       </el-col>
     </el-row>
     <el-col class="tac" :span="24">

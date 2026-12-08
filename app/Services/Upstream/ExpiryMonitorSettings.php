@@ -13,12 +13,13 @@ final class ExpiryMonitorSettings
     ];
 
     public const DIRECTIONS = ['upstream_earlier', 'local_earlier'];
-    public const CHANNELS = ['email', 'sms', 'webhook'];
+    public const CHANNELS = ['email', 'sms'];
 
     public function rules(): array
     {
         $rules = array_replace(self::DEFAULTS, array_intersect_key($this->read('rules'), self::DEFAULTS));
         $rules['host_statuses'] = array_values(array_diff($rules['host_statuses'], ['Deleted']));
+        $rules['channels'] = array_values(array_intersect($rules['channels'], self::CHANNELS));
 
         return $rules;
     }
@@ -34,6 +35,7 @@ final class ExpiryMonitorSettings
             $stored = $this->read('rules', lock: true);
             $rules = array_replace(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS), $rules);
             $rules['host_statuses'] = array_values(array_diff($rules['host_statuses'], ['Deleted']));
+            $rules['channels'] = array_values(array_intersect($rules['channels'], self::CHANNELS));
             $this->write('rules', $rules);
 
             return $rules;

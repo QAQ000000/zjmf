@@ -10,8 +10,6 @@ use Throwable;
 
 final class ExpiryAlerts
 {
-    public function __construct(private readonly ExpiryWebhook $webhook) {}
-
     public static function admins()
     {
         return DB::table('user')->where('user_type', 1)->where('user_status', 1);
@@ -53,14 +51,13 @@ final class ExpiryAlerts
 
         foreach (self::admins()->whereIn('id', $rules['admin_ids'])->orderBy('id')->cursor() as $admin) {
             $ready = AdminAlertContact::ready((array) $admin);
-            foreach ($rules['channels'] as $channel) {
+            foreach (array_intersect($rules['channels'], ExpiryMonitorSettings::CHANNELS) as $channel) {
                 $status = 'skipped';
                 $error = '接收渠道未配置或联系方式无效';
                 $sms = AdminAlertContact::mobile($admin->mobile);
                 $target = match ($channel) {
                     'email' => '管理员邮箱',
                     'sms' => $sms === '' ? '' : '****'.substr($sms, -4),
-                    'webhook' => $ready['webhook'] ? $admin->other_contact_type : '',
                 };
                 if ($ready[$channel]) {
                     try {
@@ -69,12 +66,11 @@ final class ExpiryAlerts
                             'sms' => $smsTemplate !== null
                                 && app(Sms::class)->rangeType($sms) === (int) $smsTemplate->range_type
                                 && (app(Sms::class)->sendSmsForMarerkingFinal($sms, $smsTemplate->id, $variables)['status'] ?? null) === 200,
-                            'webhook' => $this->webhook->send($admin->other_contact_type, $admin->other_contact, $summary, $hosts),
                         };
                         $status = $success ? 'sent' : 'failed';
                         $error = $success ? '' : '投递失败，请检查渠道及模板配置';
                     } catch (Throwable) {
-                        // Provider exceptions can include the complete webhook URL and its secret.
+                        // Keep provider credentials out of notification logs.
                         $status = 'failed';
                         $error = '投递异常，请检查渠道配置、地址及连接';
                     }
