@@ -52,3 +52,9 @@ This repository is the Laravel 13 migration of **ZJMF (智简魔方) v3.5.8**, o
 - Local mini-program `/v1` API alias, addons extensions and plugin event hooks are retired; do not restore their loaders, registry, UI or dispatch helpers.
 - Application store and developer marketplace pages, token exchange, downloads and online driver updates are retired. Preserve local driver installation/configuration/toggle/uninstallation, resource-pool integration, theme selection and core system upgrades.
 - Preserve OpenAPI, payment/SMS/mail/captcha/OAuth/certification drivers and servers modules. Their shared `pl_*` management, direct driver calls and module lifecycle methods remain in use. Remote supplier URLs containing `/v1` or `/modules/addons/` are separate protocols and must remain.
+
+## Robot channel extensions
+
+- 新增机器人通知平台前，阅读 [渠道扩展标准](docs/bot-channel-extension-standard.md)，填写其中的渠道说明模板，并按验收矩阵提交证据。
+- 平台 Driver 负责协议适配；复用现有绑定、通知事件、模板、偏好、受众与队列，禁止在业务入口复制平台分支。
+- 当前 v1 仍有 Telegram 的身份、事件游标、Webhook 与消息长度约束；不兼容的平台须在实际接入时明确扩展对应契约，不得伪造兼容字段。
