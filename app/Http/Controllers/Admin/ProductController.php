@@ -51,6 +51,10 @@ class ProductController extends AdminBaseController
 	public function batchEdit(ProductBatchEditRequest $request)
 	{
 		$data = $request->validated();
+		if ((int) ($data['changes']['catalog_publication'] ?? 0) === 1
+			&& !parent::checkAccess((int) $request->attributes->get('admin_id'), 'saveProductGroup')) {
+			return jsonrule(['status' => 401, 'msg' => '您没有修改商品分组的权限，不能批量开启公开介绍']);
+		}
 		return jsonrule($this->editor->batchEdit($data["ids"], $data["changes"]));
 	}
 	/**

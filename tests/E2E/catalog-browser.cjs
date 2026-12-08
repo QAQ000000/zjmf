@@ -132,6 +132,33 @@ async function main() {
                 await page.getByRole('button', {name: '保存更改', exact: true}).click();await checkResponse(await response);await requests.settle();
             } finally {requests.close();}
         };
+        const batchPublication = async value => {
+            const requests = observeRequests(page);
+            try {
+                const url = app.url + '/admin/#/product-server';
+                if (page.url() === url) await page.reload();
+                else await page.goto(url);
+                const selected = page.locator(`[data-batch-row="product-${fixture.product_id}"]`);
+                await selected.waitFor();await requests.settle();await selected.click();
+                assert.equal(await selected.locator('input').isChecked(), true);
+                await page.locator('[data-action="batch-open"]').click();
+                const dialog = page.locator('.product-batch-dialog:visible');
+                const setting = dialog.locator('[data-batch-field="catalog_publication"]');
+                await setting.locator('.product-batch-enable').click();
+                assert.equal(await dialog.locator('.product-batch-enable input:checked').count(), 1);
+                assert.match(await setting.innerText(), /同组/);
+                await setting.locator('.product-batch-value input').click();
+                await page.locator(`.el-select-dropdown [data-batch-value="${value}"]:visible`).click();
+                await page.locator('.el-select-dropdown:visible').waitFor({state: 'hidden'});
+                const saved = page.waitForResponse(response => new URL(response.url()).pathname === '/admin/batch_edit_product'
+                    && response.request().method() === 'POST');
+                await dialog.locator('[data-action="batch-submit"]').click();
+                const response = await saved;
+                assert.deepEqual(response.request().postDataJSON(), {ids: [fixture.product_id], changes: {catalog_publication: value}});
+                await checkResponse(response);await dialog.waitFor({state: 'hidden'});await requests.settle();
+                assert.equal(await page.locator('[data-action="batch-open"]').isDisabled(), true);
+            } finally {requests.close();}
+        };
 
         mark('new groups and inherited products are private by default');
         for (const urlPath of [groupPath, productPath]) await refused(urlPath);
@@ -206,6 +233,62 @@ async function main() {
         for (const urlPath of [groupPath, productPath]) await refused(urlPath);
         dialog = await openGroup();await mode(dialog.locator('.catalog-publication-settings'), '开启');await saveGroup(dialog);
         await publicPage(productPath, 'product-group-reenabled', {...inherited, price: '23.45'});
+        mark('batch publication enables the selected product and its group without replacing SEO or prices');
+        const batch = await app.scenario('catalog', {step: 'batch-seed'});
+        const beforeBatch = await app.scenario('catalog', {step: 'batch-snapshot'});save('batch-before', beforeBatch);
+        const publication = (snapshot, type, id) => snapshot.publications.find(row => row.subject_type === type && row.subject_id === id);
+        const unchangedPublication = row => Object.fromEntries(Object.entries(row).filter(([key]) => !['publish_mode', 'updated_at'].includes(key)));
+        const assertBatchPreserved = snapshot => {
+            assert.deepEqual(snapshot.pricing, beforeBatch.pricing, 'Batch publication must preserve all price rows and cycles');
+            assert.deepEqual(snapshot.groups, beforeBatch.groups, 'Batch publication changes publication settings, not the business group');
+            assert.deepEqual(snapshot.products, beforeBatch.products, 'Publication-only batches must preserve all business product rows');
+            for (const row of beforeBatch.publications) {
+                const actual = publication(snapshot, row.subject_type, row.subject_id);
+                const selected = row.subject_type === 'group' && row.subject_id === fixture.product_group_id
+                    || row.subject_type === 'product' && row.subject_id === fixture.product_id;
+                assert.deepEqual(selected ? unchangedPublication(actual) : actual, selected ? unchangedPublication(row) : row,
+                    'Batch mode changes must preserve SEO, Markdown and unselected publication settings');
+            }
+            assert.equal(publication(snapshot, 'product', batch.inherited_product_id), undefined,
+                'A default-inherited sibling must not acquire an explicit override');
+        };
+        assert.equal(publication(beforeBatch, 'group', fixture.product_group_id).publish_mode, 'off');
+        assert.equal(publication(beforeBatch, 'product', fixture.product_id).publish_mode, 'off');
+        await refused(productPath);await refused(groupPath);
+        await batchPublication(1);
+        let batchSnapshot = await app.scenario('catalog', {step: 'batch-snapshot'});save('batch-enabled', batchSnapshot);
+        assertBatchPreserved(batchSnapshot);
+        assert.equal(publication(batchSnapshot, 'group', fixture.product_group_id).publish_mode, 'on');
+        assert.equal(publication(batchSnapshot, 'product', fixture.product_id).publish_mode, 'inherit');
+        await publicPage(productPath, 'batch-enabled-product', {...inherited, price: '23.45',
+            text: ['Catalog E2E product supplement.', 'Catalog E2E group supplement.']});
+        assert.match(await document(productPath, 'batch-enabled-product'), /23\.45 CNY/);
+        const inheritedSiblingPath = `/catalog/products/${batch.inherited_product_id}`;
+        const closedSiblingPath = `/catalog/products/${batch.closed_product_id}`;
+        await publicPage(inheritedSiblingPath, 'batch-inherited-sibling', {
+            title: `${batch.inherited_product_name} - ${fixture.group_name} | ${fixture.site_name}`,
+            description: `${batch.inherited_product_name}：Catalog group shared description`,
+        });
+        const enabledGroup = await publicPage(groupPath, 'batch-enabled-group', {...groupExpected,
+            text: [fixture.product_name, batch.inherited_product_name, '23.45 CNY']});
+        assert.ok(!enabledGroup.includes(batch.closed_product_name));
+        for (const urlPath of [closedSiblingPath, `/catalog/groups/${batch.unselected_group_id}`,
+            `/catalog/products/${batch.unselected_product_id}`]) {
+            await refused(urlPath);await refused(urlPath + '.md');
+        }
+        mark('batch closing affects only the selected product while its group and inherited siblings stay public');
+        await batchPublication(0);
+        batchSnapshot = await app.scenario('catalog', {step: 'batch-snapshot'});save('batch-disabled', batchSnapshot);
+        assertBatchPreserved(batchSnapshot);
+        assert.equal(publication(batchSnapshot, 'group', fixture.product_group_id).publish_mode, 'on');
+        assert.equal(publication(batchSnapshot, 'product', fixture.product_id).publish_mode, 'off');
+        await refused(productPath);await refused(productPath + '.md');
+        const afterClose = await publicPage(groupPath, 'batch-disabled-group', {...groupExpected,
+            text: [batch.inherited_product_name]});
+        assert.ok(!afterClose.includes(fixture.product_name));
+        assert.equal((await visitor.goto(app.url + inheritedSiblingPath)).status(), 200);
+        await batchPublication(1);
+        await publicPage(productPath, 'batch-restored-product', {...inherited, price: '23.45'});
         mark('business visibility changes remove HTML and Markdown on the next request');
         await app.scenario('catalog', {step: 'hide-product'});await refused(productPath);await refused(productPath + '.md');
         await app.scenario('catalog', {step: 'show-product'});await app.scenario('catalog', {step: 'hide-group'});

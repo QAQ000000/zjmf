@@ -115,6 +115,7 @@
           </el-select>
           <div v-if="field.key === 'clientscount'" style="color: #909399">0 表示不限制单个客户的购买数量</div>
           <div v-if="field.key === 'cancel_control'" style="color: #909399">仅控制客户申请入口，不会立即停用已有产品</div>
+          <div v-if="field.key === 'catalog_publication'" style="color: #909399">开启时同步开启所属分组，同组其他“跟随分组”的商品也会公开；隐藏、停用和私有商品仍不会公开。关闭仅影响所选商品。</div>
         </el-form-item>
       </el-form>
       <el-alert v-if="batchErrorMessage" type="error" :closable="false" :title="batchErrorMessage"></el-alert>
@@ -378,7 +379,8 @@ export default function (e, t, r) {
             {key: "is_bind_phone", label: "购买需要绑定手机", options: [{label: "开启", value: 1}, {label: "关闭", value: 0}]},
             {key: "clientscount", label: "单个客户最大购买数量"},
             {key: "clientscount_rule", label: "购买数量计算规则", options: [{label: "账户中任意状态的产品数量", value: 0}, {label: "账户中激活状态的产品数量", value: 1}]},
-            {key: "cancel_control", label: "允许客户申请停用", options: [{label: "允许", value: 1}, {label: "禁止", value: 0}]}
+            {key: "cancel_control", label: "允许客户申请停用", options: [{label: "允许", value: 1}, {label: "禁止", value: 0}]},
+            {key: "catalog_publication", label: "公开介绍（SEO/GEO）", defaultValue: 1, options: [{label: "开启（同时开启所属分组）", value: 1}, {label: "关闭（仅所选商品）", value: 0}]}
           ],
           search: {
             keywords: "",
@@ -523,7 +525,7 @@ export default function (e, t, r) {
         openBatchEdit: function () {
           if (this.batchBusy || !this.batchSelectedIds.length) return;
           var enabled = {}, values = {};
-          this.batchFields.forEach(function (field) { enabled[field.key] = false; values[field.key] = 0; });
+          this.batchFields.forEach(function (field) { enabled[field.key] = false; values[field.key] = field.defaultValue === undefined ? 0 : field.defaultValue; });
           this.batchEnabled = enabled;
           this.batchValues = values;
           this.batchErrors = [];

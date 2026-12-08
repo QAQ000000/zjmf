@@ -128,6 +128,7 @@ final class PublicCatalogue
     private function productData(array $row, array $quotes): array
     {
         $row = $this->legacyText($row, ['name', 'group_name', 'first_name', 'group_headline', 'group_tagline']);
+        $row['description'] = (string) ($row['description'] ?? '');
         $groupDescription = trim((string) ($row['group_seo_description'] ?? ''))
             ?: PublicContent::plain($row['group_tagline'] ?: $row['group_headline']);
         $values = ['{product_name}' => $row['name'], '{group_name}' => $row['group_name'],

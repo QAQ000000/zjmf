@@ -16,7 +16,7 @@ const tree = () => [{id: 1, name: 'First', groups: [
     {id: 3, name: 'Other', products: [{id: 4, name: 'Four'}]},
     {id: 4, name: 'Empty', products: []},
 ]}];
-const keys = ['allow_qty', 'hidden', 'is_truename', 'is_bind_phone', 'clientscount', 'clientscount_rule', 'cancel_control'];
+const keys = ['allow_qty', 'hidden', 'is_truename', 'is_bind_phone', 'clientscount', 'clientscount_rule', 'cancel_control', 'catalog_publication'];
 
 function fixture(request = async () => success({updated_count: 1}), list = async () => success(tree())) {
     const requests = [], messages = [], timers = [], sorters = [];
@@ -134,7 +134,7 @@ test('select all, inverse and nested group selection use unique product IDs incl
     assert.deepEqual(plain(page.batchSelectedIds), [1, 2, 4]);
 });
 
-test('dialog starts with seven unchanged fields and validates selected numeric inputs', async () => {
+test('dialog starts with all fields unchanged and validates selected numeric inputs', async () => {
     const {page, requests} = fixture();
     page.openBatchEdit();
     assert.equal(page.batchDialogVisible, false);
@@ -154,6 +154,34 @@ test('dialog starts with seven unchanged fields and validates selected numeric i
     page.batchDialogVisible = false;
     page.openBatchEdit();
     assert.equal(page.batchEnabled.clientscount, false);
+});
+
+test('public introduction is opt-in per batch, submits both directions and explains group inheritance', async () => {
+    const {page, requests} = fixture();
+    open(page);
+    assert.equal(page.batchEnabled.catalog_publication, false);
+    assert.equal(page.batchValues.catalog_publication, 1);
+    assert.equal(page.batchCanSubmit, false);
+    assert.match(descriptor.template.content, /同组其他“跟随分组”的商品也会公开/);
+    assert.match(descriptor.template.content, /关闭仅影响所选商品/);
+    const field = page.batchFields.find(field => field.key === 'catalog_publication');
+    assert.deepEqual(plain(field.options.map(option => option.value)), [1, 0]);
+    for (const value of [1, 0]) {
+        open(page);
+        page.batchEnabled.catalog_publication = true;
+        page.batchValues.catalog_publication = value;
+        assert.equal(page.batchCanSubmit, true);
+        await page.submitBatchEdit();
+        assert.deepEqual(requests.at(-1).data, {ids: [1, 2, 4], changes: {catalog_publication: value}});
+    }
+    open(page);
+    assert.equal(page.batchEnabled.catalog_publication, false);
+    assert.equal(page.batchValues.catalog_publication, 1);
+    page.batchEnabled.catalog_publication = true;
+    for (const value of [null, undefined, '', 'on', 'inherit', 2, -1]) {
+        page.batchValues.catalog_publication = value;
+        assert.equal(page.batchCanSubmit, false);
+    }
 });
 
 test('batch submission sends only enabled values including zero and refreshes after success', async () => {

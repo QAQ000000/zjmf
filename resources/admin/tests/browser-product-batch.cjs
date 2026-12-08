@@ -3,7 +3,7 @@ const {mkdir} = require('node:fs/promises');
 const path = require('node:path');
 
 const endpoint = 'POST batch_edit_product';
-const fieldKeys = ['allow_qty', 'hidden', 'is_truename', 'is_bind_phone', 'clientscount', 'clientscount_rule', 'cancel_control'];
+const fieldKeys = ['allow_qty', 'hidden', 'is_truename', 'is_bind_phone', 'clientscount', 'clientscount_rule', 'cancel_control', 'catalog_publication'];
 const product = (id, gid, name) => ({
     id, gid, name, type: 'other', type_zh: 'Fixture product type', pay_type: '周期付费',
     auto_setup: 'payment', hidden: 0, stock_control: 0, qty: 5, count: 0, count_active: 0, zjmf_api_id: 0,

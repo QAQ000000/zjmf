@@ -2,6 +2,8 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Catalog\CatalogPublicationSchema;
+use App\Services\Catalog\PublicationSettings;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -18,9 +20,14 @@ final class AdminProductEditor
 	{
 		$ids = array_map('intval', $ids);
 		sort($ids, SORT_NUMERIC);
+		$publicationMode = array_key_exists('catalog_publication', $changes) ? (int) $changes['catalog_publication'] : null;
+		unset($changes['catalog_publication']);
+		if ($publicationMode !== null) {
+			app(PublicationSettings::class)->validate('product', ['publish_mode' => $publicationMode ? 'inherit' : 'off']);
+		}
 		$changes = array_map('intval', $changes);
 		try {
-			$result = DB::transaction(function () use ($ids, $changes): array {
+			$result = DB::transaction(function () use ($ids, $changes, $publicationMode): array {
 				$products = DB::table("products")->whereIn("id", $ids)->orderBy("id")->lockForUpdate()->get()->keyBy("id");
 				$groups = DB::table("product_groups as g")->join("product_first_groups as f", "f.id", "=", "g.gid")
 					->where("g.order_frm_tpl", "<>", "uuid");
@@ -88,11 +95,53 @@ final class AdminProductEditor
 				if ($invalid) {
 					return ["status" => 400, "msg" => "批量修改未保存，请检查商品", "data" => ["invalid_products" => $invalid]];
 				}
+				$businessChangedIds = array_keys($updates);
+				$publishedGroups = [];
+				if ($publicationMode !== null) {
+					$settings = app(PublicationSettings::class);
+					if ($publicationMode === 1) {
+						$selectedGroups = $products->pluck('gid')->unique()->sort()->values()->all();
+						$groupModes = DB::table(CatalogPublicationSchema::TABLE)->where('subject_type', 'group')
+							->whereIn('subject_id', $selectedGroups)->orderBy('subject_id')->lockForUpdate()->pluck('publish_mode', 'subject_id');
+						foreach ($selectedGroups as $groupId) {
+							if (($groupModes[$groupId] ?? 'off') !== 'on') {
+								$settings->save('group', (int) $groupId, ['publish_mode' => 'on']);
+								$publishedGroups[] = (int) $groupId;
+								active_log('批量开启商品分组公开介绍 - Group ID: '.$groupId.' - off→on');
+							}
+						}
+					}
+					$productModes = DB::table(CatalogPublicationSchema::TABLE)->where('subject_type', 'product')
+						->whereIn('subject_id', $ids)->orderBy('subject_id')->lockForUpdate()->pluck('publish_mode', 'subject_id');
+					foreach ($ids as $id) {
+						$old = $productModes[$id] ?? 'inherit';
+						$mode = $publicationMode ? 'inherit' : 'off';
+						$description = [];
+						if ($old !== $mode) {
+							$settings->save('product', $id, ['publish_mode' => $mode]);
+							$description[] = '公开介绍:'.$old.'→'.$mode;
+						}
+						if (in_array((int) $products[$id]->gid, $publishedGroups, true)) {
+							$description[] = '所属分组公开介绍:off→on';
+						}
+						if ($description) {
+							$updates[$id] ??= [];
+							$descriptions[$id] = implode('，', array_filter([$descriptions[$id] ?? '', ...$description]));
+						}
+					}
+				}
+				ksort($updates, SORT_NUMERIC);
 				foreach ($updates as $id => $fields) {
-					$this->writer->saveProduct($id, $fields);
+					if ($fields) {
+						$this->writer->saveProduct($id, $fields);
+					}
 					active_log("批量修改商品 - Product ID: " . $id . " - " . $descriptions[$id]);
 				}
-				return ["status" => 200, "msg" => "批量修改成功", "data" => ["selected_count" => count($ids), "updated_count" => count($updates)], "changed_ids" => array_keys($updates)];
+				$data = ["selected_count" => count($ids), "updated_count" => count($updates)];
+				if ($publicationMode !== null) {
+					$data['updated_group_count'] = count($publishedGroups);
+				}
+				return ["status" => 200, "msg" => "批量修改成功", "data" => $data, "changed_ids" => $businessChangedIds];
 			});
 		} catch (\Throwable $e) {
 			report($e);

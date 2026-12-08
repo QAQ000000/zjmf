@@ -15,7 +15,8 @@ async function main() {
     const env = {...process.env, APP_PHP: process.env.APP_PHP || '/www/server/php/84/bin/php'};
     const names = ['app-size', 'build', 'frontend', 'mysql', 'browser-guard', 'catalog-browser'];
     const stages = names.map(name => ({name, status: 'Not Run', required: true}));
-    const suites = ['CatalogPublicationSettingsTest', 'CatalogPublicationAdminTest', 'CatalogPublicationUpgradeTest',
+    const suites = ['CatalogPublicationSettingsTest', 'CatalogPublicationAdminTest', 'CatalogPublicationBatchEditTest', 'CatalogPublicationUpgradeTest',
+        'AdminProductBatchEditTest',
         'PublicCatalogPricesTest', 'PublicCatalogPagesTest', 'AdminProductEditWorkflowTest',
         'AdminProductUpstreamEditTest', 'BusinessDatabaseUpgradeTest', 'ProductCatalogueQueryBudgetTest',
         'ProductCatalogueDefaultsCompatibilityTest', 'HomeCartGlobalSearchQueryBudgetTest', 'ProductDisplayCycleTest'];

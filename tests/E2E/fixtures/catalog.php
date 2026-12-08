@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Catalog\CatalogPublicationSchema;
+use App\Services\Catalog\PublicationSettings;
 use Illuminate\Support\Facades\DB;
 
 // Only loaded by the CLI harness after it has checked ownership of its scratch database.
@@ -59,6 +60,40 @@ return static function (array $input): array {
         DB::table($group ? 'product_groups' : 'products')->where('id', $group ? 900 : 9001)
             ->update(['hidden' => $input['step'] === 'show-product' ? 0 : 1]);
         return ['hidden' => $input['step'] !== 'show-product'];
+    }
+    if ($input['step'] === 'batch-seed') {
+        $settings = app(PublicationSettings::class);
+        $settings->save('group', 900, ['publish_mode' => 'off']);
+        $settings->save('product', 9001, ['publish_mode' => 'off']);
+        DB::table('products')->where('id', 9002)->update(['name' => 'Catalog E2E Inherited Sibling']);
+        DB::table('products')->where('id', 9003)->update(['name' => 'Catalog E2E Closed Sibling']);
+        DB::table(CatalogPublicationSchema::TABLE)->where('subject_type', 'product')->where('subject_id', 9002)->delete();
+        $settings->save('product', 9003, ['publish_mode' => 'off', 'content_markdown' => 'Closed sibling supplement']);
+        $group = (array) DB::table('product_groups')->where('id', 900)->first();
+        DB::table('product_groups')->insert(array_replace($group, ['id' => 901, 'name' => 'Catalog E2E Unselected Group']));
+        $product = (array) DB::table('products')->where('id', 9001)->first();
+        DB::table('products')->insert(array_replace($product, ['id' => 9011, 'gid' => 901, 'name' => 'Catalog E2E Unselected Product']));
+        $pricing = (array) DB::table('pricing')->where('type', 'product')->where('relid', 9001)->where('currency', 1)->first();
+        unset($pricing['id']);
+        DB::table('pricing')->insert(array_replace($pricing, ['relid' => 9011]));
+        $settings->save('group', 901, ['publish_mode' => 'off', 'seo_title' => 'Keep unselected group title',
+            'content_markdown' => 'Unselected group supplement']);
+        return ['inherited_product_id' => 9002, 'inherited_product_name' => 'Catalog E2E Inherited Sibling',
+            'closed_product_id' => 9003, 'closed_product_name' => 'Catalog E2E Closed Sibling',
+            'unselected_group_id' => 901, 'unselected_product_id' => 9011];
+    }
+    if ($input['step'] === 'batch-snapshot') {
+        return [
+            'publications' => DB::table(CatalogPublicationSchema::TABLE)->where(function ($query): void {
+                $query->where('subject_type', 'group')->whereIn('subject_id', [900, 901]);
+            })->orWhere(function ($query): void {
+                $query->where('subject_type', 'product')->whereIn('subject_id', [9001, 9002, 9003, 9011]);
+            })->orderBy('subject_type')->orderBy('subject_id')->get(),
+            'groups' => DB::table('product_groups')->whereIn('id', [900, 901])->orderBy('id')->get(),
+            'products' => DB::table('products')->whereIn('id', [9001, 9002, 9003, 9011])->orderBy('id')->get(),
+            'pricing' => DB::table('pricing')->where('type', 'product')->whereIn('relid', [9001, 9002, 9003, 9011])
+                ->orderBy('id')->get(),
+        ];
     }
     if ($input['step'] !== 'snapshot') {
         throw new InvalidArgumentException('Unknown catalog scenario step.');

@@ -217,7 +217,7 @@ final class AdminProductBatchEditTest extends TestCase
 
     public function test_late_database_failure_rolls_back_both_product_and_audit_updates(): void
     {
-        DB::unprepared("CREATE TRIGGER fail_batch BEFORE UPDATE ON products WHEN NEW.id=5 BEGIN SELECT RAISE(ABORT, 'Synthetic batch failure'); END");
+        $this->rejectDatabaseWrite('fail_batch', 'UPDATE', 'products', 'Synthetic batch failure', 'NEW.id=5');
         $before = $this->snapshot();
         $this->mock(Product::class)->shouldNotReceive('updateCache');
         $this->postJson('/admin/batch_edit_product', ['ids' => [5, 4], 'changes' => ['hidden' => 1]])

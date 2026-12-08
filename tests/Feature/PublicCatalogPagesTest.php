@@ -64,6 +64,28 @@ final class PublicCatalogPagesTest extends TestCase
         $this->get('/catalog/index.md')->assertOk()->assertSee('/catalog/groups/2.md');
     }
 
+    public static function emptyDescriptions(): iterable
+    {
+        yield 'legacy null' => [null];
+        yield 'empty string' => [''];
+    }
+
+    #[DataProvider('emptyDescriptions')]
+    public function test_optional_business_description_renders_in_html_and_markdown_without_changing_the_stored_value(?string $description): void
+    {
+        DB::table('products')->where('id', 3)->update(['description' => $description]);
+        $html = $this->get('/catalog/products/3')->assertOk()->assertSee('Product 3: Group description');
+        $this->assertSame('Product 3: Group description', $this->graph($html->getContent())[0]['description']);
+        $this->get('/catalog/products/3.md')->assertOk()->assertSee('10.30 CNY');
+
+        // Also exercise the plain-text fallback when no group description is available.
+        DB::table('product_groups')->where('id', 2)->update(['headline' => '', 'tagline' => '']);
+        app(PublicationSettings::class)->save('group', 2, ['seo_description' => '', 'product_description_template' => '{group_description}']);
+        $this->get('/catalog/products/3')->assertOk();
+        $this->get('/catalog/products/3.md')->assertOk();
+        $this->assertSame($description, DB::table('products')->where('id', 3)->value('description'));
+    }
+
     public function test_product_overrides_and_keyword_extension_can_be_cleared_back_to_live_group_templates(): void
     {
         $settings = app(PublicationSettings::class);
