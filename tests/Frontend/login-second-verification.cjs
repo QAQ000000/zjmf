@@ -43,9 +43,9 @@ function fixture(passwords = {}) {
     const named = (form, name) => form.inputs.filter(input => input.attrs.name === name);
     function select(selector) {
         if (typeof selector !== 'string') return selector ? [selector] : [];
-        let match = selector.match(/^#(email|phone) form$/);
+        let match = selector.match(/^#(email|phone) form(?::not\(#emailCodeForm\))?$/);
         if (match) return [forms[match[1]]];
-        if (selector === '#undefined form') return [];
+        if (['#undefined form', '#undefined form:not(#emailCodeForm)'].includes(selector)) return [];
         match = selector.match(/^#(email|phone) input\[name=['"]([^'"]+)['"]\]$/);
         if (match) return named(forms[match[1]], match[2]);
         match = selector.match(/^input\[name=['"]([^'"]+)['"]\]$/);

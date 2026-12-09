@@ -24,7 +24,7 @@ function getCode (getCodeBtn, url, code_captcha) {
   } else if (url == "login/second_verify_send") {
     var secondVerifyType = $("#secondVerifyType").val()
     var loginType = $("#secondVerifyModal").data("loginType")
-    var loginForm = $("#" + loginType + " form")
+    var loginForm = $("#" + loginType + " form:not(#emailCodeForm)")
     if (!loginForm.length) return false
     formdata = { action: "login", "username": loginForm.find("input[name='" + loginType + "']").val(), "password": loginForm.find("input[name='password']").val(), type: secondVerifyType }
   } else if (url == "reset_phone_send") {
@@ -84,7 +84,7 @@ function setCutdown (getCodeBtn) {
 }
 //二次验证模态框
 function loginBefore (loginType) {
-  var loginForm = $("#" + loginType + " form")
+  var loginForm = $("#" + loginType + " form:not(#emailCodeForm)")
   var purpose = "allow_login_" + loginType + "_captcha"
   $.get("login/second_verify_page", { "username": loginForm.find("input[name='" + loginType + "']").val(), "password": loginForm.find("input[name='password']").val() }, function (res) {
     if (res.status == 200) {
@@ -103,7 +103,7 @@ function loginBefore (loginType) {
 $(function () {
   $('#secondVerifySubmit').on('click', function () {
     var loginType = $("#secondVerifyModal").data("loginType")
-    var loginForm = $("#" + loginType + " form")
+    var loginForm = $("#" + loginType + " form:not(#emailCodeForm)")
     if (!loginForm.length) return false
     $.each({ code: $("#secondVerifyCode").val(), code_type: $("#secondVerifyType").val() }, function (name, value) {
       var input = loginForm.find('input[name="' + name + '"]')

@@ -36,11 +36,40 @@ async function main() {
     const root = page => page.getByTestId('alternative-login');
     async function emailLogin(page, address, adminSide) {
       await page.goto(app.url + (adminSide ? '/admin/#/login' : '/login'));
-      const box = root(page); await box.getByLabel('登录邮箱', {exact: true}).fill(address);
+      const box = root(page);
+      if (!adminSide) {
+        await page.setViewportSize({width: 444, height: 900});
+        await page.locator('#emailCodeSwitch [data-email-mode]').waitFor();
+        await page.screenshot({path: path.join(output, 'client-password-login.png'), fullPage: true});
+        await page.locator('#emailCodeSwitch [data-email-mode]').click();
+        await page.locator('#emailCodeForm button[type=submit]').waitFor();
+        await page.waitForFunction(() => {
+          const form = document.getElementById('emailCodeForm');
+          return form.querySelector('button[type=submit]').getBoundingClientRect().top >= form.querySelector('[data-email-send]').getBoundingClientRect().bottom;
+        });
+        const layout = await page.locator('#emailCodeForm').evaluate(form => {
+          const account = form.elements.email.getBoundingClientRect();
+          const code = form.elements.code.getBoundingClientRect();
+          const send = form.querySelector('[data-email-send]').getBoundingClientRect();
+          const submit = form.querySelector('button[type=submit]').getBoundingClientRect();
+          return {aligned: Math.abs(account.left - code.left) < 2 && Math.abs(account.right - send.right) < 2,
+            submitBelow: submit.top >= send.bottom, overflow: send.right > innerWidth};
+        });
+        assert.deepEqual(layout, {aligned: true, submitBelow: true, overflow: false});
+        await page.screenshot({path: path.join(output, 'client-email-code-login.png'), fullPage: true, animations: 'disabled'});
+        assert.equal(await page.locator('#emailPasswordForm').isVisible(), false);
+        assert.equal(await page.locator('#emailCodeForm').isVisible(), true);
+        assert.equal(await page.locator('.otherLoginWays [data-passkey-login]').isVisible(), true);
+      }
+      await box.getByLabel('登录邮箱', {exact: true}).fill(address);
       await Promise.all([page.waitForResponse(r => r.url().endsWith('/email-send') && r.request().method() === 'POST'),
         box.getByRole('button', {name: '发送登录验证码', exact: true}).click()]);
       await box.getByLabel('邮箱登录验证码', {exact: true}).fill(mailCode(address));
-      await box.getByRole('button', {name: '邮箱验证码登录', exact: true}).click();
+      if (adminSide) await box.getByRole('button', {name: '邮箱验证码登录', exact: true}).click();
+      else {
+        await page.locator('#emailCodeForm button[type=submit]').click();
+        await page.setViewportSize({width: 1280, height: 800});
+      }
     }
     await emailLogin(ap, fixture.admin_email, true);
     await ap.waitForURL(url => !url.hash.includes('/login')); await ap.waitForLoadState('networkidle'); mark('administrator email login creates a real session');
@@ -80,11 +109,11 @@ async function main() {
     await logout(cp, false); await logout(ap, true);
     await app.scenario('alternative-logins', {step: 'mfa'});
     await cp.goto(app.url + '/login'); await root(cp).getByRole('button', {name: 'Passkey 登录', exact: true}).click();
-    await root(cp).getByLabel('二次验证码', {exact: true}).waitFor();
+    await cp.locator('#alternativeSecondModal').getByLabel('二次验证码', {exact: true}).waitFor();
     assert.equal((await (await client.request.get(app.url + '/security/passkeys')).json()).status, 405);
-    await Promise.all([cp.waitForResponse(r => r.url().endsWith('/second-send')), root(cp).getByRole('button', {name: '发送二次验证码', exact: true}).click()]);
-    await root(cp).getByLabel('二次验证码', {exact: true}).fill(mailCode(fixture.email));
-    await root(cp).getByRole('button', {name: '确认登录', exact: true}).click(); await cp.waitForURL(url => url.pathname === '/clientarea');
+    await Promise.all([cp.waitForResponse(r => r.url().endsWith('/second-send')), cp.locator('#alternativeSecondModal').getByRole('button', {name: '发送二次验证码', exact: true}).click()]);
+    await cp.locator('#alternativeSecondModal').getByLabel('二次验证码', {exact: true}).fill(mailCode(fixture.email));
+    await cp.locator('#alternativeSecondModal').getByRole('button', {name: '确认登录', exact: true}).click(); await cp.waitForURL(url => url.pathname === '/clientarea');
     mark('customer Passkey authentication still requires independent MFA');
     await ap.goto(app.url + '/admin/#/login'); await root(ap).getByRole('button', {name: 'Passkey 登录', exact: true}).click();
     await root(ap).getByLabel('二次验证码', {exact: true}).waitFor();

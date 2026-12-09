@@ -18,6 +18,11 @@
 <script type="text/javascript">
 var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
 </script>
+@php
+    $emailCodeLogin = app(\App\Services\Security\AlternativeLoginPolicy::class)->enabled('client', 'email_code');
+    $passkeyLogin = app(\App\Services\Security\AlternativeLoginPolicy::class)->enabled('client', 'passkey');
+    $emailPasswordLogin = !empty($Login['allow_login_email']) || !empty($Login['allow_id']);
+@endphp
 <style>
 @media (max-width: 500px){
 .page-content {
@@ -70,6 +75,12 @@ var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
 }
 @else
 @endif
+#hwLoginDivId [hidden] { display: none !important; }
+.email-code-row { display: flex; align-items: center; gap: 15px; }
+.email-code-row .captcha { float: none; flex: 1; min-width: 0; width: auto; }
+.email-code-row .input-group-append { flex: none; }
+.email-code-row button { white-space: nowrap; width: auto; }
+[data-passkey-login] i { color: #fff !important; }
 .QRLoginSwitchDiv .intervalDiv{
     display: none;
 }
@@ -121,16 +132,17 @@ body{
                 </div>
 @endif
                 <div class="intervalDiv"></div>
-@if(($Login['allow_login_email'] ?? null) || ($Login['allow_id'] ?? null)==1)
+@if($emailPasswordLogin || $emailCodeLogin)
                 <div id="IAMLinkDiv" class="QRLogin">
-                    <div class="ng-binding {{ (($Login['allow_login_phone'] ?? null)==0) ? ('selectedType') : '' }}"> {{ (($Login['allow_id'] ?? null)==1) ? (($Lang['id_login'] ?? null)) : '' }} {{ (($Login['allow_login_email'] ?? null) && ($Login['allow_id'] ?? null)==1) ? (' / ') : '' }} {{ (($Login['allow_login_email'] ?? null)) ? (($Lang['email_login'] ?? null)) : '' }}</div>
+                    <div class="ng-binding {{ (($Login['allow_login_phone'] ?? null)==0) ? ('selectedType') : '' }}"> {{ (($Login['allow_id'] ?? null)==1) ? (($Lang['id_login'] ?? null)) : '' }} {{ (($Login['allow_login_email'] ?? null) && ($Login['allow_id'] ?? null)==1) ? (' / ') : '' }} {{ (($Login['allow_login_email'] ?? null) || $emailCodeLogin) ? (($Lang['email_login'] ?? null)) : '' }}</div>
                 </div>
 @endif
             </div>
-            <div id="hwLoginDivId" class="">
-@if(($Login['allow_login_email'] ?? null) || ($Login['allow_id'] ?? null))
+            <div id="hwLoginDivId" class="" data-testid="alternative-login">
+@if($emailPasswordLogin || $emailCodeLogin)
                 <div id="email" class="ng-hide {{ ((($Login['allow_login_phone'] ?? null)==0 && (($Login['allow_login_email'] ?? null) == 1  || ($Login['allow_id'] ?? null) == 1)) || ($Get['action'] ?? null)=="email") ? ('active') : '' }}" role="tabpanel"">
-                    <form method="post" action="/login?action=email" @if(($CustomDepot['tfs'] ?? null) != '1')@else
+                    @if($emailPasswordLogin)
+                    <form id="emailPasswordForm" method="post" action="/login?action=email" @if(($CustomDepot['tfs'] ?? null) != '1')@else
 onsubmit="return encryptPass('emailPwdInp');" @endif>
                         @if(($CustomDepot['tfs'] ?? null) != '1')<input type="hidden" name="password_transport" value="plain">@endif
                         <div class="loginFormDiv">
@@ -157,6 +169,10 @@ onsubmit="return encryptPass('emailPwdInp');" @endif>
                             </div>
                         </div>
                     </form>
+                    @endif
+                    @if($emailCodeLogin)
+                        @include('theme::partials.alternative-login')
+                    @endif
                 </div>
 @endif
 @if(($Login['allow_login_phone'] ?? null))
@@ -221,6 +237,11 @@ onsubmit="return encryptPass('phonePwdInp');" @endif>
                             <span class="loginswap loginBottomColor ng-binding">{{ $Lang['forget_the_password'] ?? '' }}</span>
                         </a>
                     </div>
+                    @if($emailCodeLogin && $emailPasswordLogin)
+                    <div class="forgetPwdLink commonLinkDiv" id="emailCodeSwitch" hidden>
+                        <span class="loginswap loginBottomColor ng-binding" role="button" tabindex="0" data-email-mode data-code-label="{{ $Lang['verification_code_login'] ?? '验证码登录' }}" data-password-label="{{ $Lang['password_login'] ?? '密码登录' }}">{{ $Lang['verification_code_login'] ?? '验证码登录' }} 》</span>
+                    </div>
+                    @endif
                     <div id="iamCheckArea" class="checkboxDiv checkArea ">
                         <span onclick="phoneCheck(this,'allow_login_phone_captcha')" class="ng-binding" @if(($Get['action'] ?? null)=="phone_code") style="display:none;" @endif>
                               {{ $Lang['verification_code_login'] ?? '' }} 》
@@ -230,14 +251,20 @@ onsubmit="return encryptPass('phonePwdInp');" @endif>
                               </span>
                         </div>
                     </div>
-@include('theme::partials.alternative-login')
-@if(!empty($Oauth))
+@if(!empty($Oauth) || $passkeyLogin)
                               <div class="otherLoginWays">
                             <div class="otherLoginTip">
                                 <span class="ng-binding">{{ $Lang['use_other_login'] ?? '' }}</span>
                             </div>
                             <div class="mt-4 text-center">
                                 <ul class="list-inline">
+@if($passkeyLogin)
+                                    <li class="list-inline-item" data-passkey-item hidden>
+                                        <button type="button" class="social-list-item bg-primary text-white" data-passkey-login title="Passkey 登录" aria-label="Passkey 登录">
+                                            <i class="bx bx-key font-size-18 text-white" aria-hidden="true"></i>
+                                        </button>
+                                    </li>
+@endif
 @foreach(($Oauth ?? []) as $list)
                                     <li class="list-inline-item">
                                         <a href="{{ Theme::url(($list['url'] ?? null), false) }}" class="social-list-item text-white" target="blank">
@@ -248,11 +275,19 @@ onsubmit="return encryptPass('phonePwdInp');" @endif>
                             </div>
                     </div>
 @endif
+                    @if($emailCodeLogin || $passkeyLogin)
+                        <p role="alert" class="text-danger text-center mb-0" data-alternative-error hidden></p>
+                        <script src="/alternative-auth.js?v={{ filemtime(public_path('alternative-auth.js')) }}" defer></script>
+                        <script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/login-alternative.js') }}" defer></script>
+                    @endif
                 </div>
             </div>
 @include('theme::partials.security.login-custom-content', ['content' => $Setting['login_footer'] ?? ''])
         </div>
     </div>
+@if($emailCodeLogin || $passkeyLogin)
+@include('theme::partials.alternative-login-second')
+@endif
 @if(($Login['second_verify_action_home_login'] ?? null)==1)
     <div class="modal" id="secondVerifyModal" tabindex="-1" role="dialog" aria-labelledby="secondVerifyModal" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered" role="document">
@@ -299,7 +334,7 @@ onsubmit="return encryptPass('phonePwdInp');" @endif>
 @else
     <script src="@themeAsset('assets_custom/login/js/common.js', '../')" type="text/javascript"></script>
 @endif
-    <script src="@themeAsset('assets_custom/login/js/key.js', '../')" type="text/javascript"></script>
+    <script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets_custom/login/js/key.js', '../') }}" type="text/javascript"></script>
     <script type="text/javascript">
 @if(($Get['action'] ?? null)=="phone_code") 
         phoneCheck("","allow_login_phone_captcha")

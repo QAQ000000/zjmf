@@ -138,7 +138,7 @@
     action(mode === 'manage' ? management : login);
     return {destroy() {disposed = true; timers.forEach(clearInterval); root.replaceChildren();}};
   }
-  window.ZjmfAlternativeAuth = {mount, load};
+  window.ZjmfAlternativeAuth = {mount, load, request};
   document.querySelectorAll('[data-alternative-auth]').forEach(root => {
     mount(root, {mode: root.dataset.alternativeAuth, captcha: () => window.ZjmfCaptcha?.values('allow_login_email_captcha', root.parentElement),
       captchaAfter: response => window.ZjmfCaptcha?.after('allow_login_email_captcha', root.parentElement, response)});

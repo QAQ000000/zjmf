@@ -31,13 +31,13 @@ $('.pwdShowimg').click(function(){
 
 // 全局回车键登录功能
 $(document).keydown(function(e) {
-	if (e.keyCode === 13) { // 回车键
+	if (e.keyCode === 13 && !$(e.target).closest("#emailCodeForm, #alternativeSecondForm, [data-email-mode], [data-passkey-login]").length) { // 回车键
 		e.preventDefault();
 		
 		// 检查当前激活的登录表单
 		if ($('#email').hasClass('active') || !$('#email').hasClass('ng-hide')) {
 			// 邮箱/ID登录表单激活
-			var emailForm = $('#email form');
+			var emailForm = $('#email form:visible');
 			if (emailForm.length > 0) {
 				var loginBtn = emailForm.find('button[type="submit"], button[onclick*="loginBefore"]');
 				if (loginBtn.length > 0 && loginBtn.is(':visible')) {
