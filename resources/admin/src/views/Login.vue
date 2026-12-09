@@ -60,6 +60,7 @@
           </el-col>
         </el-row>
       </el-form>
+      <alternative-auth :captcha="alternativeCaptcha" :captcha-after="alternativeCaptchaAfter" @authenticated="alternativeAuthenticated" />
     </div>
   </div>
 </div>
@@ -200,6 +201,7 @@ export default function (module, exports, requireModule) {
         title: window.zjmf_cw_lang.login
       },
       components: {
+        AlternativeAuth: requireModule("alternative-auth").default,
         captcha: h
       },
       data: function () {
@@ -238,9 +240,14 @@ export default function (module, exports, requireModule) {
         };
       },
       methods: {
-        login: function () {
+        alternativeCaptcha() {return {captcha: this.formLabelAlign.captcha, captcha_payload: this.formLabelAlign.captcha_payload};},
+        alternativeCaptchaAfter() {this.$refs.formLabelAlignCaptcha?.getVerify(true);},
+        alternativeAuthenticated(response) {this.login(response);},
+        login: function (accepted) {
           var e = this;
-          this.$refs.loginFormRef.validate(function () {
+          var loginResponse = accepted?.status === 200 && accepted.data?.user ? accepted : null;
+          var validate = loginResponse ? callback => callback(true) : this.$refs.loginFormRef.validate.bind(this.$refs.loginFormRef);
+          validate(function () {
             var t = Object(s["a"])(regeneratorRuntime.mark(function t(a) {
               var n, r, s, i, l;
               return regeneratorRuntime.wrap(function (t) {
@@ -252,12 +259,12 @@ export default function (module, exports, requireModule) {
                     }
                     return t.abrupt("return", !1);
                   case 2:
-                    if (e.formLabelAlignCaptcha === "geetest" && !e.formLabelAlign.captcha_payload) {
+                    if (!loginResponse && e.formLabelAlignCaptcha === "geetest" && !e.formLabelAlign.captcha_payload) {
                       e.$refs.formLabelAlignCaptcha.openWidget();
                       e.$message.error(e.$lang.enter_verification_code);
                       return t.abrupt("return", !1);
                     }
-                    return e.loginLoading = !0, t.next = 5, Object(o["g"])(e.formLabelAlign);
+                    return e.loginLoading = !0, t.next = 5, (loginResponse ? Promise.resolve({data: loginResponse}) : Object(o["g"])(e.formLabelAlign));
                   case 5:
                     if (n = t.sent, r = n.data, e.loginLoading = !1, 200 !== r.status && 307 !== r.status) {
                       t.next = 36;

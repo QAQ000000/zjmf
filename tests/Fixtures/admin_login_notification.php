@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Admin;
+namespace App\Services\Security;
 
 function asyncCurlMulti(array $data): bool
 {

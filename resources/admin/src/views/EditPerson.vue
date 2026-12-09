@@ -48,6 +48,7 @@
     </el-col>
   </el-form>
   <bot-bindings />
+  <alternative-auth mode="manage" />
   <second :secondVerifyVis="secondVerifyVis" :secondAction="secondAction" @secondClose="secondVerifyVis = false" @secondeVerifySuccess="secondeVerifySuccess"></second>
 </div>
 </template>
@@ -130,6 +131,7 @@ export default function (e, a, t) {
       components: {
         second: l["a"],
         BotBindings: botBindings.default,
+        AlternativeAuth: t("alternative-auth").default,
         AdminAlertContact: alertContact.default
       },
       methods: {

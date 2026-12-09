@@ -17,9 +17,11 @@
     "deploy": "node tools/publish.cjs publish",
     "deploy:verify": "node tools/publish.cjs verify",
     "deploy:prune": "node tools/publish.cjs prune",
-    "deploy:rollback": "node tools/publish.cjs rollback"
+    "deploy:rollback": "node tools/publish.cjs rollback",
+    "prebuild": "node tools/sync-webauthn.cjs"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "13.3.0",
     "async-validator": "1.8.5",
     "axios": "0.19.2",
     "big.js": "5.2.2",

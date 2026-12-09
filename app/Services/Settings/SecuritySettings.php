@@ -3,6 +3,7 @@
 namespace App\Services\Settings;
 
 use App\Services\Security\AuthenticationPolicy;
+use App\Services\Security\AlternativeLoginPolicy;
 use App\Services\Security\OAuthRedirectPolicy;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -28,7 +29,7 @@ final class SecuritySettings
         $strength = configuration("required_pwstrength");
         $returndata["config_value"] = ["required_pwstrength" => isset($returndata["pass_strength_list"][$strength ?? '']) ? $strength : "none"]
             + ["oauth_redirect_allowlist" => (string) (configuration("oauth_redirect_allowlist") ?? "")]
-            + app(AuthenticationPolicy::class)->values();
+            + app(AuthenticationPolicy::class)->values() + app(AlternativeLoginPolicy::class)->values();
         return jsonrule(["status" => 200, "data" => $returndata]);
     }
 
@@ -62,7 +63,8 @@ final class SecuritySettings
                         $fail($error->getMessage());
                     }
                 }],
-            ] + app(AuthenticationPolicy::class)->rules());
+            ] + app(AuthenticationPolicy::class)->rules()
+                + array_fill_keys(array_keys(AlternativeLoginPolicy::FIELDS), ['sometimes', 'required', 'integer', 'in:0,1']));
             if ($validator->fails()) {
                 return jsonrule(["status" => 400, "msg" => $validator->errors()->first()]);
             }

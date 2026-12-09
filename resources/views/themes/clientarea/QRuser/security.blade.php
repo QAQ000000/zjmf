@@ -6,6 +6,10 @@
 @include('theme::partials.security.styles')
 @include('theme::partials.security.settings')
 @include('theme::partials.security.bot-bindings')
+@if((int) request()->attributes->get('contactid', 0) === 0)
+<div class="card card-body mb-3" data-alternative-auth="manage" data-testid="passkey-management" hidden></div>
+<script src="/alternative-auth.js?v={{ filemtime(public_path('alternative-auth.js')) }}" defer></script>
+@endif
 @include('theme::partials.security.password-modal')
 @include('theme::partials.security.phone-modals')
 @include('theme::partials.security.sms-reminder-modals')

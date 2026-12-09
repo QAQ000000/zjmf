@@ -18,6 +18,7 @@ const defaults = {
     resource_api_login_window: 300, resource_api_login_cooldown: 300,
     password_reset_code_ttl: 600, password_reset_max_attempts: 5,
     oauth_redirect_allowlist: '',
+    client_email_code_login: 0, client_passkey_login: 0, admin_email_code_login: 0, admin_passkey_login: 0,
 };
 const success = (config = {}) => ({data: {status: 200, data: {
     config_value: {...defaults, ...config}, pass_strength_list: {none: '不限', alpha_num: '字母数字'},

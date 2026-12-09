@@ -12,6 +12,9 @@
           <el-input-number :key="field.key + ':' + (loading || saving)" size="small" :controls="false" :min="field.min" :max="field.max" :disabled="loading || saving" v-model="generalSafeFormData[field.key]"></el-input-number>
           <span v-if="field.unit">{{ field.unit }}</span>
         </el-form-item>
+        <el-form-item v-for="field in loginMethods" :key="field.key" :label="field.label">
+          <el-switch v-model="generalSafeFormData[field.key]" :active-value="1" :inactive-value="0" :disabled="loading || saving" />
+        </el-form-item>
         <el-form-item label="OAuth 回调白名单" prop="oauth_redirect_allowlist">
           <el-input type="textarea" :rows="3" :maxlength="8192" placeholder="每行一个完整回调地址" :disabled="loading || saving" v-model="generalSafeFormData.oauth_redirect_allowlist"></el-input>
         </el-form-item>
@@ -36,6 +39,12 @@ export default function (e, t, n) {
   var r = __adminRender0,
     a = __adminStaticRenderFns0,
     u = n("a494"),
+    loginMethods = [
+      {key: "client_email_code_login", label: "客户邮箱验证码登录"},
+      {key: "client_passkey_login", label: "客户 Passkey 登录"},
+      {key: "admin_email_code_login", label: "管理员邮箱验证码登录"},
+      {key: "admin_passkey_login", label: "管理员 Passkey 登录"}
+    ],
     policyFields = [
       {key: "admin_login_pair_limit", label: "管理员账号与IP失败次数", min: 1, max: 50, value: 5},
       {key: "admin_login_ip_limit", label: "管理员单IP失败次数", min: 5, max: 500, value: 30},
@@ -67,6 +76,7 @@ export default function (e, t, n) {
     i = {
       data: function () {
         const values = {required_pwstrength: "", oauth_redirect_allowlist: ""};
+        loginMethods.forEach(field => {values[field.key] = 0;});
         const rules = {
           required_pwstrength: [{required: true, message: "请选择密码强度", trigger: "change"}],
           oauth_redirect_allowlist: [{validator: (rule, value, callback) => callback(validAllowlist(value) ? undefined :
@@ -84,7 +94,7 @@ export default function (e, t, n) {
           generalSafeFormData: values,
           generalSafeFormRules: rules,
           required_pwstrengthOptions: [],
-          policyFields,
+          policyFields, loginMethods,
           loading: false,
           saving: false,
           formReady: false,
@@ -106,6 +116,7 @@ export default function (e, t, n) {
               const value = config[field.key];
               values[field.key] = typeof value === "number" || (typeof value === "string" && value.trim() !== "") ? Number(value) : undefined;
             });
+            loginMethods.forEach(field => {values[field.key] = Number(config[field.key] || 0);});
             this.required_pwstrengthOptions = options;
             this.generalSafeFormData = values;
             this.formReady = true;
@@ -132,6 +143,7 @@ export default function (e, t, n) {
                 !validAllowlist(payload.oauth_redirect_allowlist) ||
                 !policyFields.every(field => validPolicyValue(values[field.key], field))) return false;
             policyFields.forEach(field => {payload[field.key] = values[field.key];});
+            loginMethods.forEach(field => {payload[field.key] = values[field.key];});
             const response = (await Object(u["y"])(payload)).data;
             if (response.status !== 200) throw new Error(response.msg || "保存失败");
             this.$message({message: response.msg || "保存成功", type: "success"});

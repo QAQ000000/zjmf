@@ -6046,3 +6046,17 @@ CREATE TABLE `shd_admin_menu` (
   KEY `idx_admin_menu_tree` (`parent_id`,`status`,`list_order`),
   KEY `idx_admin_menu_route` (`app`,`controller`,`action`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `shd_login_passkeys` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `account_type` varchar(16) NOT NULL,
+  `account_id` bigint unsigned NOT NULL,
+  `name` varchar(80) NOT NULL,
+  `credential_hash` char(64) NOT NULL,
+  `credential` text NOT NULL,
+  `created_at` int unsigned NOT NULL,
+  `last_used_at` int unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `login_passkeys_credential_hash_unique` (`credential_hash`),
+  KEY `login_passkeys_account_type_account_id_index` (`account_type`,`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

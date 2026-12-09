@@ -47,3 +47,10 @@ namespace App\Http\Controllers\Admin {
         return 1;
     }
 }
+
+namespace App\Services\Security {
+    function asyncCurlMulti($data, $timeout = 5)
+    {
+        return \App\Http\Controllers\Admin\asyncCurlMulti($data, $timeout);
+    }
+}

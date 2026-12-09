@@ -143,6 +143,7 @@ if ($input['action'] === 'create') {
         'password-transport' => __DIR__.'/../fixtures/password-transport.php',
         'demo-data' => __DIR__.'/../fixtures/demo-data.php',
         'authentication-policy' => __DIR__.'/../fixtures/authentication-policy.php',
+        'alternative-logins' => __DIR__.'/../fixtures/alternative-logins.php',
         'oauth-callback' => __DIR__.'/../fixtures/oauth-callback.php',
         'catalog' => __DIR__.'/../fixtures/catalog.php',
         'hosts' => __DIR__.'/../fixtures/hosts.php',

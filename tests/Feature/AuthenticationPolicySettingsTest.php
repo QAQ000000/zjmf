@@ -42,6 +42,17 @@ final class AuthenticationPolicySettingsTest extends TestCase
         }
     }
 
+    public function test_alternative_login_switches_are_independent_and_validate_before_saving(): void
+    {
+        $payload = ['client_email_code_login' => 1, 'client_passkey_login' => 0,
+            'admin_email_code_login' => 0, 'admin_passkey_login' => 1];
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/config_general/safe', $payload)->assertJsonPath('status', 200);
+        $this->assertSame($payload, app(\App\Services\Security\AlternativeLoginPolicy::class)->values());
+        $this->postJson('/admin/config_general/safe', ['client_email_code_login' => 0, 'admin_passkey_login' => 2])
+            ->assertJsonPath('status', 400);
+        $this->assertSame($payload, app(\App\Services\Security\AlternativeLoginPolicy::class)->values());
+    }
+
     public function test_saved_policy_is_immediately_read_by_the_runtime_and_leaves_an_audit_record(): void
     {
         $policy = app(AuthenticationPolicy::class);

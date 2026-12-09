@@ -61,6 +61,11 @@
       "id": "catalog-publication-settings",
       "chunk": "app~5a11b65b",
       "source": "components/CatalogPublicationSettings.vue"
+    },
+    {
+      "id": "alternative-auth",
+      "chunk": "app~5a11b65b",
+      "source": "components/AlternativeAuth.vue"
     }
   ]
 }

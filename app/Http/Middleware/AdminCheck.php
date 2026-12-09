@@ -19,6 +19,14 @@ class AdminCheck
         $path = trim($request->path(), '/');
         $publicPaths = [
             "{$prefix}/login_page",
+            "{$prefix}/auth/methods",
+            "{$prefix}/auth/email-send",
+            "{$prefix}/auth/email-verify",
+            "{$prefix}/auth/passkey-options",
+            "{$prefix}/auth/passkey-verify",
+            "{$prefix}/auth/second-send",
+            "{$prefix}/auth/second-verify",
+
             "{$prefix}/login",
             "{$prefix}/get_verify_code",
             "{$prefix}/second_verify_send",

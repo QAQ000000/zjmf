@@ -56,12 +56,12 @@ async function sweepOrphans(output) {
     }
 }
 
-async function createApplication({candidate, output, frontend = false, emptyBusiness = false}) {
+async function createApplication({candidate, output, frontend = false, emptyBusiness = false, hostname = '127.0.0.1'}) {
     await sweepOrphans(output);
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zjmf-e2e-'));
     fs.chmodSync(root, 0o755);
     const port = await freePort();
-    const url = `http://127.0.0.1:${port}`;
+    const url = `http://${hostname}:${port}`;
     const database = 'zjmf_test_' + randomBytes(12).toString('hex');
     const password = randomBytes(20).toString('hex');
     const env = {...process.env};
@@ -86,7 +86,7 @@ async function createApplication({candidate, output, frontend = false, emptyBusi
     fs.symlinkSync(path.join(repo, 'public/plugins/captcha'), path.join(root, 'public/plugins/captcha'));
     fs.cpSync(path.join(repo, 'public/upload/common/country'), path.join(root, 'public/upload/common/country'), {recursive: true});
     if (frontend) {
-        for (const asset of ['themes', 'static', 'vendor', 'browser-csrf.js']) {
+        for (const asset of ['themes', 'static', 'vendor', 'browser-csrf.js', 'alternative-auth.js']) {
             fs.cpSync(path.join(repo, 'public', asset), path.join(root, 'public', asset), {recursive: true});
         }
     }

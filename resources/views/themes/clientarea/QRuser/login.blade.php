@@ -230,6 +230,7 @@ onsubmit="return encryptPass('phonePwdInp');" @endif>
                               </span>
                         </div>
                     </div>
+@include('theme::partials.alternative-login')
 @if(!empty($Oauth))
                               <div class="otherLoginWays">
                             <div class="otherLoginTip">
