@@ -261,19 +261,6 @@ function callbackCustom($param, $fn)
 	return $fn($param);
 }
 
-function recurseGetLastVersion(&$last, $arr = [])
-{
-	$allowed_local_test_license = ["7563DA6198C41976A46F4F57D836C0BE", "E54D92AA56A69D8C87DA5B4604ADFCCF", "772EC3A11FC87438E9B7E40AC4E86F8D", "22EC411DD6931A0275EC0B8887D4CC0F"];
-	$last = array_pop($arr);
-	if (explode(",", $last)[2] == "beta_test") {
-		if (in_array(configuration("system_license"), $allowed_local_test_license) || configuration("custom_system_license") == "beta_test") {
-			return null;
-		} else {
-			recurseGetLastVersion($last, $arr);
-		}
-	}
-	return null;
-}
 
 function changeTwoArr($tree, $children = "son")
 {

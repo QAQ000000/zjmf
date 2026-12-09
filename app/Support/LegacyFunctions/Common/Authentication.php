@@ -32,11 +32,9 @@ function userCreateCookie()
 	} else {
 		$domain = "domain";
 	}
-	$system_license = configuration("system_license");
-	if (!$system_license) {
-		$system_license = "system_license";
-	}
-	$cookieNmae = "ZJMF_" . strtoupper(substr(md5($system_license . $domain), 16));
+	// The cookie name used to be salted with system_license, which never changed per
+	// site and only tied the session name to a retired authorization field.
+	$cookieNmae = "ZJMF_" . strtoupper(substr(md5($domain), 16));
 	updateConfiguration("cookie_clientarea_nmae", $cookieNmae);
 	return $cookieNmae;
 }
