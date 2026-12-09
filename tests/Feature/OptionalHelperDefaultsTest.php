@@ -84,7 +84,7 @@ final class OptionalHelperDefaultsTest extends TestCase
         $this->assertSame('', _strcode('invalid-authorization', 'DECODE', 'fixture-key'));
     }
 
-    public function test_system_info_handles_a_failed_authorization_decode(): void
+    public function test_system_info_omits_authorization_fields(): void
     {
         DB::connection()->getPdo()->sqliteCreateFunction('VERSION', static fn () => '5.7.43-log', 0);
         $this->app->instance(SystemController::class, $this->controller(SystemController::class));
@@ -92,10 +92,13 @@ final class OptionalHelperDefaultsTest extends TestCase
         $_SERVER['SERVER_NAME'] = 'localhost';
         $_SERVER['SERVER_PORT'] = '80';
         try {
-            $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/system/info')->assertOk()
-                ->assertJsonPath('status', 200)->assertJsonPath('data.auth_status', '')
-                ->assertJsonPath('data.auth_suspend_reason', '')->assertJsonPath('data.auth_app', [])
-                ->assertJsonPath('data.service_due_time', '')->assertJsonPath('data.mysql_version', '5.7.43');
+            $response = $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/system/info')->assertOk()
+                ->assertJsonPath('status', 200)->assertJsonPath('data.mysql_version', '5.7.43');
+            // The admin page no longer renders authorization state, so the payload must not
+            // carry the fields the page used to read.
+            foreach (['auth_status', 'auth_suspend_reason', 'auth_app', 'auth_due_time', 'service_due_time', 'system_license'] as $field) {
+                $response->assertJsonMissingPath('data.'.$field);
+            }
         } finally {
             $_SERVER = $server;
         }

@@ -6,7 +6,7 @@
       <el-col :xs="24">
         <el-card class="versionCard">
           <div class="versionCardTitle">
-            <div>{{ $lang.authorization_management }}</div>
+            <div>{{ $lang.basic_information }}</div>
           </div>
           <div class="versionBody">
             <el-form-item :label="$lang.servers_ip">
@@ -18,12 +18,6 @@
             <el-form-item :label="$lang.system_no">
               <span>{{ listArray.system_token }}</span>
             </el-form-item>
-            <el-form-item v-if="clientWidth &lt;= 1366" class="systemCode" style="margin-left: 0 !important" label=" ">
-              <span>{{ listArray.system_license }}</span>
-            </el-form-item>
-            <div v-if='"Suspend" == listArray.auth_status'>
-              <el-alert :title="$lang.authorization_to_suspend" type="error" show-icon=""></el-alert>
-            </div>
           </div>
         </el-card>
       </el-col>
@@ -49,7 +43,7 @@
                 <el-radio label="beta" border="" size="medium" @change="toggleVersion" v-model="listArray.system_version_type">{{ $lang.test_version }}</el-radio>
               </div>
             </el-form-item>
-            <el-form-item v-if='"Suspend" !== listArray.auth_status' key="upload-button" class="upload-button" label="">
+            <el-form-item key="upload-button" class="upload-button" label="">
               <el-button v-if="isLastestVersion" size="small" plain="" icon="el-icon-upload" disabled="">&#32;{{ dataLoading ? $lang.checking_updates : $lang.the_latest_version }}</el-button>
               <el-button v-else-if="0 == isDownload" size="small" type="success" icon="el-icon-upload" :loading="updateLoading" :disabled="dataLoading" @click="updateHandleClick">&#32;{{ dataLoading ? $lang.checking_updates : $lang.immediately_update }}</el-button>
               <el-button v-else size="small" type="success" icon="el-icon-upload" :loading="updateLoading" :disabled="dataLoading" @click="goToInstall">&#32;{{ dataLoading ? $lang.checking_updates : $lang.upgrade_immediately }}</el-button>
@@ -119,7 +113,7 @@ export default function (e, t, a) {
                 case 0:
                   return e.dataLoading = !0, t.next = 3, Object(o["l"])();
                 case 3:
-                  a = t.sent, r = a.data, 200 !== r.status || (e.listArray = r.data, e.versionType = r.data.system_version_type, e.listArray.auth_app = r.data.auth_app.join(), e.getLastVersion(r.data.install_version)), e.dataLoading = !1;
+                  a = t.sent, r = a.data, 200 !== r.status || (e.listArray = r.data, e.versionType = r.data.system_version_type, e.getLastVersion(r.data.install_version)), e.dataLoading = !1;
                 case 7:
                 case "end":
                   return t.stop();

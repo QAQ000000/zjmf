@@ -51,22 +51,6 @@ function getEdition()
 
 /**
  * xue
- * 更换授权码动作
- */
-function putLicenseAfter()
-{
-	if (!getedition()) {
-		\App\Support\ThinkDbBridge::name("user")->where("is_sale", 1)->update(["cat_ownerless" => 1]);
-		updateconfiguration("artificial_auto_send_msg", 0);
-		updateconfiguration("certifi_business_open", 0);
-		updateconfiguration("certifi_business_is_upload", 0);
-		updateconfiguration("certifi_business_is_author", 0);
-		updateconfiguration("certifi_business_author_path", "");
-	}
-}
-
-/**
- * xue
  * 免费版不可用以异常的形式抛出
  */
 function throwEditionError()
