@@ -56,7 +56,7 @@ async function sweepOrphans(output) {
     }
 }
 
-async function createApplication({candidate, output, frontend = false}) {
+async function createApplication({candidate, output, frontend = false, emptyBusiness = false}) {
     await sweepOrphans(output);
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zjmf-e2e-'));
     fs.chmodSync(root, 0o755);
@@ -160,7 +160,7 @@ async function createApplication({candidate, output, frontend = false}) {
         else await invoke(process.execPath, ['resources/admin/tools/build.cjs', '--output', path.join(root, 'public/admin')], {
             env, log: path.join(output, 'build.log'),
         });
-        installed = await php('create', {password, owner_pid: process.pid});
+        installed = await php('create', {password, owner_pid: process.pid, seed_business: !emptyBusiness});
         fs.writeFileSync(path.join(output, 'environment.json'), JSON.stringify({...installed, root, url, app_env: env.APP_ENV}, null, 2));
         fd = fs.openSync(path.join(output, 'server.log'), 'w');
         server = spawn(env.APP_PHP, ['-S', `127.0.0.1:${port}`, '-t', path.join(root, 'public'), path.join(__dirname, 'server.php')], {

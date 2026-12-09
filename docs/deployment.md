@@ -148,6 +148,7 @@ chmod -R 775 storage bootstrap/cache
     /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:install --admin=admin --password='YourStrongPassword' --site-name='Your Company' --domain='https://your-domain'
     ```
   - 如果当前表前缀下已有表，但缺少 `configuration` 或 `user`，安装命令会拒绝导入。请先恢复缺失表，或改用空库。即使指定 `--force` 也会执行这个检查。
+  - 独立测试实例安装后可运行 `zjmf:seed-demo` 生成[可选测试数据](demo-test-data.md)；正式安装和数据库升级不会自动加载这些数据。
   - `data/install.lock` 由安装命令生成，仅保存在部署目录。首次拉取移除跟踪的提交时，Git 会移除原先没有本地改动的锁文件。已有库通过当前表前缀下的 `option` 或 `options` 表继续识别为已安装。需要保留 CLI 防重装保护时，可由 Web 服务用户重新创建该锁文件。
   - 仓库自带 QRuser 用户中心和 qrccart 购物车。旧数据库中的主题配置为空或指向已移除的内置主题时，运行时会选用这两套主题。示例子主题 `child-theme-example` 继承 QRuser，部署时需与父主题目录一并发布。
   - 从仍在管理员登录时执行历史修正的版本升级时，备份现有数据库。发布代码并运行 `php artisan migrate --force` 后，用 Web 服务用户执行一次下列命令，再重启队列。该命令按历史标记补齐数据库修正，可以重跑。启用旧版短信模板的部署可能通过现有短信插件同步验证码模板。

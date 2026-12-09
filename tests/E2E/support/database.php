@@ -123,21 +123,25 @@ if ($input['action'] === 'create') {
         'language' => 'CN', 'curlTime' => '1', 'company_name' => 'Isolated Billing E2E'] as $setting => $value) {
         DB::table('configuration')->updateOrInsert(['setting' => $setting], ['value' => $value]);
     }
-    DB::table('currencies')->delete();
-    DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'prefix' => '¥', 'suffix' => '元', 'default' => 1, 'rate' => 1]);
-    DB::table('plugin')->where('module', 'gateways')->delete();
-    $gateway = DB::table('plugin')->insertGetId(['name' => 'e2e_manual', 'title' => '测试手动入账', 'module' => 'gateways', 'status' => 1]);
-    DB::table('clients')->insert(['id' => 2, 'username' => 'E2E Billing Customer', 'companyname' => 'E2E isolated customer',
-        'email' => 'customer@example.invalid', 'currency' => 1, 'status' => 1, 'defaultgateway' => $gateway, 'sale_id' => 0,
-        'credit' => '0.00', 'is_open_credit_limit' => 0]);
+    if ($input['seed_business'] ?? true) {
+        DB::table('currencies')->delete();
+        DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'prefix' => '¥', 'suffix' => '元', 'default' => 1, 'rate' => 1]);
+        DB::table('plugin')->where('module', 'gateways')->delete();
+        $gateway = DB::table('plugin')->insertGetId(['name' => 'e2e_manual', 'title' => '测试手动入账', 'module' => 'gateways', 'status' => 1]);
+        DB::table('clients')->insert(['id' => 2, 'username' => 'E2E Billing Customer', 'companyname' => 'E2E isolated customer',
+            'email' => 'customer@example.invalid', 'currency' => 1, 'status' => 1, 'defaultgateway' => $gateway, 'sale_id' => 0,
+            'credit' => '0.00', 'is_open_credit_limit' => 0]);
+    }
     echo json_encode(['database' => $database, 'mysql' => DB::selectOne('SELECT VERSION() AS version')->version,
-        'client_id' => 2, 'admin' => 'codex-e2e-admin', 'schema_source' => 'real zjmf:install and migrations'])."\n";
+        'client_id' => ($input['seed_business'] ?? true) ? 2 : null,
+        'admin' => 'codex-e2e-admin', 'schema_source' => 'real zjmf:install and migrations'])."\n";
 } elseif ($input['action'] === 'scenario') {
     $fixture = match ($input['name'] ?? '') {
         'menus' => __DIR__.'/../fixtures/menus.php',
         'bots' => __DIR__.'/../fixtures/bots.php',
         'bot-login' => __DIR__.'/../fixtures/bot-login.php',
         'password-transport' => __DIR__.'/../fixtures/password-transport.php',
+        'demo-data' => __DIR__.'/../fixtures/demo-data.php',
         'catalog' => __DIR__.'/../fixtures/catalog.php',
         'hosts' => __DIR__.'/../fixtures/hosts.php',
         'orders' => __DIR__.'/../fixtures/orders.php',
