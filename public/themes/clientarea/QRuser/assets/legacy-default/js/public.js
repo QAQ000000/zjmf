@@ -151,8 +151,8 @@ function getVerify (type, id) {
 }
 
 function encrypt (str) {
-  const key = CryptoJS.enc.Utf8.parse("idcsmart.finance")
-  const iv = CryptoJS.enc.Utf8.parse("9311019310287172")
+  const key = CryptoJS.enc.Utf8.parse("BibrIyAiQ8kd1EsK")
+  const iv = CryptoJS.enc.Utf8.parse("cd4b8b5f1c4305f1")
   var encrypted = CryptoJS.AES.encrypt(str, key, {
     mode: CryptoJS.mode.CBC,
     padding: CryptoJS.pad.Pkcs7,

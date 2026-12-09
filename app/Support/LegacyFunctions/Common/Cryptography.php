@@ -81,16 +81,6 @@ function _strcode($string = "", $operation = "DECODE", $key = "", $expiry = 0)
 	}
 }
 
-function accessToken_encode()
-{
-	$key_ary = [true, rand(100000, 999999), time()];
-	$j_ = json_encode($key_ary);
-	$j_rb_ = randstr(6) . base64_encode($j_);
-	$j_rb_oe_ = openssl_encrypt($j_rb_, "AES-128-ECB", "165c3bfef79f4c0ebd6ca6ab49ba42c1", 0, "");
-	$j_rb_oe_u_ = urlencode($j_rb_oe_);
-	$j_rb_oe_u_r = randstr(5) . $j_rb_oe_u_;
-	return $j_rb_oe_u_r;
-}
 
 function zjmf_private_encrypt($originalData, $private_key)
 {

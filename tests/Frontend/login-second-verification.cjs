@@ -7,6 +7,13 @@ const vm = require('node:vm');
 const script = process.env.LOGIN_SECOND_TEST_SCRIPT || path.resolve(__dirname,
     '../../public/themes/clientarea/QRuser/assets/js/public.js');
 const source = fs.readFileSync(script, 'utf8');
+// The AES key and IV live in public.js. Read them from there instead of hardcoding a
+// copy, so rotating the key does not silently break this check.
+const aesKey = (source.match(/Utf8\.parse\("([^"]+)"\)/) || [])[1];
+const aesIv = (source.match(/Utf8\.parse\("([^"]+)"\)(?![\s\S]*Utf8\.parse)/) || [])[1];
+const aesKeys = [...source.matchAll(/Utf8\.parse\("([^"]+)"\)/g)].map(m => m[1]);
+assert.equal(aesKeys.length, 2, 'public.js must declare exactly one AES key and one IV');
+const [keyText, ivText] = aesKeys;
 const template = fs.readFileSync(path.resolve(__dirname,
     '../../resources/views/themes/clientarea/QRuser/login.blade.php'), 'utf8');
 const cryptoSource = fs.readFileSync(path.resolve(__dirname,
@@ -188,8 +195,7 @@ for (const login of ['email', 'phone']) {
             assert.equal(Buffer.from(encrypted[0], 'base64').length, cipherBytes);
             const crypto = require('node:crypto');
             const decipher = crypto.createDecipheriv('aes-128-cbc',
-                Buffer.from('idcsmart.finance'),
-                Buffer.from('9311019310287172'));
+                Buffer.from(keyText), Buffer.from(ivText));
             assert.equal(Buffer.concat([
                 decipher.update(encrypted[0], 'base64'), decipher.final(),
             ]).toString('utf8'), password);
