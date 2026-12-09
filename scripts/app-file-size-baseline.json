@@ -23,7 +23,7 @@
         "app/Http/Controllers/Api/ProductController.php": 845,
         "app/Http/Controllers/Home/CertificationController.php": 734,
         "app/Http/Controllers/Home/ContractController.php": 728,
-        "app/Http/Controllers/Home/DcimController.php": 781,
+        "app/Http/Controllers/Home/DcimController.php": 777,
         "app/Http/Controllers/Home/HostController.php": 2832,
         "app/Http/Controllers/Home/LoginController.php": 742,
         "app/Http/Controllers/Home/RegisterController.php": 699,

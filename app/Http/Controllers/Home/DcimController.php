@@ -277,18 +277,14 @@ class DcimController extends CommonController
 	 */
 	public function download()
 	{
-		$token = input("get.token");
-		if (!is_string($token) || $token === "") {
-			return json(["status" => 400, "msg" => "禁止操作"]);
-		}
-		$arr = explode("|", (string) aesPasswordDecode($token));
-		$age = ctype_digit($arr[0]) ? time() - (int) $arr[0] : -1;
-		if (count($arr) !== 2 || $arr[1] !== "zjmf" || $age < 0 || $age >= 30) {
-			return json(["status" => 400, "msg" => "禁止操作"]);
-		}
 		$name = input("get.name");
 		if (!is_string($name) || $name === "" || strpbrk($name, "/\\") !== false || preg_match('/[\x00-\x1F\x7F]/', $name)) {
 			return \think\Response::create()->code(404);
+		}
+		// The signature covers the client and the file name, so a token cannot be reused
+		// for another file or minted from a key published in this repository.
+		if (!\App\Support\DcimDownloadToken::verify(input("get.token"), (int) request()->uid, $name)) {
+			return json(["status" => 400, "msg" => "禁止操作"]);
 		}
 		$directory = realpath(UPLOAD_PATH . "common/default");
 		$file = $directory === false ? false : realpath($directory . DIRECTORY_SEPARATOR . $name . ".jnlp");

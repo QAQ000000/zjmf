@@ -55,7 +55,7 @@ final class LegacyConsole
 			$this->context->file_put_contents($save_path, $data);
 			$result["status"] = 200;
 			$result["name"] = str_replace(".jnlp", "", $name);
-			$result["token"] = aesPasswordEncode($this->context->time() . "|zjmf");
+			$result["token"] = \App\Support\DcimDownloadToken::make((int) $product["uid"], $result["name"], (int) $this->context->time());
 			$result["data"]["content"] = $data;
 			$description = sprintf("获取kvm成功 - Host ID:%d", $id);
 		} elseif ($res["status"] == 200) {
@@ -64,7 +64,7 @@ final class LegacyConsole
 			$this->context->file_put_contents($save_path, $res["data"]["content"]);
 			$result["status"] = 200;
 			$result["name"] = $name;
-			$result["token"] = aesPasswordEncode($this->context->time() . "|zjmf");
+			$result["token"] = \App\Support\DcimDownloadToken::make((int) $product["uid"], $name, (int) $this->context->time());
 			$result["data"]["content"] = $res["data"]["content"];
 			$description = sprintf("获取kvm成功 - Host ID:%d", $id);
 		} else {
@@ -128,7 +128,7 @@ final class LegacyConsole
 			$result["status"] = 200;
 			$result["name"] = str_replace(".jnlp", "", $name);
 			$result["data"]["content"] = $data;
-			$result["token"] = aesPasswordEncode($this->context->time() . "|zjmf");
+			$result["token"] = \App\Support\DcimDownloadToken::make((int) $product["uid"], $result["name"], (int) $this->context->time());
 			$description = sprintf("获取ikvm成功 - Host ID:%d", $id);
 		} elseif ($res["status"] == 200) {
 			$name = trim($res["name"], "./");
@@ -137,7 +137,7 @@ final class LegacyConsole
 			$result["status"] = 200;
 			$result["name"] = $name;
 			$result["data"]["content"] = $res["data"]["content"];
-			$result["token"] = aesPasswordEncode($this->context->time() . "|zjmf");
+			$result["token"] = \App\Support\DcimDownloadToken::make((int) $product["uid"], $result["name"], (int) $this->context->time());
 			$description = sprintf("获取ikvm成功 - Host ID:%d", $id);
 		} else {
 			$result["status"] = 400;
