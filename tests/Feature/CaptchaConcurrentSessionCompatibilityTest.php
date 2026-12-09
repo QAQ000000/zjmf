@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Session\FileSessionHandler;
 use Illuminate\Session\Store;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
@@ -18,8 +19,8 @@ class CaptchaConcurrentSessionCompatibilityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('mysql', DB::connection()->getDriverName());
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         $this->sessionDirectory = sys_get_temp_dir().'/zjmf-captcha-snapshots-'.bin2hex(random_bytes(8));
@@ -167,13 +168,19 @@ class CaptchaConcurrentSessionCompatibilityTest extends TestCase
         $this->bindSession($this->snapshot());
         $this->captcha()->entry('login');
         $this->assertFalse($this->captcha()->check('wrong', 'login'));
+        $connection = DB::connection()->getConfig();
         $processes = [];
         foreach (['first', 'second'] as $name) {
             $processes[$name] = new Process([
-                PHP_BINARY, dirname(__DIR__).'/Fixtures/captcha_parallel_check.php',
+                PHP_BINARY, '-d', 'opcache.enable_cli=0', '-d', 'opcache.jit=0',
+                dirname(__DIR__).'/Fixtures/captcha_parallel_check.php',
                 $this->sessionDirectory, $this->sessionId, $name,
             ], base_path(), [
-                'APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
+                'APP_ENV' => 'testing', 'ZJMF_TEST_MYSQL' => '1', 'DB_CONNECTION' => 'mysql',
+                'DB_HOST' => $connection['host'], 'DB_PORT' => (string) $connection['port'],
+                'DB_DATABASE' => $connection['database'], 'DB_USERNAME' => $connection['username'],
+                'DB_PASSWORD' => $connection['password'], 'DB_PREFIX' => $connection['prefix'],
+                'DB_URL' => '', 'DB_SOCKET' => '',
                 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array',
                 'MAIL_MAILER' => 'array', 'QUEUE_CONNECTION' => 'sync',
             ]);

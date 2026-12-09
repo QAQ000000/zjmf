@@ -39,6 +39,15 @@ class ModularCaptchaTest extends TestCase
         Schema::create('clients', function (Blueprint $table) {
             $table->increments('id');
             $table->string('email');
+            $table->integer('status')->default(1);
+        });
+        Schema::create('contacts', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('uid');
+            foreach (['email', 'username', 'avatar', 'password'] as $column) {
+                $table->string($column)->default('');
+            }
+            $table->integer('status')->default(1);
         });
         Schema::create('user', function (Blueprint $table) {
             $table->increments('id');
@@ -149,13 +158,20 @@ class ModularCaptchaTest extends TestCase
         $processes = [];
         try {
             $idtoken = $this->getJson('/openapi/captcha')->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
+            $connection = DB::connection()->getConfig();
             foreach (['first', 'second'] as $name) {
                 $processes[] = $process = new Process([
-                    PHP_BINARY, base_path('tests/Fixtures/openapi_captcha_parallel.php'),
+                    PHP_BINARY, '-d', 'opcache.enable_cli=0', '-d', 'opcache.jit=0',
+                    base_path('tests/Fixtures/openapi_captcha_parallel.php'),
                     $directory, $idtoken, $GLOBALS['code'], $name,
                 ], base_path(), [
-                    'APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
+                    'APP_ENV' => 'testing', 'ZJMF_TEST_MYSQL' => '1', 'DB_CONNECTION' => 'mysql',
+                    'DB_HOST' => $connection['host'], 'DB_PORT' => (string) $connection['port'],
+                    'DB_DATABASE' => $connection['database'], 'DB_USERNAME' => $connection['username'],
+                    'DB_PASSWORD' => $connection['password'], 'DB_PREFIX' => $connection['prefix'],
+                    'DB_URL' => '', 'DB_SOCKET' => '',
                     'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array',
+                    'MAIL_MAILER' => 'array', 'QUEUE_CONNECTION' => 'sync',
                 ]);
                 $process->setTimeout(15)->start();
             }
@@ -216,7 +232,7 @@ class ModularCaptchaTest extends TestCase
         foreach ([$first => $firstCode, $second => $secondCode] as $instance => $code) {
             $input = $login + ['captcha_instance' => $instance, 'captcha' => $code];
             $this->postJson('/login_pass_email', $input)
-                ->assertJsonPath('msg', lang('邮箱未注册'))->assertJsonMissingPath('require_captcha');
+                ->assertJsonPath('msg', '账号或密码错误')->assertJsonMissingPath('require_captcha');
             $this->postJson('/login_pass_email', $input)->assertJsonPath('require_captcha', true);
         }
     }
@@ -314,7 +330,7 @@ class ModularCaptchaTest extends TestCase
         $cookie = $challenge->getCookie(config('session.cookie'), decrypt: false);
         $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
         $this->postJson('/login_pass_email', $input + ['captcha' => $GLOBALS['code']])
-            ->assertJsonPath('status', 400)->assertJsonPath('msg', lang('邮箱未注册'))->assertJsonMissingPath('require_captcha');
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', '账号或密码错误')->assertJsonMissingPath('require_captcha');
         $this->getJson($query . '&account=missing%40example.test')->assertJsonPath('data.required', false);
 
         $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10']);

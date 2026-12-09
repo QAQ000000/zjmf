@@ -55,11 +55,11 @@ final class ApiOAuthAccountStatusTest extends TestCase
         DB::table('clients')->where('id', 7)->update(['status' => 0]);
 
         $this->postJson(self::API.'accountGetAccessTokenDirect', ['account' => self::EMAIL, 'password' => self::PASSWORD])
-            ->assertOk()->assertExactJson(['status' => 400, 'msg' => '该帐号已停用/关闭，请联系管理员处理']);
+            ->assertOk()->assertExactJson(['status' => 400, 'msg' => '账号或密码错误']);
 
         $this->postJson(self::API.'accountGetAccessToken', [
             'email' => self::EMAIL, 'password' => self::PASSWORD, 'redirect_url' => self::REDIRECT,
-        ])->assertOk()->assertExactJson(['status' => 400, 'msg' => '该帐号已停用/关闭，请联系管理员处理', 'data' => []]);
+        ])->assertOk()->assertExactJson(['status' => 400, 'msg' => '账号或密码错误', 'data' => []]);
     }
 
     public function test_direct_access_token_keeps_profile_contract_and_checks_live_account(): void
@@ -84,14 +84,16 @@ final class ApiOAuthAccountStatusTest extends TestCase
         $this->assertExpiredAccessToken($token);
     }
 
-    public function test_direct_authorization_uses_existing_failed_login_limit(): void
+    public function test_direct_authorization_uses_configured_limits_and_ignores_the_retired_ip_lock(): void
     {
-        Cache::put('cwxt_home_login_127.0.0.1__1', 9, 60);
+        Cache::put('cwxt_home_login_127.0.0.1__2_block', 1, 2592000);
+        updateConfiguration('client_login_pair_limit', '2');
         $this->postJson(self::API.'accountGetAccessTokenDirect', ['account' => self::EMAIL, 'password' => 'Invalid fixture password'])
             ->assertOk()->assertExactJson(['status' => 400, 'msg' => '账号或密码错误']);
-
+        $this->postJson(self::API.'accountGetAccessTokenDirect', ['account' => self::EMAIL, 'password' => 'Invalid fixture password'])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('retry_after', 300);
         $this->postJson(self::API.'accountGetAccessTokenDirect', ['account' => self::EMAIL, 'password' => self::PASSWORD])
-            ->assertOk()->assertExactJson(['status' => 400, 'msg' => lang('frequent_login')]);
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('retry_after', 300);
     }
 
     public static function sessionInvalidations(): array

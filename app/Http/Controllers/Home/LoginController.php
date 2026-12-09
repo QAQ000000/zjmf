@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Security\ClientLoginAttempts;
+use App\Support\PasswordTransport;
 
 /**
  * @title 前台登录
@@ -11,6 +13,7 @@ use App\Services\Captcha\CaptchaManager;
 class LoginController extends \cmf\controller\HomeBaseController
 {
 	use ResourceApiLoginActions;
+	use ClientLoginVerificationActions;
 	private function checkRegister($phone, $phone_code)
 	{
 		$clients = \App\Support\ThinkDbBridge::name("clients");
@@ -22,16 +25,6 @@ class LoginController extends \cmf\controller\HomeBaseController
 		}
 		$clients->where("phonenumber", $phone);
 		$count = $clients->count();
-		return $count > 0 ? true : false;
-	}
-	private function checkEmailRegister($email)
-	{
-		$count = \App\Support\ThinkDbBridge::name("clients")->where("email", $email)->count();
-		return $count > 0 ? true : false;
-	}
-	private function checkIdRegister($id)
-	{
-		$count = \App\Support\ThinkDbBridge::name("clients")->where("id", $id)->count();
 		return $count > 0 ? true : false;
 	}
 	/**
@@ -204,6 +197,9 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$validate = new \think\Validate(["phone" => "require|length:4,11", "code" => "require"]);
 			$validate->message(["phone.require" => "手机号不能为空", "code.require" => "验证码不能为空"]);
 			$data = $this->request->param();
+			if ((!is_string($data["phone"] ?? null) && !is_int($data["phone"] ?? null)) || (!is_string($data["code"] ?? null) && !is_int($data["code"] ?? null)) || (isset($data["phone_code"]) && !is_scalar($data["phone_code"]))) {
+				return jsons(["status" => 400, "msg" => "账号或密码错误"]);
+			}
 			if (!$validate->check($data)) {
 				return jsons(["status" => 400, "msg" => "登录失败"]);
 			}
@@ -212,10 +208,13 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if ($captcha->triggerMode() === "threshold" && !$captcha->verifyIfRequired("allow_login_code_captcha")) {
 				return jsons(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 			}
-			$phone_code = trim($data["phone_code"]);
+			$phone_code = ltrim(trim((string) ($data["phone_code"] ?? "86")), "+") ?: "86";
 			$mobile = trim($data["phone"]);
+			if ($error = app(ClientLoginAttempts::class)->check("phone", $mobile)) {
+				return jsons($error);
+			}
 			if (!$this->checkRegister($mobile, $phone_code)) {
-				return jsons(["status" => 400, "msg" => lang("手机号未注册")]);
+				return json(app(ClientLoginAttempts::class)->failed("phone", $mobile));
 			}
 			if ($phone_code == "+86" || $phone_code == "86" || empty($phone_code)) {
 				$phone = $mobile;
@@ -229,17 +228,13 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$clientsModel = new \app\home\model\ClientsModel();
 			$cli = $clientsModel->getUser($mobile);
 			if (sendGlobal() == 0) {
-				$phone = $cli["phone_code"] . "-" . $mobile;
 				$phone_code = $cli["phone_code"];
+				$phone = ltrim((string) $phone_code, "+") === "86" ? $mobile : $phone_code . "-" . $mobile;
 			}
 			$code = trim($data["code"]);
 			$user["phone_code"] = $phone_code;
 			$user["phonenumber"] = $mobile;
 			$user["code"] = $code;
-			$tmp = $clientsModel->login_get(get_client_ip(0, true));
-			if ($tmp["status"] == 400) {
-				return jsons($tmp);
-			}
 			if (cmf_check_mobile($phone)) {
 				$result = $clientsModel->mobileCodeVerify($user);
 				return $result;
@@ -272,9 +267,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 		}
 		if ($this->request->isPost()) {
 			$data = $this->request->param();
-			$check_code = $this->checkCode($data);
-			if ($check_code["status"] == 400) {
-				return jsons($check_code);
+			if ((!is_string($data["phone"] ?? null) && !is_int($data["phone"] ?? null)) || !is_string($data["password"] ?? null) || (isset($data["phone_code"]) && !is_scalar($data["phone_code"]))) {
+				return jsons(["status" => 400, "msg" => "账号或密码错误"]);
 			}
 			// The default theme submits AES/Base64 here; match TP5's transport limit.
 			$validate = new \think\Validate(["phone" => "require|length:4,11", "password" => "require|min:6|max:255"]);
@@ -286,26 +280,15 @@ class LoginController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 			}
 			$phone = trim($data["phone"]);
-			$phone_code = trim($data["phone_code"]);
-			if (!$this->checkRegister($phone, $phone_code)) {
-				return jsons(["status" => 400, "msg" => lang("手机号未注册")]);
-			}
-			if ($phone_code == "+86" || $phone_code == "86") {
-				$mobile = $phone;
-			} else {
-				if (substr($phone_code, 0, 1) == "+") {
-					$mobile = substr($phone_code, 1) . "-" . $phone;
-				} else {
-					$mobile = $phone_code . "-" . $phone;
-				}
+			$phone_code = ltrim(trim((string) ($data["phone_code"] ?? "86")), "+") ?: "86";
+			$check_code = $this->checkCode($data);
+			if ($check_code["status"] == 400) {
+				return jsons($check_code);
 			}
 			$clientsModel = new \app\home\model\ClientsModel();
-			$tmp = $clientsModel->login_get(get_client_ip(0, true));
-			if ($tmp["status"] == 400) {
-				return jsons($tmp);
-			}
 			$user["password"] = trim($data["password"]);
 			$user["phonenumber"] = $phone;
+			$user["phone_code"] = $phone_code;
 			$user["code"] = $data["code"] ?? "";
 			$result = $clientsModel->mobileVerify($user);
 			return $result;
@@ -314,27 +297,30 @@ class LoginController extends \cmf\controller\HomeBaseController
 	}
 	public function checkCode($param)
 	{
-		$user = \App\Support\ThinkDbBridge::name("clients");
 		$code = $param["code"] ?? "";
 		$code_type = $param["code_type"] ?? "";
 		if (!$code && !$code_type) {
 			return ["status" => 200, "msg" => "不验证验证码"];
 		}
-		if (!empty($param["phone"])) {
-			$user = $user->where("phonenumber", $param["phone"]);
+		$account = $param["email"] ?? $param["phone"] ?? "";
+		$kind = isset($param["email"]) ? (str_contains((string) $account, "@") ? "email" : "id") : "phone";
+		$attempts = app(ClientLoginAttempts::class);
+		if ($error = $attempts->check($kind, $account)) {
+			return $error;
 		}
-		if (!empty($param["email"])) {
-			$user = $user->where("email", $param["email"]);
+		$field = ["email" => "email", "phone" => "phonenumber", "id" => "id"][$kind];
+		$user = \App\Support\ThinkDbBridge::name("clients")->where($field, $account)->find();
+		$password = $param["password"] ?? null;
+		if (!$user || (int) $user["status"] !== 1 || !is_string($password)
+			|| PasswordTransport::forLogin($password, $user["password"], request()->input("password_transport")) === null) {
+			return $attempts->failed($kind, $account);
 		}
-		$user = $user->find();
-		if (!$user) {
-			return ["status" => 400, "msg" => "账号不存在"];
-		}
-		$key = $code_type == "email" ? $user["email"] : $user["phonenumber"];
-		if (!tp_cache("login_" . $key)) {
+		$key = $code_type === "email" ? $user["email"] : $user["phonenumber"];
+		$stored = tp_cache("login_" . $key);
+		if (!$stored) {
 			return ["status" => 400, "msg" => "验证码已过期"];
 		}
-		if (tp_cache("login_" . $key) != $code) {
+		if (!is_scalar($code) || !hash_equals((string) $stored, (string) $code)) {
 			return ["status" => 400, "msg" => "验证码错误"];
 		}
 		return ["status" => 200, "msg" => "验证通过"];
@@ -360,6 +346,9 @@ class LoginController extends \cmf\controller\HomeBaseController
 	{
 		if ($this->request->isPost()) {
 			$data = $this->request->param();
+			if ((!is_string($data["email"] ?? null) && !is_int($data["email"] ?? null)) || !is_string($data["password"] ?? null)) {
+				return jsons(["status" => 400, "msg" => "账号或密码错误"]);
+			}
 			// The default theme submits AES/Base64 here; match TP5's transport limit.
 			$validate = new \think\Validate(["email" => "require", "password" => "require|min:6|max:255"]);
 			$validate->message(["email.require" => "邮箱不能为空", "password.require" => "密码不能为空", "password.min" => "密码至少6位", "password.max" => "密码最多255位"]);
@@ -371,16 +360,9 @@ class LoginController extends \cmf\controller\HomeBaseController
 				if (!checkEmailLogin()) {
 					return jsons(["status" => 400, "msg" => lang("未开启邮箱登录功能")]);
 				}
-				$check_code = $this->checkCode($data);
-				if ($check_code["status"] == 400) {
-					return jsons($check_code);
-				}
 				$validate->message(["email.require" => "邮箱不能为空", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多255位"]);
 				if (!app(CaptchaManager::class)->verifyIfRequired("allow_login_email_captcha")) {
 					return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
-				}
-				if (!$this->checkEmailRegister($email)) {
-					return jsons(["status" => 400, "msg" => lang("邮箱未注册")]);
 				}
 			} else {
 				if (!configuration("allow_id")) {
@@ -390,17 +372,14 @@ class LoginController extends \cmf\controller\HomeBaseController
 				if (!app(CaptchaManager::class)->verifyIfRequired("allow_login_id_captcha")) {
 					return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 				}
-				if (!$this->checkIdRegister($email)) {
-					return jsons(["status" => 400, "msg" => lang("ID账号未注册")]);
-				}
+			}
+			$check_code = $this->checkCode($data);
+			if ($check_code["status"] == 400) {
+				return jsons($check_code);
 			}
 			$clientsModel = new \app\home\model\ClientsModel();
 			$user["password"] = trim($data["password"]);
 			$user["code"] = $data["code"] ?? "";
-			$tmp = $clientsModel->login_get(get_client_ip(0, true));
-			if ($tmp["status"] == 400) {
-				return jsons($tmp);
-			}
 			if (strpos($email, "@") > 0) {
 				if (\think\facade\Validate::isEmail($email)) {
 					$user["email"] = $email;
@@ -510,158 +489,6 @@ class LoginController extends \cmf\controller\HomeBaseController
 		$re["status"] = 200;
 		$re["msg"] = lang("SUCCESS MESSAGE");
 		return jsonrule($re);
-	}
-	/**
-	 * @title 二次验证页面
-	 * @description 接口说明:二次验证页面,此接口登录验证使用
-	 * @author wyh
-	 * @url login/second_verify_page
-	 * @method GET
-	 * @param .name:username type:string require:0 default:0 other:用户名
-	 * @param .name:password type:string require:0 default:0 other:密码
-	 */
-	public function getSecondVerifyPage()
-	{
-		$account = request()->input("username");
-		$account = is_string($account) ? trim($account) : "";
-		$purpose = str_contains($account, "@") ? "allow_login_email_captcha" : "allow_login_phone_captcha";
-		return app(CaptchaManager::class)->track($purpose, $this->loginSecondVerifyPage(...), $account, clearOnSuccess: false);
-	}
-
-	private function loginSecondVerifyPage()
-	{
-		$params = $this->request->param();
-		$username = is_string($params["username"] ?? null) ? trim($params["username"]) : "";
-		$password = is_string($params["password"] ?? null) ? trim($params["password"]) : "";
-		if ($username === "" || $password === "") {
-			return jsons(["status" => 400, "msg" => "账号或密码错误"]);
-		}
-		if (strpos($username, "@") === false) {
-			$client = \App\Support\ThinkDbBridge::name("clients")->field("phone_code,phonenumber,email,password")->where("phonenumber", $username)->find();
-		} else {
-			$client = \App\Support\ThinkDbBridge::name("clients")->field("phone_code,phonenumber,email,password")->where("email", $username)->find();
-		}
-		if (empty($client)) {
-			return jsons(["status" => 400, "msg" => "账号或密码错误"]);
-		}
-		if (!cmf_compare_password($password, $client["password"])) {
-			return jsons(["status" => 400, "msg" => "登录失败"]);
-		}
-		$type = explode(",", configuration("second_verify_action_home_type") ?? "");
-		$all_type = config("second_verify_action_home_type");
-		$allow_type = [];
-		foreach ($all_type as $v) {
-			foreach ($type as $vv) {
-				if ($vv == $v["name"]) {
-					if ($v["name"] == "email") {
-						$v["account"] = !empty($client["email"]) ? str_replace(substr($client["email"], 3, 4), "****", $client["email"]) : "未绑定邮箱";
-					} elseif ($v["name"] == "phone") {
-						$v["account"] = !empty($client["phonenumber"]) ? str_replace(substr($client["phonenumber"], 3, 4), "****", $client["phonenumber"]) : "未绑定手机";
-					}
-					$allow_type[] = $v;
-				}
-			}
-		}
-		$data = ["allow_type" => $allow_type];
-		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
-	}
-	/**
-	 * @title 二次验证发送验证码
-	 * @description 接口说明:二次验证发送验证码,登录调用此方法
-	 * @author wyh
-	 * @url login/second_verify_send
-	 * @method POST
-	 * @param .name:type type:string require:1 default:0 other:发送方式email,phone
-	 * @param .name:action type:string require:1 default:0 other:发送动作(closed关闭二次验证)
-	 * @param .name:username type:string require:0 default:0 other:用户名
-	 * @param .name:password type:string require:0 default:0 other:密码
-	 */
-	public function secondVerifySend()
-	{
-		$params = $this->request->param();
-		$username = is_string($params["username"] ?? null) ? trim($params["username"]) : "";
-		$password = is_string($params["password"] ?? null) ? trim($params["password"]) : "";
-		if ($username === "" || $password === "") {
-			return jsons(["status" => 400, "msg" => "发送失败"]);
-		}
-		if (cmf_check_mobile($username)) {
-			$client = \App\Support\ThinkDbBridge::name("clients")->field("id,phone_code,phonenumber,email,password")->where("phonenumber", $username)->find();
-		} else {
-			$client = \App\Support\ThinkDbBridge::name("clients")->field("id,phone_code,phonenumber,email,password")->where("email", $username)->find();
-		}
-		if (empty($client)) {
-			return jsons(["status" => 400, "msg" => "发送失败"]);
-		}
-		if (!cmf_compare_password($password, $client["password"])) {
-			return jsons(["status" => 400, "msg" => "发送失败"]);
-		}
-		$type = is_string($params["type"] ?? null) ? trim($params["type"]) : "";
-		$allow_type = explode(",", configuration("second_verify_action_home_type") ?? "");
-		if (!in_array($type, $allow_type)) {
-			return jsons(["status" => 400, "msg" => "发送方式错误"]);
-		}
-		$action = is_string($params["action"] ?? null) ? trim($params["action"]) : "";
-		if (!in_array($action, array_column(config("second_verify_action_home"), "name"))) {
-			return jsons(["status" => 400, "msg" => "非法操作"]);
-		}
-		$code = mt_rand(100000, 999999);
-		if ($type == "phone") {
-			if (empty($client["phonenumber"])) {
-				return jsons(["status" => 400, "msg" => "短信发送失败"]);
-			}
-			$agent = $this->request->header("user-agent", "");
-			if (strpos($agent, "Mozilla") === false) {
-				return jsons(["status" => 400, "msg" => "短信发送失败"]);
-			}
-			$phone_code = trim($client["phone_code"]);
-			$mobile = trim($client["phonenumber"]);
-			$rangeTypeCheck = rangeTypeCheck($phone_code . $mobile);
-			if (($rangeTypeCheck["status"] ?? null) == 400) {
-				return jsonrule($rangeTypeCheck);
-			}
-			if (\think\facade\Cache::has($action . "_" . $mobile . "_time")) {
-				return jsons(["status" => 400, "msg" => lang("CODE_SENDED")]);
-			}
-			if ($phone_code == "+86" || $phone_code == "86") {
-				$phone = $mobile;
-			} else {
-				if (substr($phone_code, 0, 1) == "+") {
-					$phone = substr($phone_code, 1) . "-" . $mobile;
-				} else {
-					$phone = $phone_code . "-" . $mobile;
-				}
-			}
-			$params = ["code" => $code];
-			$sms = new \app\common\logic\Sms();
-			$result = $sms->sendSms(8, $phone, $params, false, $client["id"]);
-			if ($result["status"] == 200) {
-				tp_cache($action . "_" . $mobile, $code, 300);
-				\think\facade\Cache::set($action . "_" . $mobile . "_time", $code, 60);
-				return jsons(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
-			} else {
-				return jsons(["status" => 400, "msg" => lang("CODE_SEND_FAIL")]);
-			}
-		} elseif ($type == "email") {
-			if (empty($client["email"])) {
-				return jsons(["status" => 400, "msg" => "发送失败"]);
-			}
-			$email = $client["email"];
-			if (!\think\facade\Cache::has($action . "_" . $email . "_time")) {
-				$email_logic = new \app\common\logic\Email();
-				$result = $email_logic->sendEmailCode($email, $code);
-				if ($result) {
-					tp_cache($action . "_" . $email, $code, 300);
-					\think\facade\Cache::set($action . "_" . $email . "_time", $code, 60);
-					return jsons(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
-				} else {
-					return jsons(["status" => 400, "msg" => lang("CODE_SEND_FAIL")]);
-				}
-			} else {
-				return jsons(["status" => 400, "msg" => lang("CODE_SENDED")]);
-			}
-		} else {
-			return jsons(["status" => 400, "msg" => "发送失败"]);
-		}
 	}
 	/**
 	 * @title 验证码图形

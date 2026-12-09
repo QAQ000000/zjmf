@@ -40,6 +40,8 @@ async function main() {
         const settings = [
             ['管理员账号与IP失败次数', 'admin_login_pair_limit', 2], ['管理员单IP失败次数', 'admin_login_ip_limit', 5],
             ['登录计数窗口', 'admin_login_window', 30], ['登录限制时长', 'admin_login_cooldown', 30],
+            ['客户账号与IP失败次数', 'client_login_pair_limit', 2], ['客户单IP失败次数', 'client_login_ip_limit', 5],
+            ['客户登录计数窗口', 'client_login_window', 30], ['客户登录限制时长', 'client_login_cooldown', 30],
             ['资源池账号与IP失败次数', 'resource_api_login_pair_limit', 2], ['资源池单IP失败次数', 'resource_api_login_ip_limit', 5],
             ['资源池登录计数窗口', 'resource_api_login_window', 30], ['资源池登录限制时长', 'resource_api_login_cooldown', 30],
             ['重置验证码有效期', 'password_reset_code_ttl', 60], ['重置验证码尝试次数', 'password_reset_max_attempts', 2],
@@ -87,6 +89,26 @@ async function main() {
         await Promise.all([visitor.waitForURL(url => url.pathname === '/clientarea'), visitor.locator('#email form button[type=submit]').click()]);
         await visitor.locator('#page-header-user-dropdown').click();
         await Promise.all([visitor.waitForURL(url => url.pathname === '/login'), visitor.locator('form[action="/logout"] button').click()]);
+        mark('Home OpenAPI and direct authorization share the client attempt budget');
+        await visitor.locator('#emailInp').fill(fixture.email);
+        await visitor.locator('#emailPwdInp').fill('Synthetic-invalid-client-password');
+        await Promise.all([visitor.waitForNavigation(), visitor.locator('#email form button[type=submit]').click()]);
+        await visitor.getByText('账号或密码错误', {exact: true}).waitFor();
+        const apiFailure = await client.request.post(app.url + '/openapi/login', {
+            data: {email: {email: fixture.email, password: 'Synthetic-invalid-api-password'}},
+        });
+        assert.equal(apiFailure.status(), 200);
+        const apiData = await apiFailure.json();assert.equal(apiData.status, 400);
+        assert.ok(apiData.retry_after > 0 && apiData.retry_after <= 30);
+        const blockedDirect = await client.request.post(app.url + '/api/oauth/accountGetAccessTokenDirect', {
+            data: {account: fixture.email, password: app.password},
+        });
+        assert.equal(blockedDirect.status(), 200);
+        const directData = await blockedDirect.json();assert.equal(directData.status, 400);
+        assert.ok(directData.retry_after > 0 && directData.retry_after <= 30);
+        assert.equal(Object.hasOwn(directData.data || {}, 'access_token'), false);
+        const shared = await app.scenario('authentication-policy', {step: 'snapshot', password: app.password});
+        assert.equal(shared.password_matches, true);assert.equal(shared.legacy_client_lock, 1);
         mark('reset attempts exhaust only the current challenge and a new challenge can reset the password');
         assert.equal((await app.scenario('authentication-policy', {step: 'issue-reset'})).issued, true);
         const newPassword = 'Synthetic-new-password-2026!';

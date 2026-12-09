@@ -2,17 +2,13 @@
 
 namespace app\home\model;
 
+use App\Services\Security\ClientLoginAttempts;
+
 class ClientsModel extends \think\Model
 {
 	protected $pk = "id";
 	protected $type = ["more" => "array"];
 	public $lang = "";
-	private $num_1 = 10;
-	private $num_2 = 20;
-	private $expire_1 = 60;
-	private $expire_2 = 1800;
-	private $disable_login_expire_1 = 600;
-	private $disable_login_expire_2 = 2592000;
 	public function __construct(array $attributes = [])
 	{
 		parent::__construct($attributes);
@@ -92,13 +88,22 @@ class ClientsModel extends \think\Model
 	}
 	public function mobileVerify($user, $is_market = false)
 	{
-		$result = $this->where("phonenumber", $user["phonenumber"])->find();
+		$attempts = app(ClientLoginAttempts::class);
+		$account = $user["phonenumber"] ?? "";
+		if ($error = $attempts->check("phone", $account)) {
+			return json($error);
+		}
+		$query = $this->where("phonenumber", $user["phonenumber"]);
+		if (isset($user["phone_code"]) && sendGlobal() == 1) {
+			$query->where("phone_code", $user["phone_code"]);
+		}
+		$result = $query->find();
 		if (!empty($result)) {
 			if ($result["status"] != 1) {
-				return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
+				return json($attempts->failed("phone", $account));
 			}
 			$comparePasswordResult = $this->compareLoginPassword($user, $result["password"]);
-			$clientIP = get_client_ip(0, true);
+			$clientIP = (string) request()->ip();
 			if ($comparePasswordResult) {
 				$action = "login";
 				$mobile = $result["phonenumber"];
@@ -125,6 +130,7 @@ class ClientsModel extends \think\Model
 				login_sms_remind($result);
 				active_log_final(sprintf($this->lang["User_home_login"], "手机密码", $user["phonenumber"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
 				updateUgp($result["id"]);
+				$attempts->passed("phone", $account);
 				if ($is_market) {
 					return ["jwt" => createJwt($userinfo, 604800, $result["password"]), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
 				} else {
@@ -137,25 +143,24 @@ class ClientsModel extends \think\Model
 					}
 				}
 			}
-			$this->login_inc($clientIP);
-			return json(["status" => 400, "msg" => "账号或密码错误"]);
+			return json($attempts->failed("phone", $account));
 		} else {
-			$r = $result;
 			$result = \App\Support\ThinkDbBridge::name("contacts")->field("con.id as contactid,con.uid,con.username,con.avatar,con.password,con.status")->alias("con")->leftJoin("clients c", "c.id=con.uid")->where("con.email", $user["phonenumber"])->where("con.status", 1)->where("c.status", 1)->find();
 			if (!empty($result)) {
 				$comparePasswordResult = $this->compareLoginPassword($user, $result["password"]);
-				$clientIP = get_client_ip(0, true);
+				$clientIP = (string) request()->ip();
 				if ($comparePasswordResult) {
 					$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
-					\App\Support\ThinkDbBridge::name("contacts")->where("id", $result["id"])->update($data);
+					\App\Support\ThinkDbBridge::name("contacts")->where("id", $result["contactid"])->update($data);
 					$userinfo["contactid"] = $result["contactid"];
 					$userinfo["id"] = $result["uid"];
 					$userinfo["username"] = $result["username"];
-					$param["id"] = $result["id"];
+					$param["id"] = $result["contactid"];
 					$param["username"] = $result["username"];
 					login_sms_remind($result);
 					active_log_final(sprintf($this->lang["User_home_login"], "手机密码", $user["phonenumber"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
-					updateUgp($r["id"]);
+					updateUgp($result["uid"]);
+					$attempts->passed("phone", $account);
 					if ($is_market) {
 						return ["jwt" => createJwt($userinfo, 604800), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
 					} else {
@@ -168,21 +173,25 @@ class ClientsModel extends \think\Model
 						}
 					}
 				}
-				$this->login_inc($clientIP);
-				return json(["status" => 400, "msg" => "登录失败"]);
+				return json($attempts->failed("phone", $account));
 			}
 		}
-		return json(["status" => 400, "msg" => "用户未注册"]);
+		return json($attempts->failed("phone", $account));
 	}
 	public function idVerify($user, $is_market = false)
 	{
+		$attempts = app(ClientLoginAttempts::class);
+		$account = $user["id"] ?? "";
+		if ($error = $attempts->check("id", $account)) {
+			return json($error);
+		}
 		$result = $this->where("id", $user["id"])->find();
 		if (!empty($result)) {
 			if ($result["status"] != 1) {
-				return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
+				return json($attempts->failed("id", $account));
 			}
 			$comparePasswordResult = $this->compareLoginPassword($user, $result["password"]);
-			$clientIP = get_client_ip(0, true);
+			$clientIP = (string) request()->ip();
 			if ($comparePasswordResult) {
 				session_start();
 				$action = "login";
@@ -210,6 +219,7 @@ class ClientsModel extends \think\Model
 				login_sms_remind($result);
 				active_log_final(sprintf($this->lang["User_home_login"], "id密码", $user["id"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
 				updateUgp($result["id"]);
+				$attempts->passed("id", $account);
 				session_write_close();
 				if ($is_market) {
 					return ["jwt" => createJwt($userinfo, 604800, $result["password"]), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
@@ -223,25 +233,24 @@ class ClientsModel extends \think\Model
 					}
 				}
 			}
-			$this->login_inc($clientIP);
-			return json(["status" => 400, "msg" => "账号或密码错误"]);
+			return json($attempts->failed("id", $account));
 		} else {
-			$r = $result;
-			$result = \App\Support\ThinkDbBridge::name("contacts")->field("con.id as contactid,con.uid,con.username,con.avatar,con.password,con.status")->alias("con")->leftJoin("clients c", "c.id=con.uid")->where("con.email", $user["email"])->where("con.status", 1)->where("c.status", 1)->find();
+			$result = \App\Support\ThinkDbBridge::name("contacts")->field("con.id as contactid,con.uid,con.username,con.avatar,con.password,con.status")->alias("con")->leftJoin("clients c", "c.id=con.uid")->where("con.email", ($user["email"] ?? $account))->where("con.status", 1)->where("c.status", 1)->find();
 			if (!empty($result)) {
 				$comparePasswordResult = $this->compareLoginPassword($user, $result["password"]);
-				$clientIP = get_client_ip(0, true);
+				$clientIP = (string) request()->ip();
 				if ($comparePasswordResult) {
 					$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
-					\App\Support\ThinkDbBridge::name("contacts")->where("id", $result["id"])->update($data);
+					\App\Support\ThinkDbBridge::name("contacts")->where("id", $result["contactid"])->update($data);
 					$userinfo["contactid"] = $result["contactid"];
 					$userinfo["id"] = $result["uid"];
 					$userinfo["username"] = $result["username"];
-					$param["id"] = $result["id"];
+					$param["id"] = $result["contactid"];
 					$param["username"] = $result["username"];
 					login_sms_remind($result);
-					active_log_final(sprintf($this->lang["User_home_login"], "邮件密码", $user["email"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
-					updateUgp($r["id"]);
+					active_log_final(sprintf($this->lang["User_home_login"], "邮件密码", ($user["email"] ?? $account), $userinfo["id"]), $userinfo["id"], 1, 0, 2);
+					updateUgp($result["uid"]);
+					$attempts->passed("id", $account);
 					if ($is_market) {
 						return ["jwt" => createJwt($userinfo, 604800), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
 					} else {
@@ -254,21 +263,25 @@ class ClientsModel extends \think\Model
 						}
 					}
 				}
-				$this->login_inc($clientIP);
-				return json(["status" => 400, "msg" => "登录失败"]);
+				return json($attempts->failed("id", $account));
 			}
 		}
-		return json(["status" => 400, "msg" => "用户未注册"]);
+		return json($attempts->failed("id", $account));
 	}
 	public function emailVerify($user, $is_market = false)
 	{
+		$attempts = app(ClientLoginAttempts::class);
+		$account = $user["email"] ?? "";
+		if ($error = $attempts->check("email", $account)) {
+			return json($error);
+		}
 		$result = $this->where("email", $user["email"])->find();
 		if (!empty($result)) {
 			if ($result["status"] != 1) {
-				return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
+				return json($attempts->failed("email", $account));
 			}
 			$comparePasswordResult = $this->compareLoginPassword($user, $result["password"]);
-			$clientIP = get_client_ip(0, true);
+			$clientIP = (string) request()->ip();
 			if ($comparePasswordResult) {
 				$action = "login";
 				$mobile = $result["phonenumber"];
@@ -293,8 +306,9 @@ class ClientsModel extends \think\Model
 				$param["id"] = $result["id"];
 				$param["username"] = $result["username"];
 				login_sms_remind($result);
-				active_log_final(sprintf($this->lang["User_home_login"], "邮件密码", $user["email"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
+				active_log_final(sprintf($this->lang["User_home_login"], "邮件密码", ($user["email"] ?? $account), $userinfo["id"]), $userinfo["id"], 1, 0, 2);
 				updateUgp($result["id"]);
+				$attempts->passed("email", $account);
 				if ($is_market) {
 					return ["jwt" => createJwt($userinfo, 604800, $result["password"]), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
 				} else {
@@ -307,25 +321,24 @@ class ClientsModel extends \think\Model
 					}
 				}
 			}
-			$this->login_inc($clientIP);
-			return json(["status" => 400, "msg" => "账号或密码错误"]);
+			return json($attempts->failed("email", $account));
 		} else {
-			$r = $result;
-			$result = \App\Support\ThinkDbBridge::name("contacts")->field("con.id as contactid,con.uid,con.username,con.avatar,con.password,con.status")->alias("con")->leftJoin("clients c", "c.id=con.uid")->where("con.email", $user["email"])->where("con.status", 1)->where("c.status", 1)->find();
+			$result = \App\Support\ThinkDbBridge::name("contacts")->field("con.id as contactid,con.uid,con.username,con.avatar,con.password,con.status")->alias("con")->leftJoin("clients c", "c.id=con.uid")->where("con.email", ($user["email"] ?? $account))->where("con.status", 1)->where("c.status", 1)->find();
 			if (!empty($result)) {
 				$comparePasswordResult = $this->compareLoginPassword($user, $result["password"]);
-				$clientIP = get_client_ip(0, true);
+				$clientIP = (string) request()->ip();
 				if ($comparePasswordResult) {
 					$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
-					\App\Support\ThinkDbBridge::name("contacts")->where("id", $result["id"])->update($data);
+					\App\Support\ThinkDbBridge::name("contacts")->where("id", $result["contactid"])->update($data);
 					$userinfo["contactid"] = $result["contactid"];
 					$userinfo["id"] = $result["uid"];
 					$userinfo["username"] = $result["username"];
-					$param["id"] = $result["id"];
+					$param["id"] = $result["contactid"];
 					$param["username"] = $result["username"];
 					login_sms_remind($result);
-					active_log_final(sprintf($this->lang["User_home_login"], "邮件密码", $user["email"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
-					updateUgp($r["id"]);
+					active_log_final(sprintf($this->lang["User_home_login"], "邮件密码", ($user["email"] ?? $account), $userinfo["id"]), $userinfo["id"], 1, 0, 2);
+					updateUgp($result["uid"]);
+					$attempts->passed("email", $account);
 					if ($is_market) {
 						return ["jwt" => createJwt($userinfo, 604800), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
 					} else {
@@ -338,11 +351,10 @@ class ClientsModel extends \think\Model
 						}
 					}
 				}
-				$this->login_inc($clientIP);
-				return json(["status" => 400, "msg" => "登录失败"]);
+				return json($attempts->failed("email", $account));
 			}
 		}
-		return json(["status" => 400, "msg" => "用户未注册"]);
+		return json($attempts->failed("email", $account));
 	}
 	public function emailOauth($user, $is_market = false)
 	{
@@ -372,17 +384,22 @@ class ClientsModel extends \think\Model
 	}
 	public function mobileCodeVerify($user)
 	{
+		$attempts = app(ClientLoginAttempts::class);
+		$account = $user["phonenumber"] ?? "";
+		if ($error = $attempts->check("phone", $account)) {
+			return json($error);
+		}
 		$result = $this->where("phonenumber", $user["phonenumber"])->where("phone_code", $user["phone_code"])->find();
 		if (!empty($result)) {
 			$mobile = $user["phonenumber"];
 			if ($result["status"] != 1) {
-				return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
+				return json($attempts->failed("phone", $account));
 			}
 			if (!tp_cache("logintel" . $mobile)) {
-				return json(["status" => 400, "msg" => "验证码已过期"]);
+				return json($attempts->failed("phone", $account));
 			}
 			if ($user["code"] == tp_cache("logintel" . $mobile)) {
-				$data = ["lastlogin" => time(), "lastloginip" => get_client_ip(0, true)];
+				$data = ["lastlogin" => time(), "lastloginip" => (string) request()->ip()];
 				$this->where("id", $result["id"])->update($data);
 				session(["user" => is_array($result) ? $result : $result->toArray()]);
 				tp_cache("logintel" . $mobile, null);
@@ -393,6 +410,7 @@ class ClientsModel extends \think\Model
 				login_sms_remind($result);
 				active_log_final(sprintf($this->lang["User_home_login"], "手机短信", $user["phonenumber"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
 				updateUgp($result["id"]);
+				$attempts->passed("phone", $account);
 				if (file_exists(CMF_ROOT . "app/res/common.php")) {
 					$jwt = createJwt($userinfo, clientPassword: $result["password"]);
 					userSetCookie($jwt);
@@ -401,9 +419,9 @@ class ClientsModel extends \think\Model
 					return json(["jwt" => createJwt($userinfo, clientPassword: $result["password"]), "status" => 200, "msg" => "登录成功"]);
 				}
 			}
-			return json(["status" => 400, "msg" => "验证码错误"]);
+			return json($attempts->failed("phone", $account));
 		}
-		return json(["status" => 400, "msg" => "用户未注册"]);
+		return json($attempts->failed("phone", $account));
 	}
 	public function pwReset($user, $type)
 	{
@@ -490,48 +508,6 @@ class ClientsModel extends \think\Model
 		return true;
 	}
 
-	public function login_get($ip)
-	{
-		$key = "cwxt_home_login_" . $ip . "_";
-		$key_1_block = $key . "_1_block";
-		$key_2_block = $key . "_2_block";
-		if (\think\facade\Cache::has($key_2_block)) {
-			return ["status" => 400, "msg" => lang("login_block")];
-		}
-		if (\think\facade\Cache::has($key_1_block)) {
-			return ["status" => 400, "msg" => lang("frequent_login")];
-		}
-		$key_1 = $key . "_1";
-		$key_2 = $key . "_2";
-		$num_1 = \think\facade\Cache::get($key_1);
-		$num_2 = \think\facade\Cache::get($key_2);
-		if ($this->num_1 <= $num_1) {
-			\think\facade\Cache::set($key_1_block, 1, $this->disable_login_expire_1);
-			return ["status" => 400, "msg" => lang("frequent_login")];
-		}
-		if ($this->num_2 <= $num_2) {
-			\think\facade\Cache::set($key_2_block, 1, $this->disable_login_expire_2);
-			return ["status" => 400, "msg" => lang("login_block")];
-		}
-		return ["status" => 200];
-	}
-	public function login_inc($ip)
-	{
-		$key = "cwxt_home_login_" . $ip . "_";
-		$key_1 = $key . "_1";
-		if (\think\facade\Cache::has($key_1)) {
-			\think\facade\Cache::inc($key_1);
-		} else {
-			\think\facade\Cache::set($key_1, 1, $this->expire_1);
-		}
-		$key_2 = $key . "_2";
-		if (\think\facade\Cache::has($key_2)) {
-			\think\facade\Cache::inc($key_2);
-		} else {
-			\think\facade\Cache::set($key_2, 1, $this->expire_2);
-		}
-		return true;
-	}
 	public function getClientByField($field, $value, $fields = "*")
 	{
 		return db("clients")->where($field, $value)->field($fields)->find();

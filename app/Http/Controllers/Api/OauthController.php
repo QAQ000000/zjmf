@@ -5,13 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Services\Captcha\CaptchaManager;
 use App\Services\Logic\OAuthAccessTokens;
 use App\Services\Security\OAuthRedirectPolicy;
+use App\Services\Security\ClientLoginAttempts;
 use app\home\model\ClientsModel;
 use think\facade\Cache;
 
 class OauthController
 {
-	private const DISABLED_ACCOUNT = "该帐号已停用/关闭，请联系管理员处理";
-
 	public function __construct(private readonly OAuthAccessTokens $tokens)
 	{
 	}
@@ -173,23 +172,20 @@ class OauthController
 			return json(["status" => 400, "msg" => "账号或密码错误"]);
 		}
 		$clients = new ClientsModel();
-		$ip = get_client_ip(0, true);
-		$attempt = $clients->login_get($ip);
-		if ($attempt["status"] === 400) {
+		$kind = str_contains((string) $account, "@") ? "email" : "phone";
+		$attempts = app(ClientLoginAttempts::class);
+		if ($attempt = $attempts->check($kind, $account)) {
 			return json($attempt);
 		}
 		$field = str_contains((string) $account, "@") ? "email" : "phonenumber";
 		$client = $clients->getClientByField($field, $account, OAuthAccessTokens::CLIENT_FIELDS);
-		if (!$client || !cmf_compare_password((string) $password, $client["password"])) {
-			$clients->login_inc($ip);
-			return json(["status" => 400, "msg" => "账号或密码错误"]);
-		}
-		if ((int) $client["status"] !== 1) {
-			return json(["status" => 400, "msg" => self::DISABLED_ACCOUNT]);
+		if (!$client || !cmf_compare_password((string) $password, $client["password"]) || (int) $client["status"] !== 1) {
+			return json($attempts->failed($kind, $account));
 		}
 		$client["password"] = \App\Support\PasswordHashes::upgrade("clients", (int) $client["id"], (string) $password, $client["password"]);
 		$token = bin2hex(random_bytes(16));
 		$this->tokens->storeAccessToken($token, $client, false);
+		$attempts->passed($kind, $account);
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["access_token" => $token]]);
 	}
 

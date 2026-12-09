@@ -29,8 +29,8 @@ class LoginVerificationConsumptionTest extends TestCase
     {
         require_once __DIR__.'/../Fixtures/login_verification_effects.php';
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('mysql', config('database.default'));
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         $this->assertSame('array', config('mail.default'));
@@ -139,7 +139,14 @@ class LoginVerificationConsumptionTest extends TestCase
         $this->assertSame('账号或密码错误', $result['msg']);
         $this->assertUnchangedChallenges($channel);
         $this->assertSame([], LoginVerificationEffects::$calls);
-        $this->assertSame(1, Cache::get('cwxt_home_login_127.0.0.9__1'));
+        $counts = [];
+        foreach (array_keys(Cache::getStore()->all()) as $key) {
+            if (str_starts_with($key, 'client-login:') && !preg_match('/:(timer|blocked|lock)$/', $key)) {
+                $counts[] = Cache::get($key);
+            }
+        }
+        sort($counts);
+        $this->assertSame([1, 1], $counts);
     }
 
     private function seedCodes(string $channel): void

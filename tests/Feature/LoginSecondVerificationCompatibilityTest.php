@@ -40,7 +40,6 @@ class LoginSecondVerificationCompatibilityTest extends TestCase
                 return ['status' => $this->deliverySucceeds ? 200 : 400];
             });
         $clients = Mockery::mock('overload:app\\home\\model\\ClientsModel');
-        $clients->shouldReceive('login_get')->andReturn(['status' => 200]);
         foreach (['emailVerify' => 'email', 'mobileVerify' => 'phonenumber'] as $method => $field) {
             // Keep password checking at the model boundary while excluding
             // real login notifications, hooks, and unrelated bookkeeping.
@@ -54,10 +53,8 @@ class LoginSecondVerificationCompatibilityTest extends TestCase
             });
         }
         parent::setUp();
-        // Existing auth middleware mirrors attributes as dynamic properties.
-        error_reporting(E_ALL & ~E_DEPRECATED);
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('mysql', DB::connection()->getDriverName());
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         $this->assertSame('array', config('mail.default'));
@@ -91,6 +88,7 @@ class LoginSecondVerificationCompatibilityTest extends TestCase
         ]);
         $this->withHeader('User-Agent', 'Mozilla/5.0 Synthetic second verification test');
         $this->withoutExceptionHandling();
+        $this->withoutDeprecationHandling();
     }
 
     public static function accountAndDeliveryTypes(): array
@@ -345,7 +343,7 @@ class LoginSecondVerificationCompatibilityTest extends TestCase
 
     private function bindAuthenticatedCodeRequest(string $code): void
     {
-        $request = Request::create('/synthetic-verification', 'POST', ['code' => $code]);
+        $request = SecondVerificationRequest::create('/synthetic-verification', 'POST', ['code' => $code]);
         $request->attributes->set('uid', 7);
         $request->uid = 7;
         $this->app->instance('request', $request);
@@ -409,4 +407,9 @@ class LoginSecondVerificationCompatibilityTest extends TestCase
     {
         return (new LoginController())->checkCode($this->loginInput($loginType, $deliveryType, $code));
     }
+}
+
+class SecondVerificationRequest extends Request
+{
+    public int $uid;
 }

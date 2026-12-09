@@ -162,7 +162,7 @@ class ClientPasswordChangeTest extends TestCase
         $url = '/openapi/captcha?' . http_build_query([
             'name' => 'allow_login_phone_captcha', 'account' => '7012345678', 'phone_code' => '+44',
         ]);
-        foreach (['86' => 'wrong phone area code', '' => 'login successful'] as $dialCode => $expected) {
+        foreach (['86' => 'Incorrect username or password', '' => 'login successful'] as $dialCode => $expected) {
             $token = $this->getJson($url)->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
             $phone = ['phone' => '7012345678', 'password' => self::OLD_PASSWORD,
                 'idtoken' => $token, 'captcha' => $GLOBALS['code']];

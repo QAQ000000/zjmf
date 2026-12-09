@@ -48,15 +48,20 @@ final class AuthenticationPolicySettingsTest extends TestCase
         $this->assertSame(5, $policy->value('password_reset_max_attempts'));
         $payload = ['required_pwstrength' => 'alpha_num_special',
             'admin_login_pair_limit' => 3, 'admin_login_ip_limit' => 20, 'admin_login_window' => 60,
+            'client_login_pair_limit' => 4, 'client_login_ip_limit' => 25, 'client_login_window' => 120,
+            'client_login_cooldown' => 180,
             'admin_login_cooldown' => 120, 'password_reset_code_ttl' => 300, 'password_reset_max_attempts' => 4];
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/config_general/safe', $payload)
             ->assertOk()->assertJsonPath('status', 200);
         $this->assertSame(4, $policy->value('password_reset_max_attempts'));
         $values = $this->getJson('/admin/config_general/safe')->assertJsonPath('status', 200)->json('data.config_value');
-        $this->assertSame($payload, array_intersect_key($values, $payload));
+        foreach ($payload as $key => $value) {
+            $this->assertSame($value, $values[$key]);
+        }
         $log = DB::table('activity_log')->sole()->description;
         $this->assertStringContainsString('修改安全设置', $log);
         $this->assertStringContainsString('password_reset_max_attempts', $log);
+        $this->assertStringContainsString('client_login_pair_limit', $log);
     }
 
     public static function invalidPolicies(): array

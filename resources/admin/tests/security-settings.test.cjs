@@ -12,6 +12,8 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const defaults = {
     required_pwstrength: 'alpha_num', admin_login_pair_limit: 5, admin_login_ip_limit: 30,
     admin_login_window: 300, admin_login_cooldown: 300,
+    client_login_pair_limit: 5, client_login_ip_limit: 30,
+    client_login_window: 300, client_login_cooldown: 300,
     resource_api_login_pair_limit: 5, resource_api_login_ip_limit: 30,
     resource_api_login_window: 300, resource_api_login_cooldown: 300,
     password_reset_code_ttl: 600, password_reset_max_attempts: 5,
@@ -76,11 +78,12 @@ function inputs(vue) {
     });
 }
 
-test('compiled settings form exposes ten bounded policies and submits rendered input changes only', async () => {
+test('compiled settings form exposes fourteen bounded policies and submits rendered input changes only', async () => {
     assert.deepEqual(compile(descriptor.template.content).errors, []);
     assert.doesNotMatch(descriptor.template.content, /invalid_logins_banlength|_tips/);
     const {renderPage, requests, messages} = fixture(async () => success({
         admin_login_pair_limit: '8', invalid_logins_banlength: 60, secret: 'never-post',
+        client_login_pair_limit: '6', client_login_ip_limit: '40', client_login_window: '120', client_login_cooldown: '180',
     }));
     const vue = renderPage();
     let tree = vue._render();
@@ -88,7 +91,7 @@ test('compiled settings form exposes ten bounded policies and submits rendered i
     assert.equal(save.data.attrs.disabled, true, 'defaults cannot be saved before the first successful read');
     await vue.getData();
     const fields = inputs(vue);
-    assert.equal(fields.length, 10);
+    assert.equal(fields.length, 14);
     fields.forEach((input, index) => {
         assert.equal(input.data.attrs.min, vue.policyFields[index].min);
         assert.equal(input.data.attrs.max, vue.policyFields[index].max);
@@ -96,11 +99,17 @@ test('compiled settings form exposes ten bounded policies and submits rendered i
     });
     assert.equal(fields[0].data.model.value, 8);
     fields[0].data.model.callback(9);
+    const clientChanges = {client_login_pair_limit: 7, client_login_ip_limit: 50, client_login_window: 90, client_login_cooldown: 150};
+    for (const [key, value] of Object.entries(clientChanges)) {
+        const index = vue.policyFields.findIndex(field => field.key === key);
+        assert.equal(typeof fields[index].data.model.value, 'number', 'stored numeric strings populate numeric inputs');
+        fields[index].data.model.callback(value);
+    }
     tree = vue._render();
     save = findNode([tree], node => node.tag === 'el-button' && node.data?.attrs.type === 'primary');
     assert.equal(save.data.attrs.disabled, false);
     assert.equal(await save.data.on.click(), true);
-    assert.deepEqual(requests, [{...defaults, admin_login_pair_limit: 9}]);
+    assert.deepEqual(requests, [{...defaults, admin_login_pair_limit: 9, ...clientChanges}]);
     assert.deepEqual(messages, [{message: '已保存', type: 'success'}]);
     vue.$destroy();
 });
@@ -120,12 +129,12 @@ test('all numeric policies reject blanks, non-finite, fractional and out-of-rang
         }
         page.generalSafeFormData[field.key] = defaults[field.key];
     }
-    assert.equal(requests.length, 20);
+    assert.equal(requests.length, 28);
     page.generalSafeFormData.required_pwstrength = '';
     assert.equal(await page.submitForm(), false);
     page.generalSafeFormData.required_pwstrength = 'unknown';
     assert.equal(await page.submitForm(), false);
-    assert.equal(requests.length, 20);
+    assert.equal(requests.length, 28);
 });
 
 test('save is whitelisted even if unexpected response fields are added to the local form', async () => {

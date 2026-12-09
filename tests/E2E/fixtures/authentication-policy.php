@@ -21,6 +21,7 @@ return static function (array $input): array {
         // Synthetic stale automatic locks must not prevent the valid administrator login.
         Cache::put('admin_user_disable_login_key_codex-e2e-admin', 1, 1800);
         Cache::put('admin_user_login_error_num_codex-e2e-admin', 4, 300);
+        Cache::put('cwxt_home_login_127.0.0.1__2_block', 1, 2592000);
         $root = (string) getenv('ZJMF_E2E_ROOT');
         copy($root.'/public/themes/clientarea/QRuser/favicon.ico', $root.'/public/favicon.ico');
         return ['email' => $email, 'client_id' => 2];
@@ -36,5 +37,6 @@ return static function (array $input): array {
         'password_matches' => PasswordHashes::verify($input['password'], DB::table('clients')->where('id', 2)->value('password')),
         'challenge_exists' => Cache::has('resetemail'.$email),
         'legacy_blacklist_rows' => DB::table('blacklist')->count(),
+        'legacy_client_lock' => Cache::get('cwxt_home_login_127.0.0.1__2_block'),
         'admin_status' => DB::table('user')->where('id', 1)->value('user_status')];
 };

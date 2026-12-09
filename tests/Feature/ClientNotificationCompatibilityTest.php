@@ -20,10 +20,9 @@ class ClientNotificationCompatibilityTest extends TestCase
     {
         parent::setUp();
         $this->assertSame('testing', app()->environment());
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
-        config(['database.connections.sqlite.prefix' => 'shd_']);
-        DB::purge('sqlite');
+        $this->assertSame('mysql', DB::connection()->getDriverName());
+        $this->assertIsolatedTestDatabase();
+        DB::connection()->setTablePrefix('shd_');
         Schema::create('clients', function (Blueprint $table): void {
             $table->integer('id');
             $table->integer('usertype');

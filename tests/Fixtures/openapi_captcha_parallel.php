@@ -2,13 +2,18 @@
 
 use App\Services\Captcha\CaptchaManager;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 $app = require dirname(__DIR__, 2) . '/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
-if (config('database.default') !== 'sqlite' || config('database.connections.sqlite.database') !== ':memory:'
+if (getenv('ZJMF_TEST_MYSQL') !== '1' || DB::connection()->getDriverName() !== 'mysql'
+    || !preg_match('/^zjmf_test_[a-f0-9]{24}$/D', DB::connection()->getDatabaseName())
     || config('cache.default') !== 'array' || config('session.driver') !== 'array') {
-    throw new RuntimeException('Parallel OpenAPI captcha checks require isolated stores.');
+    throw new RuntimeException('Parallel OpenAPI captcha checks require an isolated MySQL test database and stores.');
+}
+if (DB::connection()->selectOne('SELECT DATABASE() AS name')->name !== getenv('DB_DATABASE')) {
+    throw new RuntimeException('Parallel OpenAPI captcha checks must share their parent test database.');
 }
 
 [, $directory, $token, $code, $name] = $argv;

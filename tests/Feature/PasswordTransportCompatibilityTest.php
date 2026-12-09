@@ -95,7 +95,7 @@ final class PasswordTransportCompatibilityTest extends TestCase
         config(['zjmf.aes.key' => self::OLD[0], 'zjmf.aes.iv' => self::OLD[1]]);
         $this->login('email', $this->cipher(self::PASSWORD, self::CURRENT), 'unknown')
             ->assertJsonPath('status', 400);
-        $this->assertSame(1, Cache::get('cwxt_home_login_127.0.0.1__1'));
+        $this->assertSame([1, 1], $this->clientLoginCounters());
         $this->assertSame($this->legacyHash(), DB::table('clients')->where('id', 7)->value('password'));
         $this->login('email', $this->cipher(self::PASSWORD, self::CURRENT), PasswordTransport::VERSION)
             ->assertJsonPath('status', 200);
@@ -104,8 +104,7 @@ final class PasswordTransportCompatibilityTest extends TestCase
     public function test_wrong_cached_password_is_one_failure_and_keeps_the_stored_hash(): void
     {
         $this->login('email', $this->cipher('wrong-password', self::OLD))->assertJsonPath('status', 400);
-        $this->assertSame(1, Cache::get('cwxt_home_login_127.0.0.1__1'));
-        $this->assertSame(1, Cache::get('cwxt_home_login_127.0.0.1__2'));
+        $this->assertSame([1, 1], $this->clientLoginCounters());
         $this->assertSame($this->legacyHash(), DB::table('clients')->where('id', 7)->value('password'));
         $this->assertNull(session('user'));
     }
@@ -174,6 +173,18 @@ final class PasswordTransportCompatibilityTest extends TestCase
             'checkPassword' => $password, 'code' => '654321', 'password_transport' => PasswordTransport::PLAIN])
             ->assertOk()->assertJsonPath('status', 200);
         $this->assertTrue(password_verify($password, DB::table('clients')->where('email', 'plain@example.test')->value('password')));
+    }
+
+    private function clientLoginCounters(): array
+    {
+        $counts = [];
+        foreach (array_keys(Cache::getStore()->all()) as $key) {
+            if (str_starts_with($key, 'client-login:') && !preg_match('/:(timer|blocked|lock)$/', $key)) {
+                $counts[] = Cache::get($key);
+            }
+        }
+        sort($counts);
+        return $counts;
     }
 
     private function login(string $type, string $cipher, ?string $version = null)
