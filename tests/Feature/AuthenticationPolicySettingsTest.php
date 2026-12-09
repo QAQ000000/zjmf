@@ -1,0 +1,122 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\Security\AuthenticationPolicy;
+use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ProductEditDatabase;
+use Tests\TestCase;
+
+final class AuthenticationPolicySettingsTest extends TestCase
+{
+    use ProductEditDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->assertSame('mysql', DB::connection()->getDriverName());
+        $this->assertIsolatedTestDatabase();
+        DB::connection()->setTablePrefix('shd_');
+        $this->createProductEditTables(['configuration', 'user', 'user_token', 'role', 'role_user',
+            'auth_rule', 'auth_access', 'activity_log', 'admin_log', 'option']);
+        DB::table('user')->insert(['id' => 1, 'user_login' => 'settings-admin', 'user_type' => 1,
+            'user_status' => 1, 'last_login_time' => time()]);
+        foreach (['cancellation_time' => '1', 'cookie_clientarea_nmae' => 'policy-fixture',
+            'required_pwstrength' => 'alpha_num', 'invalid_logins_banlength' => '999'] as $setting => $value) {
+            DB::table('configuration')->insert(compact('setting', 'value'));
+        }
+        $this->withoutExceptionHandling();
+        $this->withoutDeprecationHandling();
+    }
+
+    public function test_existing_settings_route_returns_safe_defaults_without_the_unused_lock_setting(): void
+    {
+        $response = $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/config_general/safe')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.config_value.required_pwstrength', 'alpha_num');
+        $values = $response->json('data.config_value');
+        $this->assertArrayNotHasKey('invalid_logins_banlength', $values);
+        foreach (AuthenticationPolicy::FIELDS as $key => [$default]) {
+            $this->assertSame($default, $values[$key]);
+        }
+    }
+
+    public function test_saved_policy_is_immediately_read_by_the_runtime_and_leaves_an_audit_record(): void
+    {
+        $policy = app(AuthenticationPolicy::class);
+        $this->assertSame(5, $policy->value('password_reset_max_attempts'));
+        $payload = ['required_pwstrength' => 'alpha_num_special',
+            'admin_login_pair_limit' => 3, 'admin_login_ip_limit' => 20, 'admin_login_window' => 60,
+            'admin_login_cooldown' => 120, 'password_reset_code_ttl' => 300, 'password_reset_max_attempts' => 4];
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/config_general/safe', $payload)
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertSame(4, $policy->value('password_reset_max_attempts'));
+        $values = $this->getJson('/admin/config_general/safe')->assertJsonPath('status', 200)->json('data.config_value');
+        $this->assertSame($payload, $values);
+        $log = DB::table('activity_log')->sole()->description;
+        $this->assertStringContainsString('修改安全设置', $log);
+        $this->assertStringContainsString('password_reset_max_attempts', $log);
+    }
+
+    public static function invalidPolicies(): array
+    {
+        $cases = [];
+        foreach (AuthenticationPolicy::FIELDS as $key => [, $minimum, $maximum]) {
+            foreach (['below' => $minimum - 1, 'above' => $maximum + 1, 'fraction' => 1.5,
+                'array' => [], 'empty' => null] as $label => $value) {
+                $cases[$key.' '.$label] = [$key, $value];
+            }
+        }
+        return $cases;
+    }
+
+    #[DataProvider('invalidPolicies')]
+    public function test_invalid_policy_never_partially_saves(string $key, mixed $value): void
+    {
+        $before = DB::table('configuration')->pluck('value', 'setting')->all();
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/config_general/safe', [
+            'required_pwstrength' => 'none', $key => $value,
+        ])->assertOk()->assertJsonPath('status', 400);
+        $this->assertSame($before, DB::table('configuration')->pluck('value', 'setting')->all());
+        $this->assertSame(0, DB::table('activity_log')->count());
+    }
+
+    public function test_retired_form_requires_refresh_and_arbitrary_settings_are_not_written(): void
+    {
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/config_general/safe', [
+            'invalid_logins_banlength' => 0, 'required_pwstrength' => 'none',
+        ])->assertJsonPath('status', 400);
+        $this->postJson('/admin/config_general/safe', ['admin_login_pair_limit' => 4,
+            'second_verify_admin' => 0, 'allow_resource_api' => 1])->assertJsonPath('status', 200);
+        $this->assertFalse(DB::table('configuration')->whereIn('setting', ['second_verify_admin', 'allow_resource_api'])->exists());
+        $this->assertSame('alpha_num', configuration('required_pwstrength'));
+    }
+
+    public function test_guest_and_a_zero_permission_role_cannot_change_authentication_policy(): void
+    {
+        $this->postJson('/admin/config_general/safe', ['password_reset_max_attempts' => 1])
+            ->assertOk()->assertJsonPath('status', 405);
+        DB::table('user')->insert(['id' => 2, 'user_login' => 'restricted', 'user_type' => 1,
+            'user_status' => 1, 'last_login_time' => time()]);
+        DB::table('role')->insert(['id' => 2, 'status' => 1, 'auth_role' => '']);
+        DB::table('role_user')->insert(['user_id' => 2, 'role_id' => 2]);
+        DB::table('auth_rule')->insert(['name' => 'app\\admin\\controller\\ConfigGeneralController::postSafe',
+            'type' => 'admin_url', 'app' => 'admin', 'status' => 1, 'title' => '安全设置']);
+        $this->withSession(['ADMIN_ID' => 2])->postJson('/admin/config_general/safe', ['password_reset_max_attempts' => 1])
+            ->assertOk()->assertJsonPath('status', 401);
+        $this->assertSame(5, app(AuthenticationPolicy::class)->value('password_reset_max_attempts'));
+    }
+
+    public function test_invalid_legacy_database_values_fall_back_to_bounded_defaults(): void
+    {
+        updateConfiguration('required_pwstrength', '1');
+        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/config_general/safe')
+            ->assertJsonPath('data.config_value.required_pwstrength', 'none');
+        foreach (AuthenticationPolicy::FIELDS as $key => [$default]) {
+            updateConfiguration($key, '0');
+            $this->assertSame($default, app(AuthenticationPolicy::class)->value($key));
+            updateConfiguration($key, 'not-a-number');
+            $this->assertSame($default, app(AuthenticationPolicy::class)->value($key));
+        }
+    }
+}

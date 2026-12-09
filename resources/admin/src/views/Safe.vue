@@ -1,35 +1,23 @@
 <template>
 <div class="generalsafe">
   <el-row :gutter="15">
-    <el-form ref="generalSafeForm" :model="generalSafeFormData" :rules="generalSafeFormRules" label-width="150px">
-      <el-col :span="12" :offset="6">
-        <el-row :gutter="15">
-          <el-col :span="24">
-            <el-form-item :label="$lang.pwd_strength" prop="required_pwstrength">
-              <el-select :style='{   width: "100%" }' size="small" :placeholder="$lang.pwd_strength_pla" v-model="generalSafeFormData.required_pwstrength">
-                <el-option v-for="(e, t) in required_pwstrengthOptions" :key="t" :label="e.label" :value="e.value"></el-option>
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="24">
-            <el-form-item :label="$lang.admin_not_log_time" prop="invalid_logins_banlength">
-              <el-row>
-                <el-col :span="8">
-                  <el-input-number :style='{   width: "100%" }' size="small" :controls="false" :min="0" v-model="generalSafeFormData.invalid_logins_banlength"></el-input-number>
-                </el-col>
-                <el-col :span="15" :offset="1">{{ $lang.admin_not_log_time_tips }}</el-col>
-              </el-row>
-            </el-form-item>
-          </el-col>
-        </el-row>
-      </el-col>
-      <el-col :span="6" :offset="9">
-        <el-form-item>
-          <el-button size="small" type="primary" @click="submitForm">{{ $lang.save_the_changes }}</el-button>
-          <el-button size="small" @click="resetForm">{{ $lang.cancel_changes }}</el-button>
+    <el-col :span="12" :offset="6">
+      <el-form ref="generalSafeForm" :model="generalSafeFormData" :rules="generalSafeFormRules" label-width="190px">
+        <el-form-item :label="$lang.pwd_strength" prop="required_pwstrength">
+          <el-select style="width: 100%" size="small" :disabled="loading || saving" :placeholder="$lang.pwd_strength_pla" v-model="generalSafeFormData.required_pwstrength">
+            <el-option v-for="option in required_pwstrengthOptions" :key="option.value" :label="option.label" :value="option.value"></el-option>
+          </el-select>
         </el-form-item>
-      </el-col>
-    </el-form>
+        <el-form-item v-for="field in policyFields" :key="field.key" :label="field.label" :prop="field.key">
+          <el-input-number :key="field.key + ':' + (loading || saving)" size="small" :controls="false" :min="field.min" :max="field.max" :disabled="loading || saving" v-model="generalSafeFormData[field.key]"></el-input-number>
+          <span v-if="field.unit">{{ field.unit }}</span>
+        </el-form-item>
+        <el-form-item>
+          <el-button size="small" type="primary" :loading="saving" :disabled="loading || !formReady" @click="submitForm">{{ $lang.save_the_changes }}</el-button>
+          <el-button size="small" :disabled="loading || saving" @click="resetForm">{{ $lang.cancel_changes }}</el-button>
+        </el-form-item>
+      </el-form>
+    </el-col>
   </el-row>
 </div>
 </template>
@@ -40,101 +28,108 @@ export default function (e, t, n) {
   "use strict";
 
   n.r(t);
+  n("96cf");
+  n("1da1");
   var r = __adminRender0,
     a = __adminStaticRenderFns0,
-    o = (n("96cf"), n("1da1")),
     u = n("a494"),
+    policyFields = [
+      {key: "admin_login_pair_limit", label: "管理员账号与IP失败次数", min: 1, max: 50, value: 5},
+      {key: "admin_login_ip_limit", label: "管理员单IP失败次数", min: 5, max: 500, value: 30},
+      {key: "admin_login_window", label: "登录计数窗口", min: 30, max: 3600, value: 300, unit: "秒"},
+      {key: "admin_login_cooldown", label: "登录限制时长", min: 30, max: 1800, value: 300, unit: "秒"},
+      {key: "password_reset_code_ttl", label: "重置验证码有效期", min: 60, max: 1800, value: 600, unit: "秒"},
+      {key: "password_reset_max_attempts", label: "重置验证码尝试次数", min: 1, max: 10, value: 5}
+    ],
+    validPolicyValue = (value, field) => Number.isInteger(value) && value >= field.min && value <= field.max,
     i = {
       data: function () {
+        const values = {required_pwstrength: ""};
+        const rules = {required_pwstrength: [{required: true, message: "请选择密码强度", trigger: "change"}]};
+        policyFields.forEach(field => {
+          values[field.key] = field.value;
+          rules[field.key] = [{
+            validator: (rule, value, callback) => callback(validPolicyValue(value, field) ? undefined :
+              new Error(field.label + "需为" + field.min + "至" + field.max + "的整数")),
+            trigger: "blur"
+          }];
+        });
         return {
-          generalSafeFormData: {
-            required_pwstrength: void 0,
-            invalid_logins_banlength: void 0
-          },
-          generalSafeFormRules: {},
-          required_pwstrengthOptions: []
+          generalSafeFormData: values,
+          generalSafeFormRules: rules,
+          required_pwstrengthOptions: [],
+          policyFields,
+          loading: false,
+          saving: false,
+          formReady: false,
+          loadVersion: 0
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var n, r, a, o;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(u["m"])();
-                case 2:
-                  if (n = t.sent, r = n.data, 200 === r.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  for (a in e.required_pwstrengthOptions = [], r.data.pass_strength_list) o = {
-                    value: a,
-                    label: r.data.pass_strength_list[a]
-                  }, e.required_pwstrengthOptions.push(o);
-                  e.generalSafeFormData = r.data.config_value;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          const version = ++this.loadVersion;
+          this.loading = true;
+          try {
+            const response = (await Object(u["m"])()).data;
+            if (version !== this.loadVersion) return false;
+            if (response.status !== 200) throw new Error(response.msg || "加载失败");
+            const {config_value: config, pass_strength_list: strengths} = response.data;
+            const options = Object.entries(strengths).map(([value, label]) => ({value, label}));
+            const values = {required_pwstrength: config.required_pwstrength};
+            policyFields.forEach(field => {
+              const value = config[field.key];
+              values[field.key] = typeof value === "number" || (typeof value === "string" && value.trim() !== "") ? Number(value) : undefined;
+            });
+            this.required_pwstrengthOptions = options;
+            this.generalSafeFormData = values;
+            this.formReady = true;
+            if (this.$refs.generalSafeForm) this.$refs.generalSafeForm.clearValidate();
+            return true;
+          } catch (error) {
+            if (version === this.loadVersion && !error.__CANCEL__) {
+              this.$message({message: error.message || "加载失败", type: "error"});
+            }
+            return false;
+          } finally {
+            if (version === this.loadVersion) this.loading = false;
+          }
         },
-        submitForm: function () {
-          var e = this;
-          this.$refs.generalSafeForm.validate(function () {
-            var t = Object(o["a"])(regeneratorRuntime.mark(function t(n) {
-              var r, a;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!n) {
-                      t.next = 12;
-                      break;
-                    }
-                    return t.next = 3, Object(u["y"])(e.generalSafeFormData);
-                  case 3:
-                    if (r = t.sent, a = r.data, 200 === a.status) {
-                      t.next = 8;
-                      break;
-                    }
-                    return e.$message({
-                      message: a.msg,
-                      type: "error"
-                    }), t.abrupt("return", !1);
-                  case 8:
-                    e.$message({
-                      message: a.msg,
-                      type: "success"
-                    }), e.getData(), t.next = 13;
-                    break;
-                  case 12:
-                    return t.abrupt("return", !1);
-                  case 13:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+        async submitForm() {
+          if (this.loading || this.saving || !this.formReady) return false;
+          this.saving = true;
+          try {
+            const valid = await new Promise(resolve => this.$refs.generalSafeForm.validate(resolve));
+            if (!valid) return false;
+            const values = this.generalSafeFormData;
+            const payload = {required_pwstrength: values.required_pwstrength};
+            if (!this.required_pwstrengthOptions.some(option => option.value === payload.required_pwstrength) ||
+                !policyFields.every(field => validPolicyValue(values[field.key], field))) return false;
+            policyFields.forEach(field => {payload[field.key] = values[field.key];});
+            const response = (await Object(u["y"])(payload)).data;
+            if (response.status !== 200) throw new Error(response.msg || "保存失败");
+            this.$message({message: response.msg || "保存成功", type: "success"});
+            return true;
+          } catch (error) {
+            if (!error.__CANCEL__) this.$message({message: error.message || "保存失败", type: "error"});
+            return false;
+          } finally {
+            this.saving = false;
+          }
         },
-        resetForm: function () {
-          this.$refs.generalSafeForm.resetFields(), this.getData();
+        resetForm() {
+          if (this.loading || this.saving) return false;
+          return this.getData();
         }
       },
       created: function () {
         this.getData();
+      },
+      beforeDestroy: function () {
+        this.loadVersion++;
       }
     },
-    c = i,
     l = n("2877"),
-    s = Object(l["a"])(c, r, a, !1, null, "500dc672", null);
+    s = Object(l["a"])(i, r, a, !1, null, "500dc672", null);
   t["default"] = s.exports;
 }
 </script>

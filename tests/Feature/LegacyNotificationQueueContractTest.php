@@ -8,6 +8,7 @@ use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Email;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\Sms;
+use App\Services\Security\AdminLoginLimiter;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -462,15 +463,12 @@ class LegacyNotificationQueueContractTest extends TestCase
         DB::table('user')->insert(['id' => 12, 'user_login' => 'queue-admin', 'user_pass' => cmf_password('Known-admin-password')]);
         $mail = $this->configureMailTransport();
         if ($atLimit) {
-            Cache::put('admin_user_login_error_num_queue-admin', 3);
+            DB::table('configuration')->insert(['setting' => 'admin_login_pair_limit', 'value' => '2']);
+            app(AdminLoginLimiter::class)->recordFailure('queue-admin', '198.51.100.9');
         }
-        $reason = match ($atLimit) {
-            true => 'ADMIN_USER_DISABLE',
-            false => 'PASSWORD_NOT_RIGHT',
-            null => 'USERNAME_NOT_EXIST',
-        };
+        $reason = $atLimit ? '尝试次数过多，请稍后重试' : '账号或密码错误';
         $this->postJson('/admin/login', ['username' => $atLimit === null ? 'unknown-admin' : 'queue-admin', 'password' => 'Wrong-password', 'captcha' => ''])
-            ->assertOk()->assertJsonPath('msg', lang($reason));
+            ->assertOk()->assertJsonPath('msg', $reason);
 
         $this->assertSame([], $mail->calls);
         if ($atLimit === null) {

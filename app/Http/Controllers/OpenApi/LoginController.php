@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Security\PasswordResetChallenges;
 
 /**
  * @title 前台登录
@@ -421,7 +422,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!configuration("allow_login_phone")) {
 				return json(["status" => 400, "msg" => "The mobile phone login function is not turned on, and the password cannot be retrieved with the mobile phone"]);
 			}
-			$client = $clients->field("id,phone_code,phonenumber,email,password,second_verify,status,username")->where("phonenumber", $data["phone"])->find();
+			$client = $clients->field("id,phone_code,phonenumber,email,password,second_verify,status,username")->where("phonenumber", $data["phone"])->where("phone_code", ltrim((string) ($data["phone_code"] ?? "86"), "+") ?: "86")->find();
 			if (empty($client)) {
 				return json(["status" => 400, "msg" => "Account does not exist"]);
 			}
@@ -442,9 +443,6 @@ class LoginController extends \cmf\controller\HomeBaseController
 				$account_phone = str_replace("+", "", $data["phone_code"]) . $data["phone"];
 			}
 			$verification_code_key = "verification_code_pwreset_phone" . $account_phone;
-			if (!$this->verificationCodeMatches($verification_code_key, $data["code"] ?? null)) {
-				return json(["status" => 400, "msg" => "Verification code error"]);
-			}
 			$active_log_final = "手机";
 			$account = $data["phone"];
 		} elseif (!empty($param["email"])) {
@@ -468,19 +466,22 @@ class LoginController extends \cmf\controller\HomeBaseController
 				return json($error);
 			}
 			$verification_code_key = "verification_code_pwreset_email" . $data["email"];
-			if (!$this->verificationCodeMatches($verification_code_key, $data["code"] ?? null)) {
-				return json(["status" => 400, "msg" => "Verification code error"]);
-			}
 			$active_log_final = "邮箱";
 			$account = $data["email"];
 		} else {
 			return json(["status" => 400, "msg" => "illegal parameter"]);
 		}
-		$_data = ["update_time" => time(), "password" => cmf_password($data["password"])];
-		\App\Support\ThinkDbBridge::name("clients")->where("id", $client["id"])->update($_data);
-		active_log_final(sprintf($this->lang["User_home_reset_pass"], $active_log_final, $account), $client["id"], 0, 0, 2);
-		\think\facade\Cache::rm($verification_code_key);
-		return json(["status" => 200, "msg" => "Password reset successful"]);
+        $outcome = app(PasswordResetChallenges::class)->consume($verification_code_key, $data['code'] ?? null,
+            (int) $client['id'], function () use ($client, $data, $active_log_final, $account): array {
+                if (!\App\Services\Logic\ClientPasswordChange::save($client, $data['password'])) {
+                    return ['status' => 400, 'msg' => 'Account or password changed; request a new verification code'];
+                }
+                \App\Support\ThinkDbBridge::name('clients')->where('id', $client['id'])->update(['update_time' => time()]);
+                active_log_final(sprintf($this->lang['User_home_reset_pass'], $active_log_final, $account), $client['id'], 0, 0, 2);
+                return ['status' => 200, 'msg' => 'Password reset successful'];
+            });
+        return json($outcome['result'] ?? ['status' => 400, 'msg' => $outcome['state'] === 'busy'
+            ? 'Request in progress; try again shortly' : 'Verification code error']);
 	}
 	private function verificationCodeMatches($key, $provided_code)
 	{

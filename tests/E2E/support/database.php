@@ -142,6 +142,7 @@ if ($input['action'] === 'create') {
         'bot-login' => __DIR__.'/../fixtures/bot-login.php',
         'password-transport' => __DIR__.'/../fixtures/password-transport.php',
         'demo-data' => __DIR__.'/../fixtures/demo-data.php',
+        'authentication-policy' => __DIR__.'/../fixtures/authentication-policy.php',
         'catalog' => __DIR__.'/../fixtures/catalog.php',
         'hosts' => __DIR__.'/../fixtures/hosts.php',
         'orders' => __DIR__.'/../fixtures/orders.php',

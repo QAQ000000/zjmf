@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Security\PasswordResetChallenges;
 
 /**
  * @title 公共接口
@@ -110,6 +111,9 @@ class PublicController extends \cmf\controller\HomeBaseController
 			$clients->field("id,phone_code,phonenumber,email,password,second_verify,status,username");
 			if ($data["type"] == "phone") {
 				$clients->where("phonenumber", $data["account"]);
+                if ($data["action"] === "pwreset_phone") {
+                    $clients->where("phone_code", ltrim((string) ($data["phone_code"] ?? "86"), "+") ?: "86");
+                }
 			} elseif ($data["type"] == "email") {
 				$clients->where("email", $data["account"]);
 			}
@@ -161,7 +165,8 @@ class PublicController extends \cmf\controller\HomeBaseController
 				}
 			}
 			if (cmf_check_mobile($phone)) {
-				$code = mt_rand(100000, 999999);
+				$code = in_array($data["action"], ["pwreset_phone", "pwreset_email"], true)
+                    ? random_int(100000, 999999) : mt_rand(100000, 999999);
 				$params = ["code" => $code];
 				$sms = new \app\common\logic\Sms();
 				$ret = sendmsglimit($phone);
@@ -177,7 +182,14 @@ class PublicController extends \cmf\controller\HomeBaseController
 					} else {
 						$account = str_replace("+", "", $phone_code) . $data["account"];
 					}
-					\think\facade\Cache::set("verification_code_" . $data["action"] . $account, $code, 300);
+                    $key = "verification_code_" . $data["action"] . $account;
+                    if ($data["action"] === "pwreset_phone") {
+                        if (!app(PasswordResetChallenges::class)->issue($key, $code, (int) $client["id"])) {
+                            return json(["status" => 400, "msg" => "Request in progress; try again shortly"]);
+                        }
+                    } else {
+                        \think\facade\Cache::set($key, $code, 300);
+                    }
 					\think\facade\Cache::set("verification_code_time_" . $data["account"], $code, 60);
 					if ($captchaRequired && $continues && ($error = $captcha->openApiError($purpose, ["code" => $code] + $data, $accountInput, "code_sent", required: true))) {
 						return json($error);
@@ -211,11 +223,19 @@ class PublicController extends \cmf\controller\HomeBaseController
 				return json($error);
 			}
 			if (\think\facade\Validate::isEmail($email)) {
-				$code = mt_rand(100000, 999999);
+				$code = in_array($data["action"], ["pwreset_phone", "pwreset_email"], true)
+                    ? random_int(100000, 999999) : mt_rand(100000, 999999);
 				$email_logic = new \app\common\logic\Email();
 				$result = $email_logic->sendEmailCode($email, $code);
 				if ($result["status"] == "success") {
-					\think\facade\Cache::set("verification_code_" . $data["action"] . $data["account"], $code, 300);
+                    $key = "verification_code_" . $data["action"] . $data["account"];
+                    if ($data["action"] === "pwreset_email") {
+                        if (!app(PasswordResetChallenges::class)->issue($key, $code, (int) $client["id"])) {
+                            return json(["status" => 400, "msg" => "Request in progress; try again shortly"]);
+                        }
+                    } else {
+                        \think\facade\Cache::set($key, $code, 300);
+                    }
 					\think\facade\Cache::set("verification_code_time_" . $data["account"], $code, 60);
 					if ($captchaRequired && $continues && ($error = $captcha->openApiError($purpose, ["code" => $code] + $data, $accountInput, "code_sent", required: true))) {
 						return json($error);

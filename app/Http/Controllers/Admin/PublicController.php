@@ -17,10 +17,7 @@ use Illuminate\Support\Facades\Cache;
 class PublicController extends BaseController
 {
 	use AdminLoginActions;
-	private $num = 3;
-	private $expire = 300;
 	private $login_expire = 7200;
-	private $disable_login_expire = 1800;
 	public function initialize()
 	{
 		sessionInit();

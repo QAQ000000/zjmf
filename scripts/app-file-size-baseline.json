@@ -26,7 +26,6 @@
         "app/Http/Controllers/Home/DcimController.php": 777,
         "app/Http/Controllers/Home/HostController.php": 2832,
         "app/Http/Controllers/Home/LoginController.php": 742,
-        "app/Http/Controllers/Home/RegisterController.php": 699,
         "app/Http/Controllers/Home/UserController.php": 1767,
         "app/Http/Controllers/Home/ViewClientsController.php": 2080,
         "app/Http/Controllers/Home/VoucherController.php": 715,

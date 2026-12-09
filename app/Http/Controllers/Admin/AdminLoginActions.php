@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Jobs\SendMailJob;
 use App\Services\Bots\BotAccountNotifications;
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Security\AdminLoginLimiter;
 use App\Support\AdminSession;
-use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
 
 trait AdminLoginActions
@@ -151,13 +151,14 @@ trait AdminLoginActions
 			}
 			$username = is_string($params["username"] ?? null) ? trim($params["username"]) : "";
 			$password = is_string($params["password"] ?? null) ? $params["password"] : "";
-			$failure = ["status" => 400, "msg" => "账号或密码错误，验证码发送失败"];
+			$failure = ["status" => 400, "msg" => "账号或密码错误"];
 			if ($username === "" || $password === "") {
 				return json($failure);
 			}
-			$ip = get_client_ip(0, true);
-			if ($this->adminLoginBlocked($username, $ip)) {
-				return json($failure);
+			$ip = (string) request()->ip();
+			$limiter = app(AdminLoginLimiter::class);
+			if (($retry = $limiter->retryAfter($username, $ip)) > 0) {
+				return $this->adminLoginLimited($retry);
 			}
 			if (strpos($username, "@") > 0) {
 				$where["user_email"] = $username;
@@ -167,8 +168,8 @@ trait AdminLoginActions
 			$result = \App\Support\ThinkDbBridge::name("user")->where($where)->find();
 			if (empty($result) || $result["user_type"] != 1 || (int) $result["user_status"] !== 1
 				|| !cmf_compare_password($password, $result["user_pass"]) || trim($result["user_email"] ?? "") === "") {
-				$this->recordAdminLoginFailure($username, $ip);
-				return json($failure);
+				$retry = $limiter->recordFailure($username, $ip);
+				return $retry > 0 ? $this->adminLoginLimited($retry) : json($failure);
 			}
 		} else {
 			if (!cmf_get_current_admin_id()) {
@@ -236,19 +237,20 @@ trait AdminLoginActions
 			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		$name = $this->request->param("username");
-		if (!is_string($name) || $name === "") {
-			$data["msg"] = lang("USERNAME_OR_EMAIL_EMPTY");
+		if (!is_string($name) || trim($name) === "") {
+			$data["msg"] = "账号或密码错误";
 			return json($data);
 		}
+		$name = trim($name);
 		$pass = $this->request->param("password");
 		if (!is_string($pass) || $pass === "") {
-			$data["msg"] = lang("PASSWORD_REQUIRED");
+			$data["msg"] = "账号或密码错误";
 			return json($data);
 		}
-		$ip = get_client_ip(0, true);
-		if ($this->adminLoginBlocked($name, $ip)) {
-			$data["msg"] = lang("ADMIN_USER_DISABLE");
-			return json($data);
+		$ip = (string) request()->ip();
+		$limiter = app(AdminLoginLimiter::class);
+		if (($retry = $limiter->retryAfter($name, $ip)) > 0) {
+			return $this->adminLoginLimited($retry);
 		}
 		if (strpos($name, "@") > 0) {
 			$where["user_email"] = $name;
@@ -258,8 +260,9 @@ trait AdminLoginActions
 		$result = \App\Support\ThinkDbBridge::name("user")->where($where)->find();
 		if (!empty($result) && $result["user_type"] == 1) {
 			if ((int) $result["user_status"] !== 1) {
-				$data["msg"] = lang("ADMIN_USER_DISABLE");
-				return json($data);
+				$retry = $limiter->recordFailure($name, $ip);
+				$data["msg"] = "账号或密码错误";
+				return $retry > 0 ? $this->adminLoginLimited($retry) : json($data);
 			}
 			if (cmf_compare_password($pass, $result["user_pass"])) {
 				if (($error = $this->verifyLoginCode((string) $result["user_email"])) !== null) {
@@ -270,6 +273,7 @@ trait AdminLoginActions
 					$this->error(lang("USE_DISABLED"));
 				}
 				$result["user_pass"] = \App\Support\PasswordHashes::upgrade("user", (int) $result["id"], $pass, $result["user_pass"], "user_pass");
+				$limiter->clearPair($name, $ip);
 				session(["ADMIN_ID" => $result["id"]]);
 				session(["name" => $result["user_login"]]);
 				session(["admin_login_info" => md5($ip)]);
@@ -330,52 +334,22 @@ trait AdminLoginActions
 				$data["data"]["display_lang_config"] = $display_config;
 				return json($data);
 			} else {
-				if ($this->recordAdminLoginFailure($name, $ip)) {
-					$data["msg"] = lang("ADMIN_USER_DISABLE");
-					$this->reportFailedLogin((int) $result["id"], $ip, $data["msg"]);
-					return json($data);
-				}
-				$data["msg"] = lang("PASSWORD_NOT_RIGHT");
+				$retry = $limiter->recordFailure($name, $ip);
+				$data["msg"] = "账号或密码错误";
 				$this->reportFailedLogin((int) $result["id"], $ip, $data["msg"]);
-				return json($data);
+				return $retry > 0 ? $this->adminLoginLimited($retry) : json($data);
 			}
 		} else {
-			$this->recordAdminLoginFailure($name, $ip);
-			$data["msg"] = lang("USERNAME_NOT_EXIST");
+			$retry = $limiter->recordFailure($name, $ip);
+			$data["msg"] = "账号或密码错误";
 			$this->reportFailedLogin(0, $ip, $data["msg"]);
-			return json($data);
+			return $retry > 0 ? $this->adminLoginLimited($retry) : json($data);
 		}
 	}
 
-	private function adminLoginBlocked(string $name, string $ip): bool
+	private function adminLoginLimited(int $retry)
 	{
-		$key = "admin_user_login_error_num_" . $name;
-		$disabledKey = "admin_user_disable_login_key_" . $name;
-		$old = ThinkDbBridge::name("blacklist")->where("username", $name)->order("create_time", "asc")->find();
-		if ($old && time() - $old["create_time"] >= 10800) {
-			ThinkDbBridge::name("blacklist")->where("username", $name)->delete();
-			Cache::forget($disabledKey);
-			Cache::forget($key);
-		}
-		return (int) Cache::get($disabledKey, 0) > 0 || (bool) ThinkDbBridge::name("blacklist")
-			->where("ip", sprintf("%u", ip2long($ip)))->where("username", $name)->find();
-	}
-
-	private function recordAdminLoginFailure(string $name, string $ip): bool
-	{
-		$key = "admin_user_login_error_num_" . $name;
-		$count = (int) Cache::get($key, 0);
-		Cache::put($key, $count + 1, $this->expire);
-		if ($count < $this->num) {
-			return false;
-		}
-		if (!ThinkDbBridge::name("blacklist")->where("ip", sprintf("%u", ip2long($ip)))->where("username", $name)->find()) {
-			ThinkDbBridge::name("blacklist")->insert([
-				"ip" => sprintf("%u", ip2long($ip)), "create_time" => $this->request->time(), "type" => 1, "username" => $name,
-			]);
-		}
-		Cache::put("admin_user_disable_login_key_" . $name, 1, $this->disable_login_expire);
-		return true;
+		return json(["status" => 400, "msg" => "尝试次数过多，请稍后重试", "retry_after" => $retry]);
 	}
 	private function verifyLoginCode(string $email): ?string
 	{

@@ -407,44 +407,28 @@ class ClientsModel extends \think\Model
 	}
 	public function pwReset($user, $type)
 	{
-		switch ($type) {
-			case 1:
-				$result = \App\Support\ThinkDbBridge::name("clients")->where("phonenumber", $user["phonenumber"])->find();
-				if ($result["status"] != 1) {
-					return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
-				}
-				if (cmf_compare_password($user["password"], $result["password"])) {
-					return json(["status" => 400, "msg" => lang("新密码不能与原密码一样")]);
-				}
-				if (!empty($result)) {
-					$data = ["update_time" => time(), "password" => cmf_password($user["password"])];
-					\App\Support\ThinkDbBridge::name("clients")->where("phonenumber", $user["phonenumber"])->update($data);
-					tp_cache("resettel" . $user["phonenumber"], null);
-					active_log_final(sprintf($this->lang["User_home_reset_pass"], "手机", $user["phonenumber"]), $result["id"], 0, 0, 2);
-					return json(["status" => 200, "msg" => "修改成功"]);
-				}
-				break;
-			case 2:
-				$result = \App\Support\ThinkDbBridge::name("clients")->where("email", $user["email"])->find();
-				if ($result["status"] != 1) {
-					return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
-				}
-				if (cmf_compare_password($user["password"], $result["password"])) {
-					return json(["status" => 400, "msg" => lang("新密码不能与原密码一样")]);
-				}
-				if (!empty($result)) {
-					$data = ["update_time" => time(), "password" => cmf_password($user["password"])];
-					\App\Support\ThinkDbBridge::name("clients")->where("email", $user["email"])->update($data);
-					tp_cache("resetemail" . $user["email"], null);
-					active_log_final(sprintf($this->lang["User_home_reset_pass"], "邮箱", $user["email"]), $result["id"], 0, 0, 2);
-					return json(["status" => 200, "msg" => "修改成功"]);
-				}
-				break;
-			default:
-				return json(["status" => 200, "msg" => "修改成功"]);
-				break;
-		}
-		return json(["status" => 401, "msg" => "此用户未注册"]);
+        $field = $type === 1 ? 'phonenumber' : 'email';
+        $account = $user[$field];
+        $query = \App\Support\ThinkDbBridge::name('clients')->where($field, $account);
+        if ($type === 1) {
+            $query->where('phone_code', ltrim((string) ($user['phone_code'] ?? '86'), '+') ?: '86');
+        }
+        $client = $query->find();
+        if (!$client) {
+            return json(['status' => 401, 'msg' => '此用户未注册']);
+        }
+        if ((int) $client['status'] !== 1) {
+            return json(['status' => 400, 'msg' => '该帐号已停用/关闭，请联系管理员处理']);
+        }
+        if (cmf_compare_password($user['password'], $client['password'])) {
+            return json(['status' => 400, 'msg' => lang('新密码不能与原密码一样')]);
+        }
+        if (!\App\Services\Logic\ClientPasswordChange::save($client, $user['password'])) {
+            return json(['status' => 400, 'msg' => '密码已变更，请重新申请验证码']);
+        }
+        \App\Support\ThinkDbBridge::name('clients')->where('id', $client['id'])->update(['update_time' => time()]);
+        active_log_final(sprintf($this->lang['User_home_reset_pass'], $type === 1 ? '手机' : '邮箱', $account), $client['id'], 0, 0, 2);
+        return json(['status' => 200, 'msg' => '修改成功']);
 	}
 	public function checkIPRequestTimes($ip)
 	{
