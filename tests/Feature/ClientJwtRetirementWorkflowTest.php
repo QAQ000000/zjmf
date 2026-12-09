@@ -34,7 +34,8 @@ final class ClientJwtRetirementWorkflowTest extends TestCase
         $this->createProductEditTables(['certifi_person', 'certifi_company', 'customfields', 'nav_group', 'nav_group_user']);
         config(['zjmf.jwt_key' => self::OLD_PUBLIC_KEY, 'database.authcode' => 'jwt-retirement-auth']);
         foreach (['allow_login_email' => '1', 'allow_login_phone' => '0', 'captcha_trigger_mode' => 'off',
-            'is_captcha' => '0', 'second_verify_home' => '0', 'second_verify_action_home' => ''] as $setting => $value) {
+            'is_captcha' => '0', 'second_verify_home' => '0', 'second_verify_action_home' => '',
+            'oauth_redirect_allowlist' => self::REDIRECT] as $setting => $value) {
             updateConfiguration($setting, $value);
         }
         DB::table('clients')->where('id', 7)->update(['email' => self::EMAIL, 'password' => cmf_password(self::PASSWORD),

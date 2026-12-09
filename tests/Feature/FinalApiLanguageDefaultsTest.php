@@ -50,6 +50,7 @@ final class FinalApiLanguageDefaultsTest extends TestCase
 
     public function test_valid_redirect_without_automatic_authorization_keeps_the_authentication_boundary(): void
     {
+        updateConfiguration('oauth_redirect_allowlist', 'https://client.example.invalid/callback');
         $this->postJson('/api/oauth/automaticGetAccessToken', [
             'redirect_url' => 'https://client.example.invalid/callback', 'uid' => 7,
         ])->assertOk()->assertJsonPath('status', 400)

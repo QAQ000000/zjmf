@@ -12,6 +12,10 @@ final class AuthenticationPolicy
         'admin_login_ip_limit' => [30, 5, 500],
         'admin_login_window' => [300, 30, 3600],
         'admin_login_cooldown' => [300, 30, 1800],
+        'resource_api_login_pair_limit' => [5, 1, 50],
+        'resource_api_login_ip_limit' => [30, 5, 500],
+        'resource_api_login_window' => [300, 30, 3600],
+        'resource_api_login_cooldown' => [300, 30, 1800],
         'password_reset_code_ttl' => [600, 60, 1800],
         'password_reset_max_attempts' => [5, 1, 10],
     ];

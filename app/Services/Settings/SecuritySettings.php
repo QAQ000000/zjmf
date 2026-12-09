@@ -3,6 +3,7 @@
 namespace App\Services\Settings;
 
 use App\Services\Security\AuthenticationPolicy;
+use App\Services\Security\OAuthRedirectPolicy;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -26,6 +27,7 @@ final class SecuritySettings
         $returndata["pass_strength_list"] = ["none" => "禁用", "alpha_num" => "字母+数字", "catipal_alpha_num" => "大小写字母+数字", "alpha_num_special" => "字母+数字+特殊字符"];
         $strength = configuration("required_pwstrength");
         $returndata["config_value"] = ["required_pwstrength" => isset($returndata["pass_strength_list"][$strength ?? '']) ? $strength : "none"]
+            + ["oauth_redirect_allowlist" => (string) (configuration("oauth_redirect_allowlist") ?? "")]
             + app(AuthenticationPolicy::class)->values();
         return jsonrule(["status" => 200, "data" => $returndata]);
     }
@@ -53,11 +55,21 @@ final class SecuritySettings
             }
             $validator = Validator::make($param, [
                 "required_pwstrength" => ["sometimes", "required", Rule::in(["none", "alpha_num", "catipal_alpha_num", "alpha_num_special"])],
+                "oauth_redirect_allowlist" => ["sometimes", "string", "max:8192", function ($attribute, $value, $fail): void {
+                    try {
+                        app(OAuthRedirectPolicy::class)->normalizeAllowlist($value);
+                    } catch (\InvalidArgumentException $error) {
+                        $fail($error->getMessage());
+                    }
+                }],
             ] + app(AuthenticationPolicy::class)->rules());
             if ($validator->fails()) {
                 return jsonrule(["status" => 400, "msg" => $validator->errors()->first()]);
             }
             $updates = $validator->validated();
+            if (array_key_exists("oauth_redirect_allowlist", $updates)) {
+                $updates["oauth_redirect_allowlist"] = app(OAuthRedirectPolicy::class)->normalizeAllowlist($updates["oauth_redirect_allowlist"]);
+            }
             foreach (array_keys(AuthenticationPolicy::FIELDS) as $key) {
                 if (array_key_exists($key, $updates)) {
                     $updates[$key] = (int) $updates[$key];

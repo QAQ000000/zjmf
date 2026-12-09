@@ -51,7 +51,7 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
             'allow_email_register_code' => '0', 'captcha_trigger_mode' => 'off', 'sale_reg_setting' => '0',
             'shd_allow_email_send_queue' => '1', 'marketing_emails_opt_in' => '0',
             'affiliate_enabled' => '1', 'affiliate_withdraw' => '10', 'affiliate_type' => '1',
-            'affiliate_bates' => '5', 'allow_resource_api' => '1', 'domain' => 'http://localhost',
+            'affiliate_bates' => '5', 'allow_resource_api' => '1', 'domain' => 'http://localhost', 'web_url' => 'http://localhost',
         ] as $key => $value) {
             updateConfiguration($key, $value);
         }
@@ -72,7 +72,7 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
             'register with affiliate referral' => ['/register?aff=7', 'register'],
             'password reset' => ['/pwreset', 'pwreset'],
             'login' => ['/login', 'login'],
-            'login access token' => ['/loginAccessToken?redirect_url=https%3A%2F%2Fexample.test', 'loginaccesstoken'],
+            'login access token' => ['/loginAccessToken?redirect_url=http%3A%2F%2Flocalhost%2Fcallback', 'loginaccesstoken'],
         ];
     }
 
@@ -106,7 +106,8 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
     public function test_registration_without_a_sale_selection_creates_the_client_and_a_valid_login_token(string $mode, bool $code): void
     {
         updateConfiguration('allow_email_register_code', $code ? '1' : '0');
-        $payload = ['password' => 'FixturePassword!23', 'checkPassword' => 'FixturePassword!23', 'username' => 'New test client'];
+        $payload = ['password' => 'FixturePassword!23', 'checkPassword' => 'FixturePassword!23',
+            'password_transport' => 'plain', 'username' => 'New test client'];
         if ($mode === 'email') {
             $payload['email'] = 'registration@example.test';
             if ($code) {

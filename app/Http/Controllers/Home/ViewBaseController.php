@@ -60,7 +60,7 @@ class ViewBaseController extends CommonController
 				$uid = 0;
 				userUnsetCookie();
 			}
-			$nologin = ["page", "login", "logout", "register", "pwreset", "bind", "downloads", "news", "newslist", "newsview", "knowledgebase", "knowledgebaselist", "knowledgebaseview", "loginaccesstoken"];
+			$nologin = ["page", "login", "logout", "register", "pwreset", "bind", "downloads", "news", "newslist", "newsview", "knowledgebase", "knowledgebaselist", "knowledgebaseview", "loginaccesstoken", "loginAccessToken"];
 			if (empty($uid) && !in_array($action, $nologin) && !in_array($controller, ["View", "ViewCart"])) {
 				$this->redirect($this->ViewModel->domain . "/login");
 			}

@@ -40,6 +40,8 @@ async function main() {
         const settings = [
             ['管理员账号与IP失败次数', 'admin_login_pair_limit', 2], ['管理员单IP失败次数', 'admin_login_ip_limit', 5],
             ['登录计数窗口', 'admin_login_window', 30], ['登录限制时长', 'admin_login_cooldown', 30],
+            ['资源池账号与IP失败次数', 'resource_api_login_pair_limit', 2], ['资源池单IP失败次数', 'resource_api_login_ip_limit', 5],
+            ['资源池登录计数窗口', 'resource_api_login_window', 30], ['资源池登录限制时长', 'resource_api_login_cooldown', 30],
             ['重置验证码有效期', 'password_reset_code_ttl', 60], ['重置验证码尝试次数', 'password_reset_max_attempts', 2],
         ];
         for (const [label, , value] of settings) {
@@ -102,6 +104,8 @@ async function main() {
         assert.equal(final.password_matches, true);assert.equal(final.challenge_exists, false);
         assert.equal(Number(final.admin_status), 1);assert.equal(final.legacy_blacklist_rows, 0);
         save('database', final);
+        await visitor.waitForURL(url => url.pathname === '/login');
+        await visitor.waitForLoadState('networkidle');
         await guard.checkpoint(page);await visitorGuard.checkpoint(visitor);await attemptGuard.checkpoint(attemptPage);
         await guard.assertClean();await visitorGuard.assertClean();await attemptGuard.assertClean();app.assertRuntimeClean();
         save('result', {status: 'Pass', phases, real_browser: true, real_php: true, real_mysql: true,

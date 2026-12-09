@@ -10,6 +10,7 @@ use App\Services\Captcha\CaptchaManager;
  */
 class LoginController extends \cmf\controller\HomeBaseController
 {
+	use ResourceApiLoginActions;
 	private function checkRegister($phone, $phone_code)
 	{
 		$clients = \App\Support\ThinkDbBridge::name("clients");
@@ -436,71 +437,6 @@ class LoginController extends \cmf\controller\HomeBaseController
 		}
 		$url = configuration("system_url");
 		$this->redirect($url);
-	}
-	/**
-	 * @title api接口登录、验证
-	 * @description 接口说明:api接口登录、验证
-	 * return
-	 * @author wyh
-	 * @url /zjmf_api_login
-	 * @method post
-	 * @param .name:username type:string require:1 default:1 other: desc:用户名(手机号+区号 或者 邮箱)
-	 * @param .name:password type:string require:1 default:1 other: desc:密码
-	 */
-	public function zjmfApiLogin()
-	{
-		if (!judgeApiIs()) {
-			return jsons(["status" => 400, "msg" => "无法访问"]);
-		}
-		if ($this->request->isPost()) {
-			$validate = new \think\Validate(["username" => "require|length:4,20", "password" => "require"]);
-			$validate->message(["username.require" => "用户不能为空", "username.length" => "用户名4-20位", "password.require" => "密码不能为空"]);
-			$data = $this->request->param();
-			if (!$validate->check($data)) {
-				return jsons(["status" => 400, "msg" => "鉴权失败"]);
-			}
-			$username = trim($data["username"]);
-			$password = trim($data["password"]);
-			$result = $this->checkApiUser($username);
-			if (empty($result)) {
-				return jsons(["status" => 400, "msg" => lang("鉴权失败")]);
-			}
-			$clientsModel = new \app\home\model\ClientsModel();
-			$tmp = $clientsModel->login_get(get_client_ip(0, true));
-			if ($tmp["status"] == 400) {
-				return jsons($tmp);
-			}
-			if ($result["api_open"] != 1) {
-				return jsons(["status" => 400, "msg" => lang("供应商api功能已关闭")]);
-			}
-			if (aesPasswordEncode($password) == $result["api_password"]) {
-				$data = ["lastlogin" => time(), "lastloginip" => get_client_ip(0, true)];
-				\App\Support\ThinkDbBridge::name("clients")->where("id", $result["id"])->update($data);
-				$userinfo["id"] = $result["id"];
-				$userinfo["username"] = $result["username"];
-				$userinfo["is_api"] = 1;
-				active_logs(sprintf($this->lang["User_api_login"], "api鉴权登录", $username, $userinfo["id"]), $userinfo["id"], 1);
-				active_logs(sprintf($this->lang["User_api_login"], "api鉴权登录", $username, $userinfo["id"]), $userinfo["id"], 1, 2);
-				$desc = "客户User ID:{$result["id"]}在" . date("Y-m-d H:i:s") . "调取/zjmf_api_login接口,api鉴权登录";
-				return jsons(["jwt" => createJwt($userinfo), "status" => 200, "msg" => "鉴权成功"]);
-			} else {
-				return jsons(["status" => 400, "msg" => lang("鉴权失败")]);
-			}
-		}
-		return jsons(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
-	}
-	private function checkApiUser($username)
-	{
-		if (strpos($username, "@") !== false) {
-			$exist = \App\Support\ThinkDbBridge::name("clients")->where("email", $username)->find();
-		} else {
-			$exist = \App\Support\ThinkDbBridge::name("clients")->where("phonenumber", $username)->find();
-		}
-		if (empty($exist)) {
-			return [];
-		} else {
-			return $exist;
-		}
 	}
 	/**
 	 * @title 资源池登录供应商

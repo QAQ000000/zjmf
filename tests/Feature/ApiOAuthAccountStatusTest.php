@@ -35,6 +35,7 @@ final class ApiOAuthAccountStatusTest extends TestCase
             ['setting' => 'allow_login_email', 'value' => '1'],
             ['setting' => 'allow_login_phone', 'value' => '0'],
             ['setting' => 'captcha_trigger_mode', 'value' => 'off'],
+            ['setting' => 'oauth_redirect_allowlist', 'value' => self::REDIRECT],
         ]);
         DB::table('clients')->insert([
             'id' => 7, 'username' => 'OAuth fixture', 'email' => self::EMAIL, 'phonenumber' => '13800000000',

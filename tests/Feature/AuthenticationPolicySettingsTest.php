@@ -36,6 +36,7 @@ final class AuthenticationPolicySettingsTest extends TestCase
             ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.config_value.required_pwstrength', 'alpha_num');
         $values = $response->json('data.config_value');
         $this->assertArrayNotHasKey('invalid_logins_banlength', $values);
+        $this->assertSame('', $values['oauth_redirect_allowlist']);
         foreach (AuthenticationPolicy::FIELDS as $key => [$default]) {
             $this->assertSame($default, $values[$key]);
         }
@@ -52,7 +53,7 @@ final class AuthenticationPolicySettingsTest extends TestCase
             ->assertOk()->assertJsonPath('status', 200);
         $this->assertSame(4, $policy->value('password_reset_max_attempts'));
         $values = $this->getJson('/admin/config_general/safe')->assertJsonPath('status', 200)->json('data.config_value');
-        $this->assertSame($payload, $values);
+        $this->assertSame($payload, array_intersect_key($values, $payload));
         $log = DB::table('activity_log')->sole()->description;
         $this->assertStringContainsString('修改安全设置', $log);
         $this->assertStringContainsString('password_reset_max_attempts', $log);
@@ -118,5 +119,37 @@ final class AuthenticationPolicySettingsTest extends TestCase
             updateConfiguration($key, 'not-a-number');
             $this->assertSame($default, app(AuthenticationPolicy::class)->value($key));
         }
+    }
+
+    public function test_callback_allowlist_is_normalized_saved_and_can_be_cleared(): void
+    {
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/config_general/safe', [
+            'oauth_redirect_allowlist' => " HTTPS://PARTNER.EXAMPLE.INVALID:443/callback?keep=1#return \r\nhttps://partner.example.invalid/callback?keep=1#return",
+            'resource_api_login_pair_limit' => 2,
+        ])->assertOk()->assertJsonPath('status', 200);
+        $this->getJson('/admin/config_general/safe')
+            ->assertJsonPath('data.config_value.oauth_redirect_allowlist', 'https://partner.example.invalid/callback?keep=1#return')
+            ->assertJsonPath('data.config_value.resource_api_login_pair_limit', 2);
+        $this->postJson('/admin/config_general/safe', ['oauth_redirect_allowlist' => ''])
+            ->assertJsonPath('status', 200);
+        $this->assertSame('', configuration('oauth_redirect_allowlist'));
+    }
+
+    public static function invalidCallbackLists(): array
+    {
+        return [['javascript:alert(1)'], ['//partner.example.invalid/callback'], ['https://*.example.invalid/callback'],
+            [['https://partner.example.invalid/callback']], [null], [str_repeat('a', 8193)],
+            [implode("\n", array_map(fn ($i) => "https://partner.example.invalid/callback/$i", range(1, 51)))]];
+    }
+
+    #[DataProvider('invalidCallbackLists')]
+    public function test_invalid_callback_list_never_partially_changes_the_policy(mixed $value): void
+    {
+        $before = DB::table('configuration')->pluck('value', 'setting')->all();
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/config_general/safe', [
+            'oauth_redirect_allowlist' => $value, 'resource_api_login_pair_limit' => 2,
+        ])->assertOk()->assertJsonPath('status', 400);
+        $this->assertSame($before, DB::table('configuration')->pluck('value', 'setting')->all());
+        $this->assertSame(0, DB::table('activity_log')->count());
     }
 }

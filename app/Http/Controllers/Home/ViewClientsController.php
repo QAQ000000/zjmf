@@ -8,7 +8,6 @@ use App\Services\Logic\CertificationSubmission;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\HostHeaderUpstream;
-use App\Services\Logic\OAuthAccessTokens;
 use App\Services\Theme\ThemeOutput;
 use App\Services\Theme\ThemeSelection;
 use App\Support\ClientRequestRecord;
@@ -20,6 +19,7 @@ defined("VIEW_TEMPLATE_WEBSITE") || define("VIEW_TEMPLATE_WEBSITE", true);
 defined("VIEW_TEMPLATE_RETURN_ARRAY") || define("VIEW_TEMPLATE_RETURN_ARRAY", true);
 class ViewClientsController extends ViewBaseController
 {
+	use OAuthLoginActions;
 	public function page(\think\Request $request)
 	{
 		return $this->view($request->tpl);
@@ -69,59 +69,6 @@ class ViewClientsController extends ViewBaseController
 		$data["Title"] = get_title_lang("title_login");
 		$data = array_merge($data, $this->data);
 		return $this->view("login", $data);
-	}
-	public function loginAccessToken(\think\Request $request)
-	{
-		$param = $request->param();
-		$redirect_url = $param["redirect_url"] ?? "";
-		if (empty($redirect_url)) {
-			$data["ErrorMsg"] = "redirect_url 未配置！";
-		}
-		$action = isset($param["action"]) ? $param["action"] : "";
-		$Login = controller("Login");
-		if ($request->isPost()) {
-			if ($action == "phone_code") {
-				$result = $Login->mobileLoginVerify();
-			} elseif ($action == "phone") {
-				$result = $Login->phonePassLogin();
-			} else {
-				$result = $Login->emailLogin();
-			}
-			$jwt = $result["jwt"] ?? "";
-			$token = $result["status"] == 200 ? app(OAuthAccessTokens::class)->issueForSession($jwt) : null;
-			if ($token !== null) {
-				userSetCookie($result["jwt"]);
-
-				$res_check = strpos($redirect_url, "?");
-				if ($res_check === false) {
-					$redirect_url .= "?access_token=" . $token;
-				} else {
-					$redirect_url .= "&access_token=" . $token;
-				}
-				header("location: {$redirect_url}");
-				exit;
-			} else {
-				$data["ErrorMsg"] = $result["status"] == 200 ? "登录失效,请重新登录" : $result["msg"];
-			}
-		}
-		$mobileLoginVerifyPage = $Login->mobileLoginVerifyPage();
-		$LoginRegisterIndex = $Login->LoginRegisterIndex();
-		$dataLogin["allow_login_register_sms_global"] = $LoginRegisterIndex["data"]["allow_login_register_sms_global"];
-		$dataLogin["allow_login_email"] = $LoginRegisterIndex["data"]["allow_login_email"];
-		$dataLogin["allow_login_phone"] = $LoginRegisterIndex["data"]["allow_login_phone"];
-		$dataLogin["allow_id"] = $LoginRegisterIndex["data"]["allow_id"];
-		$dataLogin += app(CaptchaManager::class)->flags(CaptchaManager::LOGIN_PURPOSES);
-		$dataLogin["second_verify_action_home_login"] = 0;
-		if ($LoginRegisterIndex["data"]["allow_second_verify"] == 1) {
-			if (in_array("login", $LoginRegisterIndex["data"]["second_verify_action_home"])) {
-				$dataLogin["second_verify_action_home_login"] = 1;
-			}
-		}
-		$data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
-		$data["Login"] = $dataLogin;
-		$data["Title"] = get_title_lang("title_login");
-		$data["redirect_url"] = $redirect_url;
-		return $this->view("loginaccesstoken", $data);
 	}
 	public function register(\think\Request $request)
 	{

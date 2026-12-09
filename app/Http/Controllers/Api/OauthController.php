@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Services\Captcha\CaptchaManager;
 use App\Services\Logic\OAuthAccessTokens;
+use App\Services\Security\OAuthRedirectPolicy;
 use app\home\model\ClientsModel;
 use think\facade\Cache;
 
@@ -67,6 +68,10 @@ class OauthController
 		if (empty($redirect_url)) {
 			return json(["status" => 400, "msg" => "回调地址redirect_url 不能为空！", "data" => []]);
 		}
+		$redirectPolicy = app(OAuthRedirectPolicy::class);
+		if (($redirect = $redirectPolicy->allowed($redirect_url)) === null) {
+			return json(["status" => 400, "msg" => "回调地址不被允许", "data" => []]);
+		}
 		$action = isset($param["action"]) ? $param["action"] : "";
 		$Login = new \App\Http\Controllers\Home\LoginController();
 		if ($action == "phone_code") {
@@ -87,12 +92,7 @@ class OauthController
 			}
 			userSetCookie($jwt);
 
-			$res_check = strpos($redirect_url, "?");
-			if ($res_check === false) {
-				$redirect_url .= "?access_token=" . $token;
-			} else {
-				$redirect_url .= "&access_token=" . $token;
-			}
+			$redirect_url = $redirectPolicy->withAccessToken($redirect, $token);
 			return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["redirect_url" => $redirect_url]]);
 		}
 		return json(["status" => $result["status"], "msg" => $result["msg"], "data" => []] + array_intersect_key($result, ["require_captcha" => true]));
@@ -109,6 +109,10 @@ class OauthController
 		if (empty($redirect_url)) {
 			return json(["status" => 400, "msg" => "回调地址redirect_url 不能为空！", "data" => []]);
 		}
+		$redirectPolicy = app(OAuthRedirectPolicy::class);
+		if (($redirect = $redirectPolicy->allowed($redirect_url)) === null) {
+			return json(["status" => 400, "msg" => "回调地址不被允许", "data" => []]);
+		}
 		$jwt = userGetCookie();
 		$client = $this->tokens->activeSessionClient($jwt);
 		$challenge = $client === null ? null : Cache::get($this->authorizeTokenCacheKey($jwt));
@@ -120,12 +124,7 @@ class OauthController
 			return json(["status" => 400, "msg" => "自动授权Authorize Json Web Token 错误！", "data" => []]);
 		}
 		$token = md5($jwt);
-		$res_check = strpos($redirect_url, "?");
-		if ($res_check === false) {
-			$redirect_url .= "?access_token=" . $token;
-		} else {
-			$redirect_url .= "&access_token=" . $token;
-		}
+		$redirect_url = $redirectPolicy->withAccessToken($redirect, $token);
 		$this->tokens->storeAccessToken($token, $client, true);
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["redirect_url" => $redirect_url]]);
 	}

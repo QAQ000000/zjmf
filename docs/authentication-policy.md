@@ -8,6 +8,10 @@
 | 管理员单 IP 失败次数 | 30 | 5–500 |
 | 登录计数窗口 | 300 秒 | 30–3600 秒 |
 | 登录限制时长 | 300 秒 | 30–1800 秒 |
+| 资源池账号与 IP 失败次数 | 5 | 1–50 |
+| 资源池单 IP 失败次数 | 30 | 5–500 |
+| 资源池登录计数窗口 | 300 秒 | 30–3600 秒 |
+| 资源池登录限制时长 | 300 秒 | 30–1800 秒 |
 | 重置验证码有效期 | 600 秒 | 60–1800 秒 |
 | 重置验证码尝试次数 | 5 | 1–10 |
 
@@ -29,12 +33,29 @@ Home 邮箱／手机与 OpenAPI 邮箱／手机共用 `PasswordResetChallenges`�
 
 现有未过期的标量验证码兼容有限次数校验，保留原缓存到期时间。关闭图形验证码不关闭这些约束。改密复用 `ClientPasswordChange`，保留账户状态检查、密码校验和原有授权失效机制。
 
+## OAuth 回调白名单
+
+`oauth_redirect_allowlist` 在同一安全页面配置，一行一个完整的 HTTP／HTTPS 回调地址，最多 50 条、8192 字节。留空仍仅允许规范站点同源地址，不提供关闭校验开关。本站来源优先取 `web_url`，未配置时取 `app.url`，不从请求 Host 推导。
+
+站外地址按规范化后的完整 URL 精确匹配，包括路径、查询和 fragment；不支持通配符、域名后缀或自动放行子域。拒绝用户信息、协议相对地址、控制字符和反斜杠等歧义形式。复用现有 Guzzle URI 组件，附加令牌时保留其余查询与 fragment，并替换已有 `access_token`。
+
+API 登录授权、自动授权及 `/loginaccesstoken` 网页授权共用规则，在密码验证和令牌签发前拒绝无效回调。API 返回业务 400，网页返回 HTTP 400；合法网页授权保留 302 跳转。
+
+原有站外回调需要在升级时登记到白名单；未登记的站外授权会被拒绝。第三方 OAuth 登录驱动自己的回调协议不在本次变更范围。
+
+## 资源池 API 登录
+
+`/zjmf_api_login` 原来只读取旧客户限流状态，未在错误口令时累计失败。现使用独立的 IP＋账号及单 IP 计数，未知账号、关闭 API 的账号和错误口令均计入失败；成功仅清当前组合，保留来源总失败数。资源池功能关闭时不消费该预算。
+
+限流参数由上表四项控制，达到阈值返回业务 400 和 `retry_after`，不阻塞等待。保留 API 开关、凭据格式、JWT 的 `is_api`、日志、手机号及邮箱调用方式，不增加交互验证码，也不修改客户普通登录的旧限流。
+
 ## 验证及部署
 
 ```bash
 APP_PHP=/www/server/php/84/bin/php bash scripts/test-mysql57.sh \
   tests/Feature/AuthenticationPolicySettingsTest.php \
   tests/Feature/AdminLoginRateLimitTest.php tests/Feature/AdminLoginMenuCompatibilityTest.php \
+  tests/Feature/OAuthRedirectPolicyTest.php tests/Feature/ResourceApiLoginRateLimitTest.php \
   --fail-on-warning --fail-on-deprecation --fail-on-skipped --fail-on-risky
 ```
 
@@ -42,10 +63,18 @@ APP_PHP=/www/server/php/84/bin/php bash scripts/test-mysql57.sh \
 
 ```bash
 APP_PHP=/www/server/php/84/bin/php node tests/E2E/authentication-policy-browser.cjs \
-  --candidate output/admin-auth-policy-candidate-fixed-20261209 \
+  --candidate output/admin-auth-phase2-candidate-20261209 \
   --output output/playwright/auth-policy-acceptance
+
+APP_PHP=/www/server/php/84/bin/php node tests/E2E/oauth-callback-browser.cjs \
+  --candidate output/admin-auth-phase2-candidate-20261209 \
+  --output output/playwright/oauth-callback-acceptance
 ```
 
 2026-12-09 本批验收：安全设置专项 35 项通过；后台登录／菜单 29 项、通知兼容 24 项、重置及密码／验证码回归 44 项通过，均使用隔离 MySQL 5.7。前端 198 项通过，真实浏览器完成配置保存回读、来源限流、已有管理会话访问、验证码耗尽及重发后改密，终验核对密码、验证码清理与管理员状态。未运行全项目 PHP 套件；失败运行与最终通过记录分别保留在 `output/playwright/auth-policy-20261209-*`。
 
-本批不修改客户普通登录、OAuth 直接授权或资源池 API 的限流策略，也不改变商品导出与 OAuth 回调地址契约。无数据库结构迁移、无密钥轮换、无需清空缓存；发布时需同步 PHP 与后台构建产物，并重启常驻进程使新代码生效。多节点必须共用支持原子锁的缓存。
+2026-12-10 第二批验收：MySQL 5.7 安全设置 63 项／1232 断言、OAuth 回调 26 项／364 断言、资源池限流 12 项／206 断言通过，严格门禁无告警或跳过。相邻四类共 48 项用例经夹具适配通过，其中首跑 3 项旧注册夹具未声明明文协议，补齐协议后逐项复测通过，原失败记录保留。前端 199 项全过。
+
+两条真实 PHP＋MySQL 浏览器闭环均通过：`auth-phase2-policy-20261209-final` 验证十项数值配置及原认证流程；`auth-phase2-oauth-20261209-third` 验证白名单保存、非法回调无认证副作用、实际网页授权及两类 API 授权。终验浏览器／PHP 零异常，隔离库已清理。首轮发现的授权动作名大小写拦截及 QRuser `Oauth` 缺省渲染 500 已修复；原失败运行保留在相邻 `output/playwright/auth-phase2-*` 目录。重置成功的原自动跳转也纳入等待与断言，避免在导航中执行监测导致假失败。全项目 PHP 套件未运行。
+
+客户普通登录和 OAuth 直接口令授权的旧限流留待后续批次；本轮不调整商品公开规则与 CORS 策略。无数据库结构迁移、无密钥轮换、无需清空缓存；发布时需同步 PHP 与后台构建产物，并重启常驻进程使新代码生效。多节点必须共用支持原子锁的缓存。

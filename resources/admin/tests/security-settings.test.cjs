@@ -12,7 +12,10 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const defaults = {
     required_pwstrength: 'alpha_num', admin_login_pair_limit: 5, admin_login_ip_limit: 30,
     admin_login_window: 300, admin_login_cooldown: 300,
+    resource_api_login_pair_limit: 5, resource_api_login_ip_limit: 30,
+    resource_api_login_window: 300, resource_api_login_cooldown: 300,
     password_reset_code_ttl: 600, password_reset_max_attempts: 5,
+    oauth_redirect_allowlist: '',
 };
 const success = (config = {}) => ({data: {status: 200, data: {
     config_value: {...defaults, ...config}, pass_strength_list: {none: '不限', alpha_num: '字母数字'},
@@ -27,7 +30,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 function fixture(get = async () => success(), post = async () => ({data: {status: 200, msg: '已保存'}})) {
     const requests = [], messages = [], clears = [];
     const factory = vm.runInNewContext('(' + descriptor.script.content.replace('export default ', '') + ')', {
-        __adminRender0() {}, __adminStaticRenderFns0: [],
+        __adminRender0() {}, __adminStaticRenderFns0: [], URL,
     });
     const modules = {'2877': {a: component => ({exports: component})}, a494: {
         m: get, y: payload => {requests.push(plain(payload)); return post(payload);},
@@ -73,7 +76,7 @@ function inputs(vue) {
     });
 }
 
-test('compiled settings form exposes six bounded policies and submits rendered input changes only', async () => {
+test('compiled settings form exposes ten bounded policies and submits rendered input changes only', async () => {
     assert.deepEqual(compile(descriptor.template.content).errors, []);
     assert.doesNotMatch(descriptor.template.content, /invalid_logins_banlength|_tips/);
     const {renderPage, requests, messages} = fixture(async () => success({
@@ -85,7 +88,7 @@ test('compiled settings form exposes six bounded policies and submits rendered i
     assert.equal(save.data.attrs.disabled, true, 'defaults cannot be saved before the first successful read');
     await vue.getData();
     const fields = inputs(vue);
-    assert.equal(fields.length, 6);
+    assert.equal(fields.length, 10);
     fields.forEach((input, index) => {
         assert.equal(input.data.attrs.min, vue.policyFields[index].min);
         assert.equal(input.data.attrs.max, vue.policyFields[index].max);
@@ -117,12 +120,12 @@ test('all numeric policies reject blanks, non-finite, fractional and out-of-rang
         }
         page.generalSafeFormData[field.key] = defaults[field.key];
     }
-    assert.equal(requests.length, 12);
+    assert.equal(requests.length, 20);
     page.generalSafeFormData.required_pwstrength = '';
     assert.equal(await page.submitForm(), false);
     page.generalSafeFormData.required_pwstrength = 'unknown';
     assert.equal(await page.submitForm(), false);
-    assert.equal(requests.length, 12);
+    assert.equal(requests.length, 20);
 });
 
 test('save is whitelisted even if unexpected response fields are added to the local form', async () => {
@@ -239,4 +242,28 @@ test('stale and destroyed reads cannot overwrite the latest form or show stale e
     assert.equal(await destroyedRead, false);
     assert.equal(page.generalSafeFormData.admin_login_pair_limit, 9);
     assert.deepEqual(messages, []);
+});
+
+test('rendered callback textarea saves only its value and rejects invalid address lists', async () => {
+    const {renderPage, requests} = fixture();
+    const vue = renderPage();
+    await vue.getData();
+    const textarea = findNode([vue._render()], node => node.tag === 'el-input' && node.data?.attrs.type === 'textarea');
+    assert.equal(textarea.data.attrs.maxlength, 8192);
+    assert.equal(textarea.data.attrs.disabled, false);
+    const allowlist = 'https://partner.example.invalid/callback?keep=1#return\nhttps://second.example.invalid/oauth';
+    textarea.data.model.callback(allowlist);
+    assert.equal(await vue.submitForm(), true);
+    assert.equal(requests.at(-1).oauth_redirect_allowlist, allowlist);
+    const list = Array.from({length: 51}, (_, i) => 'https://partner.example.invalid/callback/' + i).join('\n');
+    for (const value of ['javascript:alert(1)', '//partner.example.invalid/callback',
+        'https://user:pass@partner.example.invalid/callback', 'https://*.example.invalid/callback', list, null, 'x'.repeat(8193)]) {
+        vue.generalSafeFormData.oauth_redirect_allowlist = value;
+        assert.equal(await vue.submitForm(), false);
+    }
+    assert.equal(requests.length, 1);
+    vue.generalSafeFormData.oauth_redirect_allowlist = '';
+    assert.equal(await vue.submitForm(), true);
+    assert.equal(requests.at(-1).oauth_redirect_allowlist, '');
+    vue.$destroy();
 });

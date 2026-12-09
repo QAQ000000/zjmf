@@ -12,6 +12,9 @@
           <el-input-number :key="field.key + ':' + (loading || saving)" size="small" :controls="false" :min="field.min" :max="field.max" :disabled="loading || saving" v-model="generalSafeFormData[field.key]"></el-input-number>
           <span v-if="field.unit">{{ field.unit }}</span>
         </el-form-item>
+        <el-form-item label="OAuth 回调白名单" prop="oauth_redirect_allowlist">
+          <el-input type="textarea" :rows="3" :maxlength="8192" placeholder="每行一个完整回调地址" :disabled="loading || saving" v-model="generalSafeFormData.oauth_redirect_allowlist"></el-input>
+        </el-form-item>
         <el-form-item>
           <el-button size="small" type="primary" :loading="saving" :disabled="loading || !formReady" @click="submitForm">{{ $lang.save_the_changes }}</el-button>
           <el-button size="small" :disabled="loading || saving" @click="resetForm">{{ $lang.cancel_changes }}</el-button>
@@ -38,14 +41,33 @@ export default function (e, t, n) {
       {key: "admin_login_ip_limit", label: "管理员单IP失败次数", min: 5, max: 500, value: 30},
       {key: "admin_login_window", label: "登录计数窗口", min: 30, max: 3600, value: 300, unit: "秒"},
       {key: "admin_login_cooldown", label: "登录限制时长", min: 30, max: 1800, value: 300, unit: "秒"},
+      {key: "resource_api_login_pair_limit", label: "资源池账号与IP失败次数", min: 1, max: 50, value: 5},
+      {key: "resource_api_login_ip_limit", label: "资源池单IP失败次数", min: 5, max: 500, value: 30},
+      {key: "resource_api_login_window", label: "资源池登录计数窗口", min: 30, max: 3600, value: 300, unit: "秒"},
+      {key: "resource_api_login_cooldown", label: "资源池登录限制时长", min: 30, max: 1800, value: 300, unit: "秒"},
       {key: "password_reset_code_ttl", label: "重置验证码有效期", min: 60, max: 1800, value: 600, unit: "秒"},
       {key: "password_reset_max_attempts", label: "重置验证码尝试次数", min: 1, max: 10, value: 5}
     ],
     validPolicyValue = (value, field) => Number.isInteger(value) && value >= field.min && value <= field.max,
+    validAllowlist = value => {
+      if (typeof value !== "string" || value.length > 8192) return false;
+      const lines = value.split(/\r\n|\r|\n/).map(line => line.trim()).filter(Boolean);
+      return lines.length <= 50 && lines.every(line => {
+        try {
+          const url = new URL(line);
+          return /^https?:\/\//i.test(line) && ["http:", "https:"].includes(url.protocol) &&
+            !url.username && !url.password && !/[\s\\*\u0000-\u001f\u007f]/.test(line);
+        } catch (_) { return false; }
+      });
+    },
     i = {
       data: function () {
-        const values = {required_pwstrength: ""};
-        const rules = {required_pwstrength: [{required: true, message: "请选择密码强度", trigger: "change"}]};
+        const values = {required_pwstrength: "", oauth_redirect_allowlist: ""};
+        const rules = {
+          required_pwstrength: [{required: true, message: "请选择密码强度", trigger: "change"}],
+          oauth_redirect_allowlist: [{validator: (rule, value, callback) => callback(validAllowlist(value) ? undefined :
+            new Error("请输入有效的回调地址，每行一个，最多50条")), trigger: "blur"}]
+        };
         policyFields.forEach(field => {
           values[field.key] = field.value;
           rules[field.key] = [{
@@ -75,7 +97,7 @@ export default function (e, t, n) {
             if (response.status !== 200) throw new Error(response.msg || "加载失败");
             const {config_value: config, pass_strength_list: strengths} = response.data;
             const options = Object.entries(strengths).map(([value, label]) => ({value, label}));
-            const values = {required_pwstrength: config.required_pwstrength};
+            const values = {required_pwstrength: config.required_pwstrength, oauth_redirect_allowlist: config.oauth_redirect_allowlist ?? ""};
             policyFields.forEach(field => {
               const value = config[field.key];
               values[field.key] = typeof value === "number" || (typeof value === "string" && value.trim() !== "") ? Number(value) : undefined;
@@ -101,8 +123,9 @@ export default function (e, t, n) {
             const valid = await new Promise(resolve => this.$refs.generalSafeForm.validate(resolve));
             if (!valid) return false;
             const values = this.generalSafeFormData;
-            const payload = {required_pwstrength: values.required_pwstrength};
+            const payload = {required_pwstrength: values.required_pwstrength, oauth_redirect_allowlist: values.oauth_redirect_allowlist};
             if (!this.required_pwstrengthOptions.some(option => option.value === payload.required_pwstrength) ||
+                !validAllowlist(payload.oauth_redirect_allowlist) ||
                 !policyFields.every(field => validPolicyValue(values[field.key], field))) return false;
             policyFields.forEach(field => {payload[field.key] = values[field.key];});
             const response = (await Object(u["y"])(payload)).data;
