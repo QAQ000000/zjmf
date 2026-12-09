@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use Illuminate\Encryption\Encrypter;
+use RuntimeException;
+
 /**
  * Short-lived signature for the /dcim/download link.
  *
@@ -55,14 +58,22 @@ final class DcimDownloadToken
      */
     private static function key(): string
     {
-        $key = (string) config('app.key');
-        if ($key === '') {
-            $key = (string) config('zjmf.jwt_key');
+        $appKey = config('app.key');
+        $useAppKey = $appKey !== null && $appKey !== '';
+        $key = $useAppKey ? $appKey : config('zjmf.jwt_key');
+        if (!is_string($key) || trim($key) === '') {
+            throw new RuntimeException('Download signing requires a valid site-specific key.');
         }
         if (str_starts_with($key, 'base64:')) {
-            $key = (string) base64_decode(substr($key, 7), true);
+            $key = base64_decode(substr($key, 7), true);
+        }
+        $retired = 'op8FhjzGHRUaPsOXLdu24CmD90EJ3l';
+        if (!is_string($key) || trim($key) === ''
+            || in_array($key, [$retired, str_pad($retired, 32, '0'), 'zjmf-local-download-signing'], true)
+            || ($useAppKey && !Encrypter::supported($key, config('app.cipher', 'AES-256-CBC')))) {
+            throw new RuntimeException('Download signing requires a valid site-specific key.');
         }
 
-        return $key !== '' ? $key : 'zjmf-local-download-signing';
+        return $key;
     }
 }
