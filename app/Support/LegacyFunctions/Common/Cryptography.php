@@ -111,9 +111,14 @@ function password_decrypt($password)
         && !in_array(\App\Services\Theme\ThemeSelection::clientareaTemplateTheme($use, 'login'), $allow, true)) {
         return $password;
     }
-    $key = config("zjmf.aes.key");
-    $iv = config("zjmf.aes.iv");
     $encrypted = base64_decode($password);
-    $plainText = openssl_decrypt($encrypted, "AES-128-CBC", $key, OPENSSL_RAW_DATA, $iv);
-    return $plainText;
+    $plainText = openssl_decrypt($encrypted, "AES-128-CBC", config("zjmf.aes.key"), OPENSSL_RAW_DATA, config("zjmf.aes.iv"));
+    if ($plainText !== false) {
+        return $plainText;
+    }
+    // A site that upgraded the theme scripts before its .env carried the new AES pair
+    // sends payloads the configured key cannot read. Trying the historical default once
+    // lets those sites log in again without touching their configuration; anything the
+    // configured key already decrypts is unaffected.
+    return openssl_decrypt($encrypted, "AES-128-CBC", "BibrIyAiQ8kd1EsK", OPENSSL_RAW_DATA, "cd4b8b5f1c4305f1");
 }
