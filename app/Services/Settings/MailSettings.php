@@ -74,7 +74,17 @@ final class MailSettings
     {
         if ($this->context->request->isPost()) {
             $param = $this->context->request->param();
-            if (!$this->context->validation->scene("email")->check($param)) {
+            $inputPassword = $param["password"] ?? '';
+            if (!is_string($inputPassword) && !is_int($inputPassword) && !is_float($inputPassword)) {
+                return jsonrule(["status" => 400, "msg" => "SMTP 密码格式错误"]);
+            }
+            $password = (string) configuration("email_password");
+            $keepPassword = $password !== '' && is_string($inputPassword) && trim($inputPassword) === '';
+            $validation = $this->context->validation->scene("email");
+            if ($keepPassword) {
+                $validation->remove("password", "require");
+            }
+            if (!$validation->check($param)) {
                 return jsonrule(["status" => 400, "msg" => $this->context->validation->getError()]);
             }
             updateConfiguration("shd_allow_email_send", intval($param["shd_allow_email_send"]));
@@ -106,11 +116,11 @@ final class MailSettings
                 $dec .= "SMTP 用户名" . $company_name . "改为" . $param["username"];
             }
             updateConfiguration("email_username", $param["username"]);
-            $company_name = configuration("email_password");
-            if ($company_name != $param["password"]) {
-                $dec .= "SMTP 密码" . aesPasswordDecode($company_name) . "改为" . $param["password"];
+            if (!$keepPassword && aesPasswordDecode($password) !== $param["password"]) {
+                $dec .= "SMTP 密码已修改";
+                $password = aesPasswordEncode($param["password"]);
+                updateConfiguration("email_password", $password);
             }
-            updateConfiguration("email_password", aesPasswordEncode($param["password"]));
             $company_name = configuration("email_smtpsecure");
             if ($company_name != $param["smtpsecure"]) {
                 $dec .= "SMTP SSL类型" . $company_name . "改为" . $param["smtpsecure"];
@@ -141,7 +151,7 @@ final class MailSettings
             Cache::forever("email_port", $param["port"]);
             Cache::forever("email_host", $param["host"]);
             Cache::forever("email_username", $param["username"]);
-            Cache::forever("email_password", aesPasswordEncode($param["password"]));
+            Cache::forever("email_password", $password);
             Cache::forever("email_smtpsecure", isset($param["smtpsecure"]) ? $param["smtpsecure"] : "ssl");
             Cache::forever("email_fromname", $param["fromname"]);
             Cache::forever("email_systememail", $param["systememail"]);
