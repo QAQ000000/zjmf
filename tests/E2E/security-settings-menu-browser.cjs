@@ -13,7 +13,7 @@ function trail(rows, url, prefix = []) {
 }
 (async () => {
   const output = path.resolve('output/playwright/security-settings-menu-' + Date.now()); fs.mkdirSync(output, {recursive: true});
-  const app = await createApplication({candidate: path.resolve('public/admin'), output, frontend: true}); let browser;
+  const app = await createApplication({candidate: process.env.AUTH_E2E_CANDIDATE || path.resolve('public/admin'), output, frontend: true}); let browser;
   try {
     browser = await chromium.launch(); const context = await browser.newContext({viewport:{width:1440,height:1000}});
     const guard = observe(context, app.url); await guard.install();
@@ -42,6 +42,10 @@ function trail(rows, url, prefix = []) {
     for (const label of ['客户邮箱验证码登录','客户 Passkey 登录','管理员邮箱验证码登录','管理员 Passkey 登录']) {
       await page.getByText(label,{exact:true}).waitFor();
     }
+    await page.goto(app.url + '/admin/#/general-settings/general');
+    await page.getByTestId('login-security-settings').click();
+    await page.waitForURL(u => u.hash === '#/general-settings/safe');
+    for (const label of ['客户邮箱验证码登录','客户 Passkey 登录','管理员邮箱验证码登录','管理员 Passkey 登录']) await page.getByText(label,{exact:true}).waitFor();
     await page.getByText('客户邮箱验证码登录',{exact:true}).scrollIntoViewIfNeeded();
     await page.screenshot({path:path.join(output,'security-settings-menu.png'),fullPage:true});
     await guard.checkpoint(page); await guard.assertClean(); app.assertRuntimeClean();

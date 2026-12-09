@@ -132,3 +132,8 @@ test('all settings API copies keep their active request contracts without debug 
         }
     }
 });
+
+ test('general settings exposes the login method settings from its main page', () => {
+    assert.match(general.template.content, /data-testid="login-security-settings"/);
+    assert.match(general.template.content, /\$router\.push\('\/general-settings\/safe'\)/);
+ });

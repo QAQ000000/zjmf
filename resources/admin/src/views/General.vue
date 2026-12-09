@@ -1,5 +1,6 @@
 <template>
 <div class="general">
+  <el-button type="text" data-testid="login-security-settings" @click="$router.push('/general-settings/safe')">登录方式设置</el-button>
   <el-tabs @tab-click="handleClick" v-model="activeName">
     <el-tab-pane :label="$lang.basic_information" name="1">
       <el-form ref="baseInfoForm" :model="baseInfoForm" :rules="baseInfoFormRules" :label-width="labelWidth" label-position="top">
