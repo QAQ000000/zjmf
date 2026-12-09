@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\DB;
 
 trait HostCreation
 {
+	public bool $pendingResourceRetry = false;
+
 	/**
 	 * 作者: huanghao
 	 * 时间: 2019-12-13
@@ -19,8 +21,13 @@ trait HostCreation
 	public function create($id, $ip = "")
 	{
 		if (configuration("shd_allow_auto_create_queue")) {
-			\app\queue\job\AutoCreate::push(["hid" => $id, "ip" => $ip]);
-			return ["status" => 200, "msg" => lang("MODULE_CREATE_SUCCESS")];
+			$data = ["hid" => $id, "ip" => $ip];
+			if ($this->pendingResourceRetry) {
+				$data["pending_resource_retry"] = true;
+			}
+			\app\queue\job\AutoCreate::push($data);
+			return ["status" => 200, "msg" => lang("MODULE_CREATE_SUCCESS")]
+				+ ($this->pendingResourceRetry ? ["queued" => true] : []);
 		}
 		return $this->createFinal($id, $ip);
 	}
@@ -36,9 +43,15 @@ trait HostCreation
 		try {
 			$host = (array) DB::table("host as a")->select("a.orderid", "b.server_group", "a.id", "a.uid", "a.productid", "a.domainstatus", "a.regdate", "a.dcimid", "b.welcome_email", "b.type", "c.email", "a.billingcycle", "b.pay_type", "b.name", "a.nextduedate", "a.billingcycle", "a.dedicatedip", "a.domain", "a.username", "a.password", "a.os", "a.assignedips", "a.create_time", "a.stream_info", "b.api_type", "b.zjmf_api_id", "b.upstream_pid", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 			if (!$host) {
-				return ["status" => 406, "msg" => lang("ID_ERROR")];
+				return $this->pendingResourceRetry
+					? ["status" => 200, "msg" => "实例已删除，跳过重试", "skipped" => true]
+					: ["status" => 406, "msg" => lang("ID_ERROR")];
 			}
 			$host = HostUpstreamBinding::apply($host);
+			if ($this->pendingResourceRetry && ($host["domainstatus"] !== "Pending" || (int) $host["dcimid"] !== 0
+				|| $host["api_type"] !== "resource" || !HostUpstreamBinding::resourceMatchesProduct($host))) {
+				return ["status" => 200, "msg" => "实例绑定或状态已变更，跳过重试", "skipped" => true];
+			}
 			if (!DcimCreationAllocation::tracks($host) && DcimCreationAllocation::hasPending((int) $id)) {
 				return DcimCreationAllocation::conflict();
 			}

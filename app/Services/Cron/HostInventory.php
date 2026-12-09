@@ -112,5 +112,21 @@ final class HostInventory
 				CronEffects::pushHostInfo($host["id"]);
 			}
 		}
+		$batch = [];
+		foreach ($hosts as $host) {
+			if (!empty($host["dcimid"])) {
+				continue;
+			}
+			$batch[] = ["url" => "async_create", "data" => [
+				"hid" => $host["id"], "is_admin" => false, "ip" => "", "pending_resource_retry" => true,
+			]];
+			if (count($batch) === CandidateSnapshot::BATCH_SIZE) {
+				CronEffects::asyncCurlMulti($batch);
+				$batch = [];
+			}
+		}
+		if ($batch) {
+			CronEffects::asyncCurlMulti($batch);
+		}
 	}
 }

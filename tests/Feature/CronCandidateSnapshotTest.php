@@ -154,7 +154,6 @@ final class CronCandidateSnapshotTest extends CronCandidateTestCase
         DB::table('host')->where('id', 1)->update(['dcimid' => 1]);
         $this->resetEffects();
         Effects::$functional = true;
-        Effects::$authorized = true;
         Effects::$onResource = function (): array {
             $this->hostRow(999, 'Pending');
             DB::table('host')->where('id', 520)->update(['dcimid' => 520]);
@@ -173,11 +172,12 @@ final class CronCandidateSnapshotTest extends CronCandidateTestCase
         foreach (Effects::$async as $batch) {
             foreach ($batch as $job) {
                 $ids[] = $job['data']['hid'];
+                $this->assertTrue($job['data']['pending_resource_retry']);
             }
         }
         $this->assertSame(range(2, 520), $ids);
         $this->assertSame([256, 256, 7], array_map('count', Effects::$async));
-        $this->assertSame('synthetic.invalid', app('cron.candidate.request')->queue_domain);
+        $this->assertFalse(property_exists(app('cron.candidate.request'), 'queue_domain'));
     }
 
     public function test_snapshot_crosses_batch_boundary_without_rechecking_candidates(): void
@@ -193,6 +193,29 @@ final class CronCandidateSnapshotTest extends CronCandidateTestCase
         };
         (new HostRestrictions($this->context()))->unCertifi(['certifi_is_stop' => 1, 'certifi_stop_day' => 1, 'certifi_open' => 1]);
         $this->assertSame(520, Effects::$counts['certification_checks']);
+    }
+
+    public static function retrySizes(): array
+    {
+        return [[1000], [10000], [50000]];
+    }
+
+    #[DataProvider('retrySizes')]
+    public function test_zero_id_retry_batches_keep_bounded_memory(int $size): void
+    {
+        $this->populateFixture($size, 'uncertified');
+        DB::table('host')->update(['domainstatus' => 'Pending', 'dcimid' => 0]);
+        $this->resetEffects();
+        Effects::$countOnlyAsync = true;
+        gc_collect_cycles();
+        $baseline = memory_get_usage(false);
+        memory_reset_peak_usage();
+
+        (new HostInventory($this->context()))->hostInfo();
+
+        $this->assertSame($size, Effects::$asyncRows);
+        $this->assertLessThanOrEqual(CandidateSnapshot::BATCH_SIZE, Effects::$maxAsyncBatch);
+        $this->assertLessThanOrEqual(16 * 1048576, memory_get_peak_usage(false) - $baseline);
     }
 
     public function test_claim_status_changes_and_late_queue_insertions_across_batches(): void

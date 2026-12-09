@@ -20,7 +20,11 @@ class AutoCreate extends \app\queue\common\JobCommon
 		parent::handle($data);
 		$host_logic = app(\App\Services\Logic\Host::class);
 		$host_logic->is_admin = !empty($data["is_admin"]);
+		$host_logic->pendingResourceRetry = !empty($data["pending_resource_retry"]);
 		$result = $host_logic->createFinal($data["hid"], $data["ip"]);
+		if (!empty($result["skipped"])) {
+			return true;
+		}
 		if (($result["retryable"] ?? false) === true) {
 			throw new \RuntimeException($result["msg"]);
 		}
