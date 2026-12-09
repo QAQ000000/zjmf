@@ -187,14 +187,6 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
         }
     }
 
-    public function test_empty_deployment_key_keeps_legacy_key_as_fallback(): void
-    {
-        config(['zjmf.jwt_key' => '']);
-        $jwt = createJwt(['id' => 17, 'username' => 'Synthetic legacy login client']);
-        $decoded = JWT::decode($jwt, new Key(str_pad(self::LEGACY_JWT_KEY, 32, '0'), 'HS256'));
-        $this->assertSame(17, $decoded->userinfo->id);
-    }
-
     public function test_default_loaded_aes_configuration_matches_the_real_browser_scripts(): void
     {
         // Do not inject a test-only app.aes value: that masked the migration bug.

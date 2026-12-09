@@ -39,7 +39,9 @@ cd /www/wwwroot/mf/zjmf-laravel13
 /www/server/php/84/bin/php artisan key:generate --force
 ```
 
-JWT 签发与验签均读取 `ZJMF_JWT_KEY`。切换签名密钥后，客户端需重新登录。沿用原密钥时，升级前签发的旧令牌在主账号改密前也需重新登录。
+JWT 签发、验签和 OAuth 密码指纹共用 `ClientJwt` 选钥：保留自定义 `ZJMF_JWT_KEY`；未设置或仍为旧模板公开默认值时，改用现有 `APP_KEY`。即使旧配置缓存仍包含公开默认值，运行时也会退役它。缺少有效站点密钥时拒绝令牌操作，不再回退遗留 `jwtkey` 或全零补位值。不要为此次 JWT 修复重新生成 `APP_KEY`。
+
+从旧公开默认值切换后，旧客户端 JWT 与 OAuth AccessToken/浏览器授权失效，需要重新登录或重新授权；有效自定义密钥的签名字节保持原样。部署时各节点统一切换代码，以 Web 用户重新生成配置缓存并重启常驻 Worker；保留现有 Redis 会话、令牌登记、业务锁与队列，不执行 `cache:clear` 或 Redis flush。选钥仅在令牌操作时检查，不阻止无 `.env` 的 Composer 安装。验收与回退边界见 [JWT 公开默认密钥退役](jwt-public-key-retirement.md)。
 
 后台“清除缓存”只清理可重建的站点选项、商品数据、菜单和插件发现缓存。同一 Redis 连接上的会话、客户端令牌、业务锁和队列任务都会保留。应用升级可沿用现有 Redis 连接和缓存前缀。
 

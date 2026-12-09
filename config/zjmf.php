@@ -5,8 +5,7 @@ return [
     'admin_prefix' => env('ADMIN_PATH', 'admin'),
     'resource_pool_url' => env('ZJMF_RESOURCE_POOL_URL', ''),
     'outbound_tls_verify' => env('ZJMF_OUTBOUND_TLS_VERIFY', true),
-    // Falls back to the per-site APP_KEY rather than a value published in this
-    // repository: a shared default would let anyone holding the source sign tokens.
+    // ClientJwt also retires the published legacy default at runtime, including cached configuration.
     'jwt_key' => env('ZJMF_JWT_KEY') ?: env('APP_KEY'),
     // Must match the key and IV hardcoded in the theme's public.js, which encrypts
     // the login password before submission. A site that copies .env.example without
