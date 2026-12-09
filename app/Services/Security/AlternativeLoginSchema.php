@@ -2,6 +2,7 @@
 
 namespace App\Services\Security;
 
+use App\Support\SiteDataCache;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -11,6 +12,7 @@ final class AlternativeLoginSchema
 {
     public function ensure(): void
     {
+        $this->menu();
         if (! Schema::hasTable('login_passkeys')) {
             Schema::create('login_passkeys', function (Blueprint $table): void {
                 $table->bigIncrements('id');
@@ -33,6 +35,31 @@ final class AlternativeLoginSchema
                 'disabled' => 0, 'bot_disabled' => 1, 'custom' => 0, 'language' => '', 'plaintext' => 0,
                 'create_time' => time(), 'update_time' => 0,
             ], array_flip(Schema::getColumnListing('email_templates'))));
+        }
+    }
+
+    private function menu(): void
+    {
+        if (! Schema::hasTable('auth_rule')) {
+            return;
+        }
+        $securityParent = DB::table('auth_rule')->where('url', '/general-settings/captcha')->where('is_display', 1)->value('pid');
+        $parents = DB::table('auth_rule')->where('name', 'app\\admin\\controller\\ConfigGeneralController')->where('is_display', 1);
+        $parent = $securityParent ? $parents->where('id', $securityParent)->first() : $parents->orderByDesc('id')->first();
+        $rule = DB::table('auth_rule')->where('name', 'app\\admin\\controller\\ConfigGeneralController::getSafe')
+            ->orderBy('id')->first();
+        if (! $parent || ! $rule) {
+            return;
+        }
+        $languages = json_decode($rule->language_map ?? '', true) ?: [];
+        $changes = ['pid' => $parent->id, 'is_display' => 1, 'url' => '/general-settings/safe',
+            'title' => '安全设置', 'order' => (int) $parent->order + 1];
+        if (Schema::hasColumn('auth_rule', 'language_map')) {
+            $changes['language_map'] = json_encode(array_replace($languages, ['CN' => '安全设置', 'HK' => '安全設置',
+                'US' => 'Security Settings', 'zh-cn' => '安全设置', 'zh-hk' => '安全設置', 'en-us' => 'Security Settings']), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+        if (DB::table('auth_rule')->where('id', $rule->id)->update($changes)) {
+            app(SiteDataCache::class)->clear();
         }
     }
 

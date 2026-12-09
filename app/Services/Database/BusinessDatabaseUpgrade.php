@@ -15,7 +15,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'alternative-logins-20261210';
+    public const VERSION = 'authentication-menu-20261210';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
