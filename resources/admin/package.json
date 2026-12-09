@@ -33,7 +33,7 @@
     "element-ui": "2.13.0",
     "lodash": "4.17.20",
     "moment": "2.24.0",
-    "qs": "6.9.3",
+    "qs": "6.16.1",
     "sortablejs": "1.10.2",
     "tinymce": "4.9.11",
     "viewerjs": "1.10.2",
