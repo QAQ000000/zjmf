@@ -38,10 +38,8 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
                 return true;
             });
         parent::setUp();
-        // The existing auth middleware mirrors trusted attributes as properties.
-        error_reporting(E_ALL & ~E_DEPRECATED);
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('mysql', config('database.default'));
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         $this->assertSame('array', config('mail.default'));

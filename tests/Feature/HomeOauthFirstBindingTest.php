@@ -116,6 +116,7 @@ final class HomeOauthFirstBindingTest extends TestCase
 
         $client = DB::table('clients')->where($column, $value)->sole();
         $this->assertSame('Fixture profile', $client->username);
+        $this->assertSame('', $client->password);
         $this->assertSame(0, (int) $client->sale_id);
         $this->assertSame($client->id, (int) Cache::get('client_user_login_token_'.$response->json('jwt')));
         $this->assertDatabaseHas('clients_oauth', ['type' => 'FirstBindingFixture', 'openid' => 'fixture-openid', 'uid' => $client->id]);
@@ -145,6 +146,7 @@ final class HomeOauthFirstBindingTest extends TestCase
         $this->get('/oauth/callback/FirstBindingFixture')->assertRedirect('/clientarea');
 
         $client = DB::table('clients')->where('username', 'Fixture profile')->sole();
+        $this->assertSame('', $client->password);
         $this->assertDatabaseHas('clients_oauth', ['type' => 'FirstBindingFixture', 'openid' => 'fixture-openid', 'uid' => $client->id]);
         $this->assertSame($client->id, (int) Cache::get('client_user_login_token_'.session('user.jwt')));
     }

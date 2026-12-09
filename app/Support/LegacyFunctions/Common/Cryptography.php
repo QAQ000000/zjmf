@@ -103,22 +103,5 @@ function password_encrypt($password)
 
 function password_decrypt($password)
 {
-    $default = ["default"];
-    $allow = explode(",", configuration("allow_new_login_template") ?? "");
-    $use = \App\Services\Theme\ThemeSelection::resolve('clientarea', configuration("clientarea_default_themes"));
-    $allow = array_merge($default, $allow);
-    if (!in_array($use, $allow, true)
-        && !in_array(\App\Services\Theme\ThemeSelection::clientareaTemplateTheme($use, 'login'), $allow, true)) {
-        return $password;
-    }
-    $encrypted = base64_decode($password);
-    $plainText = openssl_decrypt($encrypted, "AES-128-CBC", config("zjmf.aes.key"), OPENSSL_RAW_DATA, config("zjmf.aes.iv"));
-    if ($plainText !== false) {
-        return $plainText;
-    }
-    // A site that upgraded the theme scripts before its .env carried the new AES pair
-    // sends payloads the configured key cannot read. Trying the historical default once
-    // lets those sites log in again without touching their configuration; anything the
-    // configured key already decrypts is unaffected.
-    return openssl_decrypt($encrypted, "AES-128-CBC", "BibrIyAiQ8kd1EsK", OPENSSL_RAW_DATA, "cd4b8b5f1c4305f1");
+    return \App\Support\PasswordTransport::decode($password, request()->input('password_transport'));
 }

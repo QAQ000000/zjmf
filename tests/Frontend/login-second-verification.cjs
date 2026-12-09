@@ -30,10 +30,16 @@ function fixture(passwords = {}) {
     const forms = Object.fromEntries(['email', 'phone'].map(type => [type, node({
         inputs: [node({attrs: {name: type}, value: type === 'email' ? 'client@example.invalid' : '13800138000'}),
             node({attrs: {name: 'password', id: type + 'PwdInp'}, value: passwords[type] ?? type + '-password'}),
-            node({attrs: {name: 'captcha'}, value: type + '-picture'})],
+            node({attrs: {name: 'captcha'}, value: type + '-picture'}),
+            node({attrs: {name: 'password_transport'}, value: 'plain'})],
         submissions: [], onsubmit: submitHandlers[type],
     })]));
     forms.phone.inputs.push(node({attrs: {name: 'code'}, props: {disabled: true}, value: 'old-sms-code'}));
+    for (const form of Object.values(forms)) {
+        form.querySelector = selector => form.inputs.find(input => input.attrs.name === 'password_transport');
+        form.appendChild = input => form.inputs.push(input);
+        form.inputs.forEach(input => { input.form = form; });
+    }
     const named = (form, name) => form.inputs.filter(input => input.attrs.name === name);
     function select(selector) {
         if (typeof selector !== 'string') return selector ? [selector] : [];
@@ -119,7 +125,8 @@ function fixture(passwords = {}) {
     $.get = (url, data, success) => { pages.push({url, data, success}); };
     const sandbox = vm.createContext({
         $, console,
-        document: {getElementById: id => Object.values(forms).flatMap(form => form.inputs)
+        document: {createElement: () => ({attrs: {}, props: {},
+            set name(value) { this.attrs.name = value; }}), getElementById: id => Object.values(forms).flatMap(form => form.inputs)
             .find(input => input.attrs.id === id)},
         toastr: {error: message => errors.push(message), success: message => successes.push(message)},
         setInterval(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
@@ -189,6 +196,7 @@ for (const login of ['email', 'phone']) {
             f.confirm();
             const encrypted = f.values(login, 'password');
             assert.equal(encrypted.length, 1);
+            assert.deepEqual(f.values(login, 'password_transport'), ['aes-cbc-2026']);
             assert.notEqual(encrypted[0], password);
             const bytes = Buffer.byteLength(password);
             const cipherBytes = (Math.floor(bytes / 16) + 1) * 16;

@@ -164,5 +164,14 @@ function encrypt (str) {
 function encryptPass (id) {
   let pwd = document.getElementById(id)
   pwd.value = encrypt(pwd.value)
+  var form = pwd.form
+  var version = form.querySelector('input[name="password_transport"]')
+  if (!version) {
+    version = document.createElement('input')
+    version.type = 'hidden'
+    version.name = 'password_transport'
+    form.appendChild(version)
+  }
+  version.value = 'aes-cbc-2026'
   return true
 }

@@ -217,8 +217,8 @@ class RegisterController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => lang("未开启手机登录注册功能，不能发送验证码")]);
 		}
 		if ($this->request->isPost()) {
-			$validate = new \think\Validate(["phone" => "require|length:4,11", "code" => "require", "password" => "require|min:6|max:32", "qq" => "max:20", "username" => "max:20", "companyname" => "max:50", "address1" => "max:100"]);
-			$validate->message(["phone.require" => "手机号不能为空", "phone.length" => "手机长度为4-11位", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多32位", "code.require" => "验证码必填", "qq.max" => "qq不超过20个字符", "username.max" => "用户名不超过20个字符", "companyname.max" => "公司名不超过20个字符", "address1.max" => "地址不超过20个字符"]);
+			$validate = new \think\Validate(["phone" => "require|length:4,11", "code" => "require", "password" => "require|min:6|max:255", "qq" => "max:20", "username" => "max:20", "companyname" => "max:50", "address1" => "max:100"]);
+			$validate->message(["phone.require" => "手机号不能为空", "phone.length" => "手机长度为4-11位", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码传输内容过长", "code.require" => "验证码必填", "qq.max" => "qq不超过20个字符", "username.max" => "用户名不超过20个字符", "companyname.max" => "公司名不超过20个字符", "address1.max" => "地址不超过20个字符"]);
 			$data = $this->request->param();
 			if (isset($data["repassword"])) {
 				$data["checkPassword"] = $data["repassword"];
@@ -315,8 +315,8 @@ class RegisterController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => lang("未开启邮箱登录注册功能，不能发送验证码")]);
 		}
 		if ($this->request->isPost()) {
-			$validate = new \think\Validate(["email" => "require", "password" => "require|min:6|max:32", "qq" => "max:20", "username" => "max:20", "companyname" => "max:50", "address1" => "max:100"]);
-			$validate->message(["email.require" => "邮箱不能为空", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多32位", "code.require" => "验证码必填", "qq.max" => "qq不超过20个字符", "username.max" => "用户名不超过20个字符", "companyname.max" => "公司名不超过20个字符", "address1.max" => "地址不超过20个字符"]);
+			$validate = new \think\Validate(["email" => "require", "password" => "require|min:6|max:255", "qq" => "max:20", "username" => "max:20", "companyname" => "max:50", "address1" => "max:100"]);
+			$validate->message(["email.require" => "邮箱不能为空", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码传输内容过长", "code.require" => "验证码必填", "qq.max" => "qq不超过20个字符", "username.max" => "用户名不超过20个字符", "companyname.max" => "公司名不超过20个字符", "address1.max" => "地址不超过20个字符"]);
 			$data = $this->request->param();
 			// Without an email code the registration submit is the captcha gate.
 			if (!configuration("allow_email_register_code")

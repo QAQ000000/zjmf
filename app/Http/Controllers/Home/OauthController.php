@@ -323,7 +323,7 @@ class OauthController extends CommonController
 	{
 		$user["password"] = "";
 		$user["sale_id"] = $this->getSalerId(-1);
-		$registration = (new \app\home\model\ClientsModel())->register($user, $type);
+		$registration = (new \app\home\model\ClientsModel())->register($user, $type, withoutPassword: true);
 		if (($this->responseData($registration)["status"] ?? 400) !== 200) {
 			return $registration;
 		}

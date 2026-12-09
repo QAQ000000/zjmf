@@ -132,6 +132,7 @@ body{
                 <div id="email" class="ng-hide {{ ((($Login['allow_login_phone'] ?? null)==0 && (($Login['allow_login_email'] ?? null) == 1  || ($Login['allow_id'] ?? null) == 1)) || ($Get['action'] ?? null)=="email") ? ('active') : '' }}" role="tabpanel"">
                     <form method="post" action="/login?action=email" @if(($CustomDepot['tfs'] ?? null) != '1')@else
 onsubmit="return encryptPass('emailPwdInp');" @endif>
+                        @if(($CustomDepot['tfs'] ?? null) != '1')<input type="hidden" name="password_transport" value="plain">@endif
                         <div class="loginFormDiv">
                             <div class="inputField" style="position:relative">
                                 <input type="text" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="emailInp" name="email" value="{{ $Post['email'] ?? '' }}" placeholder="{{ $Lang['please_enter_your'] ?? '' }}{{ (($Login['allow_login_email'] ?? null)) ? (($Lang['mailbox'] ?? null)) . ((($Login['allow_id'] ?? null)==1) ? (($Lang['ors'] ?? null)) : '') : '' }}{{ (($Login['allow_id'] ?? null)==1) ? ('ID') : '' }}">
@@ -162,6 +163,7 @@ onsubmit="return encryptPass('emailPwdInp');" @endif>
                 <div id="phone">
                     <form method="post" action="/login?action=phone" @if(($CustomDepot['tfs'] ?? null) != '1')@else
 onsubmit="return encryptPass('phonePwdInp');" @endif>
+                        @if(($CustomDepot['tfs'] ?? null) != '1')<input type="hidden" name="password_transport" value="plain">@endif
                         <div class="loginFormDiv">
 @if(($Login['allow_login_register_sms_global'] ?? null)==1)
                             <div class="guobie">
