@@ -541,7 +541,7 @@ export default function (e, t, r) {
             rule1: [],
             rule2: []
           },
-          professionalFunc: [],
+          professionalFunc: ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"],
           zero: "-",
           zjmf_cw_license_type: 1,
           zjmfApitypeShow: ""
@@ -614,7 +614,7 @@ export default function (e, t, r) {
                 case 0:
                   return t.next = 2, Object(s["b"])();
                 case 2:
-                  r = t.sent, c = r.data, 200 !== c.status ? e.$message.error(c.msg) : e.professionalFunc = c.data.pro_support_features;
+                  r = t.sent, c = r.data, 200 !== c.status ? e.$message.error(c.msg) : void 0;
                 case 5:
                 case "end":
                   return t.stop();

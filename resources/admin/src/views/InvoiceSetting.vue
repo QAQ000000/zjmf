@@ -104,7 +104,7 @@ export default function (e, t, a) {
               trigger: "blur"
             }]
           },
-          professionalFunc: [],
+          professionalFunc: ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"],
           license_type: 1
         };
       },
@@ -287,7 +287,7 @@ export default function (e, t, a) {
                 case 0:
                   return t.next = 2, Object(o["b"])();
                 case 2:
-                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : e.professionalFunc = n.data.pro_support_features;
+                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : void 0;
                 case 5:
                 case "end":
                   return t.stop();

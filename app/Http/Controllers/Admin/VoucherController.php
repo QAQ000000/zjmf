@@ -37,10 +37,6 @@ class VoucherController extends GetUserController
 	 */
 	public function postRate()
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("InvoiceContract")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$param = $this->request->param();
 		$voucher_manager = intval($param["voucher_manager"]);
 		$rate = $param["rate"] > 0 ? floatval($param["rate"]) : 0;
@@ -105,10 +101,6 @@ class VoucherController extends GetUserController
 	 */
 	public function postExpress()
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("InvoiceContract")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$param = $this->request->param();
 		if (strlen($param["name"]) > 50) {
 			return jsonrule(["status" => 400, "msg" => "名称不超过50个字符"]);
@@ -141,10 +133,6 @@ class VoucherController extends GetUserController
 	 */
 	public function deleteExpress()
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("InvoiceContract")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$param = $this->request->param();
 		$id = intval($param["id"]);
 		$tmp = \App\Support\ThinkDbBridge::name("express")->where("id", $id)->find();
@@ -313,10 +301,6 @@ class VoucherController extends GetUserController
 	 */
 	public function postVoucherStatus()
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("InvoiceContract")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$param = $this->request->param();
 		$id = intval($param["id"]);
 		$tmp = \App\Support\ThinkDbBridge::name("voucher")->where("id", $id)->find();

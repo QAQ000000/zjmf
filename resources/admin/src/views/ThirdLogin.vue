@@ -75,7 +75,7 @@ export default function (t, e, a) {
           dialogVisible: !1,
           tableLoading: !1,
           tableData: [],
-          professionalFunc: void 0,
+          professionalFunc: ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"],
           configForm: {},
           oauthConfigList: [],
           configs: [],
@@ -226,7 +226,7 @@ export default function (t, e, a) {
                 case 0:
                   return e.next = 2, Object(o["b"])();
                 case 2:
-                  a = e.sent, n = a.data, 200 !== n.status ? t.$message.error(n.msg) : t.professionalFunc = n.data.pro_support_features;
+                  a = e.sent, n = a.data, 200 !== n.status ? t.$message.error(n.msg) : void 0;
                 case 5:
                 case "end":
                   return e.stop();

@@ -167,7 +167,7 @@ export default function (e, t, a) {
           regOptions: [],
           btnLoading: !1,
           clients_profoptionalOptions: [],
-          professionalFunc: []
+          professionalFunc: ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"]
         };
       },
       methods: {
@@ -395,7 +395,7 @@ export default function (e, t, a) {
                 case 0:
                   return t.next = 2, Object(m["b"])();
                 case 2:
-                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : e.professionalFunc = n.data.pro_support_features;
+                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : void 0;
                 case 5:
                 case "end":
                   return t.stop();

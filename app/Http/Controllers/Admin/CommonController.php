@@ -67,9 +67,6 @@ class CommonController extends AdminBaseController
 		$data["per_page_limit"] = configuration("per_page_limit") ?? 50;
 		$data["second_verify_admin"] = configuration("second_verify_admin") ?? 0;
 		$data["second_verify_action_admin"] = array_values(array_filter(explode(",", (string) configuration("second_verify_action_admin"))));
-		// 授权检查已禁用：专业版功能全部可见
-		$data["seniorConfig"] = true;
-		$data["pro_support_features"] = getProSupportApps();
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 

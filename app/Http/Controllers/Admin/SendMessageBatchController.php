@@ -205,10 +205,6 @@ class SendMessageBatchController extends GetUserController
 	 */
 	public function sendMessagePost()
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("marketingPush")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$param = $this->request->param();
 		$param["is_market"] = $param["is_market"] ?? 1;
 		$param["repeat_sent"] = $param["repeat_sent"] ?? 0;

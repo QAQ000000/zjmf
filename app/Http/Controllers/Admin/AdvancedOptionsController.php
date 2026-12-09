@@ -101,10 +101,6 @@ class AdvancedOptionsController extends AdminBaseController
 	 */
 	public function create()
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("seniorConfig")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$params = $this->request->param();
 		$relation = $this->relation;
 		$uniq_arr = [];
@@ -321,10 +317,6 @@ class AdvancedOptionsController extends AdminBaseController
 	 */
 	public function deleteCondition()
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("seniorConfig")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$params = $this->request->param();
 		$id = intval($params["id"]);
 		\App\Support\ThinkDbBridge::startTrans();
@@ -347,10 +339,6 @@ class AdvancedOptionsController extends AdminBaseController
 	 */
 	public function deleteResult()
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("seniorConfig")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$params = $this->request->param();
 		$id = intval($params["id"]);
 		\App\Support\ThinkDbBridge::startTrans();
@@ -380,10 +368,6 @@ class AdvancedOptionsController extends AdminBaseController
 	 */
 	public function addCondition()
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("seniorConfig")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$params = $this->request->param();
 		$config_id = intval($params["config_id"]);
 		$tmp2 = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $config_id)->find();
@@ -474,10 +458,6 @@ class AdvancedOptionsController extends AdminBaseController
 	 */
 	public function addResult()
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("seniorConfig")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$params = $this->request->param();
 		$id = intval($params["id"]);
 		$tmp = \App\Support\ThinkDbBridge::name("product_config_options_links")->where("id", $id)->find();

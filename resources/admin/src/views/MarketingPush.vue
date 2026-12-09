@@ -148,7 +148,7 @@ export default function (e, t, a) {
           },
           customerFormRules: {},
           proFormRules: {},
-          professionalFunc: []
+          professionalFunc: ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"]
         };
       },
       methods: {
@@ -263,7 +263,7 @@ export default function (e, t, a) {
                 case 0:
                   return t.next = 2, Object(i["b"])();
                 case 2:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : e.professionalFunc = r.data.pro_support_features;
+                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : void 0;
                 case 5:
                 case "end":
                   return t.stop();

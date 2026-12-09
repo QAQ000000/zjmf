@@ -103,10 +103,6 @@ class OauthController extends AdminBaseController
 	 */
 	public function active(\think\Request $request)
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("Oauth")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$param = $request->param();
 		if (!$param["dirName"]) {
 			return jsonrule(["status" => 400, "msg" => lang("ILLEGAL_PARAM")]);
@@ -188,10 +184,6 @@ class OauthController extends AdminBaseController
 	 */
 	public function configSave(\think\Request $request)
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("Oauth")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$param = $request->param();
 		$dirName = $request->param("dirName", "", "trim");
 		if (!$dirName) {
@@ -227,10 +219,6 @@ class OauthController extends AdminBaseController
 	 */
 	public function suspend(\think\Request $request)
 	{
-		// 授权检查已禁用：不再解析授权串
-		if (!hasProSupportApp("Oauth")) {
-			return jsonrule(["status" => 400, "msg" => "免费版该功能不可用"]);
-		}
 		$param = $request->param();
 		$dirName = $request->param("dirName", "", "trim");
 		if (!$dirName) {
