@@ -67,10 +67,10 @@ class Email
 		$_data["content"] = $message;
 		$_data["subject"] = $subject;
 		$email_operator = configuration("email_operator");
-		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		if (!$this->checkEmailOperator($email_operator)) {
 			return false;
 		}
+		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
 		if ($result["status"] == "success") {
 			if ($this->is_admin) {
@@ -130,10 +130,10 @@ class Email
 		$_data["content"] = $body;
 		$_data["subject"] = $subject;
 		$email_operator = configuration("email_operator");
-		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		if (!$this->checkEmailOperator($email_operator)) {
 			return false;
 		}
+		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
 		if ($result["status"] == "success") {
 			if ($this->is_admin) {
@@ -217,10 +217,10 @@ class Email
 		$_data["content"] = $body;
 		$_data["subject"] = $subject;
 		$email_operator = configuration("email_operator");
-		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		if (!$this->checkEmailOperator($email_operator)) {
 			return $this->reportDeliveryStatus ? ["status" => "skipped"] : false;
 		}
+		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
 		if (!is_array($result) || !isset($result["status"])) {
 			return false;
@@ -276,10 +276,10 @@ class Email
 		$_data["content"] = $body;
 		$_data["subject"] = $subject;
 		$email_operator = configuration("email_operator");
-		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		if (!$this->checkEmailOperator($email_operator)) {
 			return false;
 		}
+		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
 		if ($result["status"] == "success") {
 			if ($this->is_admin) {
@@ -332,10 +332,10 @@ class Email
 		$_data["content"] = $body;
 		$_data["subject"] = $subject;
 		$email_operator = configuration("email_operator");
-		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		if (!$this->checkEmailOperator($email_operator)) {
 			return false;
 		}
+		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
 		if ($result["status"] == "success") {
 			if ($this->is_admin) {
@@ -458,10 +458,10 @@ class Email
 		$_data["content"] = $body;
 		$_data["subject"] = $subject;
 		$email_operator = configuration("email_operator");
-		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		if (!$this->checkEmailOperator($email_operator)) {
 			return false;
 		}
+		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
 		if ($result["status"] == "success") {
 			if ($this->is_admin) {

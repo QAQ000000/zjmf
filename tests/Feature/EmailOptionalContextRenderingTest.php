@@ -102,9 +102,18 @@ class EmailOptionalContextRenderingTest extends TestCase
         }
     }
 
-    public function test_async_product_mail_can_render_a_deleted_host_before_skipping_an_unconfigured_channel(): void
+    public static function mailOperators(): array
     {
-        DB::table('configuration')->insert(['setting' => 'email_operator', 'value' => 'smtp']);
+        return ['missing' => [null], 'empty' => [''], 'not installed' => ['smtp']];
+    }
+
+    #[DataProvider('mailOperators')]
+    public function test_async_product_mail_can_render_a_deleted_host_before_skipping_an_unconfigured_channel(?string $operator): void
+    {
+        $this->withoutDeprecationHandling();
+        if ($operator !== null) {
+            DB::table('configuration')->insert(['setting' => 'email_operator', 'value' => $operator]);
+        }
         DB::table('clients')->insert(['id' => 7, 'username' => 'Existing client', 'email' => 'fixture@example.test']);
         DB::table('email_templates')->insert([
             'name' => 'Deleted product', 'type' => 'product', 'disabled' => 0,
