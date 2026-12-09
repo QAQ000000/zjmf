@@ -34,7 +34,7 @@ Passkey 的 Origin 与 RP ID 来自可信的 `web_url`，未设置则取 `APP_UR
 
 ## 升级与验证
 
-部署时安装锁定的 Composer 依赖，按项目现有 `scripts/upgrade-database.php` 流程升级。新增迁移创建 `login_passkeys` 和缺失的登录邮件模板，重复执行不覆盖已有绑定或模板编辑；全新安装基线同时包含凭据表。回滚不删除用户凭据。
+部署时安装锁定的 Composer 依赖，按项目现有 `scripts/upgrade-database.php` 流程升级。升级脚本与新装迁移复用 `AlternativeLoginSchema`，创建 `login_passkeys` 和缺失的登录邮件模板，重复执行不覆盖已有绑定或模板编辑；全新安装基线同时包含凭据表。回滚不删除用户凭据。
 
 后台执行 `npm ci && npm run build`；prebuild 同步锁定的 SimpleWebAuthn 浏览器产物。部署需包含 `public/alternative-auth.js`、`public/vendor/simplewebauthn/`、主题源码及后台构建产物，不能只更新后台 JS。
 
@@ -55,4 +55,12 @@ node tests/E2E/alternative-logins-browser.cjs
 - 后台前端：199 项通过，无失败、跳过或取消。
 - 全栈：11 个阶段通过，真实邮箱码登录、凭据绑定、独立二验、伪造 Origin、缺少设备用户验证、重放、双向身份域隔离及删除后拒绝登录均已验证；全局异常、外网请求与长任务监测通过，隔离数据库已清理。
 - 路由、PHP/JS 语法、App 文件行数门禁及 Composer audit 通过。
-- 未运行：全项目 PHP 套件、真实邮件供应商投递、实体设备的人脸/指纹验收。未升级实际业务库，未发布后台产物。
+- 未运行：全项目 PHP 套件、真实邮件供应商投递、实体设备的人脸/指纹验收。实现阶段未升级实际业务库、未发布后台产物，后续操作见下方记录。
+
+## 站点升级记录（2026-12-10）
+
+已将本次结构接入原库升级脚本，版本为 `alternative-logins-20261210`。新装迁移与原库升级复用同一服务，升级入口回归 28 项／1,005 条断言通过，包含旧版本已完成时继续升级及重复执行检查。
+
+站点 `idc` 库已备份并完成升级，21 张原业务表指纹核对通过；凭据表和登录验证码模板校验通过，四个登录开关保持关闭。备份位于 `storage/app/private/database-upgrades/`，SQL SHA256 已复核。
+
+后台已重新构建并原子发布，HTTP 校验通过（475 个构建资产、54 个引用静态文件），前台登录、后台入口和两端登录方式接口返回正常，升级后无新增 Laravel 告警或错误。站点及本次暂停的队列、机器人轮询均已恢复。

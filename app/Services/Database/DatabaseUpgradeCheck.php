@@ -16,7 +16,7 @@ final class DatabaseUpgradeCheck
 
     private const PROTECTED = ['clients', 'host', 'orders', 'invoices', 'invoice_items', 'accounts', 'credit',
         'pricing', 'customfields', 'customfieldsvalues', 'host_config_options', 'ticket', 'ticket_reply',
-        'servers', 'user', 'role_user', 'sessions', 'jobs', 'failed_jobs', 'migrations', 'catalog_publications'];
+        'servers', 'user', 'role_user', 'sessions', 'jobs', 'failed_jobs', 'migrations', 'catalog_publications', 'login_passkeys'];
 
     public function inspect(): array
     {
@@ -124,6 +124,7 @@ final class DatabaseUpgradeCheck
             throw new RuntimeException('Invoice status structure is incomplete.');
         }
         app(\App\Services\Bots\BotSchema::class)->verify();
+        app(\App\Services\Security\AlternativeLoginSchema::class)->verify();
     }
 
     private function configurationRowsHash(): string

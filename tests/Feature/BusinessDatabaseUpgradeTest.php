@@ -88,6 +88,20 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertDirectoryDoesNotExist($this->backupRoot);
     }
 
+    public function test_completed_bot_upgrade_does_not_skip_alternative_login_schema(): void
+    {
+        $this->apply();
+        DB::table('database_upgrade_history')->update(['version' => 'bot-channels-20261208']);
+        Schema::drop('login_passkeys');
+        DB::table('email_templates')->where('name', '登录验证码')->delete();
+        $this->assertFalse(app(BusinessDatabaseUpgrade::class)->preview()['completed']);
+        $this->assertSame('completed', $this->apply()['status']);
+        app(\App\Services\Security\AlternativeLoginSchema::class)->verify();
+        $this->assertSame('already_current', $this->apply()['status']);
+        $this->assertFalse(Schema::hasTable('migrations'));
+        $this->assertSame(2, DB::table('database_upgrade_history')->where('status', 'completed')->count());
+    }
+
     public function test_apply_preserves_the_current_database_business_rows_external_tables_and_ids_without_migrations(): void
     {
         $database = DB::connection()->getDatabaseName();
