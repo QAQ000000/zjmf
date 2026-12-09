@@ -127,12 +127,9 @@ class SystemController extends AdminBaseController
 	 * @time   2020-11-19
 	 * @return last_version:系统最新版本
 	 * @return last_version_check:no_response时 ，表示未检测到最新版本
-	 * @return license_type:授权类型:0免费版，1专业版
 	 */
 	public function getLastVersion()
 	{
-		// 授权检查已禁用：始终视为专业版，不再解析授权串
-		$getEdition = 1;
 		// 远程更新检查已取消：getLastVersion() 现在返回本地版本号
 		$upgrade_system_logic = new \app\common\logic\UpgradeSystem();
 		$last_version = $upgrade_system_logic->getLastVersion();
@@ -141,7 +138,7 @@ class SystemController extends AdminBaseController
 			$last_version = "未检测到最新版本";
 			$last_version_check = "no_response";
 		}
-		$data = ["last_version" => $last_version, "last_version_check" => $last_version_check, "license_type" => $getEdition];
+		$data = ["last_version" => $last_version, "last_version_check" => $last_version_check];
 		return jsonrule(["status" => 200, "data" => $data]);
 	}
 	/**
@@ -428,66 +425,6 @@ class SystemController extends AdminBaseController
 			}
 		}
 		return true;
-	}
-	/**
-	 * @title 更换授权码
-	 * @description 更换授权码
-	 * @author xj
-	 * @url    admin/system/authorize
-	 * @method GET
-	 * @time   2020-11-17
-	 */
-	public function getAuthorize()
-	{
-		$res = \compareLicense();
-		if ($res === false) {
-			return json(["status" => 400, "msg" => "授权获取失败, 无法连接到授权服务器, 请检查网络"]);
-		}
-		if ($res["status"] == 400) {
-			return json(["status" => 400, "msg" => "授权获取失败, 授权码错误"]);
-		}
-		if ($res["status"] == 401) {
-			return json(["status" => 400, "msg" => "授权获取失败, 该授权已使用, 请重置授权后重试"]);
-		}
-		return json(["status" => 200, "msg" => "授权获取成功"]);
-	}
-	/**
-	 * @title 更换授权码
-	 * @description 更换授权码
-	 * @author xj
-	 * @url    admin/system/license
-	 * @method PUT
-	 * @param  .name:license type:string require:1 default: desc:授权码
-	 * @time   2020-11-17
-	 */
-	public function putLicense()
-	{
-		$params = $this->request->param();
-		$license = $params["license"] ?? "";
-		if (empty($license)) {
-			return json(["status" => 400, "msg" => "授权码不能为空"]);
-		}
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			\App\Support\ThinkDbBridge::name("configuration")->where("setting", "system_license")->update(["value" => $license]);
-			$res = \compareLicense();
-			if ($res === false) {
-				throw new \Exception("授权更换失败, 无法连接到授权服务器, 请检查网络");
-			}
-			if ($res["status"] == 400) {
-				throw new \Exception("授权更换失败, 授权码错误");
-			}
-			if ($res["status"] == 401) {
-				throw new \Exception("授权更换失败, 该授权已使用, 请重置授权后重试");
-			}
-			active_log("授权码修改成功");
-			\App\Support\ThinkDbBridge::commit();
-			putLicenseAfter();
-			return json(["status" => 200, "msg" => "授权更换成功"]);
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return json(["status" => 400, "msg" => $e->getMessage()]);
-		}
 	}
 	/**
 	 * @title 数据迁移

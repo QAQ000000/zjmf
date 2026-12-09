@@ -837,7 +837,6 @@ Route::get("link_knowledge/create", [App\Http\Controllers\Admin\LinkKnowledgeCon
 Route::post("link_knowledge/add", [App\Http\Controllers\Admin\LinkKnowledgeController::class, 'add']);
 Route::delete("link_knowledge/delete", [App\Http\Controllers\Admin\LinkKnowledgeController::class, 'delete']);
 Route::get("system/info", [App\Http\Controllers\Admin\SystemController::class, 'getInfo']);
-Route::get("system/commoninfo", [App\Http\Controllers\Admin\SystemController::class, 'getcommoninfo']);
 Route::get("system/update_content", [App\Http\Controllers\Admin\SystemController::class, 'getUpdateContent']);
 Route::get("system/last_version", [App\Http\Controllers\Admin\SystemController::class, 'getLastVersion']);
 Route::get("system/php_info", [App\Http\Controllers\Admin\SystemController::class, 'getPhpInfo']);
@@ -845,10 +844,9 @@ Route::get("system/database_info", [App\Http\Controllers\Admin\SystemController:
 Route::post("system/optimize_tables", [App\Http\Controllers\Admin\SystemController::class, 'postOptimizeTables']);
 Route::post("system/down_data_backup", [App\Http\Controllers\Admin\SystemController::class, 'postDownDataBackup']);
 Route::post("system/toggle_version", [App\Http\Controllers\Admin\SystemController::class, 'postToggleVersion']);
+Route::get("system/commoninfo", [App\Http\Controllers\Admin\SystemController::class, 'getcommoninfo']);
 Route::get("system/auto_update", [App\Http\Controllers\Admin\SystemController::class, 'getAutoUpdate']);
 Route::get("system/check_auto_update", [App\Http\Controllers\Admin\SystemController::class, 'getCheckAutoUpdate']);
-Route::get("system/authorize", [App\Http\Controllers\Admin\SystemController::class, 'getAuthorize']);
-Route::put("system/license", [App\Http\Controllers\Admin\SystemController::class, 'putLicense']);
 Route::get("system/data_migrate", [App\Http\Controllers\Admin\SystemController::class, 'getDataMigrate']);
 
 // Restored TP5 controller/resource contracts and explicit frontend request methods.
