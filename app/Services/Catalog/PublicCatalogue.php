@@ -134,10 +134,18 @@ final class PublicCatalogue
             ?: PublicContent::plain($row['group_tagline'] ?: $row['group_headline']);
         $values = ['{product_name}' => $row['name'], '{group_name}' => $row['group_name'],
             '{site_name}' => $this->site->name(), '{group_description}' => $groupDescription];
+        $titleTemplate = $row['product_title_template'];
+        $descriptionTemplate = $row['product_description_template'];
+        if (PublicationSettings::isTemplateHelpText($titleTemplate)) {
+            $titleTemplate = '';
+        }
+        if (PublicationSettings::isTemplateHelpText($descriptionTemplate)) {
+            $descriptionTemplate = '';
+        }
         $title = trim((string) ($row['publication_seo_title'] ?? ''))
-            ?: strtr($row['product_title_template'] ?: '{product_name} - {group_name} | {site_name}', $values);
+            ?: strtr($titleTemplate ?: '{product_name} - {group_name} | {site_name}', $values);
         $description = trim((string) ($row['publication_seo_description'] ?? ''))
-            ?: strtr($row['product_description_template'] ?: '{product_name}：{group_description}', $values);
+            ?: strtr($descriptionTemplate ?: '{product_name}：{group_description}', $values);
         $description = preg_replace('/^[\s\x{FEFF}：:]+|[\s\x{FEFF}：:]+$/u', '', $description) ?? '';
         $quote = $quotes['products'][$row['id']] ?? ['offers' => [], 'trial' => null, 'default_offer' => null, 'configuration' => []];
         return ['id' => (int) $row['id'], 'group_id' => (int) $row['gid'], 'name' => $row['name'], 'title' => $title,

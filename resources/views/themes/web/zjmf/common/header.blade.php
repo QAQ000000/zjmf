@@ -1,11 +1,17 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ $language ?? 'en' }}">
 <head>@include('themes.shared.csrf')
   <meta charset="utf-8" />
   <title>{{ $title ?? '' }} - {{ $setting['company_name'] ?? null }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="{{ $description ?? '' }}" />
   <meta name="keywords" content="{{ $keywords ?? '' }}" />
+  @if(!empty($canonical))
+  <link rel="canonical" href="{{ $canonical }}">
+  @endif
+  @if(!empty($structuredJson))
+  <script type="application/ld+json">{!! $structuredJson !!}</script>
+  @endif
   <link href="@themeAsset('assets/css/all.min.css')" rel="stylesheet">
   <link href="@themeAsset('assets/css/base.css')" rel="stylesheet">
   <link href="@themeAsset('assets/css/fontawesome.css')" rel="stylesheet">

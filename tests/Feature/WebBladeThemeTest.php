@@ -108,6 +108,52 @@ final class WebBladeThemeTest extends TestCase
         $this->assertBladeContract($page, $html);
     }
 
+    public function test_homepage_metadata_uses_site_settings_for_both_index_routes(): void
+    {
+        DB::table('configuration')->where('setting', 'domain')->update(['value' => 'https://hosting.example/']);
+        DB::table('configuration')->insert([
+            ['setting' => 'seo_desc', 'value' => '查看 <em>主机配置</em> &amp; 原价'],
+            ['setting' => 'seo_keywords', 'value' => '主机, 服务器'],
+        ]);
+
+        foreach (['/', '/index.html?ref=example'] as $path) {
+            $html = $this->get($path)->assertOk()
+                ->assertSee('<html lang="zh-CN">', false)
+                ->assertSee('<meta name="description" content="查看 主机配置 &amp; 原价" />', false)
+                ->assertSee('<meta name="keywords" content="主机, 服务器" />', false)
+                ->assertSee('<link rel="canonical" href="https://hosting.example/">', false)
+                ->getContent();
+            $this->assertSame(1, preg_match('~<script type="application/ld\+json">(.*?)</script>~s', $html, $script));
+            $this->assertSame([
+                '@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'Fixture Cloud',
+                'url' => 'https://hosting.example/', 'description' => '查看 主机配置 & 原价', 'inLanguage' => 'zh-CN',
+            ], json_decode($script[1], true, flags: JSON_THROW_ON_ERROR));
+        }
+
+        $this->get('/about.html')->assertOk()
+            ->assertDontSee('rel="canonical"', false)
+            ->assertDontSee('application/ld+json', false);
+    }
+
+    public function test_homepage_metadata_falls_back_to_profile_and_visible_service_description(): void
+    {
+        $this->get('/')->assertOk()->assertSee('<meta name="description" content="Fixture profile" />', false);
+
+        DB::table('configuration')->where('setting', 'company_profile')->update(['value' => '<p>&nbsp;</p>']);
+        $this->get('/')->assertOk()
+            ->assertSee('<meta name="description" content="提供服务器租用、服务器托管和云主机服务，支持在线查看产品配置与订购。" />', false);
+    }
+
+    public function test_homepage_with_an_invalid_site_url_still_renders(): void
+    {
+        DB::table('configuration')->where('setting', 'domain')->update(['value' => 'https://hosting.example?invalid=1']);
+
+        $this->get('/')->assertOk()
+            ->assertSee('<html lang="zh-CN">', false)
+            ->assertDontSee('rel="canonical"', false)
+            ->assertDontSee('application/ld+json', false);
+    }
+
     public static function relatedProductPages(): array
     {
         return [

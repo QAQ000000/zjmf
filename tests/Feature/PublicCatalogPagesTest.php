@@ -156,6 +156,19 @@ final class PublicCatalogPagesTest extends TestCase
         $this->get('/catalog/products/3.md')->assertOk()->assertSee("CDN普通\n", false);
     }
 
+    public function test_legacy_template_help_text_is_ignored_in_public_product_metadata(): void
+    {
+        DB::table(CatalogPublicationSchema::TABLE)->where(['subject_type' => 'group', 'subject_id' => 2])->update([
+            'product_title_template' => '支持变量：{product_name} 商品名称',
+            'product_description_template' => '支持变量：{product_name} 商品名称、{group_name} 分组名称、{site_name} 站点名称、{group_description} 分组描述。',
+        ]);
+
+        $html = $this->get('/catalog/products/3')->assertOk()->assertDontSee('支持变量')
+            ->assertSee('<title>Product 3 - Public plans | Example &amp; Co</title>', false);
+        $this->assertSame('Product 3：Group description', $this->graph($html->getContent())[0]['description']);
+        $this->get('/catalog/products/3.md')->assertOk()->assertDontSee('支持变量')->assertSee('Product 3：Group description');
+    }
+
     public function test_llms_index_reuses_public_documents_and_excludes_unpublished_groups(): void
     {
         $document = $this->get('/catalog/index.md')->assertOk()->getContent();

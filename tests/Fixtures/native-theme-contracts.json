@@ -1452,9 +1452,10 @@
       "styles": []
     },
     "test_shipped_pages_render_via_real_routes_without_public_html/index/1": {
-      "markup": "9ad0ef54648fa73d4a9dbe7fba48f31a274d9a6223d0ca25768c60ea2c7a360c",
+      "markup": "b7a980178302885b4c479574b5db9d18c144d32cfacb589e194ec78cc4551c37",
       "scripts": [
         "63f45c857a117f790cf80c9d85632bc560bb8ab25e080449a272a86f3734891d",
+        "b428efc909d5ab5c135c8be7f6c299ef145b8457f34be55e185ba3565b4e90a7",
         "c0c67a7977b409b4c274d020daf1163827a1ee540f62c97c9ab77a45b1cd3ed7",
         "8e17c34a4ff42495525bbd49c19e297c13ac4de6e62eb8f1e6ab3d0654aa27b0",
         "85ff90f2fc2b22372968f2b7c953ad0c6d004c954146887784dbf9128ce79db2",

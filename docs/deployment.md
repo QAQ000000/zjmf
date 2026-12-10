@@ -78,6 +78,8 @@ location = /404.html {
 bash scripts/check-deployment.sh https://your-domain
 ```
 
+已启用 gzip 的站点可在现有 `gzip_types` 列表追加 `text/markdown`，压缩商品目录的 `.md` 响应。若在站点的 `server` 块覆盖全局设置，需保留现有类型。重新加载 Nginx 后，以带 `Accept-Encoding: gzip` 的 GET 请求检查 `/catalog/index.md` 的 `Content-Encoding: gzip`。
+
 **`/v1/` 与 `/openapi/` 必须关闭 `fastcgi_intercept_errors`。** 宝塔默认在 `nginx.conf` 打开 `fastcgi_intercept_errors on`，并在站点 `error_page 404 /404.html`。客户端 API 用真实 4xx 表达业务结果（工单不存在、SSL 服务不存在、模块未交付等），一旦被 Nginx 截获就会变成英文 404 HTML，前端只能显示「接口未返回有效 JSON」。站点配置需为两个 API 前缀单独指定固定的 Laravel 入口并关闭拦截：
 
 ```nginx

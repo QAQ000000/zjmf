@@ -87,6 +87,10 @@ final class PublicationSettings
                 if (!is_string($value)) {
                     return;
                 }
+                if (self::isTemplateHelpText($value)) {
+                    $fail('请填写商品模板');
+                    return;
+                }
                 preg_match_all('/\{([^{}]+)\}/u', $value, $matches);
                 foreach ($matches[1] as $placeholder) {
                     if (!in_array($placeholder, self::PLACEHOLDERS, true)) {
@@ -101,6 +105,11 @@ final class PublicationSettings
             };
         }
         return $rules;
+    }
+
+    public static function isTemplateHelpText(?string $template): bool
+    {
+        return preg_match('/^\s*支持变量\s*[:：]\s*\{(?:'.implode('|', self::PLACEHOLDERS).')\}/u', $template ?? '') === 1;
     }
 
     private static function assertType(string $type): void

@@ -70,6 +70,8 @@ final class CatalogPublicationSettingsTest extends TestCase
         yield 'blade syntax' => ['group', ['product_title_template' => '{{product_name}}']];
         yield 'unclosed placeholder' => ['group', ['product_description_template' => '{product_name']];
         yield 'trailing brace' => ['group', ['product_description_template' => 'product_name}']];
+        yield 'copied description help' => ['group', ['product_description_template' => '支持变量：{product_name} 商品名称、{group_name} 分组名称、{site_name} 站点名称、{group_description} 分组描述。']];
+        yield 'copied title help' => ['group', ['product_title_template' => '支持变量: {product_name} 商品名称']];
     }
 
     #[DataProvider('badSettings')]

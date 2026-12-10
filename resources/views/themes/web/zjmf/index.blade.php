@@ -1,4 +1,4 @@
-@include('webTheme::common.header', ['title' => '首页', 'keywords' => data_get(get_defined_vars(), 'setting.company_name', ''), 'description' => data_get(get_defined_vars(), 'setting.company_profile', '')])
+@include('webTheme::common.header', ['title' => '首页'] + \App\Services\Theme\HomepageMetadata::fromSettings($setting ?? []))
    		<script src="https://cdnjs.loli.net/ajax/libs/Swiper/4.5.0/js/swiper.min.js"></script>
 		<link rel="stylesheet" href="https://cdnjs.loli.net/ajax/libs/Swiper/4.5.0/css/swiper.min.css" />
 
