@@ -49,19 +49,14 @@ var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
 .right-bar{
     display: none !important;
 }
-.logint{
-    position: absolute;
-    left:50%;
-    top:45%;
-    transform: translate(-50%, -50%);
-}
-@media (max-width:768px) {
-.logint {
-    position: unset;
-    left: 0;
-    top: 0;
-    transform: none;
-}
+@media (min-width: 769px) {
+    .page-content:has(.qr-login-layout) {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-height: 100vh;
+        min-height: 100dvh;
+    }
 }
 @if(($Login['allow_login_phone'] ?? null)==0)
 .ng-hide{
@@ -109,7 +104,7 @@ body{
 @endif
 </style>
 <div id="content">
-    <div class="widthLimit ng-scope zdlogin">
+    <div class="widthLimit ng-scope qr-login-layout">
         <div id="loginAdv" class="ng-scope">
             <div>
                 <div class="pep-ad-img" data-mod-name="pep-ad-img">

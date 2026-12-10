@@ -441,10 +441,6 @@ margin: auto
 input:focus+.inputClearIcon {
 display: block
 }
-.zdlogin{position: absolute;
-left:50%;
-top:45%;
-transform: translate(-50%, -50%);}
 .loginDiv {
 
 background: #fff;
@@ -958,12 +954,6 @@ min-width: 0
 .QRLoginSwitchDiv {
 height: 45px;
 font-size: 14px;
-}
-.zdlogin {
-position: unset;
-left: 0;
-top: 0;
-transform: none;
 }
 .form-group.allow_login_phone_captcha{
 width: calc(100% - 30px);

@@ -38,6 +38,17 @@ async function main() {
       await page.goto(app.url + (adminSide ? '/admin/#/login' : '/login'));
       const box = root(page);
       if (!adminSide) {
+        await page.setViewportSize({width: 1280, height: 530});
+        const tabs = page.locator('.QRLoginSwitchDiv');
+        await tabs.waitFor();
+        const tabsBelowHeader = await tabs.evaluate(element => {
+          const header = document.querySelector('#page-topbar');
+          return element.getBoundingClientRect().top >= header.getBoundingClientRect().bottom;
+        });
+        assert.equal(tabsBelowHeader, true, 'short desktop windows keep the login tabs below the fixed header');
+        const submit = page.locator('#emailPasswordForm .loginBtn button:visible');
+        await submit.scrollIntoViewIfNeeded();
+        await page.evaluate(() => window.scrollTo(0, 0));
         await page.setViewportSize({width: 444, height: 900});
         await page.locator('#emailCodeSwitch [data-email-mode]').waitFor();
         await page.screenshot({path: path.join(output, 'client-password-login.png'), fullPage: true});
