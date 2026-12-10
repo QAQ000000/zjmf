@@ -4,23 +4,39 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\Check;
 use App\Jobs\InvoicePaidJob;
+use App\Services\System\RuntimeStatus;
+use App\Services\System\RuntimeStatusMenu;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
+use Tests\Support\ProductEditDatabase;
 
 final class AdminCacheIsolationTest extends TestCase
 {
+    use ProductEditDatabase;
+
     private ?Process $redis = null;
 
     private ?string $directory = null;
 
-    public function test_admin_cache_clear_evicts_read_caches_and_preserves_live_state_on_the_same_redis_connection(): void
+    public static function refreshRoutes(): array
+    {
+        return [
+            'legacy' => ['/admin/clear_cache'],
+            'runtime status' => ['/admin/system/refresh-site-cache'],
+        ];
+    }
+
+    #[DataProvider('refreshRoutes')]
+    public function test_admin_cache_clear_evicts_read_caches_and_preserves_live_state_on_the_same_redis_connection(string $route): void
     {
         $this->startRedis();
         $this->createTables();
@@ -36,6 +52,7 @@ final class AdminCacheIsolationTest extends TestCase
         $this->assertTrue($originalLock->get());
         $passwordChangedAt = time() - 10;
         Cache::put('client_user_update_pass_7', $passwordChangedAt, 60);
+        Cache::put('admin_user_login_error_num_fixture', 2, 60);
         Cache::put('unrelated-application-data', 'retain', 60);
         Cache::store('other-app')->put('cmf_options_site_info', 'retain', 60);
 
@@ -48,14 +65,12 @@ final class AdminCacheIsolationTest extends TestCase
             'shd_all_products_list',
             'shd_all_products_info',
             'shd_all_products_detail_12',
-            'init_hook_plugins',
-            'init_hook_plugins_system_hook_plugins',
             'admin_menus_1',
         ];
         foreach ($keys as $key) {
             Cache::forever($key, 'stale');
         }
-        Cache::tags('init_hook_plugins')->forever('plugin-discovery', 'stale');
+        Cache::tags('admin_menus')->forever('admin_menus_without_store_1', 'stale');
 
         $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]]);
         $adminSessionId = $this->app['session']->driver()->getId();
@@ -65,7 +80,7 @@ final class AdminCacheIsolationTest extends TestCase
 
         $this->withCookie(config('session.cookie'), $adminSessionId)
             ->withCredentials()
-            ->postJson('/admin/clear_cache')
+            ->postJson($route)
             ->assertOk()
             ->assertJsonPath('status', 200)
             ->assertSessionHas('ADMIN_ID', 1);
@@ -78,6 +93,7 @@ final class AdminCacheIsolationTest extends TestCase
         $this->assertSame(1001, $token['status']);
         $this->assertSame(7, $token['id']);
         $this->assertSame($passwordChangedAt, (int) Cache::get('client_user_update_pass_7'));
+        $this->assertSame(2, (int) Cache::get('admin_user_login_error_num_fixture'));
         $this->assertFalse(Cache::lock('zjmf:paid-renewal:12', 60)->get());
         $this->assertTrue($originalLock->release());
         $this->assertSame(1, $queue->size('billing'));
@@ -87,10 +103,79 @@ final class AdminCacheIsolationTest extends TestCase
 
         $this->assertSame('retain', Cache::get('unrelated-application-data'));
         $this->assertSame('retain', Cache::store('other-app')->get('cmf_options_site_info'));
-        $this->assertNull(Cache::tags('init_hook_plugins')->get('plugin-discovery'));
+        $this->assertNull(Cache::tags('admin_menus')->get('admin_menus_without_store_1'));
         foreach ($keys as $key) {
             $this->assertNull(Cache::get($key), $key);
         }
+    }
+
+    public function test_runtime_status_distinguishes_redis_availability_and_restricted_info(): void
+    {
+        $this->startRedis();
+        $status = app(RuntimeStatus::class);
+        $redis = $status->read()['redis'];
+        $this->assertSame('connected', $redis['status']);
+        $this->assertGreaterThan(0, $redis['used_bytes']);
+        $this->assertSame(0, $redis['limit_bytes']);
+
+        $client = Redis::connection('test-isolation')->client();
+        $this->assertContains($client->rawCommand('ACL', 'SETUSER', 'runtime-probe', 'on', '>fixture-probe', '+ping', '+select'), [true, 'OK']);
+        config([
+            'cache.stores.redis.connection' => 'restricted-probe',
+            'database.redis.restricted-probe' => array_replace(config('database.redis.test-isolation'), [
+                'username' => 'runtime-probe', 'password' => 'fixture-probe',
+            ]),
+        ]);
+        $redis = $status->read()['redis'];
+        $this->assertSame('connected', $redis['status']);
+        $this->assertNull($redis['used_bytes'] ?? null);
+        $this->assertNull($redis['limit_bytes'] ?? null);
+
+        config(['database.redis.restricted-probe.host' => $this->directory.'/absent.sock']);
+        $this->assertSame(['status' => 'unreachable'], $status->read()['redis']);
+        config(['cache.default' => 'file']);
+        $this->assertSame(['status' => 'unused'], $status->read()['redis']);
+    }
+
+    public function test_status_and_refresh_require_separate_admin_permissions(): void
+    {
+        $this->createTables();
+        $this->createProductEditTables(['auth_rule', 'auth_access', 'role']);
+        DB::table('user')->insert(['id' => 2, 'user_status' => 1, 'last_login_time' => time()]);
+        DB::table('role')->insert(['id' => 2, 'name' => 'Status reader', 'status' => 1]);
+        DB::table('role_user')->insert(['user_id' => 2, 'role_id' => 2]);
+        $system = DB::table('auth_rule')->insertGetId([
+            'name' => 'system', 'app' => 'admin', 'type' => 'admin_url', 'status' => 1, 'is_display' => 1,
+        ]);
+        $view = DB::table('auth_rule')->insertGetId([
+            'name' => RuntimeStatusMenu::VIEW, 'app' => 'admin', 'type' => 'admin_url',
+            'status' => 1, 'is_display' => 1, 'pid' => $system, 'url' => '/runtime-status',
+        ]);
+        $refresh = DB::table('auth_rule')->insertGetId([
+            'name' => RuntimeStatusMenu::REFRESH, 'app' => 'admin', 'type' => 'admin_url',
+            'status' => 1, 'is_display' => 0, 'pid' => $view,
+        ]);
+        $this->getJson('/admin/system/runtime-status')->assertJsonPath('status', 405);
+        $this->postJson('/admin/system/refresh-site-cache')->assertJsonPath('status', 405);
+
+        $this->withSession(['ADMIN_ID' => 2, 'AUTH_ROLE_IDS_2' => '2']);
+        $menu = app(\app\admin\model\AdminUserModel::class);
+        $this->assertSame([], $menu->get_rule(2));
+        $this->getJson('/admin/system/runtime-status')->assertJsonPath('status', 401);
+        $this->postJson('/admin/system/refresh-site-cache')->assertJsonPath('status', 401);
+
+        DB::table('auth_access')->insert([
+            ['role_id' => 2, 'rule_id' => $system, 'rule_name' => 'system'],
+            ['role_id' => 2, 'rule_id' => $view, 'rule_name' => RuntimeStatusMenu::VIEW],
+        ]);
+        $this->assertSame('/runtime-status', $menu->get_rule(2)[0]['list'][0]['url'] ?? null);
+        $this->getJson('/admin/system/runtime-status')->assertJsonPath('status', 200)
+            ->assertJsonPath('data.can_refresh', false);
+        $this->postJson('/admin/system/refresh-site-cache')->assertJsonPath('status', 401);
+
+        DB::table('auth_access')->insert(['role_id' => 2, 'rule_id' => $refresh, 'rule_name' => RuntimeStatusMenu::REFRESH]);
+        $this->getJson('/admin/system/runtime-status')->assertJsonPath('data.can_refresh', true);
+        $this->postJson('/admin/system/refresh-site-cache')->assertJsonPath('status', 200);
     }
 
     protected function tearDown(): void

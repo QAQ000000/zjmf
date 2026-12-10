@@ -56,7 +56,7 @@ async function sweepOrphans(output) {
     }
 }
 
-async function createApplication({candidate, output, frontend = false, emptyBusiness = false, hostname = '127.0.0.1'}) {
+async function createApplication({candidate, output, frontend = false, emptyBusiness = false, hostname = '127.0.0.1', cacheRedisSocket}) {
     await sweepOrphans(output);
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zjmf-e2e-'));
     fs.chmodSync(root, 0o755);
@@ -76,6 +76,10 @@ async function createApplication({candidate, output, frontend = false, emptyBusi
         CACHE_STORE: 'file', QUEUE_CONNECTION: 'database', MAIL_MAILER: 'array', ZJMF_E2E_ROOT: root,
         LOG_CHANNEL: 'single', LOG_DEPRECATIONS_CHANNEL: 'single', LOG_LEVEL: 'debug',
     });
+    if (cacheRedisSocket) {
+        Object.assign(env, {CACHE_STORE: 'redis', REDIS_HOST: cacheRedisSocket, REDIS_PORT: '0',
+            CACHE_PREFIX: database + ':'});
+    }
     for (const dir of ['bootstrap/cache', 'storage/logs', 'storage/framework/cache/data', 'storage/framework/sessions',
         'storage/framework/views', 'data', 'public', 'public/upload/common', 'public/plugins', 'downloads', 'cli-ini']) fs.mkdirSync(path.join(root, dir), {recursive: true, mode: 0o775});
     fs.writeFileSync(path.join(root, 'cli-ini/e2e.ini'), 'opcache.enable_cli=0\nopcache.jit=0\nopcache.jit_buffer_size=0\nmemory_limit=512M\nerror_reporting=-1\ndisplay_errors=0\nlog_errors=1\n');

@@ -1,0 +1,125 @@
+<template>
+  <section v-loading="loading" aria-label="缓存与运行状态">
+    <el-row type="flex" justify="space-between" align="middle" class="runtime-status-heading">
+      <h2>缓存与运行状态</h2>
+      <div>
+        <el-button size="small" :disabled="loading || refreshing" @click="load">刷新状态</el-button>
+        <el-button v-if="status && status.can_refresh" type="primary" size="small"
+          :loading="refreshing" :disabled="loading" @click="refresh">刷新站点缓存</el-button>
+      </div>
+    </el-row>
+    <el-alert v-if="error" :title="error" type="error" :closable="false" />
+    <el-row v-if="status" :gutter="20">
+      <el-col :xs="24" :sm="12">
+        <el-card shadow="never" style="margin-bottom: 16px">
+          <strong slot="header">Redis</strong>
+          <el-tag size="small" :type="tag(status.redis.status)">{{ labels[status.redis.status] }}</el-tag>
+          <dl>
+            <dt>缓存驱动</dt>
+            <dd>{{ status.cache_driver }}</dd>
+            <template v-if="status.redis.status === 'connected'">
+              <dt>连接耗时</dt>
+              <dd>{{ status.redis.latency_ms }} ms</dd>
+              <dt>已用内存</dt>
+              <dd>{{ memory(status.redis.used_bytes) }}</dd>
+              <dt>内存上限</dt>
+              <dd>{{ status.redis.limit_bytes === 0 ? '不限' : memory(status.redis.limit_bytes) }}</dd>
+            </template>
+          </dl>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :sm="12">
+        <el-card shadow="never">
+          <strong slot="header">OPcache（当前节点）</strong>
+          <el-tag size="small" :type="tag(status.opcache.status)">{{ labels[status.opcache.status] }}</el-tag>
+          <dl v-if="status.opcache.status === 'running'">
+            <dt>已用 / 总内存</dt>
+            <dd>{{ memory(status.opcache.used_bytes) }} / {{ memory(status.opcache.total_bytes) }}</dd>
+            <dt>缓存脚本</dt>
+            <dd>{{ status.opcache.cached_scripts }}</dd>
+            <dt>命中率</dt>
+            <dd>{{ status.opcache.hit_rate }}%</dd>
+          </dl>
+        </el-card>
+      </el-col>
+    </el-row>
+  </section>
+</template>
+
+<style scoped>
+.runtime-status-heading {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+h2 {
+  margin: 0;
+}
+dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin-bottom: 0;
+}
+dt {
+  color: #606266;
+}
+dd {
+  margin: 0;
+}
+</style>
+
+<script>
+export default function (module, exports, requireModule) {
+  requireModule.r(exports);
+  const request = requireModule('a27e').a;
+  const labels = {
+    unused: '未用于缓存', connected: '已连接', unreachable: '连接失败',
+    missing: '未安装', disabled: '未启用', running: '运行中', unavailable: '状态不可读'
+  };
+  async function fetchData(url, method = 'get') {
+    const {data} = await request({url, method, localStatuses: [400, 401]});
+    if (Number(data.status) !== 200) throw new Error(data.msg || '请求失败');
+    return data;
+  }
+  exports.default = {
+    data() { return {status: null, labels, error: '', loading: false, refreshing: false}; },
+    created() { this.load(); },
+    methods: {
+      tag(status) {
+        if (status === 'connected' || status === 'running') return 'success';
+        return status === 'unreachable' || status === 'unavailable' ? 'warning' : 'info';
+      },
+      memory(bytes) { return bytes == null ? '不可用' : (bytes / 1048576).toFixed(2) + ' MiB'; },
+      async load() {
+        if (this.loading) return;
+        this.loading = true;
+        this.error = '';
+        try {
+          this.status = (await fetchData('system/runtime-status')).data;
+        } catch (error) {
+          if (!error.__CANCEL__) this.error = error.message;
+        } finally {
+          this.loading = false;
+        }
+      },
+      async refresh() {
+        if (this.refreshing) return;
+        this.refreshing = true;
+        try {
+          await this.$confirm('确定刷新站点缓存？', '刷新站点缓存', {type: 'warning'});
+          const response = await fetchData('system/refresh-site-cache', 'post');
+          this.$message.success(response.msg);
+          await this.load();
+        } catch (error) {
+          if (error !== 'cancel' && error !== 'close' && !error.__CANCEL__) this.$message.error(error.message);
+        } finally {
+          this.refreshing = false;
+        }
+      }
+    },
+    render: __adminRender0,
+    staticRenderFns: __adminStaticRenderFns0
+  };
+}
+</script>

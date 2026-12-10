@@ -125,6 +125,7 @@ final class DatabaseUpgradeCheck
         }
         app(\App\Services\Bots\BotSchema::class)->verify();
         app(\App\Services\Security\AlternativeLoginSchema::class)->verify();
+        app(\App\Services\System\RuntimeStatusMenu::class)->verify();
     }
 
     private function configurationRowsHash(): string

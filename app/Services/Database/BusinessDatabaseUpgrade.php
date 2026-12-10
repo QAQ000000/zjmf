@@ -4,6 +4,7 @@ namespace App\Services\Database;
 
 use App\Services\Permissions\RuleNormalization;
 use App\Services\Settings\ConfigurationNormalization;
+use App\Services\System\RuntimeStatusMenu;
 use App\Support\SiteDataCache;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
@@ -15,7 +16,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'authentication-menu-20261210';
+    public const VERSION = 'runtime-status-menu-20261210';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
@@ -64,6 +65,7 @@ final class BusinessDatabaseUpgrade
                 $run('catalog_publications', app(\App\Services\Catalog\CatalogPublicationSchema::class)->ensure(...));
                 $run('alternative_logins', app(\App\Services\Security\AlternativeLoginSchema::class)->ensure(...));
                 $run('bot_channels', app(\App\Services\Bots\BotSchema::class)->ensure(...));
+                $run('runtime_status_menu', app(RuntimeStatusMenu::class)->ensure(...));
                 $permissions = $run('permissions_data', static function (): array {
                     $normalization = app(RuleNormalization::class);
                     return $normalization->apply($normalization->preview()['fingerprint']);

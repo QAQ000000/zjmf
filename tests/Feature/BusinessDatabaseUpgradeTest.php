@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\Database\BusinessDatabaseUpgrade;
+use App\Services\System\RuntimeStatusMenu;
 use App\Support\AdminAccess;
 use Illuminate\Contracts\Foundation\MaintenanceMode;
 use Illuminate\Database\Schema\Blueprint;
@@ -100,6 +101,23 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertSame('already_current', $this->apply()['status']);
         $this->assertFalse(Schema::hasTable('migrations'));
         $this->assertSame(2, DB::table('database_upgrade_history')->where('status', 'completed')->count());
+    }
+
+    public function test_previous_upgrade_adds_runtime_menu_without_regranting_existing_roles(): void
+    {
+        $this->apply();
+        DB::table('database_upgrade_history')->update(['version' => 'authentication-menu-20261210']);
+        DB::table('auth_rule')->whereIn('name', [RuntimeStatusMenu::VIEW, RuntimeStatusMenu::REFRESH])->delete();
+
+        $this->assertSame('completed', $this->apply()['status']);
+        $view = DB::table('auth_rule')->where('name', RuntimeStatusMenu::VIEW)->sole();
+        $refresh = DB::table('auth_rule')->where('name', RuntimeStatusMenu::REFRESH)->sole();
+        $this->assertSame(23, (int) $view->pid);
+        $this->assertSame('/runtime-status', $view->url);
+        $this->assertSame((int) $view->id, (int) $refresh->pid);
+        $this->assertFalse(AdminAccess::allows(2, RuntimeStatusMenu::VIEW));
+        $this->assertFalse(AdminAccess::allows(2, RuntimeStatusMenu::REFRESH));
+        $this->assertSame('already_current', $this->apply()['status']);
     }
 
     public function test_apply_preserves_the_current_database_business_rows_external_tables_and_ids_without_migrations(): void
@@ -402,6 +420,10 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         foreach ([21 => self::ACTION, 22 => strtoupper(self::ACTION)] as $id => $name) {
             DB::table('auth_rule')->insert(['id' => $id, 'name' => $name, 'app' => 'admin', 'type' => 'admin_url']);
         }
+        DB::table('auth_rule')->insert([
+            ['id' => 23, 'name' => 'system', 'app' => 'admin', 'type' => 'admin_url', 'pid' => 0, 'is_display' => 1, 'url' => ''],
+            ['id' => 24, 'name' => 'system::info', 'app' => 'admin', 'type' => 'admin_url', 'pid' => 23, 'is_display' => 1, 'url' => '/system-message'],
+        ]);
         DB::table('role')->insert(['id' => 2, 'name' => 'Upgrade role', 'status' => 1, 'auth_role' => '22']);
         DB::table('user')->insert(['id' => 2, 'user_login' => 'Upgrade administrator', 'user_status' => 1]);
         DB::table('role_user')->insert(['user_id' => 2, 'role_id' => 2]);
