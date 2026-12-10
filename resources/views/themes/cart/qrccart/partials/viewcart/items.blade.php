@@ -9,8 +9,11 @@
 @if(($cart['allow_qty'] ?? null)==1)
 <div class="cart_qty form-inline">
 <input type="hidden" name="i" value="{{ $cart_val ?? '' }}">
-<input type="number" name="qty" class="number form-control" value="{{ $cart['qty'] ?? '' }}" style="width: 70px;height:33.33px">
-<button type="button" class="btn btn-sm" style="background: #efefef;" onclick="cartQtyBtn(this)">{{ $Lang['to_update'] ?? '' }}</button>
+<input type="number" name="qty" class="number form-control" value="{{ $cart['qty'] ?? '' }}" min="1"
+max="{{ min($cart['available_stock'] ?? PHP_INT_MAX, \App\Services\Cart\CheckoutCartInput::MAX_QUANTITY) }}" step="1" required
+style="width: 70px;height:33.33px">
+<button type="button" class="btn btn-sm" style="background: #efefef;"
+onclick="if (this.previousElementSibling.reportValidity()) cartQtyBtn(this)">{{ $Lang['to_update'] ?? '' }}</button>
 </div>
 @endif
 <div>

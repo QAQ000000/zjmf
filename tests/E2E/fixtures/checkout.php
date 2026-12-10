@@ -18,7 +18,7 @@ return static function (array $input): array {
         DB::table('clients')->where('id', 2)->update(['defaultgateway' => $gateway]);
         DB::table('product_groups')->insert(['id' => 81, 'name' => 'E2E Checkout Group', 'order_frm_tpl' => 'qrccart', 'tpl_type' => 'custom']);
         DB::table('products')->insert(['id' => 811, 'gid' => 81, 'name' => 'E2E Checkout Service', 'type' => 'other',
-            'api_type' => 'normal', 'stock_control' => 1, 'qty' => 10, 'is_bind_phone' => 0,
+            'api_type' => 'normal', 'stock_control' => 1, 'qty' => 10, 'is_bind_phone' => 0, 'allow_qty' => 1,
             'pay_type' => '{"pay_type":"recurring","pay_monthly_cycle":1}', 'host' => '{"show":0}', 'password' => '{"show":0}', 'auto_setup' => '']);
         DB::table('pricing')->insert(['type' => 'product', 'relid' => 811, 'currency' => 1, 'monthly' => '20.66', 'msetupfee' => 0]);
         $root = (string) getenv('ZJMF_E2E_ROOT');

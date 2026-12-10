@@ -110,6 +110,33 @@ final class HomeCartUpstreamContractTest extends TestCase
         $this->assertDatabaseEmpty('invoices');
     }
 
+    public static function quantityLimits(): iterable
+    {
+        yield 'local stock' => [['stock_control' => 1, 'qty' => 2], 406];
+        yield 'synced stock' => [['api_type' => 'zjmf_api', 'upstream_stock_control' => 1, 'upstream_qty' => 2], 400];
+    }
+
+    #[DataProvider('quantityLimits')]
+    public function test_quantity_cannot_exceed_stock_when_adding_or_updating(array $stock, int $addStatus): void
+    {
+        DB::table('products')->where('id', 11)->update($stock + ['allow_qty' => 1]);
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+        $this->seedCart();
+        $original = $this->cart();
+        $this->postJson('/cart/modify_product_qty', ['i' => 0, 'qty' => 3])
+            ->assertOk()->assertJsonPath('msg', '产品库存数量不足');
+        $this->postJson('/cart/edit_to_shop', ['i' => 0, 'billingcycle' => 'monthly', 'qty' => 3])
+            ->assertOk()->assertJsonPath('status', 406)->assertJsonPath('msg', '产品库存数量不足');
+        $this->postJson('/cart/add_to_shop', ['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 3])
+            ->assertOk()->assertJsonPath('status', $addStatus);
+        $this->assertSame($original, $this->cart());
+
+        $this->postJson('/cart/modify_product_qty', ['i' => 0, 'qty' => 2])
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.cart_products.0.available_stock', 2);
+        $this->assertSame(2, $this->cart()['products'][0]['qty']);
+    }
+
     public function test_legacy_minimal_cart_line_has_safe_edit_page_defaults(): void
     {
         $this->seedCart();
@@ -172,17 +199,24 @@ final class HomeCartUpstreamContractTest extends TestCase
         yield 'credit limit payment' => [['status' => 200, 'data' => ['product' => []]], false, 'credit_limit'];
         yield 'invalid quota' => [['status' => 200, 'data' => ['product' => ['ontrial' => 1]]], true];
         yield 'sold out after adding to cart' => [['status' => 200, 'data' => ['product' => []]], true, '', true];
+        yield 'two lines exceed combined stock' => [['status' => 200, 'data' => ['product' => []]], true, '', true, true];
     }
 
     #[DataProvider('webQuotaResponses')]
     public function test_real_web_checkout_reaches_settlement_and_preserves_failure_atomicity(
-        array $response, bool $failed, ?string $payment = '', bool $soldOut = false,
+        array $response, bool $failed, ?string $payment = '', bool $shortage = false, bool $twoLines = false,
     ): void
     {
         $this->upstream($response);
         $this->seedCart();
-        if ($soldOut) {
-            DB::table('products')->where('id', 11)->update(['upstream_stock_control' => 1, 'upstream_qty' => 0]);
+        if ($shortage) {
+            DB::table('products')->where('id', 11)->update(['upstream_stock_control' => 1, 'upstream_qty' => $twoLines ? 1 : 0]);
+        }
+        if ($twoLines) {
+            DB::table('products')->where('id', 11)->update(['clientscount' => 0]);
+            $cart = $this->cart();
+            $cart['products'][] = $cart['products'][0];
+            DB::table('cart_session')->where('uid', 7)->update(['cart_data' => json_encode($cart, JSON_THROW_ON_ERROR)]);
         }
         $original = DB::table('cart_session')->value('cart_data');
         $page = new class extends ViewCartController {
@@ -204,14 +238,14 @@ final class HomeCartUpstreamContractTest extends TestCase
                 $pay->shouldNotReceive($method);
             }
         }
-        $input = ['action' => 'viewcart', 'statuscart' => 'checkout', 'terms' => 1, 'pos' => [0]];
+        $input = ['action' => 'viewcart', 'statuscart' => 'checkout', 'terms' => 1, 'pos' => $twoLines ? [0, 1] : [0]];
         if ($payment !== null) {
             $input['paymt'] = $payment;
         }
         $result = $this->post('/cart', $input);
         if ($failed) {
             $result->assertOk()->assertJsonPath('template', 'viewcart')
-                ->assertJsonPath('data.ErrorMsg', $soldOut
+                ->assertJsonPath('data.ErrorMsg', $shortage
                     ? lang('CART_SETTLE_PRO_STOCK_CONTROL', ['Fixture upstream product'])
                     : '上游购买限制响应异常，请稍后重试');
             $this->assertSame($original, DB::table('cart_session')->value('cart_data'));

@@ -25,6 +25,7 @@ final class CheckoutProductItems
         $currency = $currency_info["id"];
         $total = "0.00";
         $products = [];
+        $requestedStock = [];
         $price_type = config("price_type");
         bcscale(2);
         foreach ($cart_data["products"] as $k => $v) {
@@ -82,8 +83,9 @@ final class CheckoutProductItems
                 $result["msg"] = lang("CART_SETTLE_PRO_RETIRED", [$product["name"]]);
                 return ["error" => $result];
             }
-            if ((!empty($product["stock_control"]) && $product["qty"] <= 0)
-                || (StockAvailability::supplierQuantity($product) ?? PHP_INT_MAX) < $qty) {
+            $pid = $v["pid"];
+            $requestedStock[$pid] = ($requestedStock[$pid] ?? 0) + $qty;
+            if ($requestedStock[$pid] > (StockAvailability::quantity($product) ?? PHP_INT_MAX)) {
                 $result["status"] = $channel->errorStatus();
                 $result["msg"] = lang("CART_SETTLE_PRO_STOCK_CONTROL", [$product["name"]]);
                 return ["error" => $result];

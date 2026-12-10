@@ -12,6 +12,7 @@ async function main() {
     const app = await createApplication({candidate: values.candidate, output, frontend: true});
     let browser, context, page, guard;
     const posts = [];
+    let quantityPosts = 0;
     const save = (name, data) => fs.writeFileSync(path.join(output, name + '.json'), JSON.stringify(data, null, 2));
     try {
         const fixture = await app.scenario('checkout', {step: 'seed', password: app.password});save('fixture', fixture);
@@ -21,6 +22,7 @@ async function main() {
         context.on('request', request => {
             const url = new URL(request.url());
             if (url.pathname === '/cart' && request.method() === 'POST' && url.searchParams.get('statuscart') === 'checkout') posts.push(request.postData());
+            if (url.pathname === '/cart/modify_product_qty' && request.method() === 'POST') quantityPosts++;
         });
         page = await context.newPage();page.setDefaultTimeout(20000);
         guard.step('real frontend email login');await page.goto(app.url + '/login');
@@ -28,6 +30,22 @@ async function main() {
         await Promise.all([page.waitForURL(url => url.pathname === '/clientarea'), page.locator('#email form button[type=submit]').click()]);
         await page.waitForLoadState('networkidle');
         guard.step('real configure and add to cart');await addProduct(page);
+        guard.step('manual cart quantity respects stock');
+        const quantity = page.locator('.cart_qty input[name=qty]');
+        const updateQuantity = page.locator('.cart_qty button');
+        assert.equal(await quantity.getAttribute('max'), '10');
+        await quantity.fill('11');
+        await updateQuantity.click();
+        assert.equal(await quantity.evaluate(input => input.validity.rangeOverflow), true);
+        await quantity.fill('1');
+        const [updated] = await Promise.all([
+            page.waitForResponse(response => new URL(response.url()).pathname === '/cart/modify_product_qty'),
+            page.waitForNavigation({waitUntil: 'networkidle'}),
+            updateQuantity.click(),
+        ]);
+        assert.equal(updated.status(), 200);
+        assert.equal(quantityPosts, 1);
+        assert.equal(await quantity.inputValue(), '1');
         await app.scenario('checkout', {step: 'block'});
         guard.step('real purchase restriction fails without writes');
         await readyForm(page);await submit(page);

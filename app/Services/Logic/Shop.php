@@ -2,11 +2,13 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Cart\CartQuantityChange;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Cart\CartQuoteInput;
 use App\Models\Product;
 use App\Services\Cart\CheckoutLinePricing;
 use App\Services\Cart\CheckoutPricingCalculator;
+use App\Services\Products\StockAvailability;
 use App\Support\ThinkDbBridge;
 
 class Shop
@@ -117,6 +119,9 @@ class Shop
 		}
 		if (isset($product_data["allow_qty"]) && (int) $product_data["allow_qty"] === 0 && $productqty !== 1) {
 			return ["status" => "error", "msg" => "该产品购买数量只能为1"];
+		}
+		if ($input === null && $productqty > (StockAvailability::quantity($product_data) ?? PHP_INT_MAX)) {
+			return ["status" => "error", "msg" => "产品库存数量不足"];
 		}
 		$payType = json_decode($product_data["pay_type"], true);
 		$available = $input === null ? (new Product())->checkProductPrice($pid, $billingcycle, $currencyid)
@@ -340,33 +345,13 @@ class Shop
 	}
 	public function modifyQty($i, $qty)
 	{
-		if (!is_numeric($i)) {
-			return ["status" => "error", "msg" => "未传入产品所在购物车位置编号或传入参数有误"];
+		$result = CartQuantityChange::apply((array) $this->cart_data, $i, $qty);
+		if ($result["status"] === "success") {
+			$this->cart_data = $result["cart"];
+			$this->save();
+			unset($result["cart"]);
 		}
-		$qty = CheckoutCartInput::quantity($qty);
-		if (!$qty) {
-			return ["status" => "error", "msg" => "未传入数量或传入数量有误"];
-		}
-		$i = intval($i);
-		$cart_data = $this->cart_data;
-		$pid = $cart_data["products"][$i]["pid"] ?? 0;
-		if (empty($pid)) {
-			return ["status" => "error", "msg" => "产品不存在"];
-		}
-		$product = \App\Support\ThinkDbBridge::name("products")->field("stock_control,qty,allow_qty")->where("id", $pid)->find();
-		if (!$product) {
-			return ["status" => "error", "msg" => "产品不存在"];
-		}
-		if (empty($product["allow_qty"]) && $qty !== 1) {
-			return ["status" => "error", "msg" => "该产品购买数量只能为1"];
-		}
-		if ($product["stock_control"] == 1 && $product["qty"] < $qty) {
-			return ["status" => "error", "msg" => "产品库存数量不足"];
-		}
-		$cart_data["products"][$i]["qty"] = $qty;
-		$this->cart_data = $cart_data;
-		$this->save();
-		return ["status" => "success", "msg" => "修改产品数量成功"];
+		return $result;
 	}
 	public function addPromo($promo = "")
 	{
@@ -502,6 +487,9 @@ class Shop
 			"pricing" => bcmul($line["sale_cycle"], $qty, 2), "setup_pricing" => bcmul($line["sale_setup"], $qty, 2),
 			"saleproducts" => bcmul(bcsub($line["total"], $line["sale_total"], 2), $qty, 2),
 		];
+		if (!$openApi && ($stock = StockAvailability::quantity($product)) !== null) {
+			$row["available_stock"] = $stock;
+		}
 		if ($rule) {
 			$row["type"] = ["type" => $rule["type"], "bates" => $rule["bates"]];
 			if ($rule["type"] == 1) {
