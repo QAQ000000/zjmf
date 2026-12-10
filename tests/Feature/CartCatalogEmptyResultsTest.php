@@ -205,7 +205,7 @@ class CartCatalogEmptyResultsTest extends TestCase
         });
         Schema::create('products', function (Blueprint $table) {
             $table->integer('id')->primary();
-            foreach (['gid', 'hidden', 'retired', 'order', 'tax', 'upstream_version', 'upstream_price_value', 'stock_control', 'qty', 'p_uid'] as $column) {
+            foreach (['gid', 'hidden', 'retired', 'order', 'tax', 'upstream_version', 'upstream_price_value', 'stock_control', 'qty', 'upstream_stock_control', 'upstream_qty', 'p_uid'] as $column) {
                 $table->integer($column)->default(0);
             }
             foreach (['type', 'name', 'description', 'pay_method', 'pay_type', 'api_type', 'upstream_price_type'] as $column) {

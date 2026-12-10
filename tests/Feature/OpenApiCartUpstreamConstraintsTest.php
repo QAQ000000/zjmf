@@ -85,38 +85,37 @@ final class OpenApiCartUpstreamConstraintsTest extends TestCase
         $this->assertDatabaseEmpty('invoices');
     }
 
-    public static function stockResponses(): iterable
+    public static function unavailableStock(): iterable
     {
-        yield 'missing product' => [['status' => 200, 'data' => []]];
-        yield 'missing hidden flag' => [['status' => 200, 'data' => ['product' => ['stock_control' => 0]]]];
-        yield 'missing inventory setting' => [['status' => 200, 'data' => ['product' => ['hidden' => 0]]]];
-        yield 'controlled inventory without quantity' => [['status' => 200, 'data' => ['product' => ['hidden' => 0, 'stock_control' => 1]]]];
-        yield 'failed request' => [['status' => 500, 'msg' => 'Synthetic outage']];
+        yield 'sold out upstream' => [['upstream_stock_control' => 1, 'upstream_qty' => 0]];
+        yield 'request exceeds snapshot' => [['upstream_stock_control' => 1, 'upstream_qty' => 1]];
+        yield 'locally stopped' => [['stock_control' => 1, 'qty' => 0, 'upstream_stock_control' => 1, 'upstream_qty' => 4]];
+        yield 'hidden' => [['hidden' => 1]];
     }
 
-    #[DataProvider('stockResponses')]
-    public function test_both_add_routes_refuse_unverifiable_inventory_before_cart_insertion(array $response): void
+    #[DataProvider('unavailableStock')]
+    public function test_both_add_routes_reject_unavailable_stock_locally(array $stock): void
     {
+        DB::table('products')->where('id', 11)->update($stock);
         $this->supplier->shouldReceive('request')
             ->with('https://supplier.example.invalid/cart/ontrialmax', ['pid' => 27], 5, 'GET', ['Authorization: Bearer synthetic-supplier-token'])
             ->andReturn(['status' => 200, 'data' => ['product' => []]]);
-        $this->mockSupplier('cart/stock_control', $response, 30, 2);
         foreach (['products' => 'product_id', 'goods' => 'pid'] as $route => $key) {
-            $this->postJson('/openapi/cart/'.$route, [$key => 11, 'billingcycle' => 'monthly'], $this->authorization())
-                ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '上游库存响应异常，请稍后重试');
-            $this->assertSame([], json_decode(DB::table('cart_session')->where('uid', 7)->value('cart_data'), true)['products']);
+            $this->postJson('/openapi/cart/'.$route, [$key => 11, 'billingcycle' => 'monthly', 'qty' => 2], $this->authorization())
+                ->assertOk()->assertJsonPath('status', 400);
+            $cart = DB::table('cart_session')->where('uid', 7)->value('cart_data');
+            $this->assertSame([], json_decode($cart ?? '{}', true)['products'] ?? []);
         }
-        $this->assertDatabaseHas('products', ['id' => 11, 'hidden' => 0]);
+        $this->assertDatabaseHas('products', ['id' => 11] + $stock);
         $this->assertDatabaseEmpty('orders');
         $this->assertDatabaseEmpty('invoices');
     }
 
-    public function test_uncontrolled_inventory_may_omit_quantity_without_corrupting_cart_values(): void
+    public function test_unlimited_stock_preserves_cart_values_without_stock_request(): void
     {
         $this->supplier->shouldReceive('request')
             ->with('https://supplier.example.invalid/cart/ontrialmax', ['pid' => 27], 5, 'GET', ['Authorization: Bearer synthetic-supplier-token'])
             ->andReturn(['status' => 200, 'data' => ['product' => []]]);
-        $this->mockSupplier('cart/stock_control', ['status' => 200, 'data' => ['product' => ['hidden' => 0, 'stock_control' => 0]]], 30, 2);
         foreach (['products' => 'product_id', 'goods' => 'pid'] as $route => $key) {
             $this->postJson('/openapi/cart/'.$route, [$key => 11, 'billingcycle' => 'monthly'], $this->authorization())
                 ->assertOk()->assertJsonPath('status', 200);

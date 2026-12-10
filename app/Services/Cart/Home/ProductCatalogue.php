@@ -2,8 +2,9 @@
 
 namespace App\Services\Cart\Home;
 
-use App\Services\Logic\ProductDisplayCycle;
 use App\Services\Logic\Cart;
+use App\Services\Logic\ProductDisplayCycle;
+use App\Services\Products\StockAvailability;
 
 final class ProductCatalogue
 {
@@ -74,7 +75,7 @@ final class ProductCatalogue
 			}
 		};
 		$count = \App\Support\ThinkDbBridge::name("products")->alias("a")->leftJoin("product_groups b", "a.gid = b.id")->leftJoin("product_first_groups c", "b.gid = c.id")->where($where)->count();
-		$products = \App\Support\ThinkDbBridge::name("products")->alias("a")->field("a.id,a.type,a.gid,a.name,a.description,a.pay_method,a.tax,a.order,a.pay_type,a.api_type,a.upstream_version,a.upstream_price_type,a.upstream_price_value,a.stock_control,a.qty")->leftJoin("product_groups b", "a.gid = b.id")->leftJoin("product_first_groups c", "b.gid = c.id")->where($where)->order("a.order", "asc")->select()->toArray();
+		$products = \App\Support\ThinkDbBridge::name("products")->alias("a")->field("a.id,a.type,a.gid,a.name,a.description,a.pay_method,a.tax,a.order,a.pay_type,a.api_type,a.upstream_version,a.upstream_price_type,a.upstream_price_value,a.stock_control,a.qty,a.upstream_stock_control,a.upstream_qty")->leftJoin("product_groups b", "a.gid = b.id")->leftJoin("product_first_groups c", "b.gid = c.id")->where($where)->order("a.order", "asc")->select()->toArray();
 		$filterproducts = [];
 		foreach ($products as $kkk => $product) {
 			$filterproducts[$kkk] = array_map(function ($v) {
@@ -191,6 +192,8 @@ final class ProductCatalogue
 				}
 			}
 			$v["pay_type"] = json_decode($v["pay_type"], true);
+			$v["available_stock"] = StockAvailability::quantity($v);
+			unset($v["upstream_stock_control"], $v["upstream_qty"]);
 			$newfilterproducts[$key] = $v;
 		}
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "currencies" => $currenciesfilter, "default_currency" => $currency, "products" => $newfilterproducts ?: [], "order_page_style" => intval(configuration("order_page_style"))]);
@@ -268,18 +271,18 @@ final class ProductCatalogue
 			$sort = !empty($params["sort"]) ? trim($params["sort"]) : "DESC";
 			$gid = \App\Support\ThinkDbBridge::name("product_groups")->where("order_frm_tpl", "uuid")->value("id");
 			$products = \App\Support\ThinkDbBridge::name("products")
-				->field("id,type,gid,name,description,pay_method,tax,order,pay_type,api_type,upstream_version,upstream_price_type,upstream_price_value,stock_control,qty")
+				->field("id,type,gid,name,description,pay_method,tax,order,pay_type,api_type,upstream_version,upstream_price_type,upstream_price_value,stock_control,qty,upstream_stock_control,upstream_qty")
 				->where("gid", $gid)->where("hidden", 0)->where("retired", 0)->where("p_uid", ">", 0)
 				->order($order, $sort)->order("order", "asc")->select()->toArray();
 		} else {
 			if (isset($params["gid"]) && !empty($params["gid"])) {
 				$gid = intval($params["gid"]);
-				$products = \App\Support\ThinkDbBridge::name("products")->field("id,type,gid,name,description,pay_method,tax,order,pay_type,api_type,upstream_version,upstream_price_type,upstream_price_value,stock_control,qty")->where("gid", $gid)->where("hidden", 0)->where("retired", 0)->order("order", "asc")->select()->toArray();
+				$products = \App\Support\ThinkDbBridge::name("products")->field("id,type,gid,name,description,pay_method,tax,order,pay_type,api_type,upstream_version,upstream_price_type,upstream_price_value,stock_control,qty,upstream_stock_control,upstream_qty")->where("gid", $gid)->where("hidden", 0)->where("retired", 0)->order("order", "asc")->select()->toArray();
 			} else {
 				$defaultgroup = \App\Support\ThinkDbBridge::name("product_groups")->where("gid", $first_gid)->where("hidden", 0)->where("order_frm_tpl", "<>", "uuid")->order("order", "asc")->order("id", "asc")->find();
 				if (!empty($defaultgroup)) {
 					$groupid = $defaultgroup["id"];
-					$products = \App\Support\ThinkDbBridge::name("products")->field("id,type,gid,name,description,pay_method,tax,order,pay_type,api_type,upstream_version,upstream_price_type,upstream_price_value,stock_control,qty")->where("gid", $groupid)->where("hidden", 0)->where("retired", 0)->order("order", "asc")->select()->toArray();
+					$products = \App\Support\ThinkDbBridge::name("products")->field("id,type,gid,name,description,pay_method,tax,order,pay_type,api_type,upstream_version,upstream_price_type,upstream_price_value,stock_control,qty,upstream_stock_control,upstream_qty")->where("gid", $groupid)->where("hidden", 0)->where("retired", 0)->order("order", "asc")->select()->toArray();
 				}
 			}
 		}
@@ -400,6 +403,8 @@ final class ProductCatalogue
 				}
 			}
 			$v["pay_type"] = json_decode($v["pay_type"], true);
+			$v["available_stock"] = StockAvailability::quantity($v);
+			unset($v["upstream_stock_control"], $v["upstream_qty"]);
 			$newfilterproducts[$key] = $v;
 			if ($v["billingcycle"] == "") {
 				unset($newfilterproducts[$key]);

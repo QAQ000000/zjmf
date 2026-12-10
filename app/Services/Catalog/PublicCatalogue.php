@@ -2,6 +2,7 @@
 
 namespace App\Services\Catalog;
 
+use App\Services\Products\StockAvailability;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -100,7 +101,7 @@ final class PublicCatalogue
     private function productRows(Builder $query): array
     {
         $fields = ['id', 'gid', 'name', 'description', 'type', 'pay_type', 'pay_method', 'tax', 'api_type',
-            'upstream_version', 'upstream_price_type', 'upstream_price_value', 'stock_control', 'qty', 'update_time'];
+            'upstream_version', 'upstream_price_type', 'upstream_price_value', 'stock_control', 'qty', 'upstream_stock_control', 'upstream_qty', 'update_time'];
         $query->select(array_map(static fn ($field) => 'p.'.$field, $fields))
             ->addSelect('g.name as group_name', 'g.headline as group_headline', 'g.tagline as group_tagline',
                 'g.update_time as group_business_updated_at', 'f.name as first_name');
@@ -145,7 +146,7 @@ final class PublicCatalogue
             'group_name' => $row['group_name'], 'first_name' => $row['first_name'], 'description_html' => $row['description'],
             'group_content_markdown' => $row['group_content_markdown'] ?? '', 'content_markdown' => $row['publication_content_markdown'] ?? '',
             'currency' => $quotes['currency'] ?? [], 'quote' => $quote,
-            'in_stock' => !$row['stock_control'] || (int) $row['qty'] > 0,
+            'in_stock' => StockAvailability::quantity($row) !== 0,
             'url' => $this->site->url('/catalog/products/'.$row['id']), 'group_url' => $this->site->url('/catalog/groups/'.$row['gid']),
             'purchase_url' => $this->site->url('/cart?action=configureproduct&pid='.$row['id']),
             'updated_at' => max((int) $row['update_time'], (int) ($row['publication_updated_at'] ?? 0),

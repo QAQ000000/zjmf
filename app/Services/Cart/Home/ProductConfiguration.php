@@ -28,17 +28,8 @@ final class ProductConfiguration
 		if (!$pro) {
 			return jsons(["status" => 400, "msg" => "商品不存在"]);
 		}
-		if ($pro["hidden"] == 1 && $pro["api_type"] == "resource") {
+		if ($pro["hidden"] == 1 && in_array($pro["api_type"], ["resource", "zjmf_api"], true)) {
 			return jsons(["status" => 400, "msg" => "商品不存在"]);
-		}
-		if ($pro["api_type"] == "zjmf_api") {
-			$zjmf_finance_api_id = $pro["zjmf_api_id"];
-			$upstream_pid = $pro["upstream_pid"];
-			$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $zjmf_finance_api_id)->find();
-			if (($api["auto_update"] ?? 0) == 1) {
-				$param = ["pid" => $pid, "zjmf_finance_api_id" => $zjmf_finance_api_id, "upstream_pid" => $upstream_pid, "timeout" => 2, "page_type" => "set_config_page", "upstream_price_type" => $pro["upstream_price_type"], "upstream_price_value" => $pro["upstream_price_value"]];
-				(new \app\common\logic\Product())->syncProduct($param);
-			}
 		}
 		$servers = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("s.id,s.name,s.noc")->leftJoin("server_groups sg", "sg.id = p.server_group")->leftJoin("servers s", "s.gid = sg.id")->where("p.id", $pid)->select()->toArray();
 		$serversfilter = [];

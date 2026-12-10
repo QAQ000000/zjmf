@@ -133,7 +133,10 @@ final class PublicCatalogPagesTest extends TestCase
     {
         $this->get('/catalog/products/3.md')->assertOk()->assertSee('10.30 CNY');
         DB::table('pricing')->where('relid', 3)->update(['monthly' => '20.66']);
-        DB::table('products')->where('id', 3)->update(['description' => '<p>Updated facts</p>', 'stock_control' => 1, 'qty' => 0]);
+        DB::table('products')->where('id', 3)->update([
+            'description' => '<p>Updated facts</p>', 'api_type' => 'zjmf_api',
+            'stock_control' => 0, 'upstream_stock_control' => 1, 'upstream_qty' => 0,
+        ]);
         $response = $this->get('/catalog/products/3')->assertOk()->assertSee('20.79 CNY')->assertSee('Updated facts')->assertSee('暂时缺货');
         $this->assertSame('https://schema.org/OutOfStock', $this->graph($response->getContent())[0]['offers'][0]['availability']);
         $this->get('/catalog/products/3.md')->assertOk()->assertSee('20.79 CNY')->assertSee('Updated facts');

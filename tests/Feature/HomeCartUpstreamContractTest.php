@@ -130,19 +130,33 @@ final class HomeCartUpstreamContractTest extends TestCase
         $this->assertSame([], $controller->getProductDetail($input));
     }
 
-    public static function inventoryResponses(): iterable
+    public static function inventorySnapshots(): iterable
     {
-        yield 'unlimited inventory without qty' => [['status' => 200, 'data' => ['product' => ['hidden' => 0, 'stock_control' => 0]]], 200];
-        yield 'controlled inventory' => [['status' => 200, 'data' => ['product' => ['hidden' => '0', 'stock_control' => '1', 'qty' => '3']]], 200];
-        yield 'missing controlled quantity' => [['status' => 200, 'data' => ['product' => ['hidden' => 0, 'stock_control' => 1]]], 400];
-        yield 'missing inventory flag' => [['status' => 200, 'data' => ['product' => ['hidden' => 0]]], 400];
-        yield 'failed response with data' => [['status' => 400, 'data' => ['product' => ['hidden' => 0, 'stock_control' => 0]]], 400];
+        yield 'unlimited' => [0, 0, 200];
+        yield 'in stock' => [1, 3, 200];
+        yield 'sold out' => [1, 0, 400];
     }
 
-    #[DataProvider('inventoryResponses')]
-    public function test_upstream_inventory_and_limit_projection_keep_the_product_inputs(array $response, int $status): void
+    public function test_catalogue_projects_the_synced_stock_and_respects_the_local_limit(): void
     {
-        $this->upstream($response);
+        DB::table('product_first_groups')->insert(['id' => 2, 'name' => 'Servers']);
+        DB::table('product_groups')->insert(['id' => 3, 'gid' => 2, 'name' => 'Shared']);
+        DB::table('products')->where('id', 11)->update([
+            'gid' => 3, 'api_type' => 'zjmf_api', 'upstream_stock_control' => 1, 'upstream_qty' => 117,
+        ]);
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+        $this->getJson('/cart/index?gid=3')->assertOk()->assertJsonPath('products.0.available_stock', 117);
+        DB::table('products')->where('id', 11)->update(['stock_control' => 1, 'qty' => 0]);
+        $this->getJson('/cart/index?gid=3')->assertOk()->assertJsonPath('products.0.available_stock', 0);
+    }
+
+    #[DataProvider('inventorySnapshots')]
+    public function test_home_add_uses_the_synced_inventory(int $controlled, int $qty, int $status): void
+    {
+        $this->upstream();
+        DB::table('products')->where('id', 11)->update([
+            'upstream_stock_control' => $controlled, 'upstream_qty' => $qty,
+        ]);
         $this->postJson('/cart/add_to_shop', ['pid' => 11, 'billingcycle' => 'monthly', 'is_api' => 1])
             ->assertOk()->assertJsonPath('status', $status);
         $this->assertCount($status === 200 ? 1 : 0, $this->cart()['products'] ?? []);
@@ -157,13 +171,19 @@ final class HomeCartUpstreamContractTest extends TestCase
         yield 'balance payment' => [['status' => 200, 'data' => ['product' => []]], false, 'credit'];
         yield 'credit limit payment' => [['status' => 200, 'data' => ['product' => []]], false, 'credit_limit'];
         yield 'invalid quota' => [['status' => 200, 'data' => ['product' => ['ontrial' => 1]]], true];
+        yield 'sold out after adding to cart' => [['status' => 200, 'data' => ['product' => []]], true, '', true];
     }
 
     #[DataProvider('webQuotaResponses')]
-    public function test_real_web_checkout_reaches_settlement_and_preserves_failure_atomicity(array $response, bool $failed, ?string $payment = ''): void
+    public function test_real_web_checkout_reaches_settlement_and_preserves_failure_atomicity(
+        array $response, bool $failed, ?string $payment = '', bool $soldOut = false,
+    ): void
     {
-        $this->upstream(['status' => 200, 'data' => ['product' => ['hidden' => 0, 'stock_control' => 0]]], $response);
+        $this->upstream($response);
         $this->seedCart();
+        if ($soldOut) {
+            DB::table('products')->where('id', 11)->update(['upstream_stock_control' => 1, 'upstream_qty' => 0]);
+        }
         $original = DB::table('cart_session')->value('cart_data');
         $page = new class extends ViewCartController {
             public function __construct() { $this->ViewModel = new \app\home\model\ViewModel(); }
@@ -191,7 +211,9 @@ final class HomeCartUpstreamContractTest extends TestCase
         $result = $this->post('/cart', $input);
         if ($failed) {
             $result->assertOk()->assertJsonPath('template', 'viewcart')
-                ->assertJsonPath('data.ErrorMsg', '上游购买限制响应异常，请稍后重试');
+                ->assertJsonPath('data.ErrorMsg', $soldOut
+                    ? lang('CART_SETTLE_PRO_STOCK_CONTROL', ['Fixture upstream product'])
+                    : '上游购买限制响应异常，请稍后重试');
             $this->assertSame($original, DB::table('cart_session')->value('cart_data'));
             $this->assertDatabaseEmpty('orders');
             $this->assertDatabaseEmpty('invoices');
@@ -209,7 +231,7 @@ final class HomeCartUpstreamContractTest extends TestCase
         }
     }
 
-    private function upstream(array $stock, ?array $quota = null): void
+    private function upstream(?array $quota = null): void
     {
         DB::table('products')->where('id', 11)->update(['api_type' => 'zjmf_api', 'zjmf_api_id' => 1, 'upstream_pid' => 51]);
         DB::table('zjmf_finance_api')->insert(['id' => 1, 'hostname' => 'https://fixture-upstream.example.invalid']);
@@ -217,7 +239,6 @@ final class HomeCartUpstreamContractTest extends TestCase
         $this->mock(LegacyHttpClient::class)->shouldReceive('request')->andReturnUsing(
             static fn ($url) => match (true) {
                 str_ends_with($url, '/cart/ontrialmax') => $quota ?? ['status' => 200, 'data' => ['product' => []]],
-                str_ends_with($url, '/cart/stock_control') => $stock,
                 default => throw new \LogicException('Unexpected upstream request'),
             }
         );

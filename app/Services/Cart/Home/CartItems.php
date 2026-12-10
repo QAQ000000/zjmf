@@ -5,6 +5,7 @@ namespace App\Services\Cart\Home;
 use App\Services\Logic\Cart;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Cart\UpstreamPurchaseConstraints;
+use App\Services\Products\StockAvailability;
 
 final class CartItems
 {
@@ -62,14 +63,15 @@ final class CartItems
 			}
 			$os = isset($param["os"]) ? $param["os"] : [];
 			$shop = new \app\common\logic\Shop($uid);
-			$product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type")->where("id", $pid)->find();
-			if (!$product) {
+			$product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type,upstream_stock_control,upstream_qty,hidden")->where("id", $pid)->find();
+			if (!$product || ($product["api_type"] === "zjmf_api" && $product["hidden"])) {
 				return jsons(["status" => 400, "msg" => "商品不存在"]);
 			}
 			if (!judgeOntrialNum($pid, $uid, $qty) && $billingcycle == "ontrial") {
 				return jsons(["status" => 400, "msg" => lang("CART_ONTRIAL_NUM", [$product["name"]])]);
 			}
-			if (!empty($product["stock_control"]) && $product["qty"] <= 0) {
+			if ((!empty($product["stock_control"]) && $product["qty"] <= 0)
+				|| (StockAvailability::supplierQuantity($product) ?? PHP_INT_MAX) < $qty) {
 				return jsons(["msg" => lang("CART_SETTLE_PRO_STOCK_CONTROL", [$product["name"]]), "status" => 400]);
 			}
 			if (!empty($product["stock_control"]) && isset($param["is_api"]) && $param["is_api"] && $product["qty"] < ($param["qty"] ?? 1)) {
@@ -119,7 +121,7 @@ final class CartItems
 					}
 				}
 			}
-			if ($product["api_type"] == "zjmf_api" || $product["api_type"] == "resource") {
+			if ($product["api_type"] === "resource") {
 				$result = $this->context->zjmfCurl($product["zjmf_api_id"], "cart/stock_control", ["pid" => $product["upstream_pid"]], 30, "GET");
 				try {
 					$upstream_data = ["product" => UpstreamPurchaseConstraints::stock($result)];

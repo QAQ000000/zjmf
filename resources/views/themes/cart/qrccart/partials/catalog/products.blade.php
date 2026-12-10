@@ -4,8 +4,8 @@
 @foreach(($Cart['products'] ?? []) as $list)
   <div class="col-sm-3">
     <div class="product-wrap-box" style="border:1px solid #fff;">
-@if(($list['stock_control'] ?? null)==1)
-      <p class="card-tag" style="position:absolute;top:16px;right:-1px;padding:2px 10px 2px 17px;background:linear-gradient(90deg,#f9faff 0,#ebf0fc 100%);border-radius:4px;font-size:12px;line-height:24px;font-weight:700;color:#3860f4;top:4px;;right:16px">{{ $Lang['stock'] ?? '' }}： {{ $list['qty'] ?? '' }}</p>
+@if(($list['available_stock'] ?? null) !== null)
+      <p class="card-tag" style="position:absolute;top:16px;right:-1px;padding:2px 10px 2px 17px;background:linear-gradient(90deg,#f9faff 0,#ebf0fc 100%);border-radius:4px;font-size:12px;line-height:24px;font-weight:700;color:#3860f4;top:4px;;right:16px">{{ $Lang['stock'] ?? '' }}： {{ $list['available_stock'] }}</p>
 @endif
       <div class="product-wrap-head">
         <div class="product-wrap-title">
@@ -48,7 +48,7 @@
         <ul class="product-wrap-desc">
         {!! Theme::html($list['description'] ?? '') !!}        </ul>
       </div>
-@if(($list['stock_control'] ?? null)==1 && ($list['qty'] ?? null)<1)
+@if(($list['available_stock'] ?? null) === 0)
           <img src="@themeAsset('assets/img/saleout.svg')" style="position: absolute;top: 35px;right: 20px;width: 50px;" alt="">
           <a class="btn btn-warning" style="cursor: not-allowed;border-radius: 4px!important;">产品已售罄</a>
 @else

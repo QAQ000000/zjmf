@@ -367,7 +367,7 @@ class CartOptionalConfigurationCompatibilityTest extends TestCase
         Schema::create('products', function (Blueprint $table): void {
             $table->integer('id')->primary();
             foreach (['gid', 'groupid', 'server_group', 'allow_qty', 'stock_control', 'qty', 'is_truename',
-                'upstream_pid', 'zjmf_api_id', 'hidden', 'p_uid', 'upstream_version'] as $name) {
+                'upstream_pid', 'zjmf_api_id', 'hidden', 'p_uid', 'upstream_version', 'upstream_stock_control', 'upstream_qty'] as $name) {
                 $table->integer($name)->default(0);
             }
             foreach (['name', 'type', 'api_type', 'upstream_price_type', 'host', 'password', 'pay_type'] as $name) {

@@ -3,6 +3,7 @@
 namespace App\Services\Cart;
 
 use App\Models\Product;
+use App\Services\Products\StockAvailability;
 
 final class CheckoutProductItems
 {
@@ -76,12 +77,13 @@ final class CheckoutProductItems
             if (!empty($product_error)) {
                 continue;
             }
-            if (!empty($product["retired"])) {
+            if (!empty($product["retired"]) || (($product["api_type"] ?? null) === "zjmf_api" && !empty($product["hidden"]))) {
                 $result["status"] = $channel->errorStatus();
                 $result["msg"] = lang("CART_SETTLE_PRO_RETIRED", [$product["name"]]);
                 return ["error" => $result];
             }
-            if (!empty($product["stock_control"]) && $product["qty"] <= 0) {
+            if ((!empty($product["stock_control"]) && $product["qty"] <= 0)
+                || (StockAvailability::supplierQuantity($product) ?? PHP_INT_MAX) < $qty) {
                 $result["status"] = $channel->errorStatus();
                 $result["msg"] = lang("CART_SETTLE_PRO_STOCK_CONTROL", [$product["name"]]);
                 return ["error" => $result];

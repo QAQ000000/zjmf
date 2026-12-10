@@ -267,7 +267,16 @@ final class HomeCartGlobalSearchQueryBudgetTest extends TestCase
             $response = $this->getJson('/cart/global_search?'.http_build_query($input + ['keywords' => 'Search']));
             $response->assertOk();
 
-            return [$response->json(), DB::getQueryLog()];
+            $body = $response->json();
+            if ($before && isset($body['products'])) {
+                foreach ($body['products'] as &$product) {
+                    // These fixtures only configure local stock.
+                    $product['available_stock'] = $product['stock_control'] ? (int) $product['qty'] : null;
+                }
+                unset($product);
+            }
+
+            return [$body, DB::getQueryLog()];
         } finally {
             $this->measuring = false;
             DB::disableQueryLog();

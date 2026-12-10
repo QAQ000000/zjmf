@@ -4,6 +4,7 @@ namespace App\Services\Cart\OpenApi;
 
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Cart\UpstreamPurchaseConstraints;
+use App\Services\Products\StockAvailability;
 
 final class ItemWriter
 {
@@ -30,8 +31,8 @@ final class ItemWriter
             return json(["status" => 400, "msg" => "Currency is not configured"]);
         }
         $currencyid = $currency["id"];
-        $product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type")->where("id", $pid)->find();
-        if (!$product) {
+        $product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type,upstream_stock_control,upstream_qty,hidden")->where("id", $pid)->find();
+        if (!$product || ($product["api_type"] === "zjmf_api" && $product["hidden"])) {
             return json(["status" => 400, "msg" => "Product does not exist"]);
         }
         if (empty($billingcycle)) {
@@ -47,13 +48,14 @@ final class ItemWriter
         if (!judgeOntrialNum($pid, $uid, $qty) && $billingcycle == "ontrial") {
             return json(["status" => 400, "msg" => "Exceeded number of trials"]);
         }
-        if (!empty($product["stock_control"]) && $product["qty"] <= 0) {
+        if ((!empty($product["stock_control"]) && $product["qty"] <= 0)
+            || (StockAvailability::supplierQuantity($product) ?? PHP_INT_MAX) < $qty) {
             return json(["msg" => "Inventory shortage", "status" => 400]);
         }
         if (!empty($product["stock_control"]) && $product["qty"] < $qty) {
             return json(["msg" => "Inventory shortage", "status" => 400]);
         }
-        if ($product["api_type"] == "zjmf_api" || $product["api_type"] == "resource") {
+        if ($product["api_type"] === "resource") {
             $result = $upstream($product["zjmf_api_id"], "cart/stock_control", ["pid" => $product["upstream_pid"]], 30, "GET");
             try {
                 $upstream_product = UpstreamPurchaseConstraints::stock($result);
@@ -120,8 +122,8 @@ final class ItemWriter
         $customfield = $param["customfield"] ?? [];
         $currencyid = priorityCurrency($uid, intval($param["currencyid"] ?? 0));
         $checkout = intval($param["checkout"] ?? 0);
-        $product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type")->where("id", $pid)->find();
-        if (!$product) {
+        $product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type,upstream_stock_control,upstream_qty,hidden")->where("id", $pid)->find();
+        if (!$product || ($product["api_type"] === "zjmf_api" && $product["hidden"])) {
             return json(["status" => 400, "msg" => "商品不存在"]);
         }
         if (empty($billingcycle)) {
@@ -137,10 +139,11 @@ final class ItemWriter
         if (!judgeOntrialNum($pid, $uid, $qty) && $billingcycle == "ontrial") {
             return json(["status" => 400, "msg" => lang("CART_ONTRIAL_NUM", [$product["name"]])]);
         }
-        if (!empty($product["stock_control"]) && $product["qty"] <= 0) {
+        if ((!empty($product["stock_control"]) && $product["qty"] <= 0)
+            || (StockAvailability::supplierQuantity($product) ?? PHP_INT_MAX) < $qty) {
             return json(["msg" => lang("CART_SETTLE_PRO_STOCK_CONTROL", [$product["name"]]), "status" => 400]);
         }
-        if ($product["api_type"] == "zjmf_api" || $product["api_type"] == "resource") {
+        if ($product["api_type"] === "resource") {
             $result = $upstream($product["zjmf_api_id"], "cart/stock_control", ["pid" => $product["upstream_pid"]], 30, "GET");
             try {
                 $upstream_product = UpstreamPurchaseConstraints::stock($result);
