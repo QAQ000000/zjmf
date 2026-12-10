@@ -1,13 +1,17 @@
 <!DOCTYPE html>
-<html lang="{{ $language ?? 'en' }}">
+<html lang="zh-CN">
 <head>@include('themes.shared.csrf')
+  @php($documentTitle = ($title ?? '').' - '.($setting['company_name'] ?? ''))
   <meta charset="utf-8" />
-  <title>{{ $title ?? '' }} - {{ $setting['company_name'] ?? null }}</title>
+  <title>{{ $documentTitle }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="{{ $description ?? '' }}" />
   <meta name="keywords" content="{{ $keywords ?? '' }}" />
   @if(!empty($canonical))
   <link rel="canonical" href="{{ $canonical }}">
+  <meta property="og:title" content="{{ $documentTitle }}">
+  <meta property="og:description" content="{{ $description ?? '' }}">
+  <meta property="og:url" content="{{ $canonical }}">
   @endif
   @if(!empty($structuredJson))
   <script type="application/ld+json">{!! $structuredJson !!}</script>

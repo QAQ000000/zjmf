@@ -100,6 +100,7 @@ final class WebBladeThemeTest extends TestCase
         $response = $this->get($path);
         $response->assertOk();
         $html = $response->getContent();
+        $this->assertStringContainsString('<html lang="zh-CN">', $html);
         $this->assertStringNotContainsString('@tagdata', $html);
         $this->assertDoesNotMatchRegularExpression('/\{(?:\$|tagdata|include|for\b)/', $html);
         $this->assertSame(1, substr_count($html, 'name="csrf-token"'));
@@ -122,7 +123,11 @@ final class WebBladeThemeTest extends TestCase
                 ->assertSee('<meta name="description" content="查看 主机配置 &amp; 原价" />', false)
                 ->assertSee('<meta name="keywords" content="主机, 服务器" />', false)
                 ->assertSee('<link rel="canonical" href="https://hosting.example/">', false)
+                ->assertSee('<meta property="og:title" content="首页 - Fixture Cloud">', false)
+                ->assertSee('<meta property="og:description" content="查看 主机配置 &amp; 原价">', false)
+                ->assertSee('<meta property="og:url" content="https://hosting.example/">', false)
                 ->getContent();
+            $this->assertSame(3, substr_count($html, 'property="og:'));
             $this->assertSame(1, preg_match('~<script type="application/ld\+json">(.*?)</script>~s', $html, $script));
             $this->assertSame([
                 '@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'Fixture Cloud',
@@ -132,7 +137,8 @@ final class WebBladeThemeTest extends TestCase
 
         $this->get('/about.html')->assertOk()
             ->assertDontSee('rel="canonical"', false)
-            ->assertDontSee('application/ld+json', false);
+            ->assertDontSee('application/ld+json', false)
+            ->assertDontSee('property="og:', false);
     }
 
     public function test_homepage_metadata_falls_back_to_profile_and_visible_service_description(): void
@@ -151,7 +157,8 @@ final class WebBladeThemeTest extends TestCase
         $this->get('/')->assertOk()
             ->assertSee('<html lang="zh-CN">', false)
             ->assertDontSee('rel="canonical"', false)
-            ->assertDontSee('application/ld+json', false);
+            ->assertDontSee('application/ld+json', false)
+            ->assertDontSee('property="og:', false);
     }
 
     public static function relatedProductPages(): array

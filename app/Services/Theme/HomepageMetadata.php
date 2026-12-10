@@ -9,7 +9,6 @@ final class HomepageMetadata
 {
     public static function fromSettings(array $setting): array
     {
-        $language = 'zh-CN';
         $name = self::plain($setting['company_name'] ?? '');
         $description = self::plain($setting['web_seo_desc'] ?? '')
             ?: self::plain($setting['company_profile'] ?? '')
@@ -22,11 +21,10 @@ final class HomepageMetadata
             'name' => $name,
             'url' => $canonical,
             'description' => $description,
-            'inLanguage' => $language,
+            'inLanguage' => 'zh-CN',
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
 
         return [
-            'language' => $language,
             'description' => $description,
             'keywords' => self::plain($setting['web_seo_keywords'] ?? '') ?: $name,
             'canonical' => $canonical,
