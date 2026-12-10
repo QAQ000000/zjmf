@@ -72,6 +72,11 @@ class ViewController extends ViewBaseController
 		$tagDataArray = array_merge($paramsDefaultData, $tagDataArray);
 		$paramsData404 = ["newsList", "newsListCate", "newsSearch", "helpList", "helpListCate", "helpSearch"];
 		$paramsData404 = array_flip($paramsData404);
+		$categoryList = match ($request->html) {
+			"newscate", "newscategory" => "newsListCate",
+			"helpcate", "helpcategory" => "helpListCate",
+			default => null,
+		};
 		$r404 = 0;
 		foreach ($tagDataArray as $tagDataKey => $tagDataVal) {
 			$return[$tagDataKey] = $this->ViewModel->{$tagDataKey}($param, $tagDataVal);
@@ -81,14 +86,17 @@ class ViewController extends ViewBaseController
 				}
 			} else {
 				if (isset($paramsData404[$tagDataKey])) {
-				$list = $return[$tagDataKey];
-				$requestedPage = $param["page"] ?? 1;
-				$lastPage = $list["total_page"] ?? 0;
-				if ($tagDataKey === $request->html."List") {
-					$requestedPage = max($requestedPage, $list["page"] ?? 1);
-					$lastPage = max(1, $lastPage);
-				}
-				if (empty($list["page"]) || ($lastPage && $requestedPage > $lastPage)) {
+					$list = $return[$tagDataKey];
+					$requestedPage = $param["page"] ?? 1;
+					$lastPage = $list["total_page"] ?? 0;
+					if ($tagDataKey === $categoryList) {
+						$requestedPage = max($requestedPage, $list["page"] ?? 1);
+						abort_if($requestedPage > $lastPage, 404);
+					} elseif ($tagDataKey === $request->html."List") {
+						$requestedPage = max($requestedPage, $list["page"] ?? 1);
+						$lastPage = max(1, $lastPage);
+					}
+					if (empty($list["page"]) || ($lastPage && $requestedPage > $lastPage)) {
 						$r404++;
 					}
 				}

@@ -258,6 +258,23 @@ final class WebBladeThemeTest extends TestCase
         $this->get('/page?tpl=login')->assertOk()->assertSee('data-testid="alternative-login"', false);
     }
 
+    public function test_category_routes_return_404_for_empty_categories_and_pages_past_the_end(): void
+    {
+        $this->withExceptionHandling();
+        DB::table('news_type')->insert(['id' => 13, 'parent_id' => 1, 'title' => 'Empty category', 'hidden' => 0]);
+        foreach (['/newscate/11/2.html', '/newscategory/11/99.html', '/helpcate/12/99.html',
+            '/helpcategory/12/2.html', '/newscate/13/1.html', '/newscate/11.html?page=99'] as $path) {
+            $this->get($path)->assertNotFound()->assertSee('页面未找到');
+        }
+        $this->get('/newscate/11/1.html')->assertOk()->assertSee('Fixture News');
+        $this->get('/helpcate/12/1.html')->assertOk()->assertSee('Fixture Help');
+        foreach (range(31, 41) as $id) {
+            DB::table('news_menu')->insert(['id' => $id, 'parent_id' => 11, 'title' => 'Extra article '.$id, 'hidden' => 0]);
+        }
+        $this->get('/newscate/11/2.html')->assertOk()->assertSee('Extra article');
+        $this->get('/newscate/11/3.html')->assertNotFound();
+    }
+
     public function test_tagdata_in_recursive_includes_loads_only_declared_viewmodel_data(): void
     {
         $this->write('independent/index', "<head></head>@tagdata('newsCate')@include('webTheme::part') {{ count(\$newsCate) }}");

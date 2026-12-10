@@ -60,6 +60,18 @@ location / {
 }
 ```
 
+若站点配置了 `error_page 404 /404.html;`，在同一个 `server` 块加入以下精确匹配。Laravel 提供错误页正文，直接访问 `/404.html` 与请求不存在的路径均应返回 404。
+
+```nginx
+location = /404.html {
+    fastcgi_intercept_errors off;
+    fastcgi_pass unix:/tmp/php-cgi-84.sock;
+    include fastcgi.conf;
+    fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+    fastcgi_param SCRIPT_NAME /index.php;
+}
+```
+
 **`/v1/` 与 `/openapi/` 必须关闭 `fastcgi_intercept_errors`。** 宝塔默认在 `nginx.conf` 打开 `fastcgi_intercept_errors on`，并在站点 `error_page 404 /404.html`。客户端 API 用真实 4xx 表达业务结果（工单不存在、SSL 服务不存在、模块未交付等），一旦被 Nginx 截获就会变成英文 404 HTML，前端只能显示「接口未返回有效 JSON」。站点配置需为两个 API 前缀单独指定固定的 Laravel 入口并关闭拦截：
 
 ```nginx
