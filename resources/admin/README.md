@@ -1,6 +1,6 @@
 # 后台前端开发与发布
 
-冻结输入为 `laravel13-baseline-2026-11-29`，对应提交 `2012eacff48761c8a702f2ada13a3c1bd76e5d4a`。F2 恢复 factory、有效 CSS 与依赖图；后续已退役插件中心、应用商店和开发者页面，当前生产构建有 214 条路由。活动分包保留原注册顺序，共用的商品详情、工单和资源池依赖继续使用。日常修改在 `src/` 完成，生产构建由发布脚本接管 `public/admin/` 的生成资源。
+冻结输入为 `laravel13-baseline-2026-11-29`，对应提交 `2012eacff48761c8a702f2ada13a3c1bd76e5d4a`。F2 恢复 factory、有效 CSS 与依赖图。后续已退役插件中心、应用商店和开发者页面，活动分包继续沿用原注册顺序及共用依赖。已发布的后台路由数见[构建清单](../../public/admin/admin-build.json)的 `stats.routeRecords`。日常修改在 `src/` 完成，生产构建由发布脚本接管 `public/admin/` 的生成资源。
 
 ## 开发与隔离构建
 

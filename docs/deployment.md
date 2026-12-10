@@ -2,8 +2,8 @@
 
 ## 1. 运行环境要求
 
-- **PHP**：8.4.x（当前验证版本 `8.4.21`），需开启 `pdo_mysql`、`redis`、`gd`、`mbstring`、`bcmath`、`curl`、`openssl`、`zip` 扩展
-- **数据库**：MySQL / MariaDB（表前缀 `DB_PREFIX=shd_`）
+- **PHP**：使用 PHP 8.4 系列，锁文件最低要求 `8.4.1`，已验证 `8.4.21`。需开启 `pdo_mysql`、`redis`、`gd`、`mbstring`、`bcmath`、`curl`、`openssl`、`zip` 扩展。
+- **数据库**：默认表前缀 `DB_PREFIX=shd_`。隔离安装与升级验收使用 MySQL `5.7.44`。部署 MariaDB 前，在目标版本的隔离库验证历史宽表导入与迁移。见 [MariaDB 说明](fresh-install-configuration-baseline-fix.md#mariadb-说明)。
 - **缓存**：Redis（`CACHE_STORE=redis`）
 - **Composer**：安装 `composer.json` 依赖（`composer install --no-dev --optimize-autoloader`）
 
@@ -80,17 +80,9 @@ bash scripts/check-deployment.sh https://your-domain
 
 已启用 gzip 的站点可在现有 `gzip_types` 列表追加 `text/markdown`，压缩商品目录的 `.md` 响应。若在站点的 `server` 块覆盖全局设置，需保留现有类型。重新加载 Nginx 后，以带 `Accept-Encoding: gzip` 的 GET 请求检查 `/catalog/index.md` 的 `Content-Encoding: gzip`。
 
-**`/v1/` 与 `/openapi/` 必须关闭 `fastcgi_intercept_errors`。** 宝塔默认在 `nginx.conf` 打开 `fastcgi_intercept_errors on`，并在站点 `error_page 404 /404.html`。客户端 API 用真实 4xx 表达业务结果（工单不存在、SSL 服务不存在、模块未交付等），一旦被 Nginx 截获就会变成英文 404 HTML，前端只能显示「接口未返回有效 JSON」。站点配置需为两个 API 前缀单独指定固定的 Laravel 入口并关闭拦截：
+为 `/openapi/` 指定 Laravel 入口并关闭 `fastcgi_intercept_errors`，让应用返回的 4xx 和 JSON 正文到达调用方。这个配置适用于启用了 `fastcgi_intercept_errors on` 和 `error_page 404 /404.html` 的站点。
 
 ```nginx
-location ^~ /v1/ {
-    fastcgi_intercept_errors off;
-    fastcgi_pass  unix:/tmp/php-cgi-84.sock;
-    include fastcgi.conf;
-    fastcgi_param SCRIPT_FILENAME $document_root/index.php;
-    fastcgi_param SCRIPT_NAME     /index.php;
-}
-
 location ^~ /openapi/ {
     fastcgi_intercept_errors off;
     fastcgi_pass  unix:/tmp/php-cgi-84.sock;
@@ -100,14 +92,14 @@ location ^~ /openapi/ {
 }
 ```
 
-`fastcgi_pass` 的 socket 路径需与所用 PHP 版本的 `enable-php-XX.conf` 保持一致。修改前备份该站点配置；执行 `nginx -t` 成功后再用 `nginx -s reload` 平滑加载。以下只读请求不需要登录：两个不存在的深路径均应返回 HTTP 404 和 `Content-Type: application/json`，不会命中旧主题的三段 HTML 路由。仅输出响应头，避免调试环境的异常堆栈进入终端：
+`fastcgi_pass` 的 socket 路径需与所用 PHP 版本的 `enable-php-XX.conf` 保持一致。修改前备份该站点配置，执行 `nginx -t` 成功后用 `nginx -s reload` 平滑加载。以下只读请求无需登录。`/openapi/login` 应返回 HTTP 200，未知路径应返回 HTTP 404，两者的 `Content-Type` 均应为 `application/json`。
 
 ```sh
-curl -sS -D - -o /dev/null -H 'Accept: application/json' 'http://127.0.0.1/v1/audit/no/such/deep/path'
+curl -sS -D - -o /dev/null -H 'Accept: application/json' 'http://127.0.0.1/openapi/login'
 curl -sS -D - -o /dev/null -H 'Accept: application/json' 'http://127.0.0.1/openapi/audit/no/such/deep/path'
 ```
 
-正常公共读取可用 `GET /v1/login` 和 `GET /openapi/login` 核对 HTTP 200 JSON。登录后还应使用有效 Bearer 核对不存在且无权访问的工单、主机等返回业务 JSON；不要把令牌写入文档或终端日志。
+登录后可用有效 Bearer 令牌核对工单、主机等资源的访问权限及业务 JSON，避免把令牌写入文档或终端日志。本地小程序 `/v1` 别名已退役，远程供应商地址仍遵循供应商协议。见 [退役范围](api/hooks.md)。
 
 使用非默认后台入口时，在 PHP-FPM 和 CLI 使用相同的 `ADMIN_PATH`，例如 `ADMIN_PATH=backoffice`。发布工具仍以 `public/admin/` 为产物目录。可在 `public/backoffice` 尚未被占用时执行 `ln -s admin public/backoffice`，也可在 Web 服务器将该 URI 映射到同一目录，并将不存在的文件交由 Laravel 处理。浏览器从 `/backoffice/` 进入，尾部斜杠用于解析相对的 `config.js`、语言包、插件主题、TinyMCE 和 API 请求。修改后更新现有路由与配置缓存。`config.js` 默认沿用当前同源路径，自定义注入继续使用同源地址。
 
@@ -122,7 +114,7 @@ chmod -R 775 storage bootstrap/cache
 
 > 注意：若以 `root` 在命令行执行过 `php artisan` 或临时 PHP 脚本，可能生成属主为 `root` 的日志（`storage/logs/laravel.log`）或模板缓存（`storage/framework/views/tp_*.php`），需重新执行上述 `chown` 命令，避免 Web 请求出现 `Permission denied`。
 
-## 5. 定时任务与队列进程
+## 5. 定时任务
 
 - **系统定时任务**（每分钟调度，写入 `www` 用户的 crontab）：
   ```cron
@@ -153,23 +145,33 @@ chmod -R 775 storage bootstrap/cache
 
   日志保留天数读取后台的 `deletelogtime`，未配置有效天数时为 15 天。任务只清理 `storage/logs/laravel-YYYY-MM-DD.log` 中日期和最后写入时间都超过保留期限的文件。Laravel 可配置 `LOG_CHANNEL=daily` 和 `LOG_DAILY_DAYS` 输出并保留按日轮换的日志。`storage/logs/laravel.log` 和 crontab 重定向写入的 `storage/logs/cron.log` 可由系统 logrotate 单独轮换。
 
-- **已有业务库的增量迁移**：部署前备份数据库，并核对待执行迁移及目标连接。历史初始化 SQL 位于 `database/legacy/mysql-schema.sql`，包含 `DROP TABLE`，只用于新建空库或隔离恢复，禁止向已有业务库导入。不要将它放回 `database/schema/`：Laravel 在尚无迁移记录时，会自动导入该目录下匹配连接名称的 schema 文件；即使指定 `migrate --path`，也不能阻止这一步。
+## 6. 数据库安装与升级
 
-  在隔离副本验证目标连接与迁移清单。发布代码并执行 `composer install --no-dev --optimize-autoloader` 后，用 Web 用户一次应用全部待执行迁移。生产库禁用 `migrate:fresh`、`migrate:refresh` 和指向历史初始化 SQL 的 `--schema-path`。
+### 全新空库安装
 
-  ```bash
-  /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan migrate --force
-  ```
+使用 `zjmf:install` 导入基线、执行 Laravel 迁移、创建超管和站点配置、补齐默认导航并生成 `data/install.lock`。旧 ThinkPHP Web 安装程序（`/install.html`、`api/install/*`）、静态升级脚本（`public/upgrade/`）和在线覆盖升级入口已退役。保留默认完整安装流程，避免使用 `--skip-migrate`。运行以下命令后按提示输入超管密码。
 
-- **全新空库安装与常规升级**：
-  - 旧 ThinkPHP Web 安装程序（`/install.html`、`api/install/*`）及静态升级脚本（`public/upgrade/`）已移除，在线覆盖升级入口已禁用，避免覆写 Laravel 代码库。
-  - 全新空 MySQL 库初始化请使用 CLI 命令。当前基线已去除三个重复配置键，不需要额外 `down` / `zjmf:normalize-configuration --apply` / `up`，也不应使用 `--skip-migrate` 绕过完整安装。它会导入 `database/legacy/mysql-schema.sql`、执行 Laravel 迁移、创建超管与站点配置、补齐默认导航及历史数据标记，最后生成 `data/install.lock`。
-    ```bash
-    /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:install --admin=admin --password='YourStrongPassword' --site-name='Your Company' --domain='https://your-domain'
-    ```
-  - 如果当前表前缀下已有表，但缺少 `configuration` 或 `user`，安装命令会拒绝导入。请先恢复缺失表，或改用空库。即使指定 `--force` 也会执行这个检查。
-  - 独立测试实例安装后可运行 `zjmf:seed-demo` 生成[可选测试数据](demo-test-data.md)；正式安装和数据库升级不会自动加载这些数据。
-  - `data/install.lock` 由安装命令生成，仅保存在部署目录。首次拉取移除跟踪的提交时，Git 会移除原先没有本地改动的锁文件。已有库通过当前表前缀下的 `option` 或 `options` 表继续识别为已安装。需要保留 CLI 防重装保护时，可由 Web 服务用户重新创建该锁文件。
+```bash
+/usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:install --admin=admin --site-name='Your Company' --domain='https://your-domain'
+```
+
+如果当前表前缀下已有表，但缺少 `configuration` 或 `user`，安装命令会拒绝导入。请先恢复缺失表，或改用空库。即使指定 `--force` 也会执行这个检查。独立测试实例安装后可运行 `zjmf:seed-demo` 生成[可选测试数据](demo-test-data.md)，正式安装与升级不会加载这些数据。
+
+### 已有业务库升级
+
+部署前备份数据库，在隔离副本核对目标连接及待执行的升级。历史初始化 SQL 位于 `database/legacy/mysql-schema.sql`，包含 `DROP TABLE`，仅用于新建空库或隔离恢复。该文件应留在 `database/legacy/`，因为 Laravel 在没有迁移记录时会自动导入 `database/schema/` 下与连接名称对应的文件，即使指定了 `migrate --path`。
+
+发布代码并执行 `composer install --no-dev --optimize-autoloader`。本次发布要求执行专项升级时，按[原业务库升级流程](database-upgrade-script.md)运行 `scripts/upgrade-database.php --check` 并核对升级范围，再暂停写入者并应用专项升级。该脚本直接升级业务结构，使用独立升级记录。
+
+以 Web 用户应用待执行的 Laravel 迁移。如果本次发布同时要求两种升级，按照对应发布说明安排执行顺序，并先在隔离副本验证。生产库禁用 `migrate:fresh`、`migrate:refresh` 和指向历史初始化 SQL 的 `--schema-path`。
+
+```bash
+/usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan migrate --force
+```
+
+`data/install.lock` 保存在部署目录。首次拉取移除跟踪的提交时，Git 会移除原先没有本地改动的锁文件。已有库通过当前表前缀下的 `option` 或 `options` 表继续识别为已安装。需要保留 CLI 防重装保护时，可由 Web 服务用户重新创建该锁文件。
+
+- **安装和升级检查**
   - 仓库自带 QRuser 用户中心和 qrccart 购物车。旧数据库中的主题配置为空或指向已移除的内置主题时，运行时会选用这两套主题。示例子主题 `child-theme-example` 继承 QRuser，部署时需与父主题目录一并发布。
   - 从仍在管理员登录时执行历史修正的版本升级时，备份现有数据库。发布代码并运行 `php artisan migrate --force` 后，用 Web 服务用户执行一次下列命令，再重启队列。该命令按历史标记补齐数据库修正，可以重跑。启用旧版短信模板的部署可能通过现有短信插件同步验证码模板。
 
@@ -182,7 +184,7 @@ chmod -R 775 storage bootstrap/cache
   - 收款回调启用前执行 `000011_add_gateway_receipt_currency_to_accounts`。新流水保留网关原币、实收及入账汇率。账务金额继续使用客户币种。固定人民币结算的内置网关按后台配置汇率生成付款金额，首次收到回执也按当时的配置汇率核账。变更汇率前核对在途付款。
   - 默认数据库会话表由迁移 `000008_create_sessions_table` 创建。默认前缀下实际表名为 `shd_sessions`，已有同名表及其数据会保留。启用独立的 `SESSION_CONNECTION` 或自定义 `SESSION_TABLE` 时，需在对应连接确认会话表已就位。
   - 同一次发布切换 PHP 代码和后台前端入口。后台会话写请求、客户端网页登录和表单提交使用同源 URL 与 Laravel CSRF 令牌。后台 `config.js` 如设置 `window.global`，应指向同源 API；TLS 由反向代理终止时，将直接代理的 IP 或 CIDR 填入 `ZJMF_TRUSTED_PROXIES`（逗号分隔），由代理覆盖 `X-Forwarded-Proto`、`X-Forwarded-Host`、`X-Forwarded-Port` 和 `X-Forwarded-For`。更新后重建已有的配置缓存。将 `/browser-csrf.js` 作为普通静态资源提供给旧主题与插件页面。
-  - 调用后台接口的集成需改用对应的 POST 或 DELETE，并随请求提交会话令牌。OpenAPI 和 v1 API 通过 `Authorization` 认证。旧上游对接仍可在原登录入口获取凭据，并用显式 JWT 请求客户端接口。自定义网关如果使用第三方 POST 回调，应核查签名与业务回执，再按完整回调路径配置 CSRF 豁免。
+  - 调用后台接口的集成需改用对应的 POST 或 DELETE，并随请求提交会话令牌。OpenAPI 通过 `Authorization` 认证。旧上游对接仍可在原登录入口获取凭据，并用显式 JWT 请求客户端接口。自定义网关如果使用第三方 POST 回调，应核查签名与业务回执，再按完整回调路径配置 CSRF 豁免。
   - 分销佣金升级需要先执行增量迁移，再开放后台退款和分销入口。新确认的账单会记录入账时的推广员。原有已确认账单没有该记录，首次处理退款时沿用付款客户当前的推荐关系。新版不会回算已经确认的历史佣金。
   - 迁移 `000012_add_combined_into_to_invoices` 为新的合并单锁定子单。上线前核对历史待付合并单和已收流水。新支付会复核子单当前净欠款，金额不符的旧合并单须先对账，再通过取消及重建方式更新。续费子单被合并期间，到期销毁延后，正常到期暂停仍可执行。合并单完成支付或解除后，定时任务按最新账单状态处理。
   - 实例上游绑定迁移按执行时的商品配置为已有主机回填快照。请在恢复商品换绑、开通和续费队列前执行迁移。若商品在迁移前已换绑，需先核对老实例的实际供应商与当前配置。
@@ -202,6 +204,8 @@ chmod -R 775 storage bootstrap/cache
   ```bash
   /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:repair-legacy-fields
   ```
+
+## 7. 队列进程
 
 - **Laravel 专用队列表与失败任务表**：迁移 `000001` 和 `000002` 随全量迁移执行，使用连接的 `DB_PREFIX`，默认实际表名为 `shd_failed_jobs`、`shd_laravel_jobs`。
 
@@ -226,6 +230,8 @@ chmod -R 775 storage bootstrap/cache
   ```
   `config/queue.php` 中 database、redis 的 `retry_after` 均为 120 秒，因此 Worker 使用 `--timeout=90`，确保超时小于任务重新可见时间，降低重复消费风险。若上游开通请求确实需要更长时间，应同时增大 `retry_after` 和 Worker 超时，始终保持 `timeout < retry_after`；Supervisor 的 `stopwaitsecs` 也应大于单个任务最长运行时间。
 
+  启用 Telegram 通知时，单独配置 `bots` 队列 Worker。采用轮询时还需运行 `zjmf:bots:poll telegram`。见 [机器人通知进程配置](bot-notification-channels.md)。
+
   `zjmf:create` 目前仅单次消费历史 `autoCreate` 队列，不能替代 `provision` 或其他队列的常驻 Worker。发布代码后以 `www` 执行 `artisan queue:restart`，并由 Supervisor 拉起加载新代码的进程。可使用 `artisan queue:failed` 查看失败任务；确认失败原因并修复后，再针对指定任务执行 `artisan queue:retry <uuid>`。
 
-  启用异步已付履约时，迁移 `000009_create_paid_invoice_dispatches_table` 会建立持久派发记录。网关入账、余额支付和后台人工入账在支付事务内登记派发，即使提交后的 Hook 中断请求，记录仍可补投。`zjmf:cron` 会补投已到重试时间的记录。队列恢复后也可执行 `php artisan zjmf:dispatch-paid-invoices`，或用 `php artisan zjmf:dispatch-paid-invoices 123` 指定本地账单 ID。派发失败的记录在 60 秒后具备补投资格，实际时间取决于 Cron 周期或手动执行时间。Worker 执行异常达到三次后由 `queue:failed` 与 `queue:retry <uuid>` 管理。
+  启用异步已付履约时，迁移 `000009_create_paid_invoice_dispatches_table` 会建立持久派发记录。网关入账、余额支付和后台人工入账在支付事务内登记派发，提交后请求中断时记录仍可补投。`zjmf:cron` 会补投已到重试时间的记录。队列恢复后也可执行 `php artisan zjmf:dispatch-paid-invoices`，或用 `php artisan zjmf:dispatch-paid-invoices 123` 指定本地账单 ID。派发失败的记录在 60 秒后具备补投资格，实际时间取决于 Cron 周期或手动执行时间。Worker 执行异常达到三次后由 `queue:failed` 与 `queue:retry <uuid>` 管理。

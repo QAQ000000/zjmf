@@ -2,11 +2,11 @@
     "$schema": "https://getcomposer.org/schema.json",
     "name": "zjmf/cloud-billing-laravel13",
     "type": "project",
-    "description": "ZJMF Manager v3.5.8 migrated from ThinkCMF 5.1 / ThinkPHP 5.1 to Laravel 13",
+    "description": "Cloud hosting storefront, billing, and client portal migrated from ZJMF v3.5.8 to Laravel 13",
     "keywords": ["laravel", "laravel-13", "zjmf", "billing", "cloud"],
     "license": "proprietary",
     "require": {
-        "php": "^8.3",
+        "php": "^8.4.1",
         "ezyang/htmlpurifier": "^4.17",
         "firebase/php-jwt": "^7.0",
         "guzzlehttp/guzzle": "^7.9",
