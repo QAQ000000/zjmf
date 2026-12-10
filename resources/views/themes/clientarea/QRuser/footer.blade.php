@@ -25,8 +25,6 @@
 
     <script src="@themeAsset('assets/js/app.js')"></script>
     <script type="text/javascript">
-    $(function() {$("a").each(function() {$(this).text() === " Powered by ©樱花云" && $(this).remove();});});
-    $(function() {$("a").each(function() {$(this).text() === " Powered by ©sakuraidc.cc" && $(this).remove();});});
     var tthetop = document.getElementById('tthetop');
     if (tthetop) tthetop.addEventListener('click', function () {
       var timer = setInterval(function () {
