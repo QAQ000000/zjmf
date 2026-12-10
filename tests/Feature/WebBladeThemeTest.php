@@ -202,8 +202,9 @@ final class WebBladeThemeTest extends TestCase
 
         $this->get('/news.html')->assertOk()->assertSee("/$child/$background", false);
         $this->get('/colocation.html')->assertOk()->assertSee('src="/'.$child.'/'.$icon.'"', false);
-        $this->get('/zjmf-web-maintenance.html')->assertRedirect('http://localhost/clientarea');
-        $this->get('/zjmf-product-comparison.html')->assertRedirect('http://localhost/clientarea');
+        $this->withExceptionHandling();
+        $this->get('/zjmf-web-maintenance.html')->assertNotFound();
+        $this->get('/zjmf-product-comparison.html')->assertNotFound();
     }
 
     public function test_help_detail_displays_article_body_using_the_theme_html_contract(): void
@@ -227,13 +228,15 @@ final class WebBladeThemeTest extends TestCase
 
     public function test_clientareaonly_and_missing_or_invalid_paths_keep_redirect_and_404_contracts(): void
     {
+        $this->withExceptionHandling();
         DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'clientareaonly']);
         $this->get('/')->assertOk()->assertSee('0;url=/clientarea', false);
-        $this->get('/not-a-web-page')->assertRedirect('http://localhost/clientarea');
+        $this->get('/not-a-web-page')->assertNotFound();
+        $this->get('/ai.txt')->assertNotFound();
         DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'zjmf']);
-        $this->get('/help/not-numeric.html')->assertOk()->assertSee('404');
-        $this->get('/news.html?page=not-numeric')->assertOk()->assertSee('404');
-        $this->get('/newscontent/999999.html')->assertOk()->assertSee('404');
+        $this->get('/help/not-numeric.html')->assertNotFound();
+        $this->get('/news.html?page=not-numeric')->assertNotFound();
+        $this->get('/newscontent/999999.html')->assertNotFound();
         DB::table('configuration')->where('setting', 'is_themes')->update(['value' => '0']);
         $this->get('/')->assertRedirect('http://localhost/clientarea');
     }

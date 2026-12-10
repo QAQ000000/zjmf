@@ -54,13 +54,14 @@ class ViewController extends ViewBaseController
 		if (empty($viewFile)) {
 			$viewFile = $locate($request->html);
 			if (empty($viewFile)) {
+				abort_unless(request()->path() === "/", 404);
 				return redirect($this->ViewModel->domain . "/clientarea");
 			}
 			if ($request->html2 && !is_numeric($request->html2) || $request->html3 && !is_numeric($request->html3)) {
-				return $this->webview("404", ["setting" => $this->ViewModel->setting()]);
+				abort(404);
 			}
 			if (($param["page"] ?? null) && !is_numeric($param["page"])) {
-				return $this->webview("404", ["setting" => $this->ViewModel->setting()]);
+				abort(404);
 			}
 		}
 		$paramsDefaultData = ["setting" => "网站设置数据（默认输出）", "userInfo" => "登录用户信息（默认输出，为空是未登录）"];
@@ -89,7 +90,7 @@ class ViewController extends ViewBaseController
 			}
 		}
 		if ($r404 > 0) {
-			return $this->webview("404", ["setting" => $this->ViewModel->setting()]);
+			abort(404);
 		}
 		if (!empty($return["userInfo"])) {
 			$return["username"] = $return["userInfo"]["username"];

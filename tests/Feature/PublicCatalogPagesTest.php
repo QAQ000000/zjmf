@@ -3,12 +3,14 @@
 namespace Tests\Feature;
 
 use App\Services\Catalog\CatalogPublicationSchema;
+use App\Http\Middleware\CatalogPurchaseMetadata;
 use App\Services\Catalog\PublicationSettings;
 use App\Services\Http\LegacyHttpClient;
 use App\Support\SiteDataCache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
@@ -142,6 +144,46 @@ final class PublicCatalogPagesTest extends TestCase
         $this->get('/catalog/products/3.md')->assertOk()->assertSee('20.79 CNY')->assertSee('Updated facts');
         DB::table('products')->where('id', 3)->delete();
         $this->get('/catalog/products/3')->assertNotFound();
+    }
+
+    public function test_inherited_description_preserves_multibyte_characters_next_to_punctuation(): void
+    {
+        DB::table('products')->where('id', 3)->update(['name' => 'CDN普通']);
+        app(PublicationSettings::class)->save('group', 2, [
+            'publish_mode' => 'on', 'product_description_template' => ' ：{product_name}： ',
+        ]);
+        $this->get('/catalog/products/3')->assertOk()->assertSee('content="CDN普通"', false);
+        $this->get('/catalog/products/3.md')->assertOk()->assertSee("CDN普通\n", false);
+    }
+
+    public function test_llms_index_reuses_public_documents_and_excludes_unpublished_groups(): void
+    {
+        $document = $this->get('/catalog/index.md')->assertOk()->getContent();
+        $index = $this->get('/llms.txt')->assertOk()->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
+            ->assertSee('https://catalog.example.test/catalog/groups/2.md', false);
+        $this->assertSame($document, $index->getContent());
+
+        app(PublicationSettings::class)->save('group', 2, ['publish_mode' => 'off']);
+        $this->get('/llms.txt')->assertOk()->assertDontSee('/catalog/groups/2.md', false);
+    }
+
+    public function test_cart_canonical_uses_the_original_query_and_preserves_noindex_for_purchase_actions(): void
+    {
+        $middleware = app(CatalogPurchaseMetadata::class);
+        $render = static function (Request $request) {
+            $request->query->add(['pid' => 3, 'fid' => 1]);
+            return response('cart');
+        };
+        foreach (['GET', 'HEAD'] as $method) {
+            $headers = $middleware->handle(Request::create('/cart?gid=2', $method), $render)->headers;
+            $this->assertSame('<https://catalog.example.test/catalog/groups/2>; rel="canonical"', $headers->get('Link'));
+            $this->assertFalse($headers->has('X-Robots-Tag'));
+        }
+        foreach (['action=viewcart', 'pid=3', 'i=0', 'keywords=cloud', 'statuscart=checkout'] as $query) {
+            $headers = $middleware->handle(Request::create('/cart?gid=2&'.$query), $render)->headers;
+            $this->assertSame('noindex, follow', $headers->get('X-Robots-Tag'));
+            $this->assertFalse($headers->has('Link'));
+        }
     }
 
     public function test_customer_state_query_parameters_and_host_header_do_not_change_public_offers_or_canonical_domain(): void

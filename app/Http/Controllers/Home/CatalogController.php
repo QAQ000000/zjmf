@@ -65,6 +65,13 @@ final class CatalogController extends Controller
             $this->site->url('/catalog'.($groups['page'] > 1 ? '?page='.$groups['page'] : '')));
     }
 
+    public function llms(): Response
+    {
+        $this->maintenance();
+        return response($this->content->index($this->catalogue->groups(1), $this->site),
+            200, $this->headers('text/plain; charset=UTF-8'));
+    }
+
     public function sitemap(): Response
     {
         $this->maintenance();

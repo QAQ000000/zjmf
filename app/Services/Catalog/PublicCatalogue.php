@@ -138,7 +138,7 @@ final class PublicCatalogue
             ?: strtr($row['product_title_template'] ?: '{product_name} - {group_name} | {site_name}', $values);
         $description = trim((string) ($row['publication_seo_description'] ?? ''))
             ?: strtr($row['product_description_template'] ?: '{product_name}：{group_description}', $values);
-        $description = trim($description, " \t\n\r\0\x0B：:");
+        $description = preg_replace('/^[\s\x{FEFF}：:]+|[\s\x{FEFF}：:]+$/u', '', $description) ?? '';
         $quote = $quotes['products'][$row['id']] ?? ['offers' => [], 'trial' => null, 'default_offer' => null, 'configuration' => []];
         return ['id' => (int) $row['id'], 'group_id' => (int) $row['gid'], 'name' => $row['name'], 'title' => $title,
             'description' => $description ?: mb_substr(PublicContent::plain($row['description']), 0, 300),

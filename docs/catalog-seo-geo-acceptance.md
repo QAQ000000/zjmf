@@ -59,6 +59,8 @@ QRuser 公共页头保持原有 Logo 与导航布局，不固定插入“商品�
 
 canonical 与 sitemap 使用后台配置的站点域名，回退为应用 URL，不信任请求 Host；开放目录前必须配置合法 HTTP(S) 域名。分组分页使用对应页的 canonical。原购物车分组入口在符合公开条件时增加指向介绍页的 canonical 响应头；配置、搜索和提交等动作入口标记 `noindex, follow`，原购买路由和表单继续工作。
 
+`/llms.txt` 以纯文本提供与 `/catalog/index.md` 首页相同的公开文档索引，链接到分组 Markdown 和后续分页。
+
 Markdown 渲染复用已有 `league/commonmark` 与 `ThemeOutput`，移除原始 HTML、阻止危险链接，并按输出上下文转义元数据与 JSON-LD。原商品业务说明保留在业务表中；公开正文只使用经过处理的内容。Composer 和后台 npm 依赖清单、锁文件均无新增。
 
 ## 隐藏、停用与维护边界

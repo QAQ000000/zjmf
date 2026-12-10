@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 // Stable public documents precede the legacy one/two/three-segment theme catch-alls.
 Route::get('catalog', [App\Http\Controllers\Home\CatalogController::class, 'index'])->name('catalog.index');
 Route::get('catalog/index.md', [App\Http\Controllers\Home\CatalogController::class, 'documents']);
+Route::get('llms.txt', [App\Http\Controllers\Home\CatalogController::class, 'llms']);
 Route::get('catalog/groups/{id}.md', [App\Http\Controllers\Home\CatalogController::class, 'group'])->where('id', '[1-9][0-9]{0,9}');
 Route::get('catalog/groups/{id}', [App\Http\Controllers\Home\CatalogController::class, 'group'])->where('id', '[1-9][0-9]{0,9}')->name('catalog.group');
 Route::get('catalog/products/{id}.md', [App\Http\Controllers\Home\CatalogController::class, 'product'])->where('id', '[1-9][0-9]{0,9}');

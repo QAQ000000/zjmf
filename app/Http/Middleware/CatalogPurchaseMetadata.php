@@ -13,16 +13,19 @@ final class CatalogPurchaseMetadata
 {
     public function handle(Request $request, Closure $next): Response
     {
+        $noIndex = !in_array($request->method(), ['GET', 'HEAD'], true)
+            || $request->query->has('i') || $request->query('action') || $request->query('statuscart')
+            || $request->query('keywords') || $request->query('pid');
+        $alias = $request->route('alias');
+        $gid = $request->query('gid');
         $response = $next($request);
-        if (!$request->isMethod('GET') || $request->query('action') || $request->query('keywords') || $request->query('pid') || $request->query('i')) {
+        if ($noIndex) {
             $response->headers->set('X-Robots-Tag', 'noindex, follow');
             return $response;
         }
-        if (!CatalogPublicationSchema::available()) {
+        if (!$response->isSuccessful() || !CatalogPublicationSchema::available()) {
             return $response;
         }
-        $alias = $request->route('alias');
-        $gid = $request->query('gid');
         if (!is_string($alias) && !(is_scalar($gid) && ctype_digit((string) $gid))) {
             return $response;
         }
