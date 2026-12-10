@@ -3,6 +3,7 @@
 use App\Http\Middleware\AdminCheck;
 use App\Http\Middleware\ApiCheck;
 use App\Http\Middleware\AppCheck;
+use App\Http\Middleware\AuthenticateAgent;
 use App\Http\Middleware\Check;
 use App\Http\Middleware\CrossDomain;
 use App\Http\Middleware\DebugPagePerformance;
@@ -14,6 +15,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Http\Middleware\HandleCors;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -29,6 +31,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             require __DIR__.'/../routes/bots.php';
             require __DIR__.'/../routes/alternative-logins.php';
             require __DIR__.'/../routes/runtime-status.php';
+            require __DIR__.'/../routes/agent-integration-admin.php';
             Route::middleware(['web', 'cross.domain', 'admin.check'])
                 ->prefix(config('zjmf.admin_prefix', 'admin'))
                 ->group(base_path('routes/admin.php'));
@@ -59,7 +62,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
 
         // Preserve empty strings ("") like ThinkPHP 5.1 so NOT NULL columns don't receive NULL
         $middleware->remove(\Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class);
-        $middleware->trimStrings(except: [static fn (Request $request) => $request->is('api/host/sync', 'api/ticket_reply/sync')]);
+        $middleware->trimStrings(except: [static fn (Request $request) => $request->is('api/host/sync', 'api/ticket_reply/sync', AuthenticateAgent::PATH)]);
+        HandleCors::skipWhen(static fn (Request $request) => $request->is(AuthenticateAgent::PATH));
 
         $middleware->prepend(DebugPagePerformance::class);
         $middleware->append(AppCheck::class);

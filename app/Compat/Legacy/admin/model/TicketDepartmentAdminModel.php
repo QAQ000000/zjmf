@@ -10,9 +10,9 @@ class TicketDepartmentAdminModel
 	 * @date   2019-11-30
 	 * @return array
 	 */
-	public function getAllow()
+	public function getAllow(?int $adminId = null)
 	{
-		$admin = cmf_get_current_admin_id();
+		$admin = $adminId ?? cmf_get_current_admin_id();
 		if (empty($admin)) {
 			return [];
 		}
@@ -26,9 +26,9 @@ class TicketDepartmentAdminModel
 	 * @param  integer $dptid 部门id
 	 * @return bool
 	 */
-	public function check($dptid = 0)
+	public function check($dptid = 0, ?int $adminId = null)
 	{
-		$admin = cmf_get_current_admin_id();
+		$admin = $adminId ?? cmf_get_current_admin_id();
 		if (empty($admin)) {
 			return false;
 		}

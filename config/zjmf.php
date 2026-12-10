@@ -3,6 +3,7 @@
 return [
     'version' => '3.5.8',
     'admin_prefix' => env('ADMIN_PATH', 'admin'),
+    'agent_origin' => env('ZJMF_AGENT_ORIGIN'),
     'resource_pool_url' => env('ZJMF_RESOURCE_POOL_URL', ''),
     'outbound_tls_verify' => env('ZJMF_OUTBOUND_TLS_VERIFY', true),
     // ClientJwt also retires the published legacy default at runtime, including cached configuration.

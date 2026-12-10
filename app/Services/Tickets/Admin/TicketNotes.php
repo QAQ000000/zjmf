@@ -2,6 +2,8 @@
 
 namespace App\Services\Tickets\Admin;
 
+use Illuminate\Support\Facades\DB;
+
 /** Admin ticket use cases behind the existing controller and department checks. */
 final class TicketNotes
 {
@@ -42,25 +44,24 @@ final class TicketNotes
         if (isset($attachments["error"])) {
             return jsonrule(["status" => 400, "msg" => $attachments["error"]]);
         }
-        $params["attachment"] = $attachments;
-        $data["attachment"] = implode(",", $attachments);
         $admin = cmf_get_current_admin_id();
         $admin_info = \App\Support\ThinkDbBridge::name("user")->field("user_login")->where("id", $admin)->find();
-        $data["tid"] = $id;
-        $data["create_time"] = time();
-        $data["content"] = $params["content"];
-        $data["admin"] = $admin_info["user_login"] ?: "";
-        $r = \App\Support\ThinkDbBridge::name("ticket_note")->insert($data);
+        $r = self::append($id, $admin_info["user_login"] ?: "", $params["content"], implode(",", $attachments));
         if ($r) {
             model("SystemLog")->log(lang("TICKET_NOTE_ADD_SUCCESS_LOG", [$info["tid"]]), "ticket", $id);
-            foreach ($params["attachment"] as $k => $v) {
-                $params["attachment"][$k] = config("ticket_attachments") . $v;
-            }
         }
         $this->context->activeLog(sprintf($this->context->language["Ticket_admin_addNote"], $info["uid"], $id, $info["title"]), $info["uid"]);
         $result["status"] = 200;
         $result["msg"] = lang("ADD SUCCESS");
         return jsonrule($result);
+    }
+
+    public static function append(int $ticketId, string $adminLogin, string $html, string $attachments = ''): int
+    {
+        return DB::table('ticket_note')->insertGetId([
+            'tid' => $ticketId, 'admin' => $adminLogin, 'create_time' => time(),
+            'content' => $html, 'attachment' => $attachments,
+        ]);
     }
 
     /**

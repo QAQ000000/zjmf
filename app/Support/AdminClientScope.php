@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use Illuminate\Database\Query\Builder;
+
 final class AdminClientScope
 {
     public static function restricts(array $admin): bool
@@ -9,7 +11,7 @@ final class AdminClientScope
         return (int) ($admin['id'] ?? 0) !== 1 && !empty($admin['is_sale']);
     }
 
-    public static function apply(ThinkQueryBuilder $clients, array $admin, string $saleColumn = 'sale_id'): ThinkQueryBuilder
+    public static function apply(ThinkQueryBuilder|Builder $clients, array $admin, string $saleColumn = 'sale_id'): ThinkQueryBuilder|Builder
     {
         if (self::restricts($admin)) {
             $allowOwnerless = !empty($admin['cat_ownerless']);

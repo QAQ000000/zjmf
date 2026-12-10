@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\AgentIntegration\IntegrationSchema;
 use App\Services\Catalog\CatalogPublicationSchema;
 use App\Services\Catalog\PublicationSettings;
 use App\Services\Database\BusinessDatabaseUpgrade;
@@ -51,6 +52,10 @@ final class CatalogPublicationUpgradeTest extends TestCase
         DB::table('clients')->insert(['id' => 7, 'username' => 'Keep customer', 'credit' => '20.66']);
         DB::table('invoices')->insert(['id' => 101, 'uid' => 7, 'total' => '12.34', 'subtotal' => '12.34', 'status' => 'Unpaid']);
         DB::table('invoice_items')->insert(['id' => 201, 'invoice_id' => 101, 'uid' => 7, 'amount' => '12.34', 'type' => 'host']);
+        DB::table('auth_rule')->insert([
+            ['id' => 10, 'name' => 'system', 'title' => '系统相关', 'is_display' => 1, 'pid' => 0, 'url' => null],
+            ['id' => 11, 'name' => 'system-message', 'title' => '系统信息', 'is_display' => 1, 'pid' => 10, 'url' => '/system-message'],
+        ]);
         Schema::create('database_upgrade_history', static function (Blueprint $table): void {
             $table->id();
             $table->string('version', 64)->index();
@@ -79,6 +84,7 @@ final class CatalogPublicationUpgradeTest extends TestCase
         $this->assertDatabaseHas('invoices', ['id' => 101, 'uid' => 7, 'total' => '12.34', 'status' => 'Unpaid']);
         $this->assertDatabaseHas('invoice_items', ['id' => 201, 'invoice_id' => 101, 'uid' => 7, 'amount' => '12.34']);
         $this->assertDatabaseCount(CatalogPublicationSchema::TABLE, 0);
+        app(IntegrationSchema::class)->verify();
         $this->assertSame('already_current', $upgrade->apply($root, true)['status']);
         $this->assertDatabaseCount('database_upgrade_history', 2);
         $this->assertCount(1, glob($root.'/database-refactor-*/manifest.json'));

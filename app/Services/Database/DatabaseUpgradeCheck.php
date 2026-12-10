@@ -2,6 +2,7 @@
 
 namespace App\Services\Database;
 
+use App\Services\AgentIntegration\IntegrationSchema;
 use App\Services\Permissions\RuleNormalization;
 use App\Services\Settings\ConfigurationNormalization;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,8 @@ final class DatabaseUpgradeCheck
 
     private const PROTECTED = ['clients', 'host', 'orders', 'invoices', 'invoice_items', 'accounts', 'credit',
         'pricing', 'customfields', 'customfieldsvalues', 'host_config_options', 'ticket', 'ticket_reply',
-        'servers', 'user', 'role_user', 'sessions', 'jobs', 'failed_jobs', 'migrations', 'catalog_publications', 'login_passkeys'];
+        'servers', 'user', 'role_user', 'sessions', 'jobs', 'failed_jobs', 'migrations', 'catalog_publications', 'login_passkeys',
+        ...IntegrationSchema::TABLES];
 
     public function inspect(): array
     {
@@ -126,6 +128,7 @@ final class DatabaseUpgradeCheck
         app(\App\Services\Bots\BotSchema::class)->verify();
         app(\App\Services\Security\AlternativeLoginSchema::class)->verify();
         app(\App\Services\System\RuntimeStatusMenu::class)->verify();
+        app(IntegrationSchema::class)->verify();
     }
 
     private function configurationRowsHash(): string

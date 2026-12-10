@@ -64,6 +64,8 @@ class AdminUserModel extends \think\Model
 			ThinkDbBridge::name("auth_rule")->where("is_display", 1)->order("order")->order("id", "ASC")->select()->toArray()));
 		if (!AdminAccess::isSuperAdmin((int) $uid)) {
 			$role = AdminAccess::grants((int) $uid)->where("ar.is_display", 1)
+				->where(static fn ($rules) => $rules->whereNull("ar.url")
+					->orWhere("ar.url", "<>", \App\Services\AgentIntegration\IntegrationMenu::PAGE))
 				->select("ar.*")->orderBy("ar.order")->orderBy("ar.id")->distinct()
 				->get()->map(static fn (object $rule): array => $resourceGroup((array) $rule))->all();
 			$permittedParents = array_fill_keys(array_column($role, "pid"), true);

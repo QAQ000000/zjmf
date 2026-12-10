@@ -1,6 +1,11 @@
 <?php
 
+use App\Http\Controllers\Api\AgentMcpController;
+use App\Http\Middleware\AuthenticateAgent;
 use Illuminate\Support\Facades\Route;
+
+Route::match(['GET', 'POST', 'DELETE', 'OPTIONS'], 'agent-mcp/v1', AgentMcpController::class)
+    ->middleware(AuthenticateAgent::class);
 
 Route::middleware(['api.check'])->group(function () {
     Route::post("host_server", [App\Http\Controllers\Api\HostController::class, 'getDcimServerSetting']);

@@ -2,6 +2,7 @@
 
 namespace App\Services\Database;
 
+use App\Services\AgentIntegration\IntegrationSchema;
 use App\Services\Permissions\RuleNormalization;
 use App\Services\Settings\ConfigurationNormalization;
 use App\Services\System\RuntimeStatusMenu;
@@ -16,7 +17,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'runtime-status-menu-20261210';
+    public const VERSION = 'agent-integration-20261211';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
@@ -66,6 +67,7 @@ final class BusinessDatabaseUpgrade
                 $run('alternative_logins', app(\App\Services\Security\AlternativeLoginSchema::class)->ensure(...));
                 $run('bot_channels', app(\App\Services\Bots\BotSchema::class)->ensure(...));
                 $run('runtime_status_menu', app(RuntimeStatusMenu::class)->ensure(...));
+                $run('agent_integration', app(IntegrationSchema::class)->ensure(...));
                 $permissions = $run('permissions_data', static function (): array {
                     $normalization = app(RuleNormalization::class);
                     return $normalization->apply($normalization->preview()['fingerprint']);
