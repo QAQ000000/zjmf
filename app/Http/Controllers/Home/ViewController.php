@@ -52,6 +52,7 @@ class ViewController extends ViewBaseController
 			}
 		}
 		if (empty($viewFile)) {
+			abort_if(in_array($request->html, ["news", "help"], true) && $request->html3, 404);
 			$viewFile = $locate($request->html);
 			if (empty($viewFile)) {
 				abort_unless(request()->path() === "/", 404);
@@ -80,10 +81,14 @@ class ViewController extends ViewBaseController
 				}
 			} else {
 				if (isset($paramsData404[$tagDataKey])) {
-					if (($return[$tagDataKey]["total_page"] ?? 0) && ($param["page"] ?? 1) > $return[$tagDataKey]["total_page"]) {
-						$r404++;
-					}
-					if (empty($return[$tagDataKey]["page"])) {
+				$list = $return[$tagDataKey];
+				$requestedPage = $param["page"] ?? 1;
+				$lastPage = $list["total_page"] ?? 0;
+				if ($tagDataKey === $request->html."List") {
+					$requestedPage = max($requestedPage, $list["page"] ?? 1);
+					$lastPage = max(1, $lastPage);
+				}
+				if (empty($list["page"]) || ($lastPage && $requestedPage > $lastPage)) {
 						$r404++;
 					}
 				}

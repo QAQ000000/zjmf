@@ -78,7 +78,7 @@ final class WebBladeThemeTest extends TestCase
         $pages = [];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $file) {
             $page = substr($file->getPathname(), strlen($root) + 1, -10);
-            if (str_starts_with($page, 'common/')) {
+            if ($page === '404' || str_starts_with($page, 'common/')) {
                 continue;
             }
             $path = match ($page) {
@@ -229,13 +229,18 @@ final class WebBladeThemeTest extends TestCase
     public function test_clientareaonly_and_missing_or_invalid_paths_keep_redirect_and_404_contracts(): void
     {
         $this->withExceptionHandling();
+        Schema::table('news_type', static fn ($table) => $table->string('alias')->default(''));
         DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'clientareaonly']);
         $this->get('/')->assertOk()->assertSee('0;url=/clientarea', false);
         $this->get('/not-a-web-page')->assertNotFound()->assertSee('页面未找到')
             ->assertSee('href="/catalog"', false);
-        $this->get('/404')->assertNotFound()->assertSee('页面未找到')->assertDontSee('Hostick');
-        $this->get('/ai.txt')->assertNotFound();
         DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'zjmf']);
+        foreach (['/404', '/404.html', '/news/999/888.html', '/news/999.html', '/help/999.html'] as $path) {
+            $this->get($path)->assertNotFound()->assertSee('页面未找到')->assertDontSee('Hostick');
+        }
+        $this->get('/help/1.html')->assertOk();
+        $this->get('/newscontent/21.html')->assertOk()->assertSee('Fixture News');
+        $this->get('/ai.txt')->assertNotFound();
         $this->get('/help/not-numeric.html')->assertNotFound();
         $this->get('/news.html?page=not-numeric')->assertNotFound();
         $this->get('/newscontent/999999.html')->assertNotFound();
@@ -246,7 +251,8 @@ final class WebBladeThemeTest extends TestCase
     public function test_page_requires_a_renderable_template(): void
     {
         $this->withExceptionHandling();
-        foreach (['/page', '/page?page=abc', '/page?id=1', '/page?tpl[]=login', '/page?tpl=missing-template'] as $path) {
+        foreach (['/page', '/page?page=abc', '/page?id=1', '/page?tpl[]=login', '/page?tpl=missing-template',
+            '/page?tpl=404', '/page?tpl=%2F404'] as $path) {
             $this->get($path)->assertNotFound()->assertSee('页面未找到');
         }
         $this->get('/page?tpl=login')->assertOk()->assertSee('data-testid="alternative-login"', false);

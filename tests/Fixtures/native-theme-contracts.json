@@ -1418,23 +1418,6 @@
       ],
       "styles": []
     },
-    "test_shipped_pages_render_via_real_routes_without_public_html/404/1": {
-      "markup": "f1767a42550264e1969e7f4ecd0a482f0d953de6fcda7fb85f6ec2a4eccb5f06",
-      "scripts": [
-        "63f45c857a117f790cf80c9d85632bc560bb8ab25e080449a272a86f3734891d",
-        "00d3ad50c3ea0ffb7b3e94eded3c6b698a52e0984eb6e6124ddb43c9135cf0ea",
-        "1234ccb25a1dff4af9c571942027db57f4089f014cd651af895ca985285a6bdd",
-        "4ac1d18d4e9f9e5405e595950e0cc0024cfd54cd20972ac807f080f21eb506cb",
-        "95519454ff2bc10ada4c573b8ea6495b472a54c706cf1bf03ceb9e57105c7c34",
-        "d5fe0551bb789f0ddd93db259c78752b52db9237f9b434aea339977327c35a67",
-        "a0c9b230722f0dea0798f5f99fbcf314b53f0688fd2eb4d8d18b4232548d59db",
-        "41f641e462777bec56170ceb585348993a13fbea1c74ad07fdda2dbdd6255a1a",
-        "c7ff4aac72ea8682f611143b2243c4230b45ada6a4e1558d35ed7df0ebc67fa9",
-        "50c5412a3e34fd23230793d08f1b0983fb6bdaccbaaf7a9ad4f1ec80060b86bc",
-        "e810555d7f082890eb8c5c6d8d9c62b87077095432fd68e74df4505bcc998925"
-      ],
-      "styles": []
-    },
     "test_shipped_pages_render_via_real_routes_without_public_html/transfer/1": {
       "markup": "8d3a6d90cab2e85f4ef77966980a66a7926b16a0aa99b7daa17bf8720f95d440",
       "scripts": [

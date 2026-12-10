@@ -22,7 +22,7 @@ class ViewClientsController extends ViewBaseController
 	use OAuthLoginActions;
 	public function page(\think\Request $request)
 	{
-		return is_string($request->tpl) && trim($request->tpl) !== '' ? ($this->view($request->tpl) ?: abort(404)) : abort(404);
+		return is_string($tpl = $request->tpl) && !in_array(ltrim($tpl, '/'), ['', '404'], true) ? ($this->view($tpl) ?: abort(404)) : abort(404);
 	}
 	public function login(\think\Request $request)
 	{
@@ -794,7 +794,7 @@ class ViewClientsController extends ViewBaseController
 		$alias = trim((string) $request->alias);
 		if ($alias !== "") {
 			$model = \App\Support\ThinkDbBridge::name("news_type")->field("id")->where("alias", $alias)->find();
-			$request->cate = $model ? $model["id"] : $request->cate;
+			$request->cate = $model["id"] ?? abort(404);
 		}
 		$param = $request->param();
 		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
