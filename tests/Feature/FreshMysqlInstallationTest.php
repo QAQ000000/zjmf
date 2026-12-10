@@ -76,6 +76,11 @@ final class FreshMysqlInstallationTest extends TestCase
         $this->assertTrue(cmf_compare_password('SyntheticFresh123!', $admin->user_pass));
         $this->assertSame('Fresh install', DB::table('configuration')->where('setting', 'company_name')->value('value'));
         $this->assertSame('https://fresh.example.test', DB::table('configuration')->where('setting', 'domain')->value('value'));
+        foreach (['logo_url', 'logo_url_home'] as $setting) {
+            $logo = DB::table('configuration')->where('setting', $setting)->value('value');
+            $this->assertSame('/static/images/logo.png', $logo);
+            $this->assertSame('image/png', getimagesize($this->originalRoot.'/public'.$logo)['mime']);
+        }
         $this->assertTrue(Schema::hasTable('sessions'));
         $migrationNames = array_map(fn ($path) => basename($path, '.php'), glob($this->originalDatabase.'/migrations/*.php'));
         $this->assertEqualsCanonicalizing($migrationNames, DB::table('migrations')->pluck('migration')->all());
@@ -84,5 +89,44 @@ final class FreshMysqlInstallationTest extends TestCase
         $this->assertSame($before, DB::table('configuration')->orderBy('setting')->get()->map(fn ($row) => (array) $row)->all());
         $this->assertSame(1, Artisan::call('zjmf:install', ['--password' => 'DoNotReplace123!', '--no-interaction' => true]));
         $this->assertSame($admin->user_pass, DB::table('user')->where('id', 1)->value('user_pass'));
+    }
+
+    public function test_logo_upgrade_only_replaces_missing_legacy_defaults(): void
+    {
+        Schema::create('configuration', static function ($table): void {
+            $table->string('setting')->primary();
+            $table->text('value');
+        });
+        $logos = DB::table('configuration');
+        $logos->insert([
+            ['setting' => 'logo_url', 'value' => '/upload/logo.png'],
+            ['setting' => 'logo_url_home', 'value' => '/upload/logo-colours.png'],
+        ]);
+        $this->assertSame('/upload/logo.png', configuration('logo_url'));
+        $publicPath = public_path();
+        $this->app->usePublicPath($this->root.'/public');
+        File::ensureDirectoryExists(public_path('upload'));
+        File::copy($publicPath.'/static/images/logo.png', public_path('upload/logo-colours.png'));
+
+        try {
+            $migration = require database_path('migrations/2026_12_10_000003_repair_missing_default_logos.php');
+            $migration->up();
+            $this->assertSame([
+                'logo_url' => '/static/images/logo.png',
+                'logo_url_home' => '/upload/logo-colours.png',
+            ], (clone $logos)->orderBy('setting')->pluck('value', 'setting')->all());
+            $this->assertSame('/static/images/logo.png', configuration('logo_url'));
+
+            (clone $logos)->where('setting', 'logo_url')->update(['value' => 'https://cdn.example.test/brand.png']);
+            File::delete(public_path('upload/logo-colours.png'));
+            $migration->up();
+            $this->assertSame([
+                'logo_url' => 'https://cdn.example.test/brand.png',
+                'logo_url_home' => '/static/images/logo.png',
+            ], (clone $logos)->orderBy('setting')->pluck('value', 'setting')->all());
+            $this->assertSame('/static/images/logo.png', configuration('logo_url_home'));
+        } finally {
+            $this->app->usePublicPath($publicPath);
+        }
     }
 }

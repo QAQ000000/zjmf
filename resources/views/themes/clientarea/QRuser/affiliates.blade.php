@@ -22,7 +22,7 @@ location.reload();
 @endif
 @else
 <script type="text/javascript">
-location.href = '/404.html';
+location.href = '/clientarea';
 </script>
 @endif
 @endsection

@@ -4,18 +4,22 @@ namespace Tests\Feature;
 
 use app\admin\command\Cron;
 use App\Services\Logic\ClientNotifications;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 
 #[RunTestsInSeparateProcesses]
 #[PreserveGlobalState(false)]
 class CronNotificationCompatibilityTest extends TestCase
 {
+    use ProductEditDatabase;
+
     private array $services = [];
 
     protected function setUp(): void
@@ -56,6 +60,48 @@ class CronNotificationCompatibilityTest extends TestCase
             $table->id();
             $table->string('sessionid');
         });
+    }
+
+    public function test_cron_deletes_unpaid_recharges_and_logs_only_the_matching_customer(): void
+    {
+        $this->createProductEditTables(['invoices', 'accounts', 'host', 'clients']);
+        foreach ([
+            10 => [],
+            11 => ['uid' => 102],
+            12 => ['status' => 'Paid'],
+            13 => ['type' => 'product'],
+            14 => ['create_time' => time()],
+            15 => [], // Partially paid after the candidate scan.
+            16 => [], // Settled after the candidate scan.
+            17 => ['credit' => '3.00'],
+            18 => ['delete_time' => time()],
+        ] as $id => $changes) {
+            DB::table('invoices')->insert($changes + [
+                'id' => $id, 'uid' => 101, 'type' => 'recharge', 'status' => 'Unpaid', 'create_time' => time() - 8 * 86400,
+            ]);
+        }
+        $scanned = false;
+        DB::listen(static function (QueryExecuted $query) use (&$scanned): void {
+            if (!$scanned && str_starts_with($query->sql, 'select `id` from `invoices`')) {
+                $scanned = true;
+                DB::table('accounts')->insert(['invoice_id' => 15, 'uid' => 101, 'amount_in' => '12.34']);
+                DB::table('invoices')->where('id', 16)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
+            }
+        });
+
+        $config = ['cron_invoice_recharge_delete' => 1, 'cron_invoice_recharge_delete_time' => 7,
+            'cron_invoice_create_default_days' => 7, 'cron_invoice_pay_email' => 0];
+        $cron = new Cron();
+        $cron->invoice($config);
+        $cron->invoice($config);
+
+        $this->assertTrue($scanned);
+        $this->assertSame([12, 13, 14, 15, 16, 17, 18], DB::table('invoices')->orderBy('id')->pluck('id')->all());
+        $logs = DB::table('activity_log')->where('description', 'like', '%删除未付款充值账单成功%')->orderBy('id')->get();
+        $this->assertSame([101, 102], $logs->pluck('uid')->all());
+        $this->assertStringContainsString('User ID:101 - Invoice ID:10', $logs[0]->description);
+        $this->assertStringContainsString('User ID:102 - Invoice ID:11', $logs[1]->description);
+        $this->assertSame(2, DB::table('activity_log')->where('description', 'like', '%续费账单 - 无续费账单%')->count());
     }
 
     public function test_overdue_sms_uses_the_matching_invoice_recipient_and_host_data(): void

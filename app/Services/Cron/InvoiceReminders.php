@@ -2,7 +2,7 @@
 
 namespace App\Services\Cron;
 
-use App\Services\Logic\Host;
+use Illuminate\Support\Facades\DB;
 
 final class InvoiceReminders
 {
@@ -10,26 +10,8 @@ final class InvoiceReminders
 
 	public function invoice($config)
 	{
-		$recharge = $config["cron_invoice_recharge_delete"];
-		$time = $config["cron_invoice_recharge_delete_time"];
-		$start_time = 0;
-		$end_time = CronEffects::time() - $time * 24 * 3600;
-		if (!empty($recharge)) {
-			$ids = \App\Support\ThinkDbBridge::name("invoices")->where("type", "recharge")->where("status", "Unpaid")->where("create_time", ">=", $start_time)->where("create_time", "<=", $end_time)->where("delete_time", 0)->column("id");
-			if ($ids) {
-				$res = \App\Support\ThinkDbBridge::name("invoices")->where("type", "recharge")->where("status", "Unpaid")->where("create_time", ">=", $start_time)->where("create_time", "<=", $end_time)->where("delete_time", 0)->delete();
-				$str = [];
-				foreach ($ids as $key => $value) {
-					$str[] = "Invoice ID:" . $value;
-				}
-				if ($res) {
-					CronEffects::active_log_final("未付款充值账单 - User ID:" . $res["uid"] . "删除未付款充值账单" . implode(", ", $str) . "成功", $res["uid"], 5);
-				} else {
-					CronEffects::active_log_final("未付款充值账单 - User ID:" . $res["uid"] . "删除未付款充值账单" . implode(", ", $str) . "失败", $res["uid"], 5);
-				}
-			} else {
-				CronEffects::active_log_final("未付款充值账单 - 无未付款充值账单", 0, 5);
-			}
+		if (!empty($config["cron_invoice_recharge_delete"])) {
+			$this->deleteUnpaidRecharges(CronEffects::time() - $config["cron_invoice_recharge_delete_time"] * 86400);
 		}
 		$renewalNotices = [];
 		$host_second = [];
@@ -88,6 +70,39 @@ final class InvoiceReminders
 			}
 		}
 	}
+
+    private function deleteUnpaidRecharges(int $cutoff): void
+    {
+        $unpaid = DB::table('invoices')->where([
+            'type' => 'recharge', 'status' => 'Unpaid', 'delete_time' => 0, 'paid_time' => 0, 'credit' => 0,
+        ])->where('payment_status', '<>', 'Paid')->whereBetween('create_time', [0, $cutoff]);
+
+        $deleted = 0;
+        foreach ((clone $unpaid)->select('id')->lazyById() as $candidate) {
+            $deleted += DB::transaction(static function () use ($unpaid, $candidate): int {
+                $query = (clone $unpaid)->where('id', $candidate->id);
+                $invoice = $query->lockForUpdate()->first(['id', 'uid']);
+                if ($invoice === null) {
+                    return 0;
+                }
+
+                // Manual payment locks the invoice before recording a receipt, even for partial payments.
+                $receipt = DB::table('accounts')->where('invoice_id', $invoice->id)->where('delete_time', 0)
+                    ->where('amount_in', '>', 0)->lockForUpdate()->first(['id']);
+                if ($receipt !== null || $query->delete() !== 1) {
+                    return 0;
+                }
+
+                CronEffects::active_log_final("删除未付款充值账单成功 - User ID:{$invoice->uid} - Invoice ID:{$invoice->id}", $invoice->uid, 5);
+                return 1;
+            });
+        }
+
+        if ($deleted === 0) {
+            CronEffects::active_log_final('未付款充值账单 - 无可清理账单', 0, 5);
+        }
+    }
+
 	public function invoiceDueSend($config, $times = 0)
 	{
 		if ($times == 0) {

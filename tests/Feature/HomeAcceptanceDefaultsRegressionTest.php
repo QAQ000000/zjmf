@@ -156,6 +156,22 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         $this->assertSame(33, $controller->getSalerId('33'));
     }
 
+    public function test_disabled_affiliate_page_redirects_before_loading_affiliate_data(): void
+    {
+        updateConfiguration('affiliate_enabled', '0');
+        $this->get('/affiliates')->assertRedirect('/login');
+        $headers = $this->authorization();
+
+        DB::enableQueryLog();
+        foreach (['/affiliates', '/affiliates?action=affbuyrecord', '/affiliates?action=withdrawrecord',
+            '/affiliates?action=useraffilist'] as $url) {
+            $this->get($url, $headers)->assertRedirect('/clientarea');
+        }
+        foreach (DB::getQueryLog() as $query) {
+            $this->assertStringNotContainsString('affiliates', $query['query']);
+        }
+    }
+
     public function test_unactivated_affiliate_page_returns_empty_data_without_creating_an_affiliate(): void
     {
         $page = new class extends ViewClientsController {

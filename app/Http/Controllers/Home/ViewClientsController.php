@@ -976,6 +976,9 @@ class ViewClientsController extends ViewBaseController
 	}
 	public function affiliates(\think\Request $request)
 	{
+		if (configuration("affiliate_enabled") != 1) {
+			return redirect("/clientarea");
+		}
 		$param = $request->param();
 		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
 		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
@@ -1004,7 +1007,6 @@ class ViewClientsController extends ViewBaseController
 			$data["AffBuyRecord"] = $dataAffbuyrecord;
 			$data["Total"] = ($affbuyrecord["total"] ?? 0);
 			$data["Pages"] = $this->ajaxPages($dataAffbuyrecord, $limit, $page, ($affbuyrecord["total"] ?? 0));
-			$data["Limit"] = $limit;
 			$data["Orderby"] = $orderby;
 			$data["Sort"] = $sort;
 			echo $this->view("affiliates/affbuyrecord", $data, ["autoinclude" => false]);
@@ -1015,7 +1017,6 @@ class ViewClientsController extends ViewBaseController
 			$data["WithdrawRecord"] = $dataWithdrawrecord;
 			$data["Total"] = ($withdrawrecord["total"] ?? 0);
 			$data["Pages"] = $this->ajaxPages($dataWithdrawrecord, $limit, $page, ($withdrawrecord["total"] ?? 0));
-			$data["Limit"] = $limit;
 			$data["Orderby"] = $orderby;
 			$data["Sort"] = $sort;
 			echo $this->view("affiliates/withdrawrecord", $data, ["autoinclude" => false]);
@@ -1026,7 +1027,6 @@ class ViewClientsController extends ViewBaseController
 			$data["UserAffilist"] = $dataUseraffilist;
 			$data["Total"] = $useraffilist["data"]["total"];
 			$data["Pages"] = $this->ajaxPages($dataUseraffilist, $limit, $page, $useraffilist["data"]["total"]);
-			$data["Limit"] = $limit;
 			$data["Orderby"] = $orderby;
 			$data["Sort"] = $sort;
 			echo $this->view("affiliates/useraffilist", $data, ["autoinclude" => false]);

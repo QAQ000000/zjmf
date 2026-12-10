@@ -221,7 +221,7 @@
       ]
     },
     "test_all_installed_qruser_templates_keep_the_rendered_bytes/affiliates/1": {
-      "markup": "8a6821debecd5b87601c3b53ce6108dcc84c348d044c18d58dfad155356eea32",
+      "markup": "a5234bb1b287d2bff0104021d255454cc0dc11fe3befdc0334c50c7782ba31ce",
       "scripts": [
         "63f45c857a117f790cf80c9d85632bc560bb8ab25e080449a272a86f3734891d",
         "fda74e6dfb411ff46b6d86146a25e16c861140bdb1f8a14960a5c9ba5f878da6",
@@ -236,10 +236,10 @@
         "9414dced0f5a1c95c8eb4a57c4b676b17ef81fcd040ebb65bcb201c8866196ed",
         "b43d548cf74fbeeda3e13ad50b050d8ff7bfafbcbe0e24edf1717e61dea447f9",
         "20628946e6ec02e786deb5da9b6802c11853543c4c316396f531c1f6f3cbd7d3",
-        "ac544b3d29e317e370aff9d76e9eebe60ab1b13b8f99928cca35497950e03590",
+        "c3524d3aa4dfc93fe81cafaa91af82f905cd6fe582846d6aadc88e560787a5df",
         "05a4ff31f961cc597cd85fd9e7193796742cd21a375504ede64cb507170a8a93",
         "4424b0ce8b03942f8f657f298c3beb68b34078a45d4c8948be4d3de1096a7652",
-        "12e0f3b8adec5ad5ed209e56a57e4ef653aeb1964e167ebef5d3e41547167101"
+        "3e1766c194363924339e350af5ec6f5e2ac20fd10e231619d8196f36460e9ca1"
       ],
       "styles": [
         "a82d583d97acdb66fda38b3dd20d183381be9d83bc7e5d89c31188ff67de2446"
