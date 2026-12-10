@@ -4,6 +4,7 @@ namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Captcha\CaptchaManager;
 use App\Services\Security\PasswordResetChallenges;
+use App\Services\Security\RegistrationEmailAllowlist;
 
 /**
  * @title 公共接口
@@ -223,6 +224,9 @@ class PublicController extends \cmf\controller\HomeBaseController
 				return json($error);
 			}
 			if (\think\facade\Validate::isEmail($email)) {
+				if ($data["action"] === "register_email" && !app(RegistrationEmailAllowlist::class)->allows($email)) {
+					return json(["status" => 400, "msg" => "This email domain is not allowed for registration"]);
+				}
 				$code = in_array($data["action"], ["pwreset_phone", "pwreset_email"], true)
                     ? random_int(100000, 999999) : mt_rand(100000, 999999);
 				$email_logic = new \app\common\logic\Email();

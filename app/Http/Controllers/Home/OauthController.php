@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Security\RegistrationEmailAllowlist;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @title 前台三方登录接口
@@ -220,7 +222,7 @@ class OauthController extends CommonController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			$email = trim($data["email"]);
+			$email = is_string($data["email"]) ? trim($data["email"]) : "";
 			if (!\think\facade\Validate::isEmail($email)) {
 				return json(["status" => 400, "msg" => "请输入正确的邮箱"]);
 			}
@@ -297,6 +299,9 @@ class OauthController extends CommonController
 			"oauth" => $_SESSION["oauth"]["new_data"] ?? [],
 		];
 		if (empty($client["id"])) {
+			if ($type === 2 && !app(RegistrationEmailAllowlist::class)->allows($registrationData["email"])) {
+				return json(["status" => 400, "msg" => "该邮箱域名不允许注册"]);
+			}
 			$result = $this->registerLinkedClient($registrationData, $type, $binding);
 			unset($_SESSION["oauth"]);
 			return $result;
@@ -382,8 +387,11 @@ class OauthController extends CommonController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			$email = trim($data["email"]);
+			$email = is_string($data["email"]) ? trim($data["email"]) : "";
 			if (\think\facade\Validate::isEmail($email)) {
+				if (!app(RegistrationEmailAllowlist::class)->allows($email) && !DB::table("clients")->where("email", $email)->exists()) {
+					return json(["status" => 400, "msg" => "该邮箱域名不允许注册"]);
+				}
 				$code = mt_rand(100000, 999999);
 				if (time() - session("registertime" . $email) >= 60) {
 					$email_logic = new \app\common\logic\Email();

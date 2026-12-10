@@ -21,6 +21,9 @@
           <el-form-item :label="$lang.mailbox_registration_needs_validated" prop="allow_email_register_code">
             <el-switch active-value="1" inactive-value="0" v-model="baseForm.allow_email_register_code"></el-switch>
           </el-form-item>
+          <el-form-item>
+            <el-button type="text" data-testid="registration-email-allowlist-link" @click="$router.push('/general-settings/login-setting')">注册邮箱白名单</el-button>
+          </el-form-item>
         </el-form>
       </el-tab-pane>
       <el-tab-pane :label="$lang.optional_fields_for_registration" name="2">

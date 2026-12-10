@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Security\RegistrationEmailAllowlist;
 
 /**
  * @title 前台注册和密码重置
@@ -173,11 +174,14 @@ class RegisterController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			$email = trim($data["email"]);
+			$email = is_string($data["email"]) ? trim($data["email"]) : "";
 			if ($this->checkEmailRegister($email)) {
 				return json(["status" => 400, "msg" => lang("账号已存在，请前往登录")]);
 			}
 			if (\think\facade\Validate::isEmail($email)) {
+				if (!app(RegistrationEmailAllowlist::class)->allows($email)) {
+					return json(["status" => 400, "msg" => "该邮箱域名不允许注册"]);
+				}
 				$code = mt_rand(100000, 999999);
 				if (time() - session("registertime" . $email) >= 60) {
 					$email_logic = new \app\common\logic\Email();
@@ -353,7 +357,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 			}
 			$clientsModel = new \app\home\model\ClientsModel();
 			$user["password"] = trim($data["password"]);
-			$user["email"] = $email = trim($data["email"]);
+			$user["email"] = $email = is_string($data["email"]) ? trim($data["email"]) : "";
 			$user["qq"] = $data["qq"] ?? "";
 			$user["username"] = $data["username"] ?? "";
 			$user["companyname"] = $data["companyname"] ?? "";
@@ -369,6 +373,9 @@ class RegisterController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => lang("账号已存在，请前往登录")]);
 			}
 			if (\think\facade\Validate::isEmail($email)) {
+				if (!app(RegistrationEmailAllowlist::class)->allows($email)) {
+					return json(["status" => 400, "msg" => "该邮箱域名不允许注册"]);
+				}
 				if (configuration("allow_email_register_code")) {
 					$code = tp_cache("registeremail" . $email);
 					if (empty($code)) {

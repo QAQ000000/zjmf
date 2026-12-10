@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Security\RegistrationEmailAllowlist;
 
 trait RegistrationActions
 {
@@ -30,6 +31,9 @@ trait RegistrationActions
 			$validate->message(["phone.require" => "Mobile number cannot be empty", "phone.length" => "Phone length is 4-11 digits", "password.require" => "Password required", "password.min" => "Password must be at least 6 characters", "password.max" => "Password up to 32 characters", "code.require" => "Verification code required", "qq.max" => "qq no more than 20 characters", "username.max" => "Username must not exceed 20 characters", "companyname.max" => "Company name no more than 20 characters", "address1.max" => "Address no more than 20 characters"]);
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
+			}
+			if (!empty($data["email"]) && !app(RegistrationEmailAllowlist::class)->allows($data["email"])) {
+				return json(["status" => 400, "msg" => "This email domain is not allowed for registration"]);
 			}
 			if ($error = app(CaptchaManager::class)->openApiError("allow_register_phone_captcha", $data, $data["phone"] ?? null)) {
 				return json($error);
@@ -60,6 +64,12 @@ trait RegistrationActions
 			$validate->message(["email.require" => "Email can not be empty", "password.require" => "Password required", "password.min" => "Password must be at least 6 characters", "password.max" => "Password up to 32 characters", "code.require" => "Verification code required", "qq.max" => "qq no more than 20 characters", "username.max" => "Username must not exceed 20 characters", "companyname.max" => "Company name no more than 20 characters", "address1.max" => "Address no more than 20 characters"]);
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
+			}
+			if (!\think\facade\Validate::isEmail($data["email"])) {
+				return json(["status" => 400, "msg" => "Email format error"]);
+			}
+			if (!app(RegistrationEmailAllowlist::class)->allows($data["email"])) {
+				return json(["status" => 400, "msg" => "This email domain is not allowed for registration"]);
 			}
 			if ($error = app(CaptchaManager::class)->openApiError("allow_register_email_captcha", $data, $data["email"] ?? null)) {
 				return json($error);

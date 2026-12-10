@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Services\Logic\OAuthAccessTokens;
 use App\Services\Security\PasswordResetChallenges;
+use App\Services\Security\RegistrationEmailAllowlist;
 use App\Support\PasswordHashes;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -68,6 +69,29 @@ final class PasswordResetChallengeTest extends TestCase
     public static function flows(): array
     {
         return [['home-email'], ['home-phone'], ['api-email'], ['api-phone']];
+    }
+
+    public function test_registration_email_allowlist_does_not_restrict_password_reset_codes(): void
+    {
+        updateConfiguration('shd_allow_email_send', '1');
+        updateConfiguration(RegistrationEmailAllowlist::ENABLED, '1');
+        updateConfiguration(RegistrationEmailAllowlist::DOMAINS, 'example.com');
+        $rejected = 'new@other.test';
+        $this->postJson('/register_email_send', ['email' => $rejected])->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', '该邮箱域名不允许注册');
+        $this->postJson('/openapi/code', ['action' => 'register_email', 'type' => 'email', 'account' => $rejected])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', 'This email domain is not allowed for registration');
+        $this->assertSame([], $this->deliveries);
+        $this->assertFalse(Cache::has('registeremail'.$rejected));
+        $this->assertFalse(Cache::has('verification_code_register_email'.$rejected));
+
+        $allowedHome = 'home@MAIL.Example.COM';
+        $allowedApi = 'openapi@example.com';
+        $this->postJson('/register_email_send', ['email' => $allowedHome])->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/openapi/code', ['action' => 'register_email', 'type' => 'email', 'account' => $allowedApi])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->send('api-email')->assertOk()->assertJsonPath('status', 200);
+        $this->assertSame([$allowedHome, $allowedApi, self::EMAIL], array_column($this->deliveries, 'account'));
     }
 
     #[DataProvider('flows')]

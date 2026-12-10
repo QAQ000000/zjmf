@@ -9,9 +9,11 @@ use App\Http\Controllers\Home\ViewClientsController;
 use App\Http\Controllers\Home\ViewProductDivertController;
 use App\Http\LegacyRequest as Request;
 use App\Jobs\SendMailJob;
+use App\Services\Security\RegistrationEmailAllowlist;
 use App\Services\Theme\BladeRenderer;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -99,17 +101,25 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
 
     public static function registrationModes(): array
     {
-        return ['email without email code' => ['email', false], 'email with email code' => ['email', true], 'phone with code' => ['phone', true]];
+        return [
+            'email without email code' => ['email', false],
+            'email with email code' => ['email', true],
+            'email allowed subdomain' => ['email', false, 'registration@MAIL.Example.COM'],
+            'phone with code' => ['phone', true],
+        ];
     }
 
     #[DataProvider('registrationModes')]
-    public function test_registration_without_a_sale_selection_creates_the_client_and_a_valid_login_token(string $mode, bool $code): void
+    public function test_registration_without_a_sale_selection_creates_the_client_and_a_valid_login_token(string $mode, bool $code, ?string $allowedEmail = null): void
     {
         updateConfiguration('allow_email_register_code', $code ? '1' : '0');
         $payload = ['password' => 'FixturePassword!23', 'checkPassword' => 'FixturePassword!23',
             'password_transport' => 'plain', 'username' => 'New test client'];
         if ($mode === 'email') {
-            $payload['email'] = 'registration@example.test';
+            if ($allowedEmail !== null) {
+                $this->enableEmailAllowlist();
+            }
+            $payload['email'] = $allowedEmail ?? 'registration@example.test';
             if ($code) {
                 tp_cache('registeremail'.$payload['email'], '123456', 600);
                 $payload['code'] = '123456';
@@ -130,6 +140,88 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         if ($mode === 'email') {
             Bus::assertDispatched(SendMailJob::class);
         }
+    }
+
+    public function test_email_registration_rechecks_the_allowlist_even_with_an_issued_code(): void
+    {
+        $this->enableEmailAllowlist();
+        updateConfiguration('allow_email_register_code', '1');
+        $email = 'new@example.com.other.test';
+        $key = 'registeremail'.$email;
+        tp_cache($key, '123456', 600);
+        $payload = ['email' => $email, 'code' => '123456', 'password' => 'FixturePassword!23',
+            'checkPassword' => 'FixturePassword!23', 'password_transport' => 'plain'];
+
+        $this->postJson('/register_email', $payload)->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', '该邮箱域名不允许注册');
+        $this->assertSame('123456', tp_cache($key));
+        $this->assertDatabaseCount('clients', 1);
+        Bus::assertNotDispatched(SendMailJob::class);
+    }
+
+    public static function registrationPages(): array
+    {
+        return [
+            'register form' => ['/register?action=email'],
+            'guest checkout' => ['/cart?action=viewcart&statuscart=checkout'],
+        ];
+    }
+
+    #[DataProvider('registrationPages')]
+    public function test_website_and_checkout_reject_unapproved_email_addresses(string $path): void
+    {
+        $this->enableEmailAllowlist();
+        $this->app->instance(ViewClientsController::class, new class extends ViewClientsController {
+            public function __construct() {}
+            public function zjmf_authorize() { return false; }
+            public function view($template, $data = [], $config = []) { return ['error' => $data['ErrorMsg']]; }
+        });
+        $this->app->instance(ViewCartController::class, new class extends ViewCartController {
+            public function __construct() {}
+            public function view($template, $data = [], $config = []) { return ['error' => $data['ErrorMsg']]; }
+            public function cartGroupTpl($order_frm_tpl = '', $tpl_type = '') {}
+        });
+        $this->app->bind(CartController::class, fn () => new class extends CartController {
+            public function getShopDataPage(ThinkRequest $request) { return ['status' => 200, 'data' => []]; }
+            public function setConfToShopData($data, $req) { return $data; }
+        });
+
+        $this->postJson($path, ['email' => 'new@notexample.com', 'password' => 'FixturePassword!23',
+            'checkPassword' => 'FixturePassword!23', 'password_transport' => 'plain',
+            'terms' => '1', 'register_or_login' => 'register', 'phone_code' => ''])
+            ->assertOk()->assertJsonPath('error', '该邮箱域名不允许注册');
+        $this->assertDatabaseCount('clients', 1);
+        Bus::assertNotDispatched(SendMailJob::class);
+    }
+
+    public function test_openapi_checks_registration_email_and_the_optional_email_from_phone_registration(): void
+    {
+        $this->enableEmailAllowlist();
+        $email = 'new@notexample.com';
+        $payload = ['email' => $email, 'password' => 'FixturePassword!23', 'sale_id' => 0,
+            'system_fields' => ['username' => 'API test client']];
+        $phone = ['phone' => '13800000009', 'phone_code' => '86', 'code' => '123456'];
+        Cache::put('verification_code_register_phone8613800000009', '123456', 600);
+
+        $this->postJson('/openapi/register', ['email' => $payload])->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', 'This email domain is not allowed for registration');
+        $this->postJson('/openapi/register', ['phone' => $phone + $payload])->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', 'This email domain is not allowed for registration');
+        $this->assertDatabaseCount('clients', 1);
+        Bus::assertNotDispatched(SendMailJob::class);
+
+        $payload['email'] = 'new@MAIL.Example.COM';
+        $this->postJson('/openapi/register', ['email' => $payload])->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('clients', ['email' => $payload['email']]);
+        $this->postJson('/openapi/register', ['phone' => $phone + array_diff_key($payload, ['email' => true])])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('clients', ['phonenumber' => $phone['phone'], 'email' => '']);
+    }
+
+    private function enableEmailAllowlist(): void
+    {
+        updateConfiguration(RegistrationEmailAllowlist::ENABLED, '1');
+        updateConfiguration(RegistrationEmailAllowlist::DOMAINS, 'example.com');
     }
 
     public static function salesModes(): array

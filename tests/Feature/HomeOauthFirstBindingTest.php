@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Home\OauthController;
 use App\Jobs\SendMailJob;
+use App\Services\Security\RegistrationEmailAllowlist;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use mail\digestfixture\DigestfixturePlugin;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -134,6 +136,43 @@ final class HomeOauthFirstBindingTest extends TestCase
 
         $this->assertDatabaseCount('clients', 1);
         $this->assertDatabaseCount('clients_oauth', 0);
+    }
+
+    public function test_allowlist_blocks_new_oauth_clients_and_preserves_binding_for_existing_clients(): void
+    {
+        $this->createProductEditTables(['email_templates', 'email_log']);
+        require_once __DIR__.'/../Fixtures/ProductExpiryMailDriver.php';
+        DigestfixturePlugin::$sent = [];
+        updateConfiguration('email_operator', 'Digestfixture');
+        updateConfiguration('shd_allow_email_send', '1');
+        updateConfiguration('captcha_trigger_mode', 'off');
+        updateConfiguration(RegistrationEmailAllowlist::ENABLED, '1');
+        updateConfiguration(RegistrationEmailAllowlist::DOMAINS, 'example.com');
+        DB::table('plugin')->insert(['module' => 'mail', 'name' => 'Digestfixture', 'status' => 1, 'config' => '{}']);
+        DB::table('email_templates')->insert(['name' => '验证码', 'subject' => 'Fixture code', 'message' => '{CODE}', 'disabled' => 0]);
+
+        $existingEmail = 'legacy@other.test';
+        $existing = DB::table('clients')->insertGetId(['email' => $existingEmail, 'username' => 'Existing client', 'status' => 1]);
+        $this->get('/oauth/callback/FirstBindingFixture')->assertRedirect('/bind');
+        $blockedEmail = 'new@other.test';
+        $this->postJson('/oauth/bind_email_send', ['email' => $blockedEmail])->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', '该邮箱域名不允许注册');
+        $this->assertSame([], DigestfixturePlugin::$sent);
+        $this->assertFalse(Cache::has('registeremail'.$blockedEmail));
+
+        tp_cache('registeremail'.$blockedEmail, '123456', 600);
+        $this->postJson('/oauth/bind_login_email', ['email' => $blockedEmail, 'code' => '123456'])->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', '该邮箱域名不允许注册');
+        $this->assertDatabaseCount('clients', 1);
+        $this->assertDatabaseEmpty('clients_oauth');
+        $this->assertSame('fixture-openid', $_SESSION['oauth']['openid']);
+
+        $this->postJson('/oauth/bind_email_send', ['email' => $existingEmail])->assertOk()->assertJsonPath('status', 200);
+        $this->assertSame([$existingEmail], array_column(DigestfixturePlugin::$sent, 'email'));
+        $this->postJson('/oauth/bind_login_email', ['email' => $existingEmail, 'code' => tp_cache('registeremail'.$existingEmail)])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseCount('clients', 1);
+        $this->assertDatabaseHas('clients_oauth', ['uid' => $existing, 'openid' => 'fixture-openid']);
     }
 
     #[RunInSeparateProcess]

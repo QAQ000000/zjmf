@@ -3,7 +3,9 @@
 namespace App\Services\Settings;
 
 use App\Services\Captcha\CaptchaSettings;
+use App\Services\Security\RegistrationEmailAllowlist;
 use App\Support\ThinkDbBridge;
+use InvalidArgumentException;
 
 /** Settings use cases behind the legacy ConfigGeneral HTTP entry points. */
 final class RegistrationSettings
@@ -19,13 +21,7 @@ final class RegistrationSettings
      */
     public function registerLoginPage()
     {
-        $data = [];
-        configuration("clients_profoptional");
-        if (!empty($config_value["clients_profoptional"])) {
-            $config_value["clients_profoptional_checked"] = explode(",", $config_value["clients_profoptional"]);
-        } else {
-            $config_value["clients_profoptional_checked"] = [];
-        }
+        $data = app(RegistrationEmailAllowlist::class)->values();
         $data["clients_profoptional_list"] = config("login_register_custom_require");
         $data["clients_profoptional_checked"] = !!configuration("clients_profoptional") ? explode(",", configuration("clients_profoptional")) : [];
         $data["allow_phone"] = !configuration("allow_phone") ? 0 : 1;
@@ -64,6 +60,8 @@ final class RegistrationSettings
      * @param .name:allow_email type:string require:0 default:0 other: desc:1允许邮箱注册登录，0否
      * @param .name:allow_wechat type:string require:0 default:0 other: desc:1允许微信注册登录，0否
      * @param .name:allow_email_register_code type:string require:0 default:0 other: desc:1允许邮件注册发送验证码，0否
+     * @param .name:register_email_allowlist_enabled type:int require:0 default:0 other: desc:注册邮箱白名单开关
+     * @param .name:register_email_allowlist type:string require:0 other: desc:允许的邮箱域名
      * @param .name:wechat_login_appid type:string require:0 default:0 other: desc:微信注册登录APPID
      * @param .name:wechat_login_secret type:string require:0 default:0 other: desc:微信注册登录秘钥
      * @param .name:clients_profoptional type:array require:0 default:0 other: desc:选填的客户配置字段(username:姓名,profession:职业,companyname:公司,email:邮箱,phonenumber:手机号)
@@ -79,111 +77,55 @@ final class RegistrationSettings
     public function registerLogin()
     {
         $params = $this->context->request->param();
-        $dec = "";
-        $company_name = configuration("allow_phone");
-        if ($params["allow_phone"] != $company_name) {
-            if ($params["allow_phone"] == 1) {
-                $dec .= " - 允许手机登录";
-            } else {
-                $dec .= " - 不允许手机登录";
+        try {
+            $updates = app(RegistrationEmailAllowlist::class)->updates($params);
+        } catch (InvalidArgumentException $exception) {
+            return jsonrule(["status" => 400, "msg" => $exception->getMessage()]);
+        }
+
+        $labels = [
+            "allow_phone" => "手机登录", "allow_email" => "邮箱登录", "allow_id" => "ID 登录",
+            "wechat_login_appid" => "微信登录 AppID", "wechat_login_secret" => "微信登录密钥",
+            "allow_email_register_code" => "邮箱注册验证码", "allow_register_phone" => "手机注册",
+            "allow_register_email" => "邮箱注册", "allow_register_wechat" => "微信注册",
+            "allow_login_phone" => "手机登录", "allow_login_email" => "邮箱登录", "allow_login_wechat" => "微信登录",
+        ];
+        foreach (array_intersect_key($params, $labels) as $key => $value) {
+            if (!is_scalar($value)) {
+                return jsonrule(["status" => 400, "msg" => "注册登录设置格式错误"]);
+            }
+            $updates[$key] = $value;
+        }
+
+        // The original form serializer omits empty arrays when all optional fields are unchecked.
+        if (isset($params["allow_phone"], $params["allow_email"], $params["allow_register_email"])) {
+            $params += ["clients_profoptional" => [], "login_register_custom_require" => []];
+        }
+        foreach (["clients_profoptional" => "选填资料", "login_register_custom_require" => "注册必填资料"] as $key => $label) {
+            if (!array_key_exists($key, $params)) {
+                continue;
+            }
+            if (!is_array($params[$key])) {
+                return jsonrule(["status" => 400, "msg" => "注册资料配置格式错误"]);
+            }
+            $updates[$key] = $key === "clients_profoptional"
+                ? implode(",", array_filter($params[$key], static fn ($field) => in_array($field, ["username", "companyname", "qq", "address1"], true)))
+                : json_encode($params[$key]);
+            $labels[$key] = $label;
+        }
+
+        $labels += [RegistrationEmailAllowlist::ENABLED => "注册邮箱白名单开关", RegistrationEmailAllowlist::DOMAINS => "允许的邮箱域名"];
+        $stored = configuration(array_keys($updates));
+        $changed = [];
+        foreach ($updates as $key => $value) {
+            if ((string) $value !== ($stored[$key] ?? null)) {
+                $changed[] = $labels[$key];
             }
         }
-        updateConfiguration("allow_phone", $params["allow_phone"] ?? 1);
-        $company_name = configuration("allow_email");
-        if ($params["allow_email"] != $company_name) {
-            if ($params["allow_email"] == 1) {
-                $dec .= " - 允许邮箱登录";
-            } else {
-                $dec .= " - 不允许邮箱登录";
-            }
+        if ($changed !== []) {
+            app(ConfigurationStore::class)->save($updates);
+            active_log_final(sprintf($this->context->language["ConfigGen_admin_postGeneral"], implode("、", array_unique($changed))));
         }
-        updateConfiguration("allow_email", $params["allow_email"] ?? 1);
-        $company_name = configuration("allow_email");
-        if ($params["allow_email"] != $company_name) {
-            if ($params["allow_email"] == 1) {
-                $dec .= " - 允许邮箱登录";
-            } else {
-                $dec .= " - 不允许邮箱登录";
-            }
-        }
-        updateConfiguration("allow_id", $params["allow_id"] ?? 1);
-        $allow_id = configuration("allow_id");
-        if ($params["allow_id"] != $allow_id) {
-            if ($params["allow_id"] == 1) {
-                $dec .= " - 允许id登录";
-            } else {
-                $dec .= " - 不允许id登录";
-            }
-        }
-        updateConfiguration("allow_id", $params["allow_id"] ?? 0);
-        $company_name = configuration("wechat_login_appid");
-        if ($params["wechat_login_appid"] != $company_name) {
-            $dec .= " - 微信登录appid" . $company_name . "改为" . $params["addfunds_minimum"];
-        }
-        updateConfiguration("wechat_login_appid", $params["wechat_login_appid"] ?? 0);
-        $company_name = configuration("wechat_login_secret");
-        if ($params["wechat_login_secret"] != $company_name) {
-            $dec .= " - 微信登录secret" . $company_name . "改为" . $params["wechat_login_secret"];
-        }
-        updateConfiguration("wechat_login_secret", $params["wechat_login_secret"] ?? 0);
-        $company_name = configuration("allow_email_register_code");
-        if ($params["allow_email_register_code"] != $company_name) {
-            $dec .= " - 邮箱注册是否发送验证码" . $company_name . "改为" . $params["allow_email_register_code"];
-        }
-        updateConfiguration("allow_email_register_code", $params["allow_email_register_code"] ?? 0);
-        $allow = ["username", "companyname", "qq", "address1"];
-        foreach ($params["clients_profoptional"] as $v) {
-            if (in_array($v, $allow)) {
-                $filter[] = $v;
-            }
-        }
-        $clients_profoptional = implode(",", $filter);
-        updateConfiguration("clients_profoptional", $clients_profoptional);
-        if (!!configuration("clients_profoptional")) {
-            $olds = explode(",", configuration("clients_profoptional"));
-            if (!empty($olds)) {
-                $inits = [];
-                foreach ($olds as $old) {
-                    $init = ["name" => $old, "require" => 0];
-                    $inits[] = $init;
-                }
-                updateConfiguration("login_register_custom_require", json_encode($inits));
-            }
-        }
-        $login_register_custom_require = $params["login_register_custom_require"];
-        updateConfiguration("login_register_custom_require", json_encode($login_register_custom_require));
-        $company_name = configuration("allow_register_phone");
-        if ($params["allow_register_phone"] != $company_name) {
-            $dec .= " - 允许手机注册" . $company_name . "改为" . $params["allow_register_phone"];
-        }
-        updateConfiguration("allow_register_phone", $params["allow_register_phone"]);
-        $company_name = configuration("allow_register_email");
-        if ($params["allow_register_email"] != $company_name) {
-            $dec .= " - 允许邮箱注册" . $company_name . "改为" . $params["allow_register_email"];
-        }
-        updateConfiguration("allow_register_email", $params["allow_register_email"]);
-        $company_name = configuration("allow_register_wechat");
-        if ($params["allow_register_wechat"] != $company_name) {
-            $dec .= " - 允许微信注册" . $company_name . "改为" . $params["allow_register_wechat"];
-        }
-        updateConfiguration("allow_register_wechat", $params["allow_register_wechat"]);
-        $company_name = configuration("allow_login_phone");
-        if ($params["allow_login_phone"] != $company_name) {
-            $dec .= " - 允许手机登录" . $company_name . "改为" . $params["allow_login_phone"];
-        }
-        updateConfiguration("allow_login_phone", $params["allow_login_phone"]);
-        $company_name = configuration("allow_login_email");
-        if ($params["allow_login_email"] != $company_name) {
-            $dec .= " - 允许邮箱登录" . $company_name . "改为" . $params["allow_login_email"];
-        }
-        updateConfiguration("allow_login_email", $params["allow_login_email"]);
-        $company_name = configuration("allow_login_wechat");
-        if ($params["allow_login_wechat"] != $company_name) {
-            $dec .= " - 允许微信登录" . $company_name . "改为" . $params["allow_login_wechat"];
-        }
-        updateConfiguration("allow_login_wechat", $params["allow_login_wechat"]);
-        active_log_final(sprintf($this->context->language["ConfigGen_admin_postGeneral"], $dec));
-        unset($dec);
         return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
     }
 

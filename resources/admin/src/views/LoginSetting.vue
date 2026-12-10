@@ -16,6 +16,12 @@
           <el-form-item :label="$lang.mailbox_registration_needs_validated" prop="allow_email_register_code">
             <el-switch :active-value="1" :inactive-value="0" v-model="loginSettingFormData.allow_email_register_code"></el-switch>
           </el-form-item>
+          <el-form-item label="注册邮箱白名单" prop="register_email_allowlist_enabled">
+            <el-switch :active-value="1" :inactive-value="0" :disabled="!settingsLoaded" v-model="loginSettingFormData.register_email_allowlist_enabled" data-testid="register-email-allowlist-enabled"></el-switch>
+          </el-form-item>
+          <el-form-item label="允许的邮箱域名" prop="register_email_allowlist">
+            <el-input type="textarea" :rows="6" :disabled="!settingsLoaded" placeholder="每行一个域名" style="max-width: 360px" v-model="loginSettingFormData.register_email_allowlist" data-testid="register-email-allowlist"></el-input>
+          </el-form-item>
           <el-form-item :label="$lang.optional_fields_for_registration" prop="clients_profoptional">
             <template v-for="(item, n) in regOptions">
               <span :key="n" class="mr-20 regOptionsWrapper">
@@ -79,7 +85,7 @@
     </el-tabs>
   </el-row>
   <div v-if='"base" === activeName' class="bottomOperationAdd">
-    <el-button size="small" type="primary" :loading="btnLoading" @click="submitForm">{{ $lang.save_the_changes }}</el-button>
+    <el-button size="small" type="primary" :loading="btnLoading" :disabled="!settingsLoaded" @click="submitForm">{{ $lang.save_the_changes }}</el-button>
     <el-button size="small" @click="resetForm">{{ $lang.cancel_changes }}</el-button>
   </div>
 </div>
@@ -155,6 +161,8 @@ export default function (e, t, a) {
             allow_email: 0,
             allow_wechat: 0,
             allow_email_register_code: 0,
+            register_email_allowlist_enabled: 0,
+            register_email_allowlist: "",
             wechat_login_appid: "",
             wechat_login_secret: "",
             clients_profoptional: [],
@@ -166,12 +174,14 @@ export default function (e, t, a) {
           },
           regOptions: [],
           btnLoading: !1,
+          settingsLoaded: false,
           clients_profoptionalOptions: [],
           professionalFunc: ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"]
         };
       },
       methods: {
         getData: function () {
+          this.settingsLoaded = false;
           var e = this;
           return Object(i["a"])(regeneratorRuntime.mark(function t() {
             var a, n, r, i, o, l, s, c, u, g, f, _;
@@ -186,6 +196,8 @@ export default function (e, t, a) {
                   }
                   return t.abrupt("return", !1);
                 case 6:
+                  e.loginSettingFormData.register_email_allowlist_enabled = n.data.register_email_allowlist_enabled;
+                  e.loginSettingFormData.register_email_allowlist = n.data.register_email_allowlist;
                   for (i in e.loginSettingFormData.allow_phone = n.data.allow_phone, e.loginSettingFormData.allow_email = n.data.allow_email, e.loginSettingFormData.allow_wechat = n.data.allow_wechat, e.loginSettingFormData.allow_email_register_code = n.data.allow_email_register_code, e.loginSettingFormData.wechat_login_appid = n.data.wechat_login_appid, e.loginSettingFormData.wechat_login_secret = n.data.wechat_login_secret, e.loginSettingFormData.clients_profoptional = n.data.clients_profoptional_checked, e.loginSettingFormData.allow_register_phone = n.data.allow_register_phone, e.loginSettingFormData.allow_register_email = n.data.allow_register_email, e.loginSettingFormData.allow_login_phone = n.data.allow_login_phone, e.loginSettingFormData.allow_login_email = n.data.allow_login_email, e.loginSettingFormData.allow_id = n.data.allow_id, e.clients_profoptionalOptions = n.data.clients_profoptional_list, r = [], n.data.clients_profoptional_list) o = n.data.clients_profoptional_list[i], l = {
                     label: o,
                     value: i
@@ -193,6 +205,7 @@ export default function (e, t, a) {
                   for (s = 0; s < r.length; s++) c = r[s], c.check = n.data.clients_profoptional_checked.includes(c.value);
                   for (u = 0; u < n.data.login_register_custom_require.length; u++) for (g = n.data.login_register_custom_require[u], f = 0; f < r.length; f++) _ = r[f], g.name === _.value && (_.require = g.require);
                   e.regOptions = r;
+                  e.settingsLoaded = true;
                 case 24:
                 case "end":
                   return t.stop();
@@ -201,6 +214,7 @@ export default function (e, t, a) {
           }))();
         },
         submitForm: function () {
+          if (!this.settingsLoaded) return;
           var e = this;
           this.$refs.loginSettingForm.validate(function () {
             var t = Object(i["a"])(regeneratorRuntime.mark(function t(a) {
