@@ -101,12 +101,42 @@ final class WebBladeThemeTest extends TestCase
         $response->assertOk();
         $html = $response->getContent();
         $this->assertStringNotContainsString('@tagdata', $html);
-        $this->assertStringNotContainsString('/Cloud/pro_', $html);
         $this->assertDoesNotMatchRegularExpression('/\{(?:\$|tagdata|include|for\b)/', $html);
         $this->assertSame(1, substr_count($html, 'name="csrf-token"'));
         $this->assertSame(1, substr_count($html, 'src="/browser-csrf.js"'));
         $this->assertStringContainsString('<', $html);
         $this->assertBladeContract($page, $html);
+    }
+
+    public static function relatedProductPages(): array
+    {
+        return [
+            'SSL' => ['/ssl.html', []],
+            'education' => ['/solution/edu.html', ['/cloud.html', '/server.html']],
+            'game' => ['/solution/game.html', ['/cloud.html']],
+            'high availability' => ['/solution/highbuild.html', []],
+            'high performance computing' => ['/solution/highcalculation.html', ['/cloud.html', '/server.html']],
+            'online retail' => ['/solution/onlineretailers.html', ['/cloud.html']],
+            'video' => ['/solution/video.html', ['/cloud.html']],
+            'website' => ['/solution/website.html', ['/cloud.html']],
+        ];
+    }
+
+    #[DataProvider('relatedProductPages')]
+    public function test_related_product_links_resolve_from_the_rendered_page(string $path, array $expected): void
+    {
+        $html = $this->get($path)->assertOk()->getContent();
+        $document = new \DOMDocument();
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $targets = [];
+        foreach ($xpath->query('//dd[contains(concat(" ", normalize-space(@class), " "), " t2 ")]//a/@href') as $href) {
+            $targets[] = $href->value;
+        }
+        $this->assertSame($expected, $targets);
+        foreach (array_unique($targets) as $target) {
+            $this->get($target)->assertOk();
+        }
     }
 
     public static function maintenancePages(): array

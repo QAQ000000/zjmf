@@ -14,7 +14,7 @@
     </style>
 </head>
 <body>
-    <main>
+    <main data-testid="site-not-found">
         <h1>页面未找到</h1>
         <nav aria-label="站点导航">
             <a href="/">首页</a>

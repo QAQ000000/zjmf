@@ -23,7 +23,7 @@ check_404() {
         echo "$method $path 预期 HTTP 404，实际 HTTP $status" >&2
         return 1
     fi
-    if [[ $method == GET ]] && ! grep -Fq '<title>页面未找到</title>' "$response_body"; then
+    if [[ $method == GET ]] && ! grep -Fq 'data-testid="site-not-found"' "$response_body"; then
         echo "$method $path 未返回应用的 404 页面，请检查站点的 error_page 和 FastCGI 配置" >&2
         return 1
     fi
