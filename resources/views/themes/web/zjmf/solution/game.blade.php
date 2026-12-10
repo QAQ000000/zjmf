@@ -199,7 +199,7 @@
                     <dd class="t1">
                       <span>云主机</span><em>可弹性伸缩，安全稳定的计算服务</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_cloud.html">详情</a></dd>
+                    <dd class="t2"><a href="/cloud.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -210,7 +210,6 @@
                     <dd class="t1">
                       <span>负载均衡</span><em>对多台云主机进行流量分发的负载均衡服务</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_balance.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -221,7 +220,6 @@
                     <dd class="t1">
                       <span>DDoS高防</span><em>防御超大流量DDoS攻击</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_ddos.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -232,7 +230,6 @@
                     <dd class="t1">
                       <span>关系型数据库</span><em>高性能高可靠的MySQL服务</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_rds.html">详情</a></dd>
                   </dl>
                 </div>
               </div>

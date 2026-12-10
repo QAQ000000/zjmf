@@ -172,7 +172,7 @@
                     <dd class="t1">
                       <span>云主机</span><em>可弹性伸缩，安全稳定的计算服务</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_cloud.html">详情</a></dd>
+                    <dd class="t2"><a href="/cloud.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -183,7 +183,6 @@
                     <dd class="t1">
                       <span>计算增强型云主机</span><em>兼顾性能和灵活性的计算密集型云主机</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_stronger.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -194,7 +193,6 @@
                     <dd class="t1">
                       <span>GPU型云主机</span><em>超高计算能力和图形处理能力的云主机</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_gpu.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -205,7 +203,7 @@
                     <dd class="t1">
                       <span>物理云服务器</span><em>高性能独享物理服务器，与云主机内网互联</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_physics.html">详情</a></dd>
+                    <dd class="t2"><a href="/server.html">详情</a></dd>
                   </dl>
                 </div>
               </div>

@@ -72,6 +72,12 @@ location = /404.html {
 }
 ```
 
+每次部署后在公开访问地址执行站点检查。脚本校验 `/404.html` 的 GET、HEAD 和未知路径的 GET，状态码或错误页正文异常时返回非零。
+
+```sh
+bash scripts/check-deployment.sh https://your-domain
+```
+
 **`/v1/` 与 `/openapi/` 必须关闭 `fastcgi_intercept_errors`。** 宝塔默认在 `nginx.conf` 打开 `fastcgi_intercept_errors on`，并在站点 `error_page 404 /404.html`。客户端 API 用真实 4xx 表达业务结果（工单不存在、SSL 服务不存在、模块未交付等），一旦被 Nginx 截获就会变成英文 404 HTML，前端只能显示「接口未返回有效 JSON」。站点配置需为两个 API 前缀单独指定固定的 Laravel 入口并关闭拦截：
 
 ```nginx

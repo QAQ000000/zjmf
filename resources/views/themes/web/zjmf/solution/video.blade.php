@@ -162,7 +162,7 @@
                     <dd class="t1">
                       <span>云主机</span><em>可弹性伸缩，安全稳定的计算服务</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_cloud.html">详情</a></dd>
+                    <dd class="t2"><a href="/cloud.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -173,7 +173,6 @@
                     <dd class="t1">
                       <span>对象存储</span><em>海量、安全、低成本、高可靠的云存储服务</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_cos.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -184,7 +183,6 @@
                     <dd class="t1">
                       <span>视频网关</span><em>摄像头监控数据轻松上云</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_video.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -195,7 +193,6 @@
                     <dd class="t1">
                       <span>高速专线</span><em>稳定可靠的专用网络链路接入</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_highSpeedLine.html">详情</a></dd>
                   </dl>
                 </div>
               </div>

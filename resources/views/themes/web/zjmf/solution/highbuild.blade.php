@@ -106,7 +106,6 @@
                     <dd class="t1">
                       <span>负载均衡</span><em>对多台云主机进行流量分发的负载均衡服务</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_balance.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -117,7 +116,6 @@
                     <dd class="t1">
                       <span>云硬盘</span><em>高可靠、高性能、易操作的数据块存储服务</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_blockStorage.html">详情</a></dd>
                   </dl>
                 </div>
               </div>

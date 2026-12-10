@@ -184,7 +184,7 @@
                     <dd class="t1">
                       <span>云主机</span><em>可弹性伸缩，安全稳定的计算服务</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_cloud.html">详情</a></dd>
+                    <dd class="t2"><a href="/cloud.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -195,7 +195,6 @@
                     <dd class="t1">
                       <span>态势感知</span><em>统一的威胁检测和风险处置平台</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_situationAwareness.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -206,7 +205,6 @@
                     <dd class="t1">
                       <span>主机安全</span><em>云主机端点防护，抵御入侵和攻击</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_cloudSecurity.html">详情</a></dd>
                   </dl>
                 </div>
               </div>
@@ -217,7 +215,6 @@
                     <dd class="t1">
                       <span>Web应用防火墙</span><em>抵御常见Web应用攻击</em>
                     </dd>
-                    <dd class="t2"><a href="/Cloud/pro_firewall.html">详情</a></dd>
                   </dl>
                 </div>
               </div>

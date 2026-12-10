@@ -101,6 +101,7 @@ final class WebBladeThemeTest extends TestCase
         $response->assertOk();
         $html = $response->getContent();
         $this->assertStringNotContainsString('@tagdata', $html);
+        $this->assertStringNotContainsString('/Cloud/pro_', $html);
         $this->assertDoesNotMatchRegularExpression('/\{(?:\$|tagdata|include|for\b)/', $html);
         $this->assertSame(1, substr_count($html, 'name="csrf-token"'));
         $this->assertSame(1, substr_count($html, 'src="/browser-csrf.js"'));
