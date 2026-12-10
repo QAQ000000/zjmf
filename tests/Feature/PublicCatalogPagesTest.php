@@ -260,8 +260,11 @@ final class PublicCatalogPagesTest extends TestCase
         $second = simplexml_load_string($this->get('/catalog/sitemap/products-2.xml')->assertOk()->getContent());
         $this->assertCount(1000, $first->url);
         $this->assertCount(1, $second->url);
-        $this->get('/sitemap.xml')->assertOk()->assertSee('/catalog/sitemap/products-2.xml');
-        $this->get('/catalog/sitemap/catalog-1.xml')->assertOk()->assertSee('https://catalog.example.test/catalog');
+        $declaration = '<?xml version="1.0" encoding="UTF-8"?>';
+        $index = $this->get('/sitemap.xml')->assertOk()->assertSee('/catalog/sitemap/products-2.xml')->getContent();
+        $catalog = $this->get('/catalog/sitemap/catalog-1.xml')->assertOk()->assertSee('https://catalog.example.test/catalog')->getContent();
+        $this->assertStringStartsWith($declaration, $index);
+        $this->assertStringStartsWith($declaration, $catalog);
         $this->get('/robots.txt')->assertOk()->assertSee('Sitemap: https://catalog.example.test/sitemap.xml');
         $this->get('/catalog/groups/2?page=999')->assertNotFound();
         $this->get('/catalog/groups/2?page[]=2')->assertNotFound();

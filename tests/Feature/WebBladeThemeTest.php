@@ -231,7 +231,9 @@ final class WebBladeThemeTest extends TestCase
         $this->withExceptionHandling();
         DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'clientareaonly']);
         $this->get('/')->assertOk()->assertSee('0;url=/clientarea', false);
-        $this->get('/not-a-web-page')->assertNotFound();
+        $this->get('/not-a-web-page')->assertNotFound()->assertSee('页面未找到')
+            ->assertSee('href="/catalog"', false);
+        $this->get('/404')->assertNotFound()->assertSee('页面未找到')->assertDontSee('Hostick');
         $this->get('/ai.txt')->assertNotFound();
         DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'zjmf']);
         $this->get('/help/not-numeric.html')->assertNotFound();
@@ -239,6 +241,15 @@ final class WebBladeThemeTest extends TestCase
         $this->get('/newscontent/999999.html')->assertNotFound();
         DB::table('configuration')->where('setting', 'is_themes')->update(['value' => '0']);
         $this->get('/')->assertRedirect('http://localhost/clientarea');
+    }
+
+    public function test_page_requires_a_renderable_template(): void
+    {
+        $this->withExceptionHandling();
+        foreach (['/page', '/page?page=abc', '/page?id=1', '/page?tpl[]=login', '/page?tpl=missing-template'] as $path) {
+            $this->get($path)->assertNotFound()->assertSee('页面未找到');
+        }
+        $this->get('/page?tpl=login')->assertOk()->assertSee('data-testid="alternative-login"', false);
     }
 
     public function test_tagdata_in_recursive_includes_loads_only_declared_viewmodel_data(): void

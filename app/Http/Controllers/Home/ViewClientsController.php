@@ -22,7 +22,7 @@ class ViewClientsController extends ViewBaseController
 	use OAuthLoginActions;
 	public function page(\think\Request $request)
 	{
-		return $this->view($request->tpl);
+		return is_string($request->tpl) && trim($request->tpl) !== '' ? ($this->view($request->tpl) ?: abort(404)) : abort(404);
 	}
 	public function login(\think\Request $request)
 	{
