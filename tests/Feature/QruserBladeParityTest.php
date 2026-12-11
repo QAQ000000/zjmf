@@ -859,8 +859,8 @@ final class QruserBladeParityTest extends TestCase
             $this->assertCount(1, $xpath->query('//*[@id="pdfCentent"]'));
             $this->assertCount(1, $xpath->query('//*[@id="pay-content"]//script[contains(@src, "qruser-payment.js?v=")]'));
             $this->assertSame($expected['styles'], $actual['styles'], $key);
-            array_splice($expected['scripts'], 15, 1);
-            array_splice($actual['scripts'], 15, 2);
+            array_splice($expected['scripts'], 13, 1);
+            array_splice($actual['scripts'], 13, 2);
             $this->assertSame($expected['scripts'], $actual['scripts'], $key);
 
             return;

@@ -1,9 +1,13 @@
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
+@unless($usesQruserShell ?? false)
 <link type="text/css" href="@themeAsset('assets/js/toastr/build/toastr.min.css')"
 rel="stylesheet" />
+@endunless
 @include('themes.clientarea.QRuser.includes.captcha-script')
+@unless($usesQruserShell ?? false)
 <script src="@themeAsset('assets/js/toastr/build/toastr.min.js')"></script>
+@endunless
 <script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/viewcart.js') }}"></script>
 @include('cartTheme::partials.viewcart.styles')
 <form id="submit-form" method="post" action="cart?action=viewcart&statuscart=checkout">

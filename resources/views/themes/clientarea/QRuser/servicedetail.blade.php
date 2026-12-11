@@ -42,7 +42,9 @@
 <script src="@themeAsset('assets/legacy-default/libs/clipboard/clipboard.min.js')"></script>
 <!-- select -->
 <link rel="stylesheet" href="@themeAsset('assets/legacy-default/libs/bootstrap-select/css/bootstrap-select.min.css')">
+@unless($usesQruserShell ?? false)
 <script src="@themeAsset('assets/legacy-default/libs/bootstrap-select/js/bootstrap-select.min.js')"></script>
+@endunless
 <script src="@themeAsset('assets/legacy-default/js/public.js')"></script>
 <script src="@themeAsset('assets/legacy-default/libs/echarts/echarts.min.js')"></script>
 @if(($Detail['host_data']['type'] ?? null) == "hostingaccount")

@@ -7,6 +7,7 @@ use DOMDocument;
 use DOMXPath;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Tests\TestCase;
@@ -122,6 +123,76 @@ final class QrccartBladeParityTest extends TestCase
             $this->assertStringContainsString('="/'.$path.'"', $html);
             $this->assertFileIsReadable(public_path($path));
         }
+    }
+
+    public static function stockViewPaths(): array
+    {
+        return [
+            'direct path' => [false],
+            'symlink alias' => [true],
+        ];
+    }
+
+    #[DataProvider('stockViewPaths')]
+    public function test_cart_uses_one_copy_of_shared_assets_and_keeps_fragment_fallbacks(bool $symlinkAlias): void
+    {
+        $this->selectTheme('qrccart');
+        $data = $this->cartData();
+        $this->createProductEditTables(['product_first_groups', 'product_groups', 'news_type']);
+        if ($symlinkAlias) {
+            $alias = $this->workspace.'/view-alias';
+            $this->assertTrue(symlink(resource_path('views'), $alias));
+            $finder = $this->app['view']->getFinder();
+            $finder->setPaths([$alias, ...$finder->getPaths()]);
+        }
+
+        foreach (['product', 'configureproduct', 'viewcart'] as $page) {
+            $this->bindRequest($page, $data['Get']);
+            $full = $this->xpath($this->compareTemplate($page, $data, ['autoinclude' => true]));
+            $fragment = $this->xpath($this->compareTemplate($page, $data, ['autoinclude' => false]));
+
+            $this->assertCount(1, $full->query('//link[contains(@href, "toastr.min.css")]'), $page);
+            $this->assertCount(1, $full->query('//script[contains(@src, "toastr.min.js")]'), $page);
+            $this->assertCount(1, $full->query('//script[contains(@src, "bootstrap-select.min.js")]'), $page);
+            if ($page === 'configureproduct') {
+                $this->assertCount(2, $full->query('//link[contains(@href, "bootstrap-select.min.css")]'));
+                $this->assertCount(1, $full->query('//link[contains(@href, "/clientarea/QRuser/assets/js/bootstrap-select/css/")]'
+                    .'/following::link[contains(@href, "/cart/qrccart/assets/js/bootstrap-select/css/")]'));
+                $this->assertCount(1, $fragment->query('//script[contains(@src, "/themes/cart/qrccart/assets/js/bootstrap-select/")]'));
+            } else {
+                $this->assertCount(1, $fragment->query('//link[contains(@href, "toastr.min.css")]'), $page);
+                $this->assertCount($page === 'viewcart' ? 1 : 0, $fragment->query('//script[contains(@src, "toastr.min.js")]'), $page);
+            }
+        }
+    }
+
+    public static function customizedClientareaShells(): array
+    {
+        return [
+            'independent' => ['fixture-shell'],
+            'override' => ['QRuser'],
+        ];
+    }
+
+    #[DataProvider('customizedClientareaShells')]
+    public function test_cart_preserves_its_checkout_assets_with_a_customized_clientarea_shell(string $shell): void
+    {
+        $this->selectTheme('qrccart');
+        updateConfiguration('clientarea_default_themes', $shell);
+        $views = $this->workspace.'/views';
+        $layouts = $views.'/themes/clientarea/'.$shell.'/layouts';
+        File::ensureDirectoryExists($layouts);
+        File::put($layouts.'/app.blade.php',
+            '<html><head><title>Customized shell</title></head><body>@yield("content")</body></html>');
+        $this->app['view']->getFinder()->prependLocation($views);
+        $data = $this->cartData();
+        $this->bindRequest('viewcart', $data['Get']);
+
+        $html = $this->compareTemplate('viewcart', $data, ['autoinclude' => true]);
+        $this->assertStringContainsString('<title>Customized shell</title>', $html);
+        $dom = $this->xpath($html);
+        $this->assertCount(1, $dom->query('//link[@href="/themes/cart/qrccart/assets/js/toastr/build/toastr.min.css"]'));
+        $this->assertCount(1, $dom->query('//script[@src="/themes/cart/qrccart/assets/js/toastr/build/toastr.min.js"]'));
     }
 
     public function test_checkout_renders_line_wrapped_gateway_icons(): void

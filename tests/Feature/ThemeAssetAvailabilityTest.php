@@ -48,4 +48,37 @@ final class ThemeAssetAvailabilityTest extends TestCase
         $this->assertStringContainsString('class="head-img" src="/upload/company-logo.png"', $html);
         $this->assertStringNotContainsString('/static/images/logo.png', $html);
     }
+
+    public function test_qruser_assets_follow_the_configured_day_and_night_styles(): void
+    {
+        $renderer = app(BladeRenderer::class);
+        $data = [
+            'TplName' => 'login',
+            'CustomDepot' => [
+                'Xuhua' => '1', 'Nitai' => '1', 'LoginCardXuhua' => '1', 'round' => '1',
+                'LazCh' => '1', 'QJNight' => '1', 'StartNight' => '10',
+            ],
+        ];
+        $template = 'themes.clientarea.QRuser.includes.head';
+        $day = $renderer->renderBlade($template, $data);
+        $this->assertStringContainsString('/Nitai.qr.css', $day);
+        $this->assertStringContainsString('/round.qr.css', $day);
+        $this->assertStringNotContainsString('/Dark-Theme.css', $day);
+        $this->assertStringContainsString('#page-topbar{', $day);
+        $this->assertStringContainsString('.loginDiv{', $day);
+        $this->assertStringContainsString('backdrop-filter: blur(5px)', $day);
+        $this->assertStringContainsString('transition: background-color 0.5s ease-out', $day);
+
+        $data['CustomDepot']['OpenNight'] = '1';
+        $night = $renderer->renderBlade($template, $data);
+        $this->assertStringContainsString('/Dark-Theme.css', $night);
+        $this->assertStringNotContainsString('/round.qr.css', $night);
+        $this->assertStringNotContainsString('/Nitai.qr.css', $night);
+        $this->assertStringContainsString('background-color: #2e3044', $night);
+
+        foreach ([$day, $night] as $html) {
+            $this->assertStringNotContainsString('solve-error.js', $html);
+            $this->assertStringNotContainsString('throttle.js', $html);
+        }
+    }
 }

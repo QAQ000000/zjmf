@@ -174,7 +174,5 @@
         <script type="text/javascript" src="@themeAsset('assets/libs/metismenu/metisMenu.min.js')"></script>
         <script type="text/javascript" src="@themeAsset('assets/libs/simplebar/simplebar.min.js')"></script>
         <script type="text/javascript" src="@themeAsset('assets/libs/node-waves/waves.min.js')"></script>
-        <script type="text/javascript" src="@themeAsset('assets/libs/error-all/solve-error.js')"></script>
-        <script type="text/javascript" src="@themeAsset('assets_custom/js/throttle.js')"></script>
         <script type="text/javascript" src="@themeAsset('assets/libs/toastr/build/toastr.min.js')"></script>
         <script type="text/javascript" src="@themeAsset('assets/js/bootstrap-select/js/bootstrap-select.min.js')"></script>

@@ -74,6 +74,12 @@ final class BladeRenderer
         $data['themeLayout'] = $withLayout && !$isWeb
             ? ($isCart ? 'cartTheme::layouts.app' : (in_array($template, ['login', 'register', 'pwreset', 'bind', 'loginaccesstoken'], true) ? 'theme::layouts.auth' : 'theme::layouts.app'))
             : null;
+        $layoutHints = $finder->getHints();
+        $stockViews = static fn (array $directories, string $theme): bool =>
+            array_unique(array_map(realpath(...), $directories)) === [realpath(resource_path('views/themes/'.$theme))];
+        $data['usesQruserShell'] = $data['themeLayout'] !== null
+            && $clientTheme === 'QRuser' && $stockViews($layoutHints['theme'], 'clientarea/QRuser')
+            && (!$isCart || ($theme === 'qrccart' && $stockViews($layoutHints['cartTheme'], 'cart/qrccart')));
         try {
             $html = view(($isWeb ? 'webTheme::' : ($isCart ? 'cartTheme::' : 'theme::')).$template, $data)->render();
             // Independent web themes receive the same CSRF bootstrap as the shipped header.
