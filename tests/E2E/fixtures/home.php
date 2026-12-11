@@ -29,6 +29,18 @@ return static function (array $input): array {
             'contract_open' => '0', 'credit_limit_open' => '0',
             'shd_process_paid_invoice' => '1', 'cancellation_time' => '1',
         ];
+        if ($input['theme_geometry'] ?? false) {
+            $settings += [
+                'allow_register_email' => '1', 'allow_register_phone' => '0',
+                'allow_email_register_code' => '1', 'allow_register_email_captcha' => '0',
+            ];
+            foreach (['round', 'Nitai'] as $fieldname) {
+                $field = ['type' => 'depot', 'fieldname' => $fieldname];
+                $fieldId = DB::table('customfields')->where($field)->value('id')
+                    ?? DB::table('customfields')->insertGetId($field + ['fieldtype' => 'text']);
+                DB::table('customfieldsvalues')->updateOrInsert(['fieldid' => $fieldId, 'relid' => 0], ['value' => '1']);
+            }
+        }
         foreach ($settings as $setting => $value) {
             DB::table('configuration')->updateOrInsert(compact('setting'), compact('value'));
         }

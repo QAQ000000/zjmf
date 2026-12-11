@@ -18,22 +18,13 @@
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/fonts/iconfont.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/libs/toastr/build/toastr.min.css')" />
 @if($Night)
-@else
-@if(($CustomDepot['round'] ?? null) != '1')
-@else
+        <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/Dark-Theme.css')" />
+@endif
+@if(($usesManualThemeMode || !$Night) && ($CustomDepot['round'] ?? null) == '1')
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/round.qr.css')" />
 @endif
-@endif
-@if($Night)
-@else
-@if(($CustomDepot['Nitai'] ?? null) != '1')
-@else
-        <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/Nitai.qr.css')" />
-@endif
-@endif
-@if($Night)
-        <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/Dark-Theme.css')" />
-@else
+@if(($usesManualThemeMode || !$Night) && ($CustomDepot['Nitai'] ?? null) == '1')
+        <link rel="stylesheet" type="text/css" href="{{ BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets_custom/css/Nitai.qr.css') }}" />
 @endif
         <style type="text/css">
         @if(($CustomDepot['MenuOpen'] ?? null) != '1')

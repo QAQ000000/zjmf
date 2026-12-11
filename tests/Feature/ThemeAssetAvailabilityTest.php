@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Services\Theme\BladeRenderer;
 use App\Services\Theme\ThemeComposer;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 final class ThemeAssetAvailabilityTest extends TestCase
@@ -86,6 +88,11 @@ final class ThemeAssetAvailabilityTest extends TestCase
 
     public function test_qruser_assets_follow_the_configured_day_and_night_styles(): void
     {
+        Schema::create('configuration', function (Blueprint $table): void {
+            $table->string('setting')->primary();
+            $table->text('value');
+        });
+
         $renderer = app(BladeRenderer::class);
         $data = [
             'TplName' => 'login',
@@ -95,24 +102,59 @@ final class ThemeAssetAvailabilityTest extends TestCase
             ],
         ];
         $template = 'themes.clientarea.QRuser.includes.head';
+        $cssRoot = '/themes/clientarea/QRuser/assets_custom/css/';
+        $round = $cssRoot.'round.qr.css';
+        $nitai = $cssRoot.'Nitai.qr.css';
+        $dark = $cssRoot.'Dark-Theme.css';
+        $version = substr(hash_file('sha256', public_path(ltrim($nitai, '/'))), 0, 12);
+        $nitaiVersioned = 'href="'.$nitai.'?v='.$version.'"';
+
         $day = $renderer->renderBlade($template, $data);
-        $this->assertStringContainsString('/Nitai.qr.css', $day);
-        $this->assertStringContainsString('/round.qr.css', $day);
-        $this->assertStringNotContainsString('/Dark-Theme.css', $day);
+        $this->assertStringContainsString($nitaiVersioned, $day);
+        $this->assertStringContainsString($round, $day);
+        $this->assertStringNotContainsString($dark, $day);
         $this->assertStringContainsString('#page-topbar{', $day);
         $this->assertStringContainsString('.loginDiv{', $day);
         $this->assertStringContainsString('backdrop-filter: blur(5px)', $day);
         $this->assertStringContainsString('transition: background-color 0.5s ease-out', $day);
 
         $data['CustomDepot']['OpenNight'] = '1';
-        $this->assertStringNotContainsString('/Dark-Theme.css', $renderer->renderBlade($template, $data));
+        $this->assertStringNotContainsString($dark, $renderer->renderBlade($template, $data));
 
         request()->cookies->set(ThemeComposer::MODE_COOKIE, 'dark');
         $night = $renderer->renderBlade($template, $data);
-        $this->assertStringContainsString('/Dark-Theme.css', $night);
-        $this->assertStringNotContainsString('/round.qr.css', $night);
-        $this->assertStringNotContainsString('/Nitai.qr.css', $night);
+        $this->assertStringContainsString($dark, $night);
+        $this->assertStringContainsString($round, $night);
+        $this->assertStringContainsString($nitaiVersioned, $night);
+        $this->assertLessThan(strpos($night, $round), strpos($night, $dark));
         $this->assertStringContainsString('background-color: var(--qr-color-surface, #2e3044)', $night);
+
+        $legacyNight = $renderer->renderBlade($template, $data, 'child-theme-example');
+        $this->assertStringContainsString($dark, $legacyNight);
+        $this->assertStringNotContainsString($round, $legacyNight);
+        $this->assertStringNotContainsString($nitai, $legacyNight);
+
+        $data['CustomDepot']['OpenNight'] = '0';
+        $legacyDay = $renderer->renderBlade($template, $data, 'child-theme-example');
+        $this->assertStringNotContainsString($dark, $legacyDay);
+        $this->assertStringContainsString($round, $legacyDay);
+        $this->assertStringContainsString($nitai, $legacyDay);
+
+        foreach (['light', 'dark'] as $mode) {
+            request()->cookies->set(ThemeComposer::MODE_COOKIE, $mode);
+
+            $data['CustomDepot']['round'] = '1';
+            $data['CustomDepot']['Nitai'] = '0';
+            $roundOnly = $renderer->renderBlade($template, $data);
+            $this->assertStringContainsString($round, $roundOnly, $mode);
+            $this->assertStringNotContainsString($nitai, $roundOnly, $mode);
+
+            $data['CustomDepot']['round'] = '0';
+            $data['CustomDepot']['Nitai'] = '1';
+            $nitaiOnly = $renderer->renderBlade($template, $data);
+            $this->assertStringNotContainsString($round, $nitaiOnly, $mode);
+            $this->assertStringContainsString($nitaiVersioned, $nitaiOnly, $mode);
+        }
 
         foreach ([$day, $night] as $html) {
             $this->assertStringNotContainsString('solve-error.js', $html);
