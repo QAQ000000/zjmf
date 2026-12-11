@@ -255,6 +255,10 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         for (const id of ['bot-bindings', 'bot-template-editor', 'bot-channels', 'bot-deliveries']) {
             assert.deepEqual(candidateFactories[id][0].require, ['bot-api']);
         }
+        assert.deepEqual(candidateFactories['supplier-product-import'][0].require, ['0085']);
+        const supplierList = baselineFactories.d1c8[0];
+        supplierList.require = supplierList.require.filter(id => !['a9e3', 'b85c'].includes(id))
+            .concat('supplier-product-import').sort();
         for (const id of ['92cc', '9ed6']) {
             baselineFactories[id][0].require = [...baselineFactories[id][0].require, 'alternative-auth'].sort();
         }
