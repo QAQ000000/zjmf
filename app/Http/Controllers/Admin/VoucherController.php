@@ -191,7 +191,7 @@ class VoucherController extends GetUserController
 			}
 		};
 		$voucher = \App\Support\ThinkDbBridge::name("voucher")->alias("a")->field("a.id,e.username,a.create_time,b.title,b.issue_type,b.issue_type as issue_type_zh,a.amount,a.status,a.status as status_zh,c.province,c.city,c.region,c.detail,d.name,a.notes,a.check_time,f.prefix,f.suffix")->leftJoin("voucher_type b", "a.type_id = b.id")->leftJoin("voucher_post c", "a.post_id = c.id")->leftJoin("express d", "a.express_id = d.id")->leftJoin("clients e", "a.uid = e.id")->leftJoin("currencies f", "f.id = e.currency")->where($where)->withAttr("issue_type_zh", function ($value, $data) {
-			return $this->type[$value];
+			return $this->type[$value] ?? "";
 		})->withAttr("status_zh", function ($value, $data) use($voucher_status) {
 			return $voucher_status[$value];
 		});
@@ -263,12 +263,11 @@ class VoucherController extends GetUserController
 		$voucher = \App\Support\ThinkDbBridge::name("voucher")->alias("a")->field("a.id,a.invoice_id,a.create_time,b.title,b.issue_type,b.issue_type as issue_type_zh,
             e.subtotal as amount,a.status,a.status as status_zh,c.province,c.city,c.region,c.detail,d.name,
             a.notes,d.price,g.prefix,g.suffix,b.bank,b.account,b.address,b.tax_id,b.phone,b.voucher_type,b.voucher_type as voucher_type_zh")->leftJoin("voucher_type b", "a.type_id = b.id")->leftJoin("voucher_post c", "a.post_id = c.id")->leftJoin("express d", "a.express_id = d.id")->leftJoin("invoices e", "a.invoice_id = e.id")->leftJoin("clients f", "a.uid = f.id")->leftJoin("currencies g", "g.id = f.currency")->withAttr("issue_type_zh", function ($value, $data) {
-			return $this->type[$value];
+			return $this->type[$value] ?? "";
 		})->withAttr("status_zh", function ($value, $data) use($voucher_status) {
 			return $voucher_status[$value];
 		})->withAttr("voucher_type_zh", function ($value) {
-			$voucher_type = ["common" => "增值税普通发票", "dedicated" => "增值税专用发票"];
-			return $voucher_type[$value];
+			return $this->voucher_type[$value] ?? "";
 		})->where("a.id", $id)->find();
 		$invoice_ids = \App\Support\ThinkDbBridge::name("voucher_invoices")->where("voucher_id", $id)->column("invoice_id");
 		$invoice_ids = array_unique($invoice_ids);

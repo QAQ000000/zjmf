@@ -85,6 +85,45 @@ final class AdminCertificationInfoDefaultsTest extends TestCase
         ]), $response->json('data.config'));
     }
 
+    public static function missingCertificationDetails(): iterable
+    {
+        yield 'personal history only' => [1];
+        yield 'company history only' => [2];
+    }
+
+    #[DataProvider('missingCertificationDetails')]
+    public function test_certification_history_without_details_preserves_the_unverified_response(int $type): void
+    {
+        $this->createProductEditTables(['certifi_person', 'certifi_company']);
+        DB::table('certifi_log')->insert(['uid' => 7, 'type' => $type]);
+
+        $response = $this->getJson('/admin/certifi_person_detail/7')->assertOk()->assertJsonPath('status', 200);
+        $this->assertSame(['status' => 0], $response->json('certifi_message'));
+        $this->assertSame([0, 1], $response->json('card_type'));
+    }
+
+    public function test_rejected_company_certification_falls_back_to_existing_personal_details(): void
+    {
+        $this->createProductEditTables(['certifi_person', 'certifi_company']);
+        DB::table('certifi_log')->insert(['uid' => 7, 'type' => 3]);
+        $details = [
+            'auth_user_id' => 7, 'auth_real_name' => 'Fixture &amp; Name', 'auth_card_type' => 1,
+            'auth_card_number' => 'fixture', 'img_one' => '', 'img_two' => '', 'img_three' => '',
+            'certify_id' => '', 'auth_fail' => '', 'create_time' => 1, 'update_time' => 1,
+        ];
+        DB::table('certifi_company')->insert($details + ['status' => 2, 'company_name' => 'Fixture', 'company_organ_code' => 'fixture']);
+
+        $uri = '/admin/certifi_person_detail/7';
+        $response = $this->getJson($uri)->assertOk()->assertJsonPath('status', 200);
+        $this->assertSame(['status' => 2, 'type' => 2], $response->json('certifi_message'));
+
+        DB::table('certifi_person')->insert($details + ['status' => 1]);
+        $this->getJson($uri)->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('certifi_message.status', 1)
+            ->assertJsonPath('certifi_message.type', 1)
+            ->assertJsonPath('certifi_message.name', 'Fixture & Name');
+    }
+
     private function enabledConfig(): array
     {
         return [

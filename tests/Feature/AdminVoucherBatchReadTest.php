@@ -221,6 +221,41 @@ final class AdminVoucherBatchReadTest extends TestCase
         $this->assertParity('/admin/voucher/voucherdetail?id=1', 'getVoucherDetail')->assertJsonPath('data.invoices', []);
     }
 
+    public function test_list_and_detail_keep_vouchers_with_missing_titles_or_empty_invoice_types(): void
+    {
+        $this->seedVouchers(3, 1, 1);
+        DB::table('voucher_type')->insert([
+            'id' => 14, 'uid' => 7, 'title' => 'Personal title', 'issue_type' => 'person',
+        ]);
+        DB::table('voucher')->where('id', 1)->update(['type_id' => 999]);
+        DB::table('voucher')->where('id', 2)->update(['type_id' => 14]);
+
+        $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]]);
+        $this->getJson('/admin/voucher/voucherlist?order=a.id&sort=ASC')->assertOk()
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('data.total', 3)
+            ->assertJsonPath('data.voucher.0.id', 1)
+            ->assertJsonPath('data.voucher.0.title', null)
+            ->assertJsonPath('data.voucher.0.issue_type_zh', '')
+            ->assertJsonPath('data.voucher.0.amount', '13.55')
+            ->assertJsonPath('data.voucher.1.issue_type_zh', '个人')
+            ->assertJsonPath('data.voucher.2.issue_type_zh', '个人');
+
+        $this->getJson('/admin/voucher/voucherdetail?id=1')->assertOk()
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('data.voucher.title', null)
+            ->assertJsonPath('data.voucher.issue_type_zh', '')
+            ->assertJsonPath('data.voucher.voucher_type_zh', '');
+        $this->getJson('/admin/voucher/voucherdetail?id=2')->assertOk()
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('data.voucher.title', 'Personal title')
+            ->assertJsonPath('data.voucher.issue_type_zh', '个人')
+            ->assertJsonPath('data.voucher.voucher_type_zh', '');
+        $this->getJson('/admin/voucher/voucherdetail?id=3')->assertOk()
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('data.voucher.voucher_type_zh', '增值税普通发票');
+    }
+
     private function seedVouchers(int $vouchers, int $invoicesPerVoucher, int $itemsPerInvoice): void
     {
         $invoices = $links = $items = $voucherRows = [];

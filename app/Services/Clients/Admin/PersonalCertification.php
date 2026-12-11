@@ -48,16 +48,23 @@ final class PersonalCertification
         }
         $type = 1;
         $table = "certifi_person";
-        if (isset($log["id"]) && $log["type"] > 1) {
+        $companyStatus = null;
+        if ($log["type"] > 1) {
             $type = 2;
             $table = "certifi_company";
-            $status = \App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", intval($params["client_id"]))->value("status");
-            if ($status == 2) {
+            $companyStatus = \App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", intval($params["client_id"]))->value("status");
+            if ($companyStatus == 2) {
                 $type = 1;
                 $table = "certifi_person";
             }
         }
         $detail = \App\Support\ThinkDbBridge::name($table)->where("auth_user_id", intval($params["client_id"]))->find();
+        if ($detail === null) {
+            if ($companyStatus == 2) {
+                $data = ["status" => 2, "type" => 2];
+            }
+            return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "certifi_message" => $data, "card_type" => $this->context->cardType]);
+        }
         $person = array_map(function ($v) {
             return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
         }, $detail);
@@ -76,10 +83,6 @@ final class PersonalCertification
         $data["img_two"] = $person["img_two"] ? $this->context->getImage . $person["img_two"] : "";
         $data["img_three"] = $person["img_three"] ? $this->context->getImage . $person["img_three"] : "";
         $data["type"] = $type;
-        if (empty($person) && $status == 2 && $table == "certifi_person") {
-            $data["status"] = 2;
-            $data["type"] = 2;
-        }
         return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "certifi_message" => $data, "card_type" => $this->context->cardType]);
     }
 
