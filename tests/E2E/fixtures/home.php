@@ -76,7 +76,7 @@ return static function (array $input): array {
                 'stock_control' => 1, 'qty' => 100, 'is_bind_phone' => 0, 'server_type' => '', 'server_group' => 0,
                 'auto_setup' => '', 'pay_method' => 'prepayment', 'host' => '{"show":0}', 'password' => '{"show":0}',
                 'pay_type' => json_encode(['pay_type' => $id === 9002 ? 'onetime' : 'recurring', 'pay_monthly_cycle' => 1]),
-                'hidden' => 0, 'is_domain' => 0,
+                'hidden' => 0, 'is_domain' => 0, 'order' => $id === 9001 ? 0 : 1,
             ]);
             DB::table('pricing')->insertOrIgnore([
                 'type' => 'product', 'relid' => $id, 'currency' => 1,
@@ -87,11 +87,7 @@ return static function (array $input): array {
         }
         if ($input['theme_geometry'] ?? false) {
             DB::table('product_groups')->where('id', 900)->update(['gid' => 901]);
-            DB::table('product_groups')->insert([
-                'id' => 902, 'gid' => 901, 'name' => 'Sweep One Time Group', 'order_frm_tpl' => 'qrccart', 'tpl_type' => 'custom',
-            ]);
             DB::table('products')->where('id', 9001)->update(['allow_qty' => 1]);
-            DB::table('products')->where('id', 9002)->update(['gid' => 902]);
             DB::table('plugin')->insert([
                 'name' => 'e2e_alternate', 'title' => 'Sweep alternate gateway', 'module' => 'gateways', 'status' => 1,
             ]);
@@ -236,7 +232,7 @@ return static function (array $input): array {
             'email' => 'sweep-client@example.invalid', 'client_id' => 2,
             'host_id' => 91001, 'suspended_host_id' => 91002,
             'product_id' => 9001, 'onetime_product_id' => 9002, 'product_group_id' => 900,
-            'product_first_group_id' => 901, 'theme_catalogue_group_id' => 902,
+            'product_first_group_id' => 901,
             'option_region_id' => 9701, 'option_os_id' => 9702, 'option_ip_id' => 9703,
             'region_a_sub' => 9711, 'region_b_sub' => 9712, 'os_linux_sub' => 9721, 'os_windows_sub' => 9722,
             'invoice_id' => 93001, 'paid_invoice_id' => 93002,

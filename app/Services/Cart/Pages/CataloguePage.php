@@ -112,29 +112,6 @@ final class CataloguePage
             $CartConfig["option"] = $setConfig["option"];
             $CartConfig["custom_fields"] = $setConfig["custom_fields"];
             $CartConfig["hosts"] = $setConfig["hosts"];
-            foreach ($setConfig["links"] as $k => $v) {
-                foreach ($v["sub_id"] as $sub_k => $sub_v) {
-                    $sub_id[] = $sub_k;
-                    $sub_qty[] = $sub_v;
-                }
-                foreach ($v["result"] as $result_v) {
-                    foreach ($result_v["sub_id"] as $rsub_k => $rsub_v) {
-                        $rsub_id = $rsub_k;
-                        $rsub_qty = $rsub_v;
-                    }
-                    $condition["config_id"] = $result_v["config_id"];
-                    $condition["relation"] = $result_v["relation"];
-                    $condition["sub_id"] = $rsub_id;
-                    $condition["sub_qty_minimum"] = $rsub_qty["qty_minimum"];
-                    $condition["sub_qty_maximum"] = $rsub_qty["qty_maximum"];
-                }
-                $links[$k]["config_id"] = $v["config_id"];
-                $links[$k]["relation"] = $v["relation"];
-                $links[$k]["sub_id"] = $sub_id;
-                $links[$k]["sub_qty_minimum"] = $sub_qty["qty_minimum"];
-                $links[$k]["sub_qty_maximum"] = $sub_qty["qty_maximum"];
-                $links[$k]["condition"] = $condition;
-            }
             $CartConfig["links"] = $setConfig["links"];
             $CartConfig["dafault_currencyid"] = $setConfig["dafault_currencyid"];
             foreach ($setConfig["currency"] as $v) {

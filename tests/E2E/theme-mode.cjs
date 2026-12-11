@@ -264,8 +264,14 @@ async function captureTheme(browser, contextOptions, app, fixture, output) {
         assert.equal(await mode(), 'dark', 'Login must preserve theme choice');
         await switchMode('light');
 
+        const catalogue = `/cart?fid=${fixture.product_first_group_id}&gid=${fixture.product_group_id}`;
         const product = `/cart?action=configureproduct&pid=${fixture.product_id}`;
-        await visit(product);
+        guard.step('catalogue with linked product options opens its configuration');
+        await visit(catalogue);
+        await Promise.all([
+            page.waitForURL(app.url + product, {waitUntil: 'networkidle'}),
+            page.locator(`.qr-cart-buy[href="${product}"]`).click(),
+        ]);
         await Promise.all([page.waitForURL(url => url.searchParams.get('action') === 'viewcart'),
             page.locator(contextOptions.isMobile ? '#addToCartBtnTwo' : '#addToCartBtn').click()]);
         await page.waitForLoadState('networkidle');
@@ -273,7 +279,7 @@ async function captureTheme(browser, contextOptions, app, fixture, output) {
         const pages = {
             overview: '/clientarea', news: '/news', service: '/service', detail: `/servicedetail?id=${fixture.host_id}`,
             invoices: '/invoicelist', ticket: `/viewticket?id=${fixture.ticket_id}`,
-            catalogue: '/cart', 'catalogue-products': `/cart?fid=${fixture.product_first_group_id}&gid=${fixture.theme_catalogue_group_id}`,
+            catalogue: '/cart', 'catalogue-products': catalogue,
             configure: product, checkout: '/cart?action=viewcart',
         };
         for (const appearance of ['light', 'dark']) {
