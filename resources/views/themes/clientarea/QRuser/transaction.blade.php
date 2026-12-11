@@ -2,6 +2,7 @@
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
 @include('theme::includes.tablestyle')
+@include('theme::partials.finance-assets', ['financeSort' => true])
 <script>
 $(function () {
 var action = '{!! Theme::jsFragment(($themeQuery['action'] ?? null)) !!}'
@@ -19,38 +20,12 @@ $('.bg-light th').on('click', function () {
 var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
 location.href = 'transaction?action=' + (action || 'accounts_record') + '&sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr('prop') + '&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 })
-//排序样式
-changeStyle()
-function changeStyle() {
-$('.bg-light th.pointer').children().children().css('color','rgba(0, 0, 0, 0.1)')
-var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
-let orderby = '{!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}'
-let index,
-n
-if(orderby === 'id') {
-n = 0
-} else if(orderby === 'invoice_id' || orderby === 'num') {
-n = 1
-} else if(orderby === 'amount_in'|| orderby === 'amount_out' || orderby === 'create_time'){
-n = 2
-} else if(orderby === 'transaction_time' || orderby === 'pay_time') {
-n = 3
-} else if(orderby === 'trans_id') {
-n = 4
-}
-if (sort === 'desc') {
-index = 1 + 2 * n
-} else if(sort === 'asc'){
-index = 0 + 2 * n
-}
-$('.bg-light th.pointer').children().children().eq(index).css('color','rgba(0, 0, 0, 0.8)')
-}
 })
 </script>
 <div class="card">
 <div class="card-body">
 
-<div class="table-container">
+<div class="table-container qr-finance-table">
 <ul class="nav nav-tabs" role="tablist">
 <li class="nav-item waves-effect waves-light">
 <a class="nav-link {{ (($themeQuery['action'] ?? null)=='accounts_record' or ($themeQuery['action'] ?? null)=='credit_record' or ($themeQuery['action'] ?? null)=='credit_limit' or !($themeQuery['action'] ?? null)) ? ('active') : '' }}"

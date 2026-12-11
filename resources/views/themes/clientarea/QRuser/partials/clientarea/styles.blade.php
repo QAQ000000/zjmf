@@ -62,7 +62,7 @@
     }
     .funds-item-header {
     font-size: 12px;
-    color: #888;
+    color: var(--qr-color-muted, #888);
     line-height: 1.5;
     }
     .funds-item .funds-num {

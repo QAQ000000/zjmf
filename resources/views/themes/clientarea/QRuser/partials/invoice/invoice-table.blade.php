@@ -8,10 +8,11 @@
     'limit' => (is_scalar($themeQuery['limit'] ?? null) ? (string) ($themeQuery['limit']) : ''),
     'orderby' => (is_scalar($themeQuery['orderby'] ?? null) ? (string) ($themeQuery['orderby']) : ''),
 ]])
+@include('theme::partials.finance-assets', ['financeSort' => true])
 <x-qruser.card>
 <div class="card-body">
 <x-qruser.button href="invoicelist?action=invoiceapply" variant="success" size="sm" class="waves-effect waves-light mb-2">{{ $Lang['invoice_application'] ?? '' }}</x-qruser.button>
-<div class="table-container">
+<div class="table-container qr-finance-table">
 
 <div class="table-responsive">
 <table class="table tablelist">

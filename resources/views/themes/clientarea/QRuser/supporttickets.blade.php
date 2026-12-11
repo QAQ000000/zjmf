@@ -1,5 +1,6 @@
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
+@include('theme::partials.ticket-styles')
 @include('theme::includes.tablestyle')
 
 <x-qruser.card>
@@ -66,7 +67,7 @@ class="text-primary">#{{ $ticket['tid'] ?? '' }}-{{ $ticket['title'] ?? '' }}</a
 <td>{{ date("Y-m-d H:i", is_numeric(($ticket['create_time'] ?? null)) ? (int)($ticket['create_time'] ?? null) : (int)strtotime((string)($ticket['create_time'] ?? null))) }}</td>
 <td>{{ date("Y-m-d H:i", is_numeric(($ticket['last_reply_time'] ?? null)) ? (int)($ticket['last_reply_time'] ?? null) : (int)strtotime((string)($ticket['last_reply_time'] ?? null))) }}</td>
 <td>
-<x-qruser.status class="status" :style="'background-color: '.($ticket['status']['color'] ?? '').';'">{{ $ticket['status']['title'] ?? '' }}</x-qruser.status>
+<x-qruser.ticket-status :status="$ticket['status'] ?? []" class="status" />
 </td>
 <td>
 <a href="viewticket?tid={{ $ticket['tid'] ?? '' }}&c={{ $ticket['c'] ?? '' }}" class="text-primary">

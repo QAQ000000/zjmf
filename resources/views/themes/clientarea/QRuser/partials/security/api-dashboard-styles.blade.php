@@ -10,11 +10,11 @@ flex-wrap: wrap;
 }
 
 .api-manage-top-item {
-border: 1px solid #eee;
+border: 1px solid var(--qr-color-border, #eee);
 margin-right: 10px;
 flex: 1;
 height: 102px;
-min-width: 357px;
+min-width: min(357px, calc(100% - 10px));
 margin-bottom: 10px;
 overflow: hidden;
 padding: 10px;
@@ -49,12 +49,12 @@ margin-top: 10px;
 
 .api-manage-top-item-value {
 font-size: 30px;
-color: #333;
+color: var(--qr-color-heading, #333) !important;
 }
 
 .api-manage-top-item-title {
 font-size: 14px;
-color: #8d8d8d;
+color: var(--qr-color-muted, #526176);
 }
 
 .ml-10 {
@@ -75,14 +75,14 @@ cursor: pointer;
 }
 
 .date-select-item-active {
-color: #fff;
-background: #108eff;
+color: var(--qr-color-on-primary, #fff);
+background: var(--qr-color-primary, #245bd8);
 }
 
 .api-manage-sub-title {
 font-size: 14px;
 font-weight: 700;
-color: #333;
+color: var(--qr-color-heading, #333) !important;
 }
 
 .mb-10 {
@@ -113,7 +113,8 @@ align-items: center;
 .api-manage-modal-title {
 width: 340px;
 height: 120px;
-background: #fff;
+background: var(--qr-color-surface, #fff);
+color: var(--qr-color-text, #1d2939);
 padding: 30px 40px;
 border-radius: 5px;
 display: flex;

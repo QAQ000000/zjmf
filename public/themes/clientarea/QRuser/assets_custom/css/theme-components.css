@@ -72,15 +72,25 @@
     background-color: var(--qr-color-primary-hover);
 }
 
-.qr-theme .qr-button.btn-success {
-    border-color: var(--qr-color-success);
-    background-color: var(--qr-color-success-surface);
-    color: var(--qr-color-success) !important;
+.qr-theme .qr-button:is(.btn-success, .btn-danger) {
+    border-color: var(--qr-button-ink);
+    background-color: var(--qr-button-surface);
+    color: var(--qr-button-ink) !important;
 }
 
-.qr-theme .qr-button.btn-success:is(:hover, :focus, :active, .active) {
-    border-color: var(--qr-color-success);
-    background-color: color-mix(in srgb, var(--qr-color-success-surface) 90%, var(--qr-color-success));
+.qr-theme .qr-button.btn-success {
+    --qr-button-ink: var(--qr-color-success);
+    --qr-button-surface: var(--qr-color-success-surface);
+}
+
+.qr-theme .qr-button.btn-danger {
+    --qr-button-ink: var(--qr-color-danger);
+    --qr-button-surface: var(--qr-color-danger-surface);
+}
+
+.qr-theme .qr-button:is(.btn-success, .btn-danger):is(:hover, :focus, :active, .active) {
+    border-color: var(--qr-button-ink);
+    background-color: color-mix(in srgb, var(--qr-button-surface) 90%, var(--qr-button-ink));
 }
 
 .qr-theme .qr-button:is(.btn-light, .btn-outline-light, .btn-outline-secondary, .btn-default) {
@@ -98,7 +108,8 @@
 }
 
 .qr-theme :is(.qr-alert, .alert-danger, .alert-success, .alert-info, .alert-warning,
-    .qr-status:is(.badge-primary, .badge-info, .badge-success, .badge-warning, .badge-danger)) {
+    .qr-status:is(.badge-primary, .badge-info, .badge-success, .badge-warning, .badge-danger,
+        .status-active, .status-pending, .status-suspended, .status-fraud, .status-cancelled, .status-deleted)) {
     --qr-message-ink: var(--qr-color-info);
     --qr-message-surface: var(--qr-color-info-surface);
     border-color: var(--qr-message-ink);
@@ -106,19 +117,24 @@
     color: var(--qr-message-ink);
 }
 
-.qr-theme :is(.alert-danger, .qr-status.badge-danger) {
+.qr-theme :is(.alert-danger, .qr-status:is(.badge-danger, .status-suspended, .status-fraud)) {
     --qr-message-ink: var(--qr-color-danger);
     --qr-message-surface: var(--qr-color-danger-surface);
 }
 
-.qr-theme :is(.alert-warning, .qr-status.badge-warning) {
+.qr-theme :is(.alert-warning, .qr-status:is(.badge-warning, .status-pending)) {
     --qr-message-ink: var(--qr-color-warning);
     --qr-message-surface: var(--qr-color-warning-surface);
 }
 
-.qr-theme :is(.alert-success, .qr-status.badge-success) {
+.qr-theme :is(.alert-success, .qr-status:is(.badge-success, .status-active)) {
     --qr-message-ink: var(--qr-color-success);
     --qr-message-surface: var(--qr-color-success-surface);
+}
+
+.qr-theme .qr-status:is(.status-cancelled, .status-deleted) {
+    --qr-message-ink: var(--qr-color-muted);
+    --qr-message-surface: var(--qr-color-surface-muted);
 }
 
 .qr-theme .qr-alert {
@@ -232,6 +248,21 @@
 
 .qr-theme[data-theme="dark"] .bootstrap-select {
     background-image: none !important;
+}
+
+.qr-theme[data-theme="dark"] .custom-checkbox .custom-control-input:not(:disabled) ~ .custom-control-label::before {
+    border-color: var(--qr-color-control-border);
+    background-color: var(--qr-color-background);
+}
+
+.qr-theme[data-theme="dark"] .custom-checkbox .custom-control-input:is(:checked, :indeterminate):not(:disabled) ~ .custom-control-label::before {
+    border-color: var(--qr-color-primary);
+    background-color: var(--qr-color-primary);
+}
+
+.qr-theme[data-theme="dark"] .custom-checkbox .custom-control-input:focus-visible ~ .custom-control-label::before {
+    outline: 2px solid var(--qr-color-focus);
+    outline-offset: 2px;
 }
 
 .qr-theme[data-theme="dark"] :is(.text-muted, .text-secondary) {

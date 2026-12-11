@@ -318,8 +318,8 @@ final class QruserBladeParityTest extends TestCase
             ['verified', ['action' => 'enterprises', 'step' => 'info'], [], '//input[@name="company_organ_code"]', ['verified-billing', 'verified-company-form']],
             ['contract', [], [], '//table', ['contract-actions', 'contract-filters', 'contract-delivery']],
             ['contracthost', [], [], '//*[@id="keywords"]', ['contract-host']],
-            ['invoicelist', [], [], '//table', ['invoice-list']],
-            ['invoicelist', ['action' => 'invoiceapply'], [], '//input[@name="invoiceCheckHead"]', ['invoice-apply-filters']],
+            ['invoicelist', [], [], '//table', ['invoice-list', 'finance-sort']],
+            ['invoicelist', ['action' => 'invoiceapply'], [], '//input[@name="invoiceCheckHead"]', ['invoice-apply-filters', 'finance-sort']],
             ['invoiceaddress', ['action' => 'add'], [], '//*[@id="formMain"]//input[@name="province"]', ['invoice-address-form', 'invoice-address-default']],
             ['invoicecompany', ['action' => 'add'], [], '//input[@name="tax_id"]', ['invoice-company-form']],
             ['viewbilling', [], [], '//*[@id="pdfCentent"]', ['invoice-pdf', 'invoice-payment-status']],
@@ -329,8 +329,8 @@ final class QruserBladeParityTest extends TestCase
             ['includes/upgrade', [], ['ErrorMsg' => $payload], '//style', ['upgrade-product-error']],
             ['includes/upgrade', ['id' => 8], ['Upgrade' => ['amount_total' => '173.50']], '//*[@id="modalUpgradeStepTwo"]//font[text()="173.50"]', ['upgrade-wallet', 'upgrade-product-promo']],
             ['includes/upgradeoption', ['id' => 8], ['UpgradeConfig' => ['total' => '289.30']], '//*[@id="modalUpgradeConfigStepTwo"]//font[text()="289.30"]', ['upgrade-wallet', 'upgrade-config-promo', 'upgrade-config-quantity']],
-            ['invoiceaddress', [], [], '//table', ['invoice-address-filters', 'invoice-address-actions']],
-            ['invoicecompany', [], [], '//table', ['invoice-company-filters', 'invoice-company-actions']],
+            ['invoiceaddress', [], [], '//table', ['finance-sort', 'invoice-address-filters', 'invoice-address-actions']],
+            ['invoicecompany', [], [], '//table', ['finance-sort', 'invoice-company-filters', 'invoice-company-actions']],
             ['clientarea', [], ['CustomDepot' => ['ClientareaGG' => $payload]], '//*[@id="sourceListBox"]', ['dashboard-notice', 'dashboard-overview']],
         ];
 

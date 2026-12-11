@@ -2,6 +2,7 @@
 @use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
+@include('theme::partials.ticket-styles')
 
 @if($ErrorMsg)
 @include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])
@@ -45,13 +46,12 @@ $(`#starRating${rid}`).attr("disabled", true);
 
 
 <h4 class="card-title mb-0 p-3">
-<span class="mr-2 px-3 py-2 badge badge-dark"
-style="background-color: {{ $ViewTicket['ticket']['status']['color'] ?? '' }};">{{ $ViewTicket['ticket']['status']['title'] ?? '' }}</span>
+<x-qruser.ticket-status :status="$ViewTicket['ticket']['status'] ?? []" class="mr-2 px-3 py-2" />
 #{{ $ViewTicket['ticket']['tid'] ?? '' }} - {{ $ViewTicket['ticket']['title'] ?? '' }}
 @if(($ViewTicket['ticket']['status']['id'] ?? null) != "4")
 <div class="ticket-actions float-sm-right mt-3 mt-sm-0">
 <a href="javascript: getModal('ticket/close', '{!! Theme::jsFragment(($Lang['close_work_order'] ?? null)) !!}', '{!! Theme::jsFragment(($Lang['close_the_job'] ?? null)) !!}', {tid: {{ Js::encode(($ViewTicket['ticket']['tid'] ?? null)) }}, token: '{!! Theme::jsFragment(($Token ?? null)) !!}'}, function(){location.href = '/supporttickets'});"
-class="btn btn-danger btn-sm">
+class="btn btn-danger btn-sm qr-button">
 <i class="fas fa-times fa-fw"></i>
 {{ $Lang['close_work_order'] ?? '' }}</a>
 </div>
@@ -65,12 +65,12 @@ class="btn btn-danger btn-sm">
 
 </x-qruser.card>
 
-<div class="card-body p-0" style="background-color: #f4f5f8;">
+<div class="card-body p-0 qr-ticket-thread">
 @foreach(($ViewTicket['list'] ?? []) as $reply)
 <x-qruser.card :class="'ticket-reply mb-3'.(!empty($reply['admin']) ? ' admin' : '')">
 <div class="post-by">
 <div class="post-user">
-<span class="mr-2 badge badge-{{ (($reply['admin'] ?? null)) ? ('primary') : ('success') }}">{{ $reply['user_type'] ?? '' }}</span>
+<x-qruser.status class="mr-2" :variant="!empty($reply['admin']) ? 'primary' : 'success'">{{ $reply['user_type'] ?? '' }}</x-qruser.status>
 {{ $reply['realname'] ?? '' }}</div>
 <div class="post-date">
 {{ $reply['format_time'] ?? '' }}</div>
@@ -113,11 +113,11 @@ data-empty="mdi mdi-star-outline text-muted" onchange="adminScore('{!! Theme::js
 <!-- @include('theme::supporttickets.supporttickets-customfields') -->
 <div class="row" id="filelist">
  <div class="col-12 mb-2 filebox d-flex justify-content-between">
- <input type="file" class="form-control-file w-75" name="attachments[]">
- <a class="btn btn-danger deletefileBtn">{{ $Lang['delete'] ?? '' }}</a>
+ <input type="file" class="form-control-file w-75 qr-ticket-attachment" name="attachments[]">
+ <a class="btn btn-danger qr-button deletefileBtn">{{ $Lang['delete'] ?? '' }}</a>
  </div>
 </div>
-<a class="btn btn-success mt-2" id="addFileBtn" onclick="addFileBtn()">{{ $Lang['add_more'] ?? '' }}</a>
+<a class="btn btn-success qr-button mt-2" id="addFileBtn" onclick="addFileBtn()">{{ $Lang['add_more'] ?? '' }}</a>
 </div>
 <div class="form-group">
 <div class="row">
@@ -125,7 +125,7 @@ data-empty="mdi mdi-star-outline text-muted" onchange="adminScore('{!! Theme::js
 <x-qruser.button type="submit" class="btn-block">{{ $Lang['reply_work_order'] ?? '' }}</x-qruser.button>
 </div>
 <div class="col-lg-3 col-xs-6">
-<x-qruser.button href="supporttickets" variant="warning" class="btn-block">{{ $Lang['cancel'] ?? '' }}</x-qruser.button>
+<x-qruser.button href="supporttickets" variant="outline-secondary" class="btn-block qr-ticket-cancel">{{ $Lang['cancel'] ?? '' }}</x-qruser.button>
 </div>
 </div>
 </div>
@@ -144,8 +144,8 @@ function addFileBtn()
 // 添加更多附件
 var fileHtml = `
 <div class="col-12 mb-2 filebox d-flex justify-content-between">
-<input type="file" class="form-control-file w-75" name="attachments[]">
-<a class="btn btn-danger deletefileBtn">{!! Theme::jsFragment(e(($Lang['delete'] ?? null))) !!}</a>
+<input type="file" class="form-control-file w-75 qr-ticket-attachment" name="attachments[]">
+<a class="btn btn-danger qr-button deletefileBtn">{!! Theme::jsFragment(e(($Lang['delete'] ?? null))) !!}</a>
 </div>
 `
 $('#filelist').append(fileHtml)

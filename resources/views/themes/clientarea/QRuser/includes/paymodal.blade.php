@@ -92,46 +92,46 @@ aria-hidden="true">
 
 
 <div id="loading-icon" style="display:none">
-  <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-style="margin:auto;background:#fff;display:block;" width="200px" height="200px" viewBox="0 0 100 100"
+  <svg class="qr-payment-spinner" xmlns="http://www.w3.org/2000/svg"
+style="margin:auto;display:block;color:var(--qr-color-link, #245bd8);" width="200px" height="200px" viewBox="0 0 100 100"
 preserveAspectRatio="xMidYMid">
-<g>
-  <circle cx="73.801" cy="68.263" fill="#93dbe9" r="3">
+<g fill="currentColor">
+  <circle cx="73.801" cy="68.263" opacity=".3" r="3">
 <animateTransform attributeName="transform" type="rotate" calcMode="spline" values="0 50 50;360 50 50"
   times="0;1" keySplines="0.5 0 0.5 1" repeatCount="indefinite" dur="1.4925373134328357s" begin="0s">
 </animateTransform>
   </circle>
-  <circle cx="68.263" cy="73.801" fill="#689cc5" r="3">
+  <circle cx="68.263" cy="73.801" opacity=".4" r="3">
 <animateTransform attributeName="transform" type="rotate" calcMode="spline" values="0 50 50;360 50 50"
   times="0;1" keySplines="0.5 0 0.5 1" repeatCount="indefinite" dur="1.4925373134328357s" begin="-0.062s">
 </animateTransform>
   </circle>
-  <circle cx="61.481" cy="77.716" fill="#5e6fa3" r="3">
+  <circle cx="61.481" cy="77.716" opacity=".5" r="3">
 <animateTransform attributeName="transform" type="rotate" calcMode="spline" values="0 50 50;360 50 50"
   times="0;1" keySplines="0.5 0 0.5 1" repeatCount="indefinite" dur="1.4925373134328357s" begin="-0.125s">
 </animateTransform>
   </circle>
-  <circle cx="53.916" cy="79.743" fill="#3b4368" r="3">
+  <circle cx="53.916" cy="79.743" opacity=".6" r="3">
 <animateTransform attributeName="transform" type="rotate" calcMode="spline" values="0 50 50;360 50 50"
   times="0;1" keySplines="0.5 0 0.5 1" repeatCount="indefinite" dur="1.4925373134328357s" begin="-0.187s">
 </animateTransform>
   </circle>
-  <circle cx="46.084" cy="79.743" fill="#191d3a" r="3">
+  <circle cx="46.084" cy="79.743" opacity=".7" r="3">
 <animateTransform attributeName="transform" type="rotate" calcMode="spline" values="0 50 50;360 50 50"
   times="0;1" keySplines="0.5 0 0.5 1" repeatCount="indefinite" dur="1.4925373134328357s" begin="-0.25s">
 </animateTransform>
   </circle>
-  <circle cx="38.519" cy="77.716" fill="#d9dbee" r="3">
+  <circle cx="38.519" cy="77.716" opacity=".8" r="3">
 <animateTransform attributeName="transform" type="rotate" calcMode="spline" values="0 50 50;360 50 50"
   times="0;1" keySplines="0.5 0 0.5 1" repeatCount="indefinite" dur="1.4925373134328357s" begin="-0.312s">
 </animateTransform>
   </circle>
-  <circle cx="31.737" cy="73.801" fill="#b3b7e2" r="3">
+  <circle cx="31.737" cy="73.801" opacity=".9" r="3">
 <animateTransform attributeName="transform" type="rotate" calcMode="spline" values="0 50 50;360 50 50"
   times="0;1" keySplines="0.5 0 0.5 1" repeatCount="indefinite" dur="1.4925373134328357s" begin="-0.375s">
 </animateTransform>
   </circle>
-  <circle cx="26.199" cy="68.263" fill="#93dbe9" r="3">
+  <circle cx="26.199" cy="68.263" r="3">
 <animateTransform attributeName="transform" type="rotate" calcMode="spline" values="0 50 50;360 50 50"
   times="0;1" keySplines="0.5 0 0.5 1" repeatCount="indefinite" dur="1.4925373134328357s" begin="-0.437s">
 </animateTransform>

@@ -146,25 +146,38 @@ function getDataFn() {
 
 // 传入xData,yData 画图
 function drawEcharts(xData, yData) {
-    // 基于准备好的dom，初始化echarts实例
-    var myChart = echarts.init(document.getElementById('api-charts-main'));
+    const chart = document.getElementById('api-charts-main');
+    const style = getComputedStyle(chart);
+    const label = style.getPropertyValue('--qr-color-muted').trim() || '#526176';
+    const axis = style.getPropertyValue('--qr-color-control-border').trim() || '#a8b7cb';
+    const grid = style.getPropertyValue('--qr-color-border').trim() || '#dce3ed';
+    const line = style.getPropertyValue('--qr-color-link').trim() || '#0064ff';
+    const area = style.getPropertyValue('--qr-color-accent').trim() || '#99CEFA';
+    const tooltipSurface = style.getPropertyValue('--qr-color-surface').trim() || '#fff';
+    const tooltipText = style.getPropertyValue('--qr-color-text').trim() || '#1d2939';
+    const axisStyle = {axisLabel: {color: label}, axisLine: {lineStyle: {color: axis}}};
+    const myChart = echarts.getInstanceByDom(chart) || echarts.init(chart);
 
-    // 指定图表的配置项和数据
-    var option = {
+    myChart.setOption({
         tooltip: {
             show: true,
             trigger: 'axis',
-            axisPointer: {
-                color: '#409eff',
-            },
+            axisPointer: {lineStyle: {color: axis}},
+            backgroundColor: tooltipSurface,
+            borderColor: grid,
+            borderWidth: 1,
+            textStyle: {color: tooltipText},
         },
         xAxis: {
+            ...axisStyle,
             type: 'category',
             boundaryGap: false,
             data: xData,
         },
         yAxis: {
+            ...axisStyle,
             type: 'value',
+            splitLine: {lineStyle: {color: grid}},
         },
         series: [
             {
@@ -172,21 +185,10 @@ function drawEcharts(xData, yData) {
                 data: yData,
                 type: 'line',
                 smooth: true,
-                itemStyle: {
-                    normal: {
-                        color: '#0064ff', //改变折线点的颜色
-                        lineStyle: {
-                            color: '#0064ff', //改变折线颜色
-                        },
-                    },
-                },
-                areaStyle: {
-                    color: '#99CEFA', //区域颜色
-                },
+                itemStyle: {color: line},
+                lineStyle: {color: line},
+                areaStyle: {color: area},
             },
         ],
-    };
-
-    // 使用刚指定的配置项和数据显示图表。
-    myChart.setOption(option);
+    });
 }

@@ -67,7 +67,7 @@ final class ThemeHtmlContract
     public static function normalizeQruserAssetVersions(string $html): string
     {
         return preg_replace_callback(
-            '~((?:href|src)=")(/themes/clientarea/QRuser/(?:assets_custom/css/theme-(?:tokens|components|layout)\.css|assets/js/theme-mode\.js))([^"]*)"~',
+            '~((?:href|src)=")(/themes/clientarea/QRuser/(?:assets_custom/css/theme-(?:tokens|components|layout|finance)\.css|assets/js/(?:theme-mode|qruser-finance-sort)\.js))([^"]*)"~',
             static function (array $match): string {
                 $filename = public_path(ltrim($match[2], '/'));
                 Assert::assertFileIsReadable($filename);

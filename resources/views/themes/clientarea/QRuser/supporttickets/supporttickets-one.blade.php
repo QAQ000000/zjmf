@@ -1,5 +1,5 @@
 <link rel="stylesheet" type="text/css" href="@themeAsset('assets/static/css/supporttickets.css', '../')">
-<div class="os-container" >
+<div class="os-container qr-ticket-start">
   <div class="os-main">
 <div class="os-main__left-col" style="display:">
   <div class="os-main__logo">
@@ -99,7 +99,7 @@
 </a>
 @endforeach
 <a href="https://baidu.com" target="_blank">
-<div class="os-tag" style="color: #FFEB3B!important;height: 30px; line-height: 16px;">
+<div class="os-tag" style="height: 30px; line-height: 16px;">
   <span class="os-text"><i class="ky kysousuo">
 </i>百度一下</span></div>
 </a>

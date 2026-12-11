@@ -5,7 +5,7 @@
 <span class="api-manage-top-item-title">{{ $Lang['api_key'] ?? '' }}：{{ $API['client']['api_password'] ?? '' }}</span>
 <span>
   <button id="resetApi" type="button" class="btn btn-primary btn-sm waves-effect waves-light" onclick="resetApiPwd()">{{ $Lang['api_reset'] ?? '' }}</button>
-  <button id="closeApi" type="button" class="btn btn-danger btn-sm waves-effect waves-light" onclick="closeApi()">{{ $Lang['api_close'] ?? '' }}</button>
+  <button id="closeApi" type="button" class="btn qr-button btn-danger btn-sm waves-effect waves-light" onclick="closeApi()">{{ $Lang['api_close'] ?? '' }}</button>
 </span>
 </p>
 <p class="mt-10 api-manage-top-item-title">{{ $Lang['api_open_date'] ?? '' }}：{{ (($API['client']['api_create_time'] ?? null)) ? (date("Y-m-d H:i:s", is_numeric(($API['client']['api_create_time'] ?? null)) ? (int)($API['client']['api_create_time'] ?? null) : (int)strtotime((string)($API['client']['api_create_time'] ?? null)))) : ('-') }}</p>

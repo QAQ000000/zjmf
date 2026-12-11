@@ -34,6 +34,9 @@ function rgb(value) {
         const channels = hex.length === 3 ? [...hex].map(digit => digit.repeat(2)) : hex.match(/../g);
         return channels.map(channel => parseInt(channel, 16));
     }
+    if (value.startsWith('color(srgb ')) {
+        return value.slice('color(srgb '.length, -1).split(/\s+/).slice(0, 3).map(channel => Number(channel) * 255);
+    }
     assert.match(value, /^rgba?\(/);
     return value.match(/[\d.]+/g).slice(0, 3).map(Number);
 }
@@ -92,6 +95,74 @@ async function checkThemeColors(page, name, appearance, mobile) {
         }
         await readable('.qr-service-notice a');
         await readable('.qr-service-notice-hint');
+        await readable('.qr-service-summary h1');
+        await readable('.qr-service-domain');
+    }
+    if (name === 'verified') {
+        await readable('.qr-verified-tutorial h3');
+        await readable('.verified_not_certified .type-title');
+        if (dark) assert.ok(contrast('#fff', (await read('.qr-verified-tutorial')).background) >= 10);
+    }
+    if (name === 'ticket') {
+        await readable('.ticket-actions .qr-button.btn-danger');
+        await readable('#filelist .deletefileBtn.qr-button');
+        await readable('#addFileBtn');
+        await readable('.qr-ticket-status');
+        if (dark) assert.ok(contrast('#fff', (await read('.qr-ticket-thread')).background) >= 10);
+    }
+    if (name === 'ticket-start') {
+        await readable('.qr-ticket-start .os-chat__textarea-box > div');
+        await readable(mobile ? '.qr-ticket-start .os-tag .os-text' : '.qr-ticket-start .os-menu__item.is-active .os-text');
+    }
+    if (name === 'ticket-form') await readable('#addFileBtn');
+    if (name === 'billing') {
+        await readable('.qr-status.status-paid');
+        await readable('.qr-status.status-unpaid');
+        const sort = page.locator('th[prop="subtotal"]');
+        assert.equal(await sort.getAttribute('aria-sort'), 'ascending');
+        const ascending = await palette(sort.locator('.bx-caret-up'), '--qr-color-link');
+        const descending = await palette(sort.locator('.bx-caret-down'));
+        assert.deepEqual(rgb(ascending.text), rgb(ascending.token));
+        assert.notEqual(ascending.text, descending.text);
+    }
+    if (name === 'service') {
+        await readable('#serviceTbody .qr-status.status-active');
+        await readable('#serviceTbody .qr-status.status-suspended');
+    }
+    if (dark && (name === 'service' || name === 'billing')) {
+        const label = page.locator('label[for="customCheck"]');
+        const boundary = await label.evaluate(node => getComputedStyle(node, '::before').borderTopColor);
+        const ratio = contrast(boundary, (await read('th:has(#customCheck)')).background);
+        assert.ok(ratio >= 3, `${name} checkbox boundary contrast is ${ratio.toFixed(2)}:1`);
+    }
+    if (name === 'addfunds') {
+        const alternate = page.locator('.addfunds-payment[data-payment="e2e_alternate"]');
+        const unselected = await palette(alternate, '--qr-color-surface');
+        if (dark) assert.ok(contrast(unselected.border, unselected.token) >= 3);
+        const radio = alternate.locator('input[type=radio]');
+        await radio.focus();
+        assert.notEqual((await palette(alternate)).outline, 'none');
+        if (mobile) await alternate.click();
+        else await radio.press('Space');
+        assert.equal(await radio.isChecked(), true);
+        const selected = await palette(alternate);
+        assert.notEqual(selected.background, unselected.background);
+        assert.ok(contrast(selected.text, selected.background) >= 4.5);
+    }
+    if (name === 'api') {
+        await readable('#closeApi');
+        await readable('.date-select-item-active');
+        await page.waitForFunction(() => window.echarts?.getInstanceByDom(document.getElementById('api-charts-main'))?.getOption());
+        const chart = await page.locator('#api-charts-main').evaluate(node => {
+            const option = window.echarts.getInstanceByDom(node).getOption();
+            const css = getComputedStyle(node);
+            return {
+                actual: [option.xAxis[0].axisLabel.color, option.yAxis[0].axisLabel.color, option.yAxis[0].splitLine.lineStyle.color],
+                expected: ['muted', 'muted', 'border'].map(name => css.getPropertyValue('--qr-color-' + name).trim()),
+            };
+        });
+        assert.deepEqual(chart.actual, chart.expected);
+        assert.ok(contrast(chart.actual[0], (await read('#api-charts-main')).background) >= 4.5);
     }
     if (name === 'catalogue' || name === 'catalogue-products') {
         if (!mobile) await readable('.project-item-name > span');
@@ -231,7 +302,10 @@ async function captureTheme(browser, contextOptions, app, fixture, output) {
             geometry[selector] = surface;
         }
         (results[name] ??= {})[expected] = {...style, geometry};
-        await page.screenshot({path: path.join(output, `${name}-${expected}.png`), animations: 'disabled'});
+        await page.screenshot({
+            path: path.join(output, `${name}-${expected}.png`), animations: 'disabled',
+            mask: name === 'api' ? [page.locator('.api-manage-top-item .flex-between .api-manage-top-item-title').first()] : [],
+        });
         await guard.checkpoint(page);
         return geometry;
     }
@@ -278,7 +352,9 @@ async function captureTheme(browser, contextOptions, app, fixture, output) {
 
         const pages = {
             overview: '/clientarea', news: '/news', service: '/service', detail: `/servicedetail?id=${fixture.host_id}`,
-            invoices: '/invoicelist', ticket: `/viewticket?id=${fixture.ticket_id}`,
+            verified: '/verified', api: '/apimanage', billing: '/billing?sort=asc&orderby=subtotal', addfunds: '/addfunds',
+            invoices: '/invoicelist', ticket: `/viewticket?tid=${fixture.ticket_thread_id}`,
+            'ticket-start': '/submitticket', 'ticket-form': `/submitticket?step=2&dptid=${fixture.department_id}`,
             catalogue: '/cart', 'catalogue-products': catalogue,
             configure: product, checkout: '/cart?action=viewcart',
         };
@@ -334,6 +410,8 @@ async function main() {
     const app = await createApplication({candidate: values.candidate, output, frontend: true});
     try {
         const fixture = await app.scenario('home', {step: 'seed', password: app.password, theme_geometry: true});
+        await app.scenario('home', {step: 'prepare-openapi'});
+        await app.scenario('home', {step: 'enable-certifi'});
         for (const [label, engine, options] of [
             ['chromium-desktop', chromium, {viewport: {width: 1440, height: 1000}}],
             ['webkit-mobile', webkit, {

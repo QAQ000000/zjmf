@@ -2,10 +2,10 @@
 @include('theme::includes.markdown', ['height' => '250'])
 <style>
    .was-validated .custom-control-input:valid ~ .custom-control-label::before{
-background-color: #fff;
+background-color: var(--qr-color-background, #fff);
   }
   .bootstrap-select.is-valid .dropdown-toggle, .was-validated .bootstrap-select select:valid+.dropdown-toggle{
-  border: 1px solid #ced4da;
+  border: 1px solid var(--qr-color-control-border, #ced4da);
   }
 .biankuang{
 border: 1px solid #ced4da;
@@ -17,10 +17,10 @@ padding: 0.47rem 0.75rem;
 font-size: 0.8125rem;
 font-weight: 400;
 line-height: 1.5;
-color: #495057; 
-background-color: #fff;
+color: var(--qr-color-text, #495057);
+background-color: var(--qr-color-background, #fff);
 background-clip: padding-box;
-border: 1px solid #ced4da;
+border: 1px solid var(--qr-color-control-border, #ced4da);
 border-radius: 0.25rem;
 background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiP…45NSwyLjI2LDYsMi4xMyw2LDJWMS41QzYsMS4yMiw1Ljc4LDEsNS41LDF6Ii8+Cjwvc3ZnPgo=);
 background-position-y: 50%;
@@ -32,7 +32,7 @@ padding-right: 24px;
 <div class="card">
 <div class="card-body">
 
-<form method="post" class="needs-validation" novalidate enctype="multipart/form-data">
+<form method="post" class="needs-validation qr-ticket-form" novalidate enctype="multipart/form-data">
 <div class="row">
 <div class="col-sm-4 col-12">
 <div class="form-group">
@@ -105,11 +105,11 @@ placeholder="请输入问题" required data-provide="markdown-editable"></textar
 <label class="form-control-label col-form-label col-12">{{ $Lang['attachment'] ?? '' }}</label>
 <div class="row" id="filelist">
 <div class="col-12 mb-2 filebox d-flex justify-content-between">
-<input type="file" class="form-control-file fileWacth w-75"  name="attachments[]">
-<a class="btn btn-danger deletefileBtn" style="display:none">{{ $Lang['delete'] ?? '' }}</a>
+<input type="file" class="form-control-file fileWacth w-75 qr-ticket-attachment"  name="attachments[]">
+<a class="btn btn-danger qr-button deletefileBtn" style="display:none">{{ $Lang['delete'] ?? '' }}</a>
 </div>
 </div>
-<a class="btn btn-success mt-2" id="addFileBtn">{{ $Lang['add_more'] ?? '' }}</a>
+<a class="btn btn-success qr-button mt-2" id="addFileBtn">{{ $Lang['add_more'] ?? '' }}</a>
 </div>
 </div>
 <div class="col-6 col-sm-3">
@@ -121,7 +121,7 @@ placeholder="请输入问题" required data-provide="markdown-editable"></textar
 </div>
 <div class="col-6 col-sm-3">
 <div class="form-group">
-<a href="supporttickets" class="btn btn-block btn-light {{ ($Night) ? ('bg-white') : '' }}">{{ $Lang['cancel'] ?? '' }}</a>
+<x-qruser.button href="supporttickets" variant="outline-secondary" class="btn-block qr-ticket-cancel">{{ $Lang['cancel'] ?? '' }}</x-qruser.button>
 </div>
 </div>
 </div>
@@ -165,8 +165,8 @@ $(function () {
 $('#addFileBtn').on('click', function () {
 var fileHtml = `
 <div class="col-12 mb-2 filebox d-flex justify-content-between">
-<input type="file" class="form-control-file fileWacth w-75" name="attachments[]">
-<a class="btn btn-danger deletefileBtn" style="display:none">删除</a>
+<input type="file" class="form-control-file fileWacth w-75 qr-ticket-attachment" name="attachments[]">
+<a class="btn btn-danger qr-button deletefileBtn" style="display:none">删除</a>
 </div>
 `
 $('#filelist').append(fileHtml)

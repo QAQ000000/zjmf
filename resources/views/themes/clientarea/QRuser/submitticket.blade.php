@@ -1,5 +1,6 @@
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
+@include('theme::partials.ticket-styles')
 @if($ErrorMsg)
 @include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])
 @endif

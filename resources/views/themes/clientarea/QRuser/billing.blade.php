@@ -3,12 +3,13 @@
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
 @include('theme::includes.tablestyle')
+@include('theme::partials.finance-assets', ['financeSort' => true])
 
 @include('theme::includes.deleteConfirm')
 <div class="card">
 <div class="card-body">
 <form action="combinebilling">
-<div class="table-container"> 
+<div class="table-container qr-finance-table">
 <div class="table-header">
 <div class="table-filter">
 
@@ -105,7 +106,10 @@
 <td>{{ (($bill['payment_zh'] ?? null)) ? (($bill['payment_zh'] ?? null)) : ('-') }}</td>
 <td>{{ (($bill['due_time'] ?? null)) ? (date("Y-m-d H:i", is_numeric(($bill['due_time'] ?? null)) ? (int)($bill['due_time'] ?? null) : (int)strtotime((string)($bill['due_time'] ?? null)))) : ('-') }}</td>
 <td>
-<span class="status badge status-{{ strtolower((string)($bill['status'] ?? null)) }}">{{ $bill['status_zh']['name'] ?? '' }}</span>
+@php($status = strtolower((string) ($bill['status'] ?? '')))
+<x-qruser.status :class="'status status-'.$status" :variant="match ($status) {
+    'paid' => 'success', 'unpaid', 'pending' => 'warning', 'refunded' => 'info', default => 'secondary',
+}">{{ $bill['status_zh']['name'] ?? '' }}</x-qruser.status>
 </td>
 <td>
 <a href="viewbilling?id={{ $bill['id'] ?? '' }}" class="text-success mr-2"><i class="fas fa-eye"></i> {{ $Lang['see'] ?? '' }}</a>
@@ -171,32 +175,6 @@ $('.bg-light .pointer').on('click', function () {
 var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
 location.href = 'billing?status={!! Theme::jsFragment(($themeQuery['status'] ?? null)) !!}&sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr('prop') + '&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 })
-//排序样式
-changeStyle()
-function changeStyle() {
-$('.bg-light th.pointer').children().children().css('color','rgba(0, 0, 0, 0.1)')
-var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
-let orderby = '{!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}'
-let index,
-n
-if(orderby === 'id') {
-n = 0
-} else if(orderby === 'subtotal') {
-n = 1
-} else if(orderby === 'paid_time'){
-n = 2
-} else if(orderby === 'due_time') {
-n = 3
-} else if(orderby === 'status') {
-n = 4
-}
-if (sort === 'desc') {
-index = 1 + 2 * n
-} else if(sort === 'asc'){
-index = 0 + 2 * n
-}
-$('.bg-light th.pointer').children().children().eq(index).css('color','rgba(0, 0, 0, 0.8)')
-}
 // 状态筛选
 $('#statusSel').on('change', function () {
 location.href = "billing?status=" + $('#statusSel').val() + "&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}"

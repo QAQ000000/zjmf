@@ -10,17 +10,17 @@
 <div class="card-body">
   <div class="row">
 <div class="col-lg-3 mb-1">
-  <div class="p-5 bg-primary rounded text-white d-flex flex-column
+  <div class="{{ $usesManualThemeMode ? 'qr-service-summary' : 'bg-primary text-white' }} p-5 rounded d-flex flex-column
 justify-content-center align-items-center">
-<h1 class="text-white">{{ $Detail['host_data']['productname'] ?? '' }}</h1>
-<p class="mb-4">{{ $Detail['host_data']['domain'] ?? '' }}</p>
+<h1 @class(['text-white' => !$usesManualThemeMode])>{{ $Detail['host_data']['productname'] ?? '' }}</h1>
+<p class="qr-service-domain mb-4">{{ $Detail['host_data']['domain'] ?? '' }}</p>
 <p>
   <!-- 备注 -->
-  <span class="text-white-50">{{ $Lang['remarks_infors'] ?? '' }}： {{ (($Detail['host_data']['remark'] ?? null)) ? (($Detail['host_data']['remark'] ?? null)) : ('-') }}</span>
+  <span class="{{ $usesManualThemeMode ? 'text-muted' : 'text-white-50' }}">{{ $Lang['remarks_infors'] ?? '' }}： {{ (($Detail['host_data']['remark'] ?? null)) ? (($Detail['host_data']['remark'] ?? null)) : ('-') }}</span>
   <span class="bx bx-edit-alt pointer ml-2" data-toggle="modal" data-target="#modifyRemarkModal"></span>
 </p>
-<span class="badge badge-pill py-1 status-{{ strtolower((string)($Detail['host_data']['domainstatus'] ?? null)) }}  mb-3">
-  {{ $Detail['host_data']['domainstatus_desc'] ?? '' }}</span>
+<x-qruser.status :class="'badge-pill py-1 mb-3 status-'.strtolower((string) ($Detail['host_data']['domainstatus'] ?? ''))">
+  {{ $Detail['host_data']['domainstatus_desc'] ?? '' }}</x-qruser.status>
   </div>
 </div>
 <div class="col-lg-9 mb-1">

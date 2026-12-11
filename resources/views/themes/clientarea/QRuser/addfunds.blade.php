@@ -1,6 +1,7 @@
 @use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
+@include('theme::partials.finance-assets')
 <style>
 @media (min-width: 560px) and (max-width: 930px) {
 .addfunds-payment img{
@@ -46,16 +47,16 @@ height: 16px;
 <div class="form-group row mb-3">
 <label for="horizontal-password-input" class="col-sm-1 col-form-label">{{ $Lang['payment_method'] ?? '' }}</label>
 <div class="col-sm-10">
-<div class="row">
+<div class="row qr-finance-gateways">
 @foreach(($Addfunds['addfunds']['gateways'] ?? []) as $index=>$gateways)
-<div class="col-sm-3 addfunds" onclick="addfundsBtn(this)">
-<div class="addfunds-payment {{ ($index==0) ? ('active') : '' }}" data-payment="{{ $gateways['name'] ?? '' }}" title="{{ $gateways['title'] ?? '' }}" data-toggle="tooltip" data-placement="bottom">
-<input type="radio" name="payment" class="hidden" value="{{ $gateways['name'] ?? '' }}" @checked($index==0) />
+<div class="col-sm-3 addfunds">
+<label class="addfunds-payment {{ ($index==0) ? ('active') : '' }}" data-payment="{{ $gateways['name'] ?? '' }}" title="{{ $gateways['title'] ?? '' }}" data-toggle="tooltip" data-placement="bottom">
+<input type="radio" name="payment" class="sr-only" value="{{ $gateways['name'] ?? '' }}" onchange="addfundsBtn(this.closest('.addfunds'))" @checked($index==0) />
 @if(($gateways['author_url'] ?? null))
-<img src="{{ Theme::url(($gateways['author_url'] ?? null), true) }}" />
+<img src="{{ Theme::url(($gateways['author_url'] ?? null), true) }}" alt="{{ $gateways['title'] ?? '' }}" />
 @else
 {{ $gateways['title'] ?? '' }}@endif
-</div>
+</label>
 </div>
 @endforeach
 </div>

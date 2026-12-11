@@ -6,9 +6,10 @@
     'limit' => (is_scalar($themeQuery['limit'] ?? null) ? (string) ($themeQuery['limit']) : ''),
 ]])
 @include('theme::includes.tablestyle')
+@include('theme::partials.finance-assets', ['financeSort' => true])
 <div class="card">
 <div class="card-body">
-<div class="table-container">
+<div class="table-container qr-finance-table">
 <div class="table-header">
 <div class="table-filter">
 <div class="row">

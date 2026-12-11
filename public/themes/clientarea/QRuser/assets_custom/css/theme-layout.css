@@ -95,6 +95,16 @@
     color: var(--qr-color-link) !important;
 }
 
+.qr-theme[data-theme="dark"] #sidebar-menu .mm-active > a {
+    background-color: var(--qr-color-accent) !important;
+    box-shadow: inset 3px 0 var(--qr-color-link);
+    color: var(--qr-color-link) !important;
+}
+
+.qr-theme[data-theme="dark"] .breadcrumb-item.active {
+    color: var(--qr-color-muted);
+}
+
 .qr-theme[data-theme="dark"] #page-topbar .header-item {
     color: var(--qr-color-text) !important;
 }
@@ -111,6 +121,27 @@
     border-top: 1px solid var(--qr-color-border);
     background-color: var(--qr-color-surface) !important;
     color: var(--qr-color-muted) !important;
+}
+
+.qr-theme[data-theme="dark"] .pls-back2top::before {
+    background: var(--qr-color-link);
+    mask: url(../../assets/images/top1.svg) center / contain no-repeat;
+}
+
+.qr-theme .qr-service-summary {
+    background-color: var(--qr-color-surface-muted) !important;
+    color: var(--qr-color-text);
+    text-align: center;
+}
+
+.qr-theme .qr-service-summary h1 {
+    color: var(--qr-color-heading) !important;
+}
+
+.qr-theme .qr-service-domain {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    color: var(--qr-color-text);
 }
 
 /* The login template has its own mobile and background settings. */

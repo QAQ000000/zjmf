@@ -1,0 +1,54 @@
+.qr-finance-gateways .addfunds-payment {
+    position: relative;
+    display: block;
+    cursor: pointer;
+}
+
+.qr-theme .qr-finance-gateways .addfunds-payment {
+    border: 1px solid var(--qr-color-control-border) !important;
+    border-radius: var(--qr-radius-control);
+    background: var(--qr-color-surface-muted) !important;
+    color: var(--qr-color-text);
+    box-shadow: none;
+}
+
+.qr-theme .qr-finance-gateways .addfunds-payment:hover {
+    border-color: var(--qr-color-focus) !important;
+    background-color: var(--qr-color-surface-hover) !important;
+}
+
+.qr-theme .qr-finance-gateways .addfunds-payment:has(input:checked) {
+    border-color: var(--qr-color-focus) !important;
+    background-color: var(--qr-color-accent) !important;
+}
+
+.qr-theme .qr-finance-gateways .addfunds-payment:focus-within {
+    outline: 2px solid var(--qr-color-focus);
+    outline-offset: 2px;
+}
+
+.qr-theme .qr-finance-table .qr-status.badge-secondary {
+    background-color: var(--qr-color-surface-muted);
+    color: var(--qr-color-text);
+}
+
+.qr-theme[data-theme="dark"] .qr-finance-table thead.bg-light {
+    border-color: var(--qr-color-border) !important;
+    background-color: var(--qr-color-surface-muted) !important;
+}
+
+.qr-finance-table :is(.bx-caret-up, .bx-caret-down) {
+    color: var(--qr-color-muted, #526176) !important;
+}
+
+.qr-finance-table :is([aria-sort="ascending"] .bx-caret-up, [aria-sort="descending"] .bx-caret-down) {
+    border-radius: 2px;
+    background-color: var(--qr-color-accent, #eaf0ff);
+    color: var(--qr-color-link, #245bd8) !important;
+}
+
+.qr-theme .qr-finance-table .nav-tabs .nav-link.active {
+    border-color: var(--qr-color-control-border) !important;
+    background-color: var(--qr-color-surface-muted);
+    color: var(--qr-color-link) !important;
+}
