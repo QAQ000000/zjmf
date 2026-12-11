@@ -1965,12 +1965,14 @@ class ViewClientsController extends ViewBaseController
 	}
 	public function contractHost(\think\Request $request)
 	{
+		if (!configuration("contract_open")) {
+			return redirect("/clientarea");
+		}
 		$param = $request->param();
 		$page = !empty($param["page"]) ? intval($param["page"]) : 1;
 		$limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
 		$data = [];
-		$contract = Controller("Contract");
-		$res = $contract->host($request);
+		$res = Controller("Contract")->host($request);
 		$contract_host = ($res["data"] ?? []) ?: [];
 		$ClientsModel = new \app\home\model\ClientsModel();
 		$client_data = $ClientsModel->getClientByField("id", $request->uid, "companyname,address1,phonenumber,email");
@@ -1983,6 +1985,9 @@ class ViewClientsController extends ViewBaseController
 	}
 	public function contract(\think\Request $request)
 	{
+		if (!configuration("contract_open")) {
+			return redirect("/clientarea");
+		}
 		$contract = Controller("Contract");
 		$this->page_data_register($request);
 		$data = $contract->contractList();
@@ -1999,18 +2004,13 @@ class ViewClientsController extends ViewBaseController
 		$data["data"]["address_client_data"] = $address_client_data["data"] ?? [];
 		return $this->view("/contract", $data);
 	}
-	private function page_data_register(\think\Request $request)
+	private function page_data_register(\think\Request $request): void
 	{
 		$param = $request->param();
-		$page = !empty($param["page"]) ? intval($param["page"]) : 1;
-		$limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
-		$order = !empty($param["order"]) ? trim($param["order"]) : "a.create_time";
-		$sort = !empty($param["sort"]) ? trim($param["sort"]) : "desc";
-		$request->page = $page;
-		$request->limit = $limit;
-		$request->order = $order;
-		$request->sort = $sort;
-		return true;
+		$request->page = !empty($param["page"]) ? intval($param["page"]) : 1;
+		$request->limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
+		$request->order = !empty($param["order"]) ? trim($param["order"]) : "a.create_time";
+		$request->sort = !empty($param["sort"]) ? trim($param["sort"]) : "desc";
 	}
 	private function page_data_rendering(\think\Request $request, $data, $count)
 	{

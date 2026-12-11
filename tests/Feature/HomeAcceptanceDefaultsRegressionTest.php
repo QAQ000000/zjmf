@@ -278,6 +278,16 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         $this->assertDatabaseCount('affiliates_user_setting', 0);
     }
 
+    public function test_disabled_contract_pages_redirect_before_loading_contract_data(): void
+    {
+        updateConfiguration('contract_open', '0');
+        $headers = $this->authorization();
+        foreach (['/contract', '/contracthost'] as $url) {
+            $this->get($url)->assertRedirect('/login');
+            $this->get($url, $headers)->assertRedirect('/clientarea');
+        }
+    }
+
     public function test_activated_affiliate_without_individual_settings_uses_global_commission_settings(): void
     {
         DB::table('affiliates')->insert(['id' => 11, 'uid' => 7, 'balance' => '20.00', 'url_identy' => 'fixture-affiliate']);
