@@ -222,14 +222,17 @@ class RegisterController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => lang("未开启手机登录注册功能，不能发送验证码")]);
 		}
 		if ($this->request->isPost()) {
-			$validate = new \think\Validate(["phone" => "require|length:4,11", "code" => "require", "password" => "require|min:6|max:255", "qq" => "max:20", "username" => "max:20", "companyname" => "max:50", "address1" => "max:100"]);
-			$validate->message(["phone.require" => "手机号不能为空", "phone.length" => "手机长度为4-11位", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码传输内容过长", "code.require" => "验证码必填", "qq.max" => "qq不超过20个字符", "username.max" => "用户名不超过20个字符", "companyname.max" => "公司名不超过20个字符", "address1.max" => "地址不超过20个字符"]);
+			$validate = new \think\Validate(["phone" => "require|string|length:4,11", "phone_code" => "string", "code" => "require|string", "password" => "require|string|min:6|max:255|confirm:checkPassword", "qq" => "max:20", "username" => "max:20", "companyname" => "max:50", "address1" => "max:100"]);
+			$validate->message(["phone.require" => "手机号不能为空", "phone.length" => "手机长度为4-11位", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码传输内容过长", "password.confirm" => "两次密码不一致", "code.require" => "验证码必填", "qq.max" => "qq不超过20个字符", "username.max" => "用户名不超过20个字符", "companyname.max" => "公司名不超过20个字符", "address1.max" => "地址不超过20个字符"]);
 			$data = $this->request->param();
-			if (isset($data["repassword"])) {
-				$data["checkPassword"] = $data["repassword"];
+			$data["checkPassword"] = $data["repassword"] ?? $data["checkPassword"] ?? null;
+			foreach (["phone", "phone_code", "code"] as $field) {
+				if (is_int($data[$field] ?? null)) {
+					$data[$field] = (string) $data[$field];
+				}
 			}
-			if ($data["password"] != $data["checkPassword"]) {
-				return json(["status" => 400, "msg" => "两次密码不一致"]);
+			if (!$validate->check($data)) {
+				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
 			$login_register = configuration("login_register_custom_require") ? json_decode(configuration("login_register_custom_require"), true) : [];
 			if (!empty($login_register[0])) {
@@ -240,9 +243,6 @@ class RegisterController extends \cmf\controller\HomeBaseController
 					}
 				}
 			}
-			if (!$validate->check($data)) {
-				return json(["status" => 400, "msg" => $validate->getError()]);
-			}
 			if (isset($data["fields"]) && is_array($data["fields"]) && !empty($data["fields"])) {
 				$fields = $data["fields"];
 				foreach ($fields as $k => $v) {
@@ -252,7 +252,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 					}
 				}
 			}
-			$phone_code = trim($data["phone_code"]);
+			$phone_code = trim($data["phone_code"] ?? "");
 			$mobile = trim($data["phone"]);
 			if ($this->checkRegister($mobile, $phone_code)) {
 				return json(["status" => 400, "msg" => lang("账号已存在，请前往登录")]);
@@ -320,19 +320,22 @@ class RegisterController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => lang("未开启邮箱登录注册功能，不能发送验证码")]);
 		}
 		if ($this->request->isPost()) {
-			$validate = new \think\Validate(["email" => "require", "password" => "require|min:6|max:255", "qq" => "max:20", "username" => "max:20", "companyname" => "max:50", "address1" => "max:100"]);
-			$validate->message(["email.require" => "邮箱不能为空", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码传输内容过长", "code.require" => "验证码必填", "qq.max" => "qq不超过20个字符", "username.max" => "用户名不超过20个字符", "companyname.max" => "公司名不超过20个字符", "address1.max" => "地址不超过20个字符"]);
+			$requireCode = (bool) configuration("allow_email_register_code");
+			$rules = ["email" => "require|string", "password" => "require|string|min:6|max:255|confirm:checkPassword", "qq" => "max:20", "username" => "max:20", "companyname" => "max:50", "address1" => "max:100"];
+			if ($requireCode) {
+				$rules["code"] = "require|string";
+			}
+			$validate = new \think\Validate($rules);
+			$validate->message(["email.require" => "邮箱不能为空", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码传输内容过长", "password.confirm" => "两次密码不一致", "code.require" => "验证码必填", "qq.max" => "qq不超过20个字符", "username.max" => "用户名不超过20个字符", "companyname.max" => "公司名不超过20个字符", "address1.max" => "地址不超过20个字符"]);
 			$data = $this->request->param();
 			// Without an email code the registration submit is the captcha gate.
-			if (!configuration("allow_email_register_code")
+			if (!$requireCode
 				&& !app(CaptchaManager::class)->verifyIfRequired("allow_register_email_captcha")) {
 				return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 			}
-			if (isset($data["repassword"])) {
-				$data["checkPassword"] = $data["repassword"];
-			}
-			if ($data["password"] != $data["checkPassword"]) {
-				return json(["status" => 400, "msg" => "两次密码不一致"]);
+			$data["checkPassword"] = $data["repassword"] ?? $data["checkPassword"] ?? null;
+			if (is_int($data["code"] ?? null)) {
+				$data["code"] = (string) $data["code"];
 			}
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
@@ -357,7 +360,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 			}
 			$clientsModel = new \app\home\model\ClientsModel();
 			$user["password"] = trim($data["password"]);
-			$user["email"] = $email = is_string($data["email"]) ? trim($data["email"]) : "";
+			$user["email"] = $email = trim($data["email"]);
 			$user["qq"] = $data["qq"] ?? "";
 			$user["username"] = $data["username"] ?? "";
 			$user["companyname"] = $data["companyname"] ?? "";
@@ -376,7 +379,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 				if (!app(RegistrationEmailAllowlist::class)->allows($email)) {
 					return json(["status" => 400, "msg" => "该邮箱域名不允许注册"]);
 				}
-				if (configuration("allow_email_register_code")) {
+				if ($requireCode) {
 					$code = tp_cache("registeremail" . $email);
 					if (empty($code)) {
 						return json(["status" => 400, "msg" => "验证码已过期"]);

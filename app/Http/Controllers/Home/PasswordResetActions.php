@@ -182,18 +182,13 @@ trait PasswordResetActions
 			return json(["status" => 400, "msg" => lang("未开启手机登录注册功能，不能发送验证码")]);
 		}
 		if ($this->request->isPost()) {
-			$validate = new \think\Validate(["phone" => "require|length:4,11", "code" => "require", "password" => "require|min:6|max:32"]);
-			$validate->message(["phone.require" => "手机号不能为空", "phone.length" => "手机长度为4-11位", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多32位", "code.require" => "验证码必填"]);
 			$data = $this->request->param();
-			$data["checkPassword"] = isset($data["checkPassword"]) ? $data["checkPassword"] : $data["password"];
-			if ($data["password"] != $data["checkPassword"]) {
-				return json(["status" => 400, "msg" => "两次密码不一致"]);
-			}
-			if (!$validate->check($data)) {
-				return json(["status" => 400, "msg" => $validate->getError()]);
+			$error = $this->resetInputError($data, byPhone: true);
+			if ($error !== null) {
+				return json(["status" => 400, "msg" => $error]);
 			}
 			$phone_code = ltrim(trim((string) ($data["phone_code"] ?? "86")), "+") ?: "86";
-			$mobile = trim($data["phone"]);
+			$mobile = trim((string) $data["phone"]);
 			if (!$this->checkRegister($mobile, $phone_code)) {
 				return json(["status" => 400, "msg" => lang("账号未注册，请先注册")]);
 			}
@@ -236,15 +231,10 @@ trait PasswordResetActions
 			return json(["status" => 400, "msg" => lang("未开启邮箱登录注册功能，不能发送验证码")]);
 		}
 		if ($this->request->isPost()) {
-			$validate = new \think\Validate(["email" => "require", "code" => "require", "password" => "require|min:6|max:32"]);
-			$validate->message(["email.require" => "邮箱不能为空", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多32位", "code.require" => "验证码必填"]);
 			$data = $this->request->param();
-			$data["checkPassword"] = isset($data["checkPassword"]) ? $data["checkPassword"] : $data["password"];
-			if ($data["password"] != $data["checkPassword"]) {
-				return json(["status" => 400, "msg" => "两次密码不一致"]);
-			}
-			if (!$validate->check($data)) {
-				return json(["status" => 400, "msg" => $validate->getError()]);
+			$error = $this->resetInputError($data, byPhone: false);
+			if ($error !== null) {
+				return json(["status" => 400, "msg" => $error]);
 			}
 			$clientsModel = new \app\home\model\ClientsModel();
 			$user["password"] = trim($data["password"]);
@@ -262,6 +252,35 @@ trait PasswordResetActions
 		}
 		return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 	}
+
+    private function resetInputError(array $data, bool $byPhone): ?string
+    {
+        $textOrInteger = $byPhone ? ['phone', 'phone_code', 'code'] : ['code'];
+        foreach ($textOrInteger as $field) {
+            if (is_int($data[$field] ?? null)) {
+                $data[$field] = (string) $data[$field];
+            }
+        }
+
+        $accountRules = $byPhone
+            ? ['phone' => 'require|string|length:4,11', 'phone_code' => 'string']
+            : ['email' => 'require|string'];
+        $validate = new \think\Validate($accountRules + [
+            'code' => 'require|string', 'password' => 'require|string|min:6|max:32', 'checkPassword' => 'string',
+        ], [
+            'phone.require' => '手机号不能为空', 'phone.string' => '请输入正确的手机号',
+            'phone.min' => '手机长度为4-11位', 'phone.max' => '手机长度为4-11位', 'phone_code.string' => '区号格式错误',
+            'email.require' => '邮箱不能为空', 'email.string' => '请输入正确的邮箱',
+            'code.require' => '验证码必填', 'code.string' => '验证码格式错误',
+            'password.require' => '密码必填', 'password.string' => '密码格式错误',
+            'password.min' => '密码至少6位', 'password.max' => '密码最多32位', 'checkPassword.string' => '两次密码不一致',
+        ]);
+        if (!$validate->check($data)) {
+            return $validate->getError();
+        }
+
+        return $data['password'] === ($data['checkPassword'] ?? $data['password']) ? null : '两次密码不一致';
+    }
 
     private function consumeResetCode(string $key, mixed $provided, int $clientId, \Closure $reset)
     {

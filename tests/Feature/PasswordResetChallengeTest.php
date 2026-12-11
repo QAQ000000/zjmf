@@ -338,6 +338,48 @@ final class PasswordResetChallengeTest extends TestCase
         $this->assertPassword(self::OLD);
     }
 
+    public static function homeResetAccounts(): array
+    {
+        return [
+            'email' => ['home-email', 'email', self::EMAIL, [], '邮箱不能为空', '请输入正确的邮箱'],
+            'phone' => ['home-phone', 'phone', (int) self::PHONE, ['phone_code' => 86], '手机号不能为空', '请输入正确的手机号'],
+        ];
+    }
+
+    #[DataProvider('homeResetAccounts')]
+    public function test_home_reset_validates_required_fields_and_shapes_before_consuming_the_challenge(
+        string $flow, string $field, int|string $account, array $extras, string $requiredMessage, string $formatMessage,
+    ): void {
+        $path = '/reset_'.$field;
+        $code = 123456;
+        $valid = [$field => $account, 'code' => $code, 'password' => self::NEW] + $extras;
+        $key = $this->key($flow);
+        $this->assertTrue(app(PasswordResetChallenges::class)->issue($key, $code, 7));
+
+        $cases = [
+            [array_diff_key($valid, [$field => null]), $requiredMessage],
+            [array_diff_key($valid, ['code' => null]), '验证码必填'],
+            [array_diff_key($valid, ['password' => null]), '密码必填'],
+            [array_replace($valid, [$field => ['invalid']]), $formatMessage],
+            [array_replace($valid, ['code' => [$code]]), '验证码格式错误'],
+            [array_replace($valid, ['password' => [self::NEW]]), '密码格式错误'],
+            [$valid + ['checkPassword' => [self::NEW]], '两次密码不一致'],
+            [array_replace($valid, ['password' => '0123456', 'checkPassword' => '123456']), '两次密码不一致'],
+        ];
+        if ($field === 'phone') {
+            $cases[] = [array_replace($valid, ['phone_code' => ['86']]), '区号格式错误'];
+        }
+        foreach ($cases as [$payload, $message]) {
+            $this->postJson($path, $payload)->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', $message);
+        }
+        $this->assertSame($code, Cache::get($key));
+        $this->assertPassword(self::OLD);
+
+        $this->postJson($path, $valid + ['checkPassword' => null])->assertOk()->assertJsonPath('status', 200);
+        $this->assertPassword(self::NEW);
+        $this->assertFalse(Cache::has($key));
+    }
+
     private function worker(string $directory, string $key, mixed $provided, bool $hold = false): array
     {
         $input = new InputStream();

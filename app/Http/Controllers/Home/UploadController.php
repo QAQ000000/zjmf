@@ -27,8 +27,11 @@ class UploadController extends \cmf\controller\HomeBaseController
 		if (!$this->mayUpload()) {
 			return jsons(["status" => 405, "msg" => "请登陆后再试"]);
 		}
-		$validate = ["size" => 2097152, "ext" => "jpg,jpeg,png,gif"];
 		$file = request()->file("image");
+		if (!$file instanceof UploadedFile) {
+			return jsons(["status" => 400, "msg" => "参数错误"]);
+		}
+		$validate = ["size" => 2097152, "ext" => "jpg,jpeg,png,gif"];
 		$info = $file->validate($validate)->rule(function () {
 			return mt_rand(1000, 9999) . "_" . md5(microtime(true));
 		})->move(config("attachment"));

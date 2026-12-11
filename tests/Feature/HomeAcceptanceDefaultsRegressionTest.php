@@ -103,17 +103,19 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
     {
         return [
             'email without email code' => ['email', false],
-            'email with email code' => ['email', true],
+            'email with email code and legacy confirmation' => ['email', true, null, 'repassword'],
             'email allowed subdomain' => ['email', false, 'registration@MAIL.Example.COM'],
             'phone with code' => ['phone', true],
         ];
     }
 
     #[DataProvider('registrationModes')]
-    public function test_registration_without_a_sale_selection_creates_the_client_and_a_valid_login_token(string $mode, bool $code, ?string $allowedEmail = null): void
+    public function test_registration_without_a_sale_selection_creates_the_client_and_a_valid_login_token(
+        string $mode, bool $code, ?string $allowedEmail = null, string $confirmation = 'checkPassword'
+    ): void
     {
         updateConfiguration('allow_email_register_code', $code ? '1' : '0');
-        $payload = ['password' => 'FixturePassword!23', 'checkPassword' => 'FixturePassword!23',
+        $payload = ['password' => 'FixturePassword!23', $confirmation => 'FixturePassword!23',
             'password_transport' => 'plain', 'username' => 'New test client'];
         if ($mode === 'email') {
             if ($allowedEmail !== null) {
@@ -140,6 +142,39 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         if ($mode === 'email') {
             Bus::assertDispatched(SendMailJob::class);
         }
+    }
+
+    public function test_registration_rejects_missing_or_invalid_fields_before_registration(): void
+    {
+        updateConfiguration('allow_email_register_code', '1');
+        $this->app->instance(ViewClientsController::class, new class extends ViewClientsController {
+            public function __construct() {}
+            public function view($template, $data = [], $config = []) { return ['error' => $data['ErrorMsg']]; }
+        });
+        $password = 'FixturePassword!23';
+        $email = ['email' => 'registration@example.test', 'password' => $password, 'code' => '123456'];
+        $phone = ['phone' => '13800000009', 'password' => $password, 'code' => 123456];
+
+        $this->post('/register', $email)->assertOk()->assertJsonPath('error', '两次密码不一致');
+        $this->postJson('/register_email', $email)->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', '两次密码不一致');
+        $this->postJson('/register_email', ['email' => $email['email']])->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', '密码必填');
+        $this->postJson('/register_email', ['checkPassword' => $password] + array_diff_key($email, ['code' => true]))
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '验证码必填');
+        $this->postJson('/register_phone', $phone)->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', '两次密码不一致');
+
+        foreach ([
+            ['/register_email', ['code' => ['123456'], 'checkPassword' => $password] + $email],
+            ['/register_phone', ['phone_code' => ['86'], 'repassword' => $password] + $phone],
+            ['/register_phone', ['password' => [$password], 'checkPassword' => [$password]] + $phone],
+        ] as [$route, $payload]) {
+            $this->postJson($route, $payload)->assertOk()->assertJsonPath('status', 400);
+        }
+
+        $this->assertDatabaseCount('clients', 1);
+        Bus::assertNotDispatched(SendMailJob::class);
     }
 
     public function test_email_registration_rechecks_the_allowlist_even_with_an_issued_code(): void

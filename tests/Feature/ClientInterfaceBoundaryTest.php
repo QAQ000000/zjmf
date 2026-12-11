@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Logic\Shop;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
@@ -64,6 +65,19 @@ class ClientInterfaceBoundaryTest extends TestCase
             $this->postJson($route, [], ['Authorization' => 'JWT '.$token])->assertOk()->assertJsonPath('status', 400);
             $this->withSession(['ADMIN_ID' => 1])->postJson($route)->assertOk()->assertJsonPath('status', 400);
         }
+    }
+
+    public function test_rich_text_upload_requires_one_image_file(): void
+    {
+        $token = createJwt(['id' => 7, 'username' => 'Interface client']);
+        $this->withHeader('Authorization', 'JWT '.$token);
+
+        $this->postJson('/uploads')->assertOk()->assertJsonPath('status', 400);
+        $this->postJson('/uploads', ['image' => 'not a file'])->assertOk()->assertJsonPath('status', 400);
+        $this->post('/uploads', ['image' => [UploadedFile::fake()->create('photo.png', 1)]])
+            ->assertOk()->assertJsonPath('status', 400);
+        $this->post('/uploads', ['image' => UploadedFile::fake()->create('note.txt', 1)])
+            ->assertOk()->assertJsonPath('status', 406);
     }
 
     public static function invalidAdminUploadSessions(): iterable
