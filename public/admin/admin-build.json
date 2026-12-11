@@ -1,6 +1,6 @@
 {
   "baseline": "2012eacff48761c8a702f2ada13a3c1bd76e5d4a",
-  "entrySha256": "c8d97e93e17902ad2f60e4c302aa43dc081f10ab6c40f4f5c390c05dc2da133a",
+  "entrySha256": "0b7e2769f3a59afec23832fede04879c44d1767be561af73745d7b44d08bbb08",
   "assets": {
     "css/About~f71cff67.afd188db.css": "afd188db881bfe6fbca73760338d22b204ce68bcbbbad49b0fac094a863607ea",
     "css/AddCustomFields~f71cff67.d6dc8968.css": "d6dc8968d2545e8803386409dfdcd849129295dc695a8106f4a29fabb936cddd",
@@ -224,9 +224,9 @@
     "js/AddCustomFields~f71cff67.8cfbe410.js": "8cfbe410d2645efebdd8c7ec04c30eaa3f84fff8fcc88c178343fad476134cfc",
     "js/AddCustomTemplateFields~f71cff67.44389bb6.js": "44389bb663e936dd8cd23095768b7eebd6947dfab420f0325583e1ef697a1ce2",
     "js/AddGroup~31ecd969.23be0a41.js": "23be0a410b898dbbc6819f059008618e926796ea5db440eddde5edb6d97a645c",
-    "js/AddHelp~31ecd969.36e732a2.js": "36e732a2fcfbd7ed6e3cae845092e39d129b06f5a7779f45780b3cdb438f3bd3",
+    "js/AddHelp~31ecd969.25c43178.js": "25c43178bf61b033a9fa457526654917797fd79f9511dab6485f8e2d84e708f3",
     "js/AddInterface~31ecd969.1badcfc0.js": "1badcfc088280a4d5fbc111783e8c870f4587c52ad1277d6f1bc51b4bce7e2a1",
-    "js/AddNews~31ecd969.9ceb79b4.js": "9ceb79b45fbf1c5250a0dd20fe030ca173a7a16b5e14e0bfd7ba58e8ee8d6c5c",
+    "js/AddNews~31ecd969.50ba8515.js": "50ba85158992f708635dbdec82db5e45e165713831cb0433e367e61fe5932642",
     "js/AddOrEditResource~31ecd969.5db5be12.js": "5db5be127fadf6c4787c496826fc24e99036a395be9c35f8f1939258c41ec7c8",
     "js/AddOrder~31ecd969.a202cdec.js": "a202cdecf40ff08a883acae446d5c2d86e43665ca2bcd66485e38d46aedd3755",
     "js/AddProductGroup~f71cff67.0bc06e1f.js": "0bc06e1f7f4d2f3743a76a38534a0d19eaf29b8d75a7b97188196a22bbf4ab87",
@@ -390,7 +390,7 @@
     "js/ZjmfApi~31ecd969.80e66a81.js": "80e66a81470953a44dd4212c3f1c44fa1005f1a169307bbc27ae0110940b0abe",
     "js/addSupplier~f71cff67.ecd79f90.js": "ecd79f9091b29f5b2f3a45095b1782c7ad37aa48af01d0957b22d27ae4ed1663",
     "js/app~40302777.2c46df08.js": "ea5a5800f91152e4dbb2e2bc9ad3f35dfec5ce07cb8e2241b2180e645ac27518",
-    "js/app~5a11b65b.f899adee.js": "f899adeea459d4cf66fd73f9a4b93eb3bc966fcc4ef99693e6a7686490e167aa",
+    "js/app~5a11b65b.68a880da.js": "68a880da701e7e733a5a3c0278bfb98c9d4e1d7358604595a70a643bca2b3c83",
     "js/app~d0ae3f07.cb65c843.js": "cb65c843f342d5a0a8b079be4fee4aba2c47878b3ae781e9f3126eca3925410d",
     "js/assistApply~f71cff67.92b63dab.js": "92b63dabaa0da8f6e8684d84b277fa36064f7d9f3f7c5d8424105b237585bec5",
     "js/assistDetail~f71cff67.50626f61.js": "50626f616e6250ec5e8aed94f29e30c1559abd6a827a7c24a7dcb9ce3d91e4d4",
@@ -1112,9 +1112,9 @@
     "js/AddCustomFields~f71cff67.5c5ebf62.js": "js/AddCustomFields~f71cff67.8cfbe410.js",
     "js/AddCustomTemplateFields~f71cff67.def287f0.js": "js/AddCustomTemplateFields~f71cff67.44389bb6.js",
     "js/AddGroup~31ecd969.0b17c823.js": "js/AddGroup~31ecd969.23be0a41.js",
-    "js/AddHelp~31ecd969.b63f4356.js": "js/AddHelp~31ecd969.36e732a2.js",
+    "js/AddHelp~31ecd969.b63f4356.js": "js/AddHelp~31ecd969.25c43178.js",
     "js/AddInterface~31ecd969.e3e29fab.js": "js/AddInterface~31ecd969.1badcfc0.js",
-    "js/AddNews~31ecd969.a589d8fd.js": "js/AddNews~31ecd969.9ceb79b4.js",
+    "js/AddNews~31ecd969.a589d8fd.js": "js/AddNews~31ecd969.50ba8515.js",
     "js/AddOrEditResource~31ecd969.d26abf77.js": "js/AddOrEditResource~31ecd969.5db5be12.js",
     "js/AddOrder~31ecd969.a4d2b92c.js": "js/AddOrder~31ecd969.a202cdec.js",
     "js/AddProductGroup~f71cff67.6cedca3a.js": "js/AddProductGroup~f71cff67.0bc06e1f.js",
@@ -1308,7 +1308,7 @@
     "js/statisticstaskQueue~31ecd969.a015e876.js": "js/statisticstaskQueue~31ecd969.9f09746a.js",
     "js/taskQueue~31ecd969.cd10ea73.js": "js/taskQueue~31ecd969.838d723c.js",
     "js/vendors~index~5d5f8003.0edd28d4.js": "js/vendors~index~5d5f8003.7bc3af2e.js",
-    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.f899adee.js"
+    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.68a880da.js"
   },
   "restoredModules": [
     "4c5e",
