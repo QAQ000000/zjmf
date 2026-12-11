@@ -12,6 +12,7 @@
         "guzzlehttp/guzzle": "^7.9",
         "laravel/framework": "^13.0",
         "laravel/tinker": "^3.0",
+        "league/html-to-markdown": "^5.1",
         "mcp/sdk": "0.10.0",
         "phpmailer/phpmailer": "^7.4",
         "symfony/psr-http-message-bridge": "^8.0",

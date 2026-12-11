@@ -4,6 +4,7 @@ namespace App\Services\Database;
 
 use App\Services\AgentIntegration\IntegrationSchema;
 use App\Services\AgentIntegration\ManagementSchema;
+use App\Services\Content\ArticleSeoSchema;
 use App\Services\Permissions\RuleNormalization;
 use App\Services\Settings\ConfigurationNormalization;
 use App\Services\System\RuntimeStatusMenu;
@@ -18,7 +19,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'agent-management-20261211';
+    public const VERSION = 'article-seo-20261211';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
@@ -70,6 +71,7 @@ final class BusinessDatabaseUpgrade
                 $run('runtime_status_menu', app(RuntimeStatusMenu::class)->ensure(...));
                 $run('agent_integration', app(IntegrationSchema::class)->ensure(...));
                 $run('agent_management', app(ManagementSchema::class)->ensure(...));
+                $run('article_seo', app(ArticleSeoSchema::class)->ensure(...));
                 $permissions = $run('permissions_data', static function (): array {
                     $normalization = app(RuleNormalization::class);
                     return $normalization->apply($normalization->preview()['fingerprint']);

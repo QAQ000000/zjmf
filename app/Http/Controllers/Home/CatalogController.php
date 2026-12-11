@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Catalog\PublicCatalogue;
 use App\Services\Catalog\PublicContent;
 use App\Services\Catalog\PublicSite;
+use App\Services\Content\ArticleDiscovery;
 use App\Services\Theme\ThemeOutput;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -13,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class CatalogController extends Controller
 {
     public function __construct(private readonly PublicCatalogue $catalogue, private readonly PublicContent $content,
-        private readonly PublicSite $site) {}
+        private readonly PublicSite $site, private readonly ArticleDiscovery $articles) {}
 
     public function index(Request $request): Response
     {
@@ -68,15 +69,23 @@ final class CatalogController extends Controller
     public function llms(): Response
     {
         $this->maintenance();
-        return response($this->content->index($this->catalogue->groups(1), $this->site),
-            200, $this->headers('text/plain; charset=UTF-8'));
+        $index = $this->content->index($this->catalogue->groups(1), $this->site).$this->articles->llmsLink();
+        return response($index, 200, $this->headers('text/plain; charset=UTF-8'));
+    }
+
+    public function articleIndex(Request $request): Response
+    {
+        $this->maintenance();
+        $markdown = $this->articles->markdown($this->page($request));
+        abort_if($markdown === null, 404);
+        return response($markdown, 200, $this->headers('text/markdown; charset=UTF-8') + ['X-Robots-Tag' => 'noindex, follow']);
     }
 
     public function sitemap(): Response
     {
         $this->maintenance();
         $items = [];
-        foreach ($this->catalogue->sitemapCounts() as $type => $count) {
+        foreach ($this->catalogue->sitemapCounts() + $this->articles->sitemapCounts() as $type => $count) {
             for ($page = 1; $page <= (int) ceil($count / PublicCatalogue::SITEMAP_SIZE); $page++) {
                 $items[] = ['url' => $this->site->url("/catalog/sitemap/$type-$page.xml")];
             }
@@ -87,8 +96,11 @@ final class CatalogController extends Controller
     public function sitemapPage(string $type, int $page): Response
     {
         $this->maintenance();
-        $items = $type === 'catalog' && $page === 1 ? [['url' => $this->site->url('/catalog')]]
-            : ($type === 'catalog' ? [] : $this->catalogue->sitemap($type, $page));
+        $items = match ($type) {
+            'catalog' => $page === 1 ? [['url' => $this->site->url('/catalog')]] : [],
+            'groups', 'products' => $this->catalogue->sitemap($type, $page),
+            default => $this->articles->sitemap($type, $page),
+        };
         abort_if(!$items, 404);
         return response()->view('catalog.sitemap', compact('items'), 200, $this->headers('application/xml; charset=UTF-8'));
     }

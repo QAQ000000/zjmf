@@ -120,6 +120,28 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertSame('already_current', $this->apply()['status']);
     }
 
+    public function test_previous_upgrade_adds_seo_fields_without_changing_existing_articles(): void
+    {
+        $this->apply();
+        DB::table('database_upgrade_history')->update(['version' => 'agent-management-20261211']);
+        $this->createProductEditTables(['news_menu', 'news']);
+        Schema::table('news', static fn (Blueprint $table) => $table->primary('relid'));
+        Schema::table('news_menu', static fn (Blueprint $table) => $table->string('keywords', 255)
+            ->charset('utf8')->collation('utf8_general_ci')->nullable()->default("site's keywords")->comment('关键词')->change());
+        $beforeKeywords = collect(Schema::getColumns('news_menu'))->firstWhere('name', 'keywords');
+        DB::table('news_menu')->insert(['id' => 99, 'title' => 'Existing article', 'keywords' => 'existing keywords']);
+        DB::table('news')->insert(['relid' => 99, 'content' => 'Existing body']);
+        $before = DB::table('news_menu')->sole();
+
+        $this->assertFalse(app(BusinessDatabaseUpgrade::class)->preview()['completed']);
+        $this->assertSame('completed', $this->apply()['status']);
+        $this->assertDatabaseHas('news_menu', (array) $before + ['seo_title' => '', 'seo_description' => '']);
+        $this->assertSame('Existing body', DB::table('news')->where('relid', 99)->value('content'));
+        $this->assertSame(array_replace($beforeKeywords, ['collation' => 'utf8mb4_general_ci']),
+            collect(Schema::getColumns('news_menu'))->firstWhere('name', 'keywords'));
+        $this->assertSame('already_current', $this->apply()['status']);
+    }
+
     public function test_apply_preserves_the_current_database_business_rows_external_tables_and_ids_without_migrations(): void
     {
         $database = DB::connection()->getDatabaseName();

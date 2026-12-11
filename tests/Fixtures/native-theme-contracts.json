@@ -1384,7 +1384,7 @@
   },
   "WebBladeThemeTest": {
     "test_shipped_pages_render_via_real_routes_without_public_html/helparticle/1": {
-      "markup": "1ac8f1c8f4d2236ace4c271d292b9039973c267b12a7e9abb2432931e261fbd6",
+      "markup": "93ee90c837ed955c1f696e8aec6457e79cec3f462c521ef7010b76b53276550a",
       "scripts": [
         "63f45c857a117f790cf80c9d85632bc560bb8ab25e080449a272a86f3734891d",
         "c0c67a7977b409b4c274d020daf1163827a1ee540f62c97c9ab77a45b1cd3ed7",
@@ -1396,7 +1396,7 @@
       ]
     },
     "test_shipped_pages_render_via_real_routes_without_public_html/helpcontent/1": {
-      "markup": "888b73e83a4239a1307bc11e464d8da70ba31dfb7671405e31ca688637bf476e",
+      "markup": "01105eb95793b8218bd6628af7f26c8578cb88eb281bee9a72811a849698c66b",
       "scripts": [
         "63f45c857a117f790cf80c9d85632bc560bb8ab25e080449a272a86f3734891d",
         "c0c67a7977b409b4c274d020daf1163827a1ee540f62c97c9ab77a45b1cd3ed7",
@@ -1497,7 +1497,7 @@
       ]
     },
     "test_shipped_pages_render_via_real_routes_without_public_html/newscontent/1": {
-      "markup": "6d61a5e90f8ea7728507530e17d8b21a3686899a12f35968e310726dc11dbd39",
+      "markup": "598fcf0bf2be9233354b6217281db186de4a5e89d3857bd4cb089d20935b537a",
       "scripts": [
         "63f45c857a117f790cf80c9d85632bc560bb8ab25e080449a272a86f3734891d",
         "c0c67a7977b409b4c274d020daf1163827a1ee540f62c97c9ab77a45b1cd3ed7",
@@ -1557,7 +1557,7 @@
       "styles": []
     },
     "test_shipped_pages_render_via_real_routes_without_public_html/newsarticle/1": {
-      "markup": "fec19afba24baa1b55b913e1c2048bbcbcd20bf3e290f362f86f2fcf73f8e210",
+      "markup": "c51bf03988346a67ccc432057395d93598e3bacb96696733e668c65579d731e1",
       "scripts": [
         "63f45c857a117f790cf80c9d85632bc560bb8ab25e080449a272a86f3734891d",
         "c0c67a7977b409b4c274d020daf1163827a1ee540f62c97c9ab77a45b1cd3ed7",

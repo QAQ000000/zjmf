@@ -1,4 +1,4 @@
-@include('webTheme::common.header', ['title' => data_get(get_defined_vars(), 'helpContent.title', ''), 'keywords' => data_get(get_defined_vars(), 'helpContent.keywords', ''), 'description' => data_get(get_defined_vars(), 'helpContent.description', '')])
+@include('webTheme::common.header', \App\Services\Content\ArticleDocuments::metadata($helpContent ?? [], 2))
 @tagdata('helpCate,helpContent')
     <!-- Home Start -->
     <section class="bg-half-170 d-table w-100 bg-light" style="background: url('@themeAsset('images/bg/page.png')') top center;"

@@ -25,6 +25,15 @@
       <el-form-item :label="$lang.describe" prop="">
         <el-input :style='{   width: "300px" }' size="small" :placeholder="$lang.enter_news_describe" clearable="" v-model="formData.description"></el-input>
       </el-form-item>
+      <el-form-item label="SEO 标题" prop="seo_title">
+        <el-input v-model="formData.seo_title" size="small" maxlength="255" clearable style="max-width: 300px" />
+      </el-form-item>
+      <el-form-item label="SEO 描述" prop="seo_description">
+        <el-input v-model="formData.seo_description" size="small" type="textarea" :rows="3" maxlength="255" style="max-width: 300px" />
+      </el-form-item>
+      <el-form-item label="SEO 关键词" prop="keywords">
+        <el-input v-model="formData.keywords" size="small" maxlength="255" clearable style="max-width: 300px" />
+      </el-form-item>
       <el-form-item :label="$lang.contents_article" prop="push_time">
         <el-row :gutter="0">
           <el-col style="padding: 0" :span="24">
@@ -68,7 +77,10 @@ export default function (e, t, r) {
             push_time: Date.parse(new Date()),
             content: "",
             label: "",
-            description: ""
+            description: "",
+            seo_title: "",
+            seo_description: "",
+            keywords: ""
           },
           rules: {
             title: [{
@@ -190,7 +202,24 @@ export default function (e, t, r) {
                   }
                   return t.next = 3, Object(o["f"])(e.id);
                 case 3:
-                  r = t.sent, a = r.data, 200 !== a.status ? e.$message.error(a.msg) : (e.formData.title = a.data.title, e.formData.parent_id = a.data.parent_id, e.formData.push_time = 1e3 * a.data.push_time, e.formData.content = e.$safeEditorHtml(a.data.content), e.formData.hidden = a.data.hidden, e.formData.label = a.data.label, e.formData.description = a.data.description);
+                  r = t.sent;
+                  a = r.data;
+                  if (a.status !== 200) {
+                    e.$message.error(a.msg);
+                  } else {
+                    Object.assign(e.formData, {
+                      title: a.data.title,
+                      parent_id: a.data.parent_id,
+                      push_time: 1e3 * a.data.push_time,
+                      content: e.$safeEditorHtml(a.data.content),
+                      hidden: a.data.hidden,
+                      label: a.data.label,
+                      description: a.data.description,
+                      seo_title: a.data.seo_title || "",
+                      seo_description: a.data.seo_description || "",
+                      keywords: a.data.keywords || ""
+                    });
+                  }
                 case 6:
                 case "end":
                   return t.stop();

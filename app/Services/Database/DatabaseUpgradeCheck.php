@@ -4,6 +4,7 @@ namespace App\Services\Database;
 
 use App\Services\AgentIntegration\IntegrationSchema;
 use App\Services\AgentIntegration\ManagementSchema;
+use App\Services\Content\ArticleSeoSchema;
 use App\Services\Permissions\RuleNormalization;
 use App\Services\Settings\ConfigurationNormalization;
 use Illuminate\Support\Facades\DB;
@@ -131,6 +132,7 @@ final class DatabaseUpgradeCheck
         app(\App\Services\System\RuntimeStatusMenu::class)->verify();
         app(IntegrationSchema::class)->verify();
         app(ManagementSchema::class)->verify();
+        app(ArticleSeoSchema::class)->verify();
     }
 
     private function configurationRowsHash(): string

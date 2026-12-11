@@ -39,7 +39,7 @@
 
 商品与文章编辑仅修改传入字段。一级分组支持名称和显隐，二级分组和商品继续使用现有 SEO/GEO 字段与分组发布继承。代理商品价格可查询，库存和销售设置仍受上游约束。`update_product_prices` 需在 Token 中单独勾选。
 
-新文章默认保存为草稿。传入 `published: true` 立即发布，`false` 保存为草稿或撤回，编辑时省略该字段会保留发布状态。`published_at` 用于显示及列表排序，单位为 Unix 秒。`tags` 接收数组，空数组清空标签。
+新文章默认保存为草稿。传入 `published: true` 立即发布，`false` 保存为草稿或撤回，编辑时省略该字段会保留发布状态。`published_at` 用于显示及列表排序，单位为 Unix 秒。`tags` 接收数组，空数组清空标签。`seo_title`、`seo_description` 和 `keywords` 对应后台编辑器的 SEO 标题、SEO 描述和 SEO 关键词。清空 SEO 标题或描述后，公开页回退到文章标题或简介。 [文章 SEO 与 Markdown](article-seo-markdown.md)
 
 商品与文章管理使用独立的工具授权。现有 Token 可在后台编辑授权继续使用。新增写入按 Token、工具和 `idempotency_key` 去重，重试返回原操作结果。已有站点备份并暂停文章写入后，应用 `2026_12_11_000002_add_agent_management_tools.php` 迁移，将历史 `news_menu` 表转换为 InnoDB。 [部署说明](deployment.md)
 

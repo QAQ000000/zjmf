@@ -1,14 +1,24 @@
 @use('App\Services\Theme\ThemeOutput', 'Theme')
+@use('App\Services\Content\ArticleDocuments')
+@php($articleMetadata = match ($TplName ?? '') {
+    'newsview' => ArticleDocuments::metadata($ViewAnnouncement ?? [], 1),
+    'knowledgebaseview' => ArticleDocuments::metadata($KnowledgeBaseArticle ?? [], 2),
+    default => [],
+})
 <!DOCTYPE html>
 <html lang="zh-CN">
     <head>@include('theme::includes.csrf')
         <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-        <title>{{ $Title ?? '' }} | {{ $Setting['company_name'] ?? '' }}</title>
+        <title>{{ ($articleMetadata['title'] ?? '') ?: ($Title ?? '') }} | {{ $Setting['company_name'] ?? '' }}</title>
         <link rel="shortcut icon" type="image/x-icon" href="@if(($CustomDepot['favicon'] ?? null)){{ Theme::url(($CustomDepot['favicon'] ?? null), false) }}@else
 @themeAsset('favicon.ico')@endif" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <meta name="keywords" content="{{ $Setting['web_seo_keywords'] ?? '' }}" />
-        <meta name="description" content="{{ $Setting['web_seo_desc'] ?? '' }}" />
+        <meta name="keywords" content="{{ ($articleMetadata['keywords'] ?? '') ?: ($Setting['web_seo_keywords'] ?? '') }}" />
+        <meta name="description" content="{{ ($articleMetadata['description'] ?? '') ?: ($Setting['web_seo_desc'] ?? '') }}" />
+        @if(!empty($articleMetadata['canonical']))
+        <link rel="canonical" href="{{ $articleMetadata['canonical'] }}">
+        <link rel="alternate" type="text/markdown" href="{{ $articleMetadata['documentUrl'] }}">
+        @endif
         <meta name="author" content="{{ $Setting['company_name'] ?? '' }}" />
 @include('theme::includes.head')
         <script>

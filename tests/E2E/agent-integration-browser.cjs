@@ -48,6 +48,41 @@ async function callTool(origin, token, name, args) {
     })});
 }
 
+async function editArticleSeo(page, origin, {section, articleId, editor, seo}) {
+    const open = async () => {
+        const loaded = page.waitForResponse(response => new URL(response.url()).pathname === '/admin/news/content');
+        await page.goto(`${origin}/admin/#/add-${editor}?id=${articleId}`);
+        assert.equal((await (await loaded).json()).status, 200);
+    };
+    const labelInput = label => page.locator('.el-form-item')
+        .filter({has: page.getByText(label, {exact: true})}).locator('input, textarea');
+    await open();
+    for (const [label, value] of seo) await labelInput(label).fill(value);
+    const saved = page.waitForResponse(response => response.request().method() === 'POST'
+        && new URL(response.url()).pathname === '/admin/news/editcontent');
+    await page.getByRole('button', {name: '提交', exact: true}).click();
+    const result = await (await saved).json();
+    assert.equal(result.status, 200, JSON.stringify(result));
+    await page.waitForURL(url => !url.hash.includes('/add-'));
+    await open();
+    for (const [label, value] of seo) assert.equal(await labelInput(label).inputValue(), value);
+
+    const path = `/${section}content/${articleId}`;
+    const html = await fetch(origin + path + '.html');
+    assert.equal(html.status, 200);
+    const markup = await html.text();
+    assert.ok(markup.includes(`<title>${seo[0][1]}`));
+    assert.ok(markup.includes(`<meta name="description" content="${seo[1][1]}"`));
+    assert.ok(markup.includes(`<meta name="keywords" content="${seo[2][1]}"`));
+    const md = await fetch(origin + path + '.md');
+    assert.equal(md.status, 200);
+    assert.match(md.headers.get('content-type'), /^text\/markdown/);
+    assert.equal(md.headers.get('link'), `<${origin}${path}.html>; rel="canonical"`);
+    const markdown = await md.text();
+    for (const [, value] of seo) assert.ok(markdown.includes(value), `Markdown did not include ${value}`);
+    assert.match(markdown, /\*\*公开发布验收\*\*/);
+}
+
 async function run() {
     const output = path.resolve(process.env.AGENT_E2E_OUTPUT || 'output/playwright/agent-integration-' + Date.now());
     fs.mkdirSync(output, {recursive: true});
@@ -179,19 +214,30 @@ async function run() {
         assert.match(cartHtml, /23\.45/);
         const {category_id} = await runTool('save_content_category', {section: 'news', title: 'MCP 验收分类', idempotency_key: 'category-1'});
         const {article_id} = await runTool('create_article', {
-            section: 'news', category_id, title: 'MCP 验收文章', content: '公开发布验收', tags: ['验收'], idempotency_key: 'create-1',
+            section: 'news', category_id, title: 'MCP 验收文章', content: '**公开发布验收**', tags: ['验收'], idempotency_key: 'create-1',
         });
         const articleUrl = `${app.url}/newscontent/${article_id}.html`;
         const readArticle = () => fetch(articleUrl, {redirect: 'manual'});
+        const readMarkdown = () => fetch(`${app.url}/newscontent/${article_id}.md`);
         assert.equal((await readArticle()).status, 404);
+        assert.equal((await readMarkdown()).status, 404);
         const publish = {section: 'news', article_id, published: true, idempotency_key: 'publish-1'};
         const [first, second] = await Promise.all([runTool('update_article', publish), runTool('update_article', publish)]);
         assert.deepEqual([first.replayed, second.replayed].sort(), [false, true]);
         const publicArticle = await readArticle();
         assert.equal(publicArticle.status, 200);
         assert.ok((await publicArticle.text()).includes('公开发布验收'), 'Published article body is missing');
+        await editArticleSeo(page, app.url, {section: 'news', articleId: article_id, editor: 'news',
+            seo: [['SEO 标题', '新闻 SEO 验收'], ['SEO 描述', '新闻摘要验收'], ['SEO 关键词', '新闻验收 🚀']]});
+        const helpCategory = await runTool('save_content_category', {section: 'help', title: '帮助验收分类', idempotency_key: 'help-category'});
+        const helpArticle = await runTool('create_article', {section: 'help', category_id: helpCategory.category_id,
+            title: '帮助验收文章', content: '**公开发布验收**', published: true, idempotency_key: 'help-create'});
+        await editArticleSeo(page, app.url, {section: 'help', articleId: helpArticle.article_id, editor: 'help',
+            seo: [['SEO 标题', '帮助 SEO 验收'], ['SEO 描述', '帮助摘要验收'], ['SEO 关键词', '帮助验收']]});
         await runTool('update_article', {...publish, published: false, idempotency_key: 'unpublish-1'});
         assert.equal((await readArticle()).status, 404);
+        assert.equal((await readMarkdown()).status, 404);
+        await openSettings(page);
         const [audit] = await Promise.all([waitFor('GET', '/audit'), page.getByRole('tab', {name: '调用记录'}).click()]);
         const auditEntry = (await audit.json()).data.list.find(row => row.request_id === requestId);
         assert.equal(auditEntry.credential_id, token.id);
@@ -211,7 +257,7 @@ async function run() {
         await guard.checkpoint(page);
         await guard.assertClean();
         app.assertRuntimeClean();
-        console.log('PASS real Agent authorization, catalogue and cart changes, article publish and withdrawal, replay and audit');
+        console.log('PASS real Agent tools, catalogue and cart, article SEO editors, Markdown publication and withdrawal, replay and audit');
     } finally {
         await browser?.close();
         await app.close();

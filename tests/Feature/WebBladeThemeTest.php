@@ -331,6 +331,52 @@ final class WebBladeThemeTest extends TestCase
         $this->get('/knowledgebaseview?id=22')->assertNotFound()->assertDontSee('Fixture Help');
     }
 
+    public function test_article_seo_and_markdown_follow_the_published_article(): void
+    {
+        $this->withExceptionHandling();
+        app(\App\Services\Content\ArticleSeoSchema::class)->ensure();
+        DB::table('news_menu')->where('id', 21)->update([
+            'seo_title' => '文章 SEO 标题', 'seo_description' => '说明 & 示例',
+            'keywords' => 'SEO关键词', 'label' => '文章标签', 'read' => 0,
+        ]);
+        DB::table('news')->where('relid', 21)->update(['content' => \App\Services\Content\ArticleWriter::encodeBody(
+            '<h2>测试标题</h2><p><strong>加粗</strong><code>&lt;literal&gt;</code></p>'
+                .'<ul><li><a href="/catalog">商品目录</a></li></ul><script>unsafe()</script>',
+        )]);
+
+        $canonical = 'http://localhost/newscontent/21.html';
+        $document = 'http://localhost/newscontent/21.md';
+        $this->get('/newscontent/21.md')->assertOk()
+            ->assertHeader('Content-Type', 'text/markdown; charset=UTF-8')
+            ->assertHeader('Link', '<'.$canonical.'>; rel="canonical"')
+            ->assertHeader('X-Robots-Tag', 'noindex, follow')
+            ->assertSeeInOrder(['# Fixture News', '说明 & 示例', '文章 SEO 标题', 'SEO关键词', '文章标签',
+                '## 测试标题', '**加粗**', '`<literal>`', '[商品目录](/catalog)', $canonical], false)
+            ->assertDontSee('unsafe()', false);
+        $this->assertDatabaseHas('news_menu', ['id' => 21, 'read' => 0]);
+
+        foreach (['/newscontent/21.html', '/newsarticle/21.html'] as $path) {
+            $this->get($path)->assertOk()->assertSee('<title>文章 SEO 标题 - Fixture Cloud</title>', false)
+                ->assertSee('<meta name="description" content="说明 &amp; 示例" />', false)
+                ->assertSee('<meta name="keywords" content="SEO关键词" />', false)
+                ->assertSee('<link rel="canonical" href="'.$canonical.'">', false)
+                ->assertSee('<link rel="alternate" type="text/markdown" href="'.$document.'">', false)
+                ->assertSee('Fixture News');
+        }
+
+        $this->get('/helpcontent/21.md')->assertNotFound();
+        $this->get('/newscontent/22.md')->assertNotFound();
+        DB::table('news')->where('relid', 22)->update(['content' => '<p>Help body</p>'
+            .'<table><tr><th>项目</th><th>值</th></tr><tr><td>端口</td><td>443</td></tr></table>']);
+        $this->get('/helpcontent/22.md')->assertOk()->assertSeeInOrder([
+            '# Fixture Help', 'Help body', '| 项目 | 值 |', '|---|---|', '| 端口 | 443 |',
+        ], false);
+        DB::table('news_menu')->where('id', 21)->update(['hidden' => 1]);
+        $this->get('/newscontent/21.md')->assertNotFound()->assertDontSee('Fixture News');
+        DB::table('news_type')->where('id', 12)->update(['hidden' => 1]);
+        $this->get('/helpcontent/22.md')->assertNotFound()->assertDontSee('Fixture Help');
+    }
+
     public function test_clientareaonly_and_missing_or_invalid_paths_keep_redirect_and_404_contracts(): void
     {
         $this->withExceptionHandling();

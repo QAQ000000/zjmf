@@ -6,14 +6,17 @@ use Illuminate\Support\Facades\Route;
 // Stable public documents precede the legacy one/two/three-segment theme catch-alls.
 Route::get('catalog', [App\Http\Controllers\Home\CatalogController::class, 'index'])->name('catalog.index');
 Route::get('catalog/index.md', [App\Http\Controllers\Home\CatalogController::class, 'documents']);
+Route::get('{section}content/{id}.md', [App\Http\Controllers\Home\ArticleDocumentsController::class, 'show'])
+    ->where(['section' => 'news|help', 'id' => '[1-9][0-9]{0,9}'])->name('article.markdown');
 Route::get('llms.txt', [App\Http\Controllers\Home\CatalogController::class, 'llms']);
+Route::get('articles/index.md', [App\Http\Controllers\Home\CatalogController::class, 'articleIndex']);
 Route::get('{errorPage}', static fn () => abort(404))->where('errorPage', '404(?:\.html)?');
 Route::get('catalog/groups/{id}.md', [App\Http\Controllers\Home\CatalogController::class, 'group'])->where('id', '[1-9][0-9]{0,9}');
 Route::get('catalog/groups/{id}', [App\Http\Controllers\Home\CatalogController::class, 'group'])->where('id', '[1-9][0-9]{0,9}')->name('catalog.group');
 Route::get('catalog/products/{id}.md', [App\Http\Controllers\Home\CatalogController::class, 'product'])->where('id', '[1-9][0-9]{0,9}');
 Route::get('catalog/products/{id}', [App\Http\Controllers\Home\CatalogController::class, 'product'])->where('id', '[1-9][0-9]{0,9}')->name('catalog.product');
 Route::get('catalog/sitemap/{type}-{page}.xml', [App\Http\Controllers\Home\CatalogController::class, 'sitemapPage'])
-    ->where(['type' => 'catalog|groups|products', 'page' => '[1-9][0-9]{0,8}']);
+    ->where(['type' => 'catalog|groups|products|news|help', 'page' => '[1-9][0-9]{0,8}']);
 Route::get('sitemap.xml', [App\Http\Controllers\Home\CatalogController::class, 'sitemap']);
 Route::get('robots.txt', [App\Http\Controllers\Home\CatalogController::class, 'robots']);
 Route::get('catalog/{unmatched}', static fn () => abort(404))->where('unmatched', '.*');

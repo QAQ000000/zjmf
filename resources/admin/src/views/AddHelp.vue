@@ -24,6 +24,15 @@
       <el-form-item :label="$lang.describe" prop="">
         <el-input :style='{   width: "260px" }' size="small" :placeholder="$lang.enter_help_describe" clearable="" v-model="formData.description"></el-input>
       </el-form-item>
+      <el-form-item label="SEO 标题" prop="seo_title">
+        <el-input v-model="formData.seo_title" size="small" maxlength="255" clearable style="max-width: 260px" />
+      </el-form-item>
+      <el-form-item label="SEO 描述" prop="seo_description">
+        <el-input v-model="formData.seo_description" size="small" type="textarea" :rows="3" maxlength="255" style="max-width: 260px" />
+      </el-form-item>
+      <el-form-item label="SEO 关键词" prop="keywords">
+        <el-input v-model="formData.keywords" size="small" maxlength="255" clearable style="max-width: 260px" />
+      </el-form-item>
       <el-form-item :label="$lang.contents_article" prop="push_time">
         <tinymce-editor ref="myQuillEditor" style="width: 90%" v-model="formData.content"></tinymce-editor>
       </el-form-item>
@@ -62,7 +71,10 @@ export default function (e, t, a) {
             push_time: Date.parse(new Date()),
             content: "",
             label: "",
-            description: ""
+            description: "",
+            seo_title: "",
+            seo_description: "",
+            keywords: ""
           },
           rules: {
             title: [{
@@ -84,7 +96,7 @@ export default function (e, t, a) {
           parent_idOptions: [{
             list: []
           }],
-          labelWidth: window.document.body.clientWidth > 768 ? "80px" : null,
+          labelWidth: window.document.body.clientWidth > 768 ? "100px" : null,
           btnLoading: !1
         };
       },
@@ -183,7 +195,24 @@ export default function (e, t, a) {
                   }
                   return t.next = 3, Object(s["f"])(e.id);
                 case 3:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.formData.title = r.data.title, e.formData.parent_id = r.data.parent_id, e.formData.push_time = 1e3 * r.data.push_time, e.formData.content = e.$safeEditorHtml(r.data.content), e.formData.hidden = r.data.hidden, e.formData.label = r.data.label, e.formData.description = r.data.description);
+                  a = t.sent;
+                  r = a.data;
+                  if (r.status !== 200) {
+                    e.$message.error(r.msg);
+                  } else {
+                    Object.assign(e.formData, {
+                      title: r.data.title,
+                      parent_id: r.data.parent_id,
+                      push_time: 1e3 * r.data.push_time,
+                      content: e.$safeEditorHtml(r.data.content),
+                      hidden: r.data.hidden,
+                      label: r.data.label,
+                      description: r.data.description,
+                      seo_title: r.data.seo_title || "",
+                      seo_description: r.data.seo_description || "",
+                      keywords: r.data.keywords || ""
+                    });
+                  }
                 case 6:
                 case "end":
                   return t.stop();

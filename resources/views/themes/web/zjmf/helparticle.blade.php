@@ -1,6 +1,6 @@
 <body id="help-page" class="bg-2">
     @if(empty($setting['web_close_mode_message']))
-@include('webTheme::common.header', ['title' => data_get(get_defined_vars(), 'helpContent.title', ''), 'keywords' => data_get(get_defined_vars(), 'helpContent.keywords', ''), 'description' => data_get(get_defined_vars(), 'helpContent.description', '')])
+@include('webTheme::common.header', \App\Services\Content\ArticleDocuments::metadata($helpContent ?? [], 2))
 @tagdata('helpCate,helpContent,newsCate,newsList')
 
 <style>

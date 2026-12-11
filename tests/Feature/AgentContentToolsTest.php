@@ -4,7 +4,10 @@ namespace Tests\Feature;
 
 use App\Services\AgentIntegration\Business\ContentTools;
 use App\Services\AgentIntegration\Business\ToolFailure;
+use App\Services\Content\AdminArticleEditor;
+use App\Services\Content\ArticleSeoSchema;
 use App\Services\Content\ArticleWriter;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -99,6 +102,44 @@ final class AgentContentToolsTest extends TestCase
         $this->expectException(ValidationException::class);
         $this->callTool('create_article', ['section' => 'help', 'category_id' => 20, 'title' => 'Hidden category',
             'content' => 'body', 'published' => true]);
+    }
+
+    public function test_seo_metadata_is_shared_by_the_agent_and_article_editors(): void
+    {
+        if (DB::connection()->getDriverName() === 'mysql') {
+            Schema::table('news_menu', static fn (Blueprint $table) => $table->string('keywords', 255)
+                ->charset('utf8')->collation('utf8_general_ci')->default('')->change());
+        }
+        app(ArticleSeoSchema::class)->ensure();
+        $this->createProductEditTables(['activity_log', 'admin_log', 'configuration', 'user']);
+        DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'article-test']);
+        $item = $this->callTool('create_article', ['section' => 'help', 'category_id' => 20, 'title' => 'Install',
+            'content' => 'Body', 'description' => 'Article summary', 'keywords' => 'setup, install 🚀',
+            'seo_title' => 'Search title', 'seo_description' => 'Search description']);
+        $id = $item['article_id'];
+        $request = ['section' => 'help', 'article_id' => $id];
+        $article = $this->callTool('get_article', $request);
+        $this->assertSame('Search title', $article['seo_title']);
+        $this->assertSame('Search description', $article['seo_description']);
+        $this->assertSame('setup, install 🚀', $article['keywords']);
+        $this->assertSame('Article summary', $article['description']);
+
+        $editor = app(AdminArticleEditor::class);
+        $legacy = ['id' => $id, 'parent_id' => 20, 'title' => 'Legacy edit', 'description' => 'Updated summary'];
+        $messages = ['News_admin_postEditContent' => 'Edit article %d: %s'];
+        $this->assertSame(200, $editor->save($legacy, 77, '', $messages)['status']);
+        $this->assertDatabaseHas('news_menu', ['id' => $id, 'seo_title' => 'Search title',
+            'seo_description' => 'Search description', 'keywords' => 'setup, install 🚀', 'description' => 'Updated summary']);
+        $this->assertSame(406, $editor->save($legacy + ['seo_title' => str_repeat('长', 256)], 77, '', $messages)['status']);
+        $this->assertSame(200, $editor->save($legacy + ['seo_title' => '', 'seo_description' => ' 新摘要 ', 'keywords' => ' 部署📦 '], 77, '', $messages)['status']);
+
+        $this->callTool('update_article', $request + ['seo_title' => '部署指南']);
+        $listed = $this->callTool('list_articles', ['section' => 'help'])['items'][0];
+        $this->assertSame('部署指南', $listed['seo_title']);
+        $this->assertSame('新摘要', $listed['seo_description']);
+        $this->assertSame('部署📦', $listed['keywords']);
+        $this->assertSame(200, $editor->save($legacy + ['keywords' => ''], 77, '', $messages)['status']);
+        $this->assertSame('', $this->callTool('get_article', $request)['keywords']);
     }
 
     private function assertNotFound(string $tool, array $inputs): void

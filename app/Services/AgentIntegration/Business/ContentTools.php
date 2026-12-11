@@ -3,10 +3,12 @@
 namespace App\Services\AgentIntegration\Business;
 
 use App\Services\Catalog\PublicContent;
+use App\Services\Content\ArticleSeoSchema;
 use App\Services\Content\ArticleWriter;
 use App\Services\Theme\ThemeOutput;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 final class ContentTools
@@ -32,6 +34,8 @@ final class ContentTools
             'format' => ['type' => 'string', 'enum' => ['markdown', 'html'], 'default' => 'markdown'],
             'description' => self::string(0, 255),
             'keywords' => self::string(0, 255),
+            'seo_title' => self::string(0, 255),
+            'seo_description' => self::string(0, 255),
             'tags' => ['type' => 'array', 'maxItems' => 40, 'items' => $tag],
             'published_at' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 4294967295,
                 'description' => 'Unix timestamp for display and sorting. Publication takes effect immediately.'],
@@ -136,6 +140,7 @@ final class ContentTools
         }
 
         [$page, $limit] = self::pagination($inputs);
+        $columns = self::articleColumns();
         if (isset($inputs['tag'])) {
             $tag = trim($inputs['tag']);
             if ($tag === '') {
@@ -145,14 +150,14 @@ final class ContentTools
             $total = 0;
             $items = [];
             $offset = ($page - 1) * $limit;
-            foreach ($query->select(self::LIST_COLUMNS)->lazyByIdDesc(200, 'm.id', 'id') as $row) {
+            foreach ($query->select($columns)->lazyByIdDesc(200, 'm.id', 'id') as $row) {
                 if (in_array($tag, self::readTags($row->label), true) && ++$total > $offset && count($items) < $limit) {
                     $items[] = self::summary($row);
                 }
             }
         } else {
             $total = $query->count();
-            $items = $query->orderByDesc('m.id')->forPage($page, $limit)->get(self::LIST_COLUMNS)
+            $items = $query->orderByDesc('m.id')->forPage($page, $limit)->get($columns)
                 ->map(self::summary(...))->all();
         }
 
@@ -162,7 +167,7 @@ final class ContentTools
     private function getArticle(int $root, int $id): array
     {
         $row = $this->articlesIn($root)->leftJoin('news as n', 'n.relid', '=', 'm.id')->where('m.id', $id)
-            ->first([...self::LIST_COLUMNS, 'n.content']);
+            ->first([...self::articleColumns(), 'n.content']);
         if (!$row) {
             throw self::notFound();
         }
@@ -173,7 +178,11 @@ final class ContentTools
     private function saveArticle(int $root, array $inputs, int $adminId): array
     {
         $id = $inputs['article_id'] ?? null;
-        $fields = array_intersect_key($inputs, array_flip(['title', 'description', 'keywords']));
+        $fields = array_intersect_key($inputs, array_flip(['title', 'description', 'keywords', ...ArticleSeoSchema::FIELDS]));
+        $seo = array_intersect(ArticleSeoSchema::FIELDS, array_keys($fields));
+        if ($seo !== [] && !Schema::hasColumns('news_menu', $seo)) {
+            self::invalid('seo', '请先完成文章 SEO 数据库升级');
+        }
         self::validateTitle($fields);
         $previous = $id === null ? null : $this->articlesIn($root)->where('m.id', $id)->lockForUpdate()
             ->first(['m.parent_id', 'm.hidden', 'm.push_time']);
@@ -231,6 +240,13 @@ final class ContentTools
 
         return DB::table('news_menu as m')->where(fn (Builder $articles) => $articles
             ->where('m.parent_id', $root)->orWhereIn('m.parent_id', $childIds));
+    }
+
+    private static function articleColumns(): array
+    {
+        $seo = array_intersect(ArticleSeoSchema::FIELDS, Schema::getColumnListing('news_menu'));
+
+        return [...self::LIST_COLUMNS, ...array_map(static fn (string $field): string => 'm.'.$field, $seo)];
     }
 
     private function lockCategory(int $root, int $id, bool $allowRoot = false): object
@@ -296,6 +312,7 @@ final class ContentTools
     {
         return ['article_id' => (int) $row->id, 'category_id' => (int) $row->parent_id, 'title' => $row->title,
             'description' => $row->description, 'keywords' => $row->keywords, 'tags' => self::readTags($row->label),
+            'seo_title' => $row->seo_title ?? '', 'seo_description' => $row->seo_description ?? '',
             'published' => (string) $row->hidden === '0', 'published_at' => (int) $row->push_time,
             'created_at' => (int) $row->create_time, 'updated_at' => (int) $row->update_time];
     }

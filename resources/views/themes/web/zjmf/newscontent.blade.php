@@ -1,4 +1,4 @@
-@include('webTheme::common.header', ['title' => data_get(get_defined_vars(), 'newsContent.title', ''), 'keywords' => data_get(get_defined_vars(), 'newsContent.keywords', ''), 'description' => data_get(get_defined_vars(), 'newsContent.description', '')])
+@include('webTheme::common.header', \App\Services\Content\ArticleDocuments::metadata($newsContent ?? [], 1))
 @tagdata('newsCate,newsContent')
 <section class="page-hero article space2x">
 				<div class="container page-hero-text">

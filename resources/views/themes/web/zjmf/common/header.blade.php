@@ -13,6 +13,9 @@
   <meta property="og:description" content="{{ $description ?? '' }}">
   <meta property="og:url" content="{{ $canonical }}">
   @endif
+  @if(!empty($documentUrl))
+  <link rel="alternate" type="text/markdown" href="{{ $documentUrl }}">
+  @endif
   @if(!empty($structuredJson))
   <script type="application/ld+json">{!! $structuredJson !!}</script>
   @endif
