@@ -92,8 +92,8 @@ class DownloadsController extends AdminBaseController
 	 * @author lgd
 	 * @method POST
 	 * @param  .name:id require:1 type:number default: other: desc:分类id
-	 * @param  .name:type require:1 type:number default: other: desc:分类排序方式1置顶2置底3拖动
-	 * @param  .name:pre_id require:0 type:string default: other: desc:上一个分类id
+	 * @param  .name:type require:1 type:number default: other: desc:分类排序方式1置顶2置底3上移4下移
+	 * @param  .name:pre_id require:0 type:number default: other: desc:上移或下移时必填的相邻分类id
 	 */
 	public function postUpdateSort(\think\Request $request)
 	{

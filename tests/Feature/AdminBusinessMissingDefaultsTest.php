@@ -215,6 +215,49 @@ namespace Tests\Feature {
                 ->assertJsonPath('data.cats_data.name', 'Category')->assertJsonPath('data.all_cats_data.0.id', 0);
         }
 
+        public function test_download_category_sort_supports_all_four_operations(): void
+        {
+            DB::table('downloadcats')->insert([
+                ['id' => 11, 'name' => 'First category', 'sort' => 10],
+                ['id' => 12, 'name' => 'Second category', 'sort' => 20],
+            ]);
+
+            foreach ([
+                [['id' => 12, 'type' => 1], [11 => 10, 12 => 9]],
+                [['id' => 12, 'type' => 2], [11 => 10, 12 => 11]],
+                [['id' => 12, 'type' => 3, 'pre_id' => 11], [11 => 11, 12 => 10]],
+                [['id' => 12, 'type' => 4, 'pre_id' => 11], [11 => 10, 12 => 11]],
+            ] as [$payload, $expected]) {
+                $this->postJson('/admin/downloads/updatesort', $payload)->assertOk()->assertJsonPath('status', 200);
+                $this->assertSame($expected, DB::table('downloadcats')->orderBy('id')->pluck('sort', 'id')->all());
+            }
+
+            DB::table('downloadcats')->whereIn('id', [11, 12])->update(['sort' => 0]);
+            $this->postJson('/admin/downloads/updatesort', ['id' => 12, 'type' => 3, 'pre_id' => 11])
+                ->assertOk()->assertJsonPath('status', 200);
+            $this->assertSame([11 => 12, 12 => 11], DB::table('downloadcats')->orderBy('id')->pluck('sort', 'id')->all());
+        }
+
+        public function test_download_category_sort_rejects_invalid_operations_without_writing(): void
+        {
+            DB::table('downloadcats')->insert([
+                ['id' => 11, 'name' => 'First category', 'sort' => 10],
+                ['id' => 12, 'name' => 'Second category', 'sort' => 20],
+            ]);
+
+            foreach ([
+                [['id' => 11], 406],
+                [['id' => 11, 'type' => 5, 'pre_id' => 12], 406],
+                [['id' => 'invalid', 'type' => 1], 406],
+                [['id' => 11, 'type' => 3], 400],
+                [['id' => 11, 'type' => 4, 'pre_id' => 999], 400],
+                [['id' => 11, 'type' => 3, 'pre_id' => 11], 400],
+            ] as [$payload, $status]) {
+                $this->postJson('/admin/downloads/updatesort', $payload)->assertOk()->assertJsonPath('status', $status);
+                $this->assertSame([11 => 10, 12 => 20], DB::table('downloadcats')->orderBy('id')->pluck('sort', 'id')->all());
+            }
+        }
+
         public static function missingClients(): array
         {
             return ['missing' => [''], 'empty' => ['?uid='], 'unknown' => ['?uid=999']];

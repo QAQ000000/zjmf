@@ -123,77 +123,58 @@ final class CategoryRecords
 
     public function postUpdateSort(\think\Request $request, $lang)
     {
-        if ($request->isPost()) {
-            try {
-                $rule = ["id" => "require|number"];
-                $msg = ["id.require" => "当前分类id为空", "id.number" => "当前分类id必须为数字"];
-                $param = $request->param();
-                $validate = new \think\Validate($rule, $msg);
-                $result = $validate->check($param);
-                if (!$result) {
-                    return jsonrule(["status" => 406, "msg" => $validate->getError()]);
-                }
-                $cat_id = $param["id"];
-                $type = $param["type"];
-                $pre_id = $param["pre_id"];
-                $desc = "";
-                $sort = \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $cat_id)->find();
-                if (empty($sort)) {
-                    return jsonrule(["status" => 400, "msg" => "没有这个分类"]);
-                }
-                if ($type == 1) {
-                    $min_order = \App\Support\ThinkDbBridge::name("downloadcats")->min("sort");
-                    $udata = ["sort" => $min_order - 1];
-                    \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $cat_id)->update($udata);
-                    $desc .= "置顶";
-                } elseif ($type == 2) {
-                    $max_order = \App\Support\ThinkDbBridge::name("downloadcats")->max("sort");
-                    $udata = ["sort" => $max_order + 1];
-                    \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $cat_id)->update($udata);
-                    $desc .= "置底";
-                } elseif ($type == 3) {
-                    $pre_order = \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $pre_id)->column("sort");
-                    $cat_order = \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $cat_id)->column("sort");
-                    if ($pre_order[0] == $cat_order[0] && \intval($pre_order[0]) === 0 && \intval($cat_order[0]) === 0) {
-                        \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $pre_id)->update(["sort" => $pre_id]);
-                        \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $cat_id)->update(["sort" => $cat_id]);
-                        $pre_order[0] = $pre_id;
-                        $cat_order[0] = $cat_id;
-                    }
-                    if (strlen($pre_order[0]) > 0) {
-                        $udata1 = ["sort" => $cat_order[0]];
-                        \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $pre_id)->update($udata1);
-                        $udata = ["sort" => $pre_order[0]];
-                        \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $cat_id)->update($udata);
-                        $desc .= "上移";
-                    } else {
-                        return jsonrule(["status" => 400, "msg" => "上一个分类不存在"]);
-                    }
-                } else {
-                    $pre_order = \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $pre_id)->column("sort");
-                    $cat_order = \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $cat_id)->column("sort");
-                    if ($pre_order[0] == $cat_order[0] && \intval($pre_order[0]) === 0 && \intval($cat_order[0]) === 0) {
-                        \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $pre_id)->update(["sort" => $pre_id]);
-                        \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $cat_id)->update(["sort" => $cat_id]);
-                        $pre_order[0] = $pre_id;
-                        $cat_order[0] = $cat_id;
-                    }
-                    if (strlen($pre_order[0]) > 0) {
-                        $udata1 = ["sort" => $cat_order[0]];
-                        \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $pre_id)->update($udata1);
-                        $udata = ["sort" => $pre_order[0]];
-                        \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $cat_id)->update($udata);
-                        $desc .= "下移";
-                    } else {
-                        return jsonrule(["status" => 400, "msg" => "下一个分类不存在"]);
-                    }
-                }
-                active_log(sprintf($lang["Download_admin_postupdatesort"], $cat_id, $desc));
-            } catch (\think\Exception $e) {
-                var_dump($e->getMessage());
-            }
-            return jsonrule(["status" => 200, "msg" => "重新排序成功"]);
+        if (!$request->isPost()) {
+            return;
         }
+
+        $param = $request->param();
+        $validate = new \think\Validate(['id' => 'require|number', 'type' => 'require|number|in:1,2,3,4'], [
+            'id.require' => '当前分类id为空', 'id.number' => '当前分类id必须为数字',
+            'type.require' => '请选择分类排序方式', 'type.number' => '分类排序方式无效', 'type.in' => '分类排序方式无效',
+        ]);
+        if (!$validate->check($param)) {
+            return jsonrule(['status' => 406, 'msg' => $validate->getError()]);
+        }
+
+        $categoryId = (int) $param['id'];
+        $type = (int) $param['type'];
+        $neighborId = null;
+        $missingNeighbor = $type === 3 ? '上一个分类不存在' : '下一个分类不存在';
+        if ($type >= 3) {
+            $neighborId = filter_var($param['pre_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($neighborId === false || $neighborId === $categoryId) {
+                return jsonrule(['status' => 400, 'msg' => $missingNeighbor]);
+            }
+        }
+
+        return \App\Support\ThinkDbBridge::transaction(static function () use ($categoryId, $type, $neighborId, $missingNeighbor, $lang) {
+            $ids = $neighborId === null ? [$categoryId] : [$categoryId, $neighborId];
+            $orders = \App\Support\ThinkDbBridge::name('downloadcats')->whereIn('id', $ids)
+                ->order('id', 'asc')->lock()->column('sort', 'id');
+            if (!isset($orders[$categoryId])) {
+                return jsonrule(['status' => 400, 'msg' => '没有这个分类']);
+            }
+            if ($neighborId === null) {
+                $categories = \App\Support\ThinkDbBridge::name('downloadcats');
+                $newOrder = $type === 1 ? $categories->min('sort') - 1 : $categories->max('sort') + 1;
+            } else {
+                if (!isset($orders[$neighborId])) {
+                    return jsonrule(['status' => 400, 'msg' => $missingNeighbor]);
+                }
+                $currentOrder = (int) $orders[$categoryId];
+                $newOrder = (int) $orders[$neighborId];
+                if ($currentOrder === 0 && $newOrder === 0) {
+                    $currentOrder = $categoryId;
+                    $newOrder = $neighborId;
+                }
+                \App\Support\ThinkDbBridge::name('downloadcats')->where('id', $neighborId)->update(['sort' => $currentOrder]);
+            }
+            \App\Support\ThinkDbBridge::name('downloadcats')->where('id', $categoryId)->update(['sort' => $newOrder]);
+            $action = [1 => '置顶', 2 => '置底', 3 => '上移', 4 => '下移'][$type];
+            active_log(sprintf($lang['Download_admin_postupdatesort'], $categoryId, $action));
+
+            return jsonrule(['status' => 200, 'msg' => '重新排序成功']);
+        });
     }
 
     public function deleteCat(\think\Request $request, $lang)
