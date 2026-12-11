@@ -34,6 +34,40 @@ final class ThemeAssetAvailabilityTest extends TestCase
         }
     }
 
+    public function test_qruser_icon_fonts_use_readable_woff_sources(): void
+    {
+        $stylesheets = [
+            'assets/css/icons.min.css' => 7,
+            'assets_custom/fonts/iconfont.css' => 1,
+            'assets/libs/summernote/summernote-bs4.min.css' => 1,
+        ];
+
+        foreach ($stylesheets as $file => $count) {
+            $stylesheet = public_path('themes/clientarea/QRuser/'.$file);
+            preg_match_all('/@font-face\s*\{([^{}]+)\}/', file_get_contents($stylesheet), $matches);
+            $this->assertCount($count, $matches[1], $file);
+
+            foreach ($matches[1] as $face) {
+                preg_match_all('/url\(\s*["\']?([^"\')]+)["\']?\s*\)/', $face, $urls);
+                $this->assertNotEmpty($urls[1], $file);
+
+                foreach ($urls[1] as $url) {
+                    if (str_starts_with($url, 'data:')) {
+                        $this->assertStringStartsWith('data:application/x-font-woff2;', $url, $file);
+                        $encoded = explode(',', $url, 2)[1];
+                        $this->assertSame('wOF2', substr(base64_decode($encoded, true), 0, 4), $file);
+                        continue;
+                    }
+
+                    $path = dirname($stylesheet).'/'.parse_url($url, PHP_URL_PATH);
+                    $this->assertContains(pathinfo($path, PATHINFO_EXTENSION), ['woff', 'woff2'], $file);
+                    $this->assertFileIsReadable($path);
+                    $this->assertSame(str_ends_with($path, '.woff2') ? 'wOF2' : 'wOFF', file_get_contents($path, length: 4));
+                }
+            }
+        }
+    }
+
     public function test_qruser_invoice_uses_a_shipped_logo_when_no_logo_is_configured(): void
     {
         $this->assertFileIsReadable(public_path('static/images/logo.png'));
