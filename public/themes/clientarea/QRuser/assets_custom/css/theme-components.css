@@ -87,7 +87,7 @@
 }
 
 .qr-theme :is(.qr-alert, .alert-danger, .alert-success, .alert-info, .alert-warning,
-    .qr-status[class*="badge-"]) {
+    .qr-status:is(.badge-primary, .badge-info, .badge-success, .badge-warning, .badge-danger)) {
     --qr-message-ink: var(--qr-color-info);
     --qr-message-surface: var(--qr-color-info-surface);
     border-color: var(--qr-message-ink);

@@ -98,6 +98,12 @@ async function captureTheme(browser, contextOptions, app, fixture, output) {
             for (const [name, url] of Object.entries(pages)) {
                 guard.step(`${name} ${appearance}`);
                 await visit(url);
+                if (name === 'service') {
+                    const badgeBackground = status => page.locator(`#serviceTbody .qr-status.status-${status}`)
+                        .evaluate(node => getComputedStyle(node).backgroundColor);
+                    const [active, suspended] = await Promise.all([badgeBackground('active'), badgeBackground('suspended')]);
+                    assert.notEqual(active, suspended, `Service status colors must be distinct in ${appearance} mode`);
+                }
                 await capture(name, appearance);
             }
         }
