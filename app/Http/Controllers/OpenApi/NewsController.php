@@ -43,6 +43,9 @@ class NewsController extends \cmf\controller\HomeBaseController
 				$newsList = $this->ViewModel->newsList($params);
 			}
 		}
+		if (!is_array($newsList)) {
+			return json(["status" => 400, "msg" => "分类不存在"]);
+		}
 		$newsCate = $this->ViewModel->newsCate();
 		foreach ($newsCate as $k => $v) {
 			unset($newsCate[$k]["parent_id"]);

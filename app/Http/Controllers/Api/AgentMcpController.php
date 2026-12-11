@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Middleware\AuthenticateAgent;
+use App\Services\AgentIntegration\Business\AgentToolAudit;
 use App\Services\AgentIntegration\Business\AgentTools;
 use App\Services\AgentIntegration\Business\ToolFailure;
 use GuzzleHttp\Psr7\HttpFactory;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -43,18 +43,20 @@ final class AgentMcpController
                 continue;
             }
             $registered[$name] = true;
-            $readOnly = $name !== 'add_ticket_note';
+            $readOnly = !$definition['write'];
             $builder->addTool(
-                function (RequestContext $context) use ($tools, $credential, $name, $ip, $requestId, &$executed): CallToolResult {
+                function (RequestContext $context) use ($tools, $credential, $name, $ip, $requestId, $readOnly, &$executed): CallToolResult {
                     $executed = true;
                     /** @var CallToolRequest $call */
                     $call = $context->getRequest();
 
-                    return $this->call($tools, $credential, $name, $call->arguments, $ip, $requestId);
+                    return $this->call($tools, $credential, $name, $call->arguments, $ip, $requestId, $readOnly);
                 },
                 name: $name,
                 description: $definition['description'],
-                annotations: new ToolAnnotations(readOnlyHint: $readOnly, destructiveHint: false, idempotentHint: true, openWorldHint: false),
+                annotations: new ToolAnnotations(readOnlyHint: $readOnly,
+                    destructiveHint: str_starts_with($name, 'update_') || $name === 'save_content_category',
+                    idempotentHint: true, openWorldHint: false),
                 inputSchema: $definition['schema'],
             );
         }
@@ -70,7 +72,7 @@ final class AgentMcpController
         if (!$executed && $request->isMethod('POST') && $request->json('method') === 'tools/call') {
             $name = $request->json('params.name');
             if (is_string($name) && isset($definitions[$name])) {
-                $this->audit($credential, $name, (array) $request->json('params.arguments', []), $ip,
+                AgentToolAudit::record($credential, $name, (array) $request->json('params.arguments', []), $ip,
                     $requestId, isset($registered[$name]) ? 'invalid_request' : 'forbidden');
             }
         }
@@ -79,12 +81,12 @@ final class AgentMcpController
         return $response;
     }
 
-    private function call(AgentTools $tools, object $credential, string $name, array $arguments, string $ip, string $requestId): CallToolResult
+    private function call(AgentTools $tools, object $credential, string $name, array $arguments, string $ip, string $requestId, bool $readOnly): CallToolResult
     {
         try {
             $result = $tools->execute($credential, $name, $arguments, $ip, $requestId);
-            if ($name !== 'add_ticket_note') {
-                $this->audit($credential, $name, $arguments, $ip, $requestId, 'success');
+            if ($readOnly) {
+                AgentToolAudit::record($credential, $name, $arguments, $ip, $requestId, 'success', $result);
             }
 
             return $this->result($result + ['request_id' => $requestId]);
@@ -97,7 +99,7 @@ final class AgentMcpController
             $code = 'server_error';
         }
 
-        $this->audit($credential, $name, $arguments, $ip, $requestId, $code);
+        AgentToolAudit::record($credential, $name, $arguments, $ip, $requestId, $code);
 
         return $this->result(['error' => $code, 'request_id' => $requestId], true);
     }
@@ -107,26 +109,5 @@ final class AgentMcpController
         $content = new TextContent(json_encode($data, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE));
 
         return new CallToolResult([$content], isError: $error, structuredContent: json_decode($content->text, flags: JSON_THROW_ON_ERROR));
-    }
-
-    private function audit(object $credential, string $name, array $arguments, string $ip, string $requestId, string $outcome): void
-    {
-        $key = match ($name) {
-            'list_clients' => 'client_id',
-            'list_invoices' => 'invoice_id',
-            'list_hosts' => 'host_id',
-            default => 'ticket_id',
-        };
-        $resourceId = $arguments[$key] ?? null;
-        DB::table('agent_audit')->insert([
-            'credential_id' => $credential->id,
-            'admin_id' => $credential->admin_id,
-            'tool' => $name,
-            'resource_id' => is_int($resourceId) && $resourceId > 0 ? $resourceId : null,
-            'ip' => $ip,
-            'outcome' => $outcome,
-            'request_id' => $requestId,
-            'created_at' => time(),
-        ]);
     }
 }

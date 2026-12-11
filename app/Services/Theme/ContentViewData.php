@@ -2,13 +2,16 @@
 
 namespace App\Services\Theme;
 
+use App\Services\Content\ArticleWriter;
+use App\Services\Content\PublicArticles;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 final class ContentViewData
 {
     public function cateList($parent_id)
     {
-        $list = \App\Support\ThinkDbBridge::name("news_type")->where(["hidden" => 0, "parent_id" => $parent_id])->order("id", "DESC")->select()->toArray();
+        $list = PublicArticles::categories((int) $parent_id)->orderByDesc('id')->get()->map(static fn ($row) => (array) $row)->all();
         $counts = self::categoryCounts(array_column($list, "id"));
         $data = [];
         foreach ($list as $k => $v) {
@@ -25,7 +28,7 @@ final class ContentViewData
         }
         $query = DB::table("news_menu")->whereIn("parent_id", $ids);
         if ($visibleOnly) {
-            $query->where("hidden", 0);
+            $query->where('hidden', '0');
         }
         $counts = [];
         foreach ($query->select("parent_id")->selectRaw("COUNT(*) as article_count")->groupBy("parent_id")->get() as $row) {
@@ -51,45 +54,44 @@ final class ContentViewData
             default => "html2",
         };
         $page = max(1, (int) ($param[$pageKey] ?? 0));
-        $where = [["hidden", "=", 0]];
-        if (isset($parent_id) && $parent_id > 0) {
-            $where[] = ["parent_id", "=", $parent_id];
+        $categories = PublicArticles::categories((int) $cate_id, includeRoots: $parent_id > 0 || is_array($cid));
+        $query = DB::table('news_menu as m')->leftJoin('news as n', 'm.id', '=', 'n.relid')->where('m.hidden', '0');
+        if ($parent_id > 0) {
+            $category = $categories->where('id', $parent_id)->first(['title']);
+            if (!$category) {
+                return false;
+            }
+            $query->where('m.parent_id', $parent_id);
         } else {
             if (is_array($cid)) {
-                $where[] = ["parent_id", "in", $cid];
+                $query->whereIn('m.parent_id', $categories->whereIn('id', $cid)->select('id'));
             } else {
-                $tmp_list = \App\Support\ThinkDbBridge::name("news_type")->where(["parent_id" => $cate_id, "hidden" => 0])->select()->toArray();
-                $tmp_ids = array_column($tmp_list, "id");
-                $where[] = ["parent_id", "in", $tmp_ids];
+                $query->whereIn('m.parent_id', $categories->pluck('id')->all());
             }
         }
-        if (isset($param["search"])) {
-            $where[] = ["content|title", "LIKE", "%" . $param["search"] . "%", "OR"];
+        if (is_string($param['search'] ?? null)) {
+            $search = '%'.$param['search'].'%';
+            $query->where(static fn ($match) => $match->where('n.content', 'like', $search)->orWhere('m.title', 'like', $search));
         }
-        $news_menu = \App\Support\ThinkDbBridge::name("news_menu as m")->field("m.*")->leftJoin("news", "m.id=news.relid")->where($where)->withAttr("news.content", function ($value) {
-            return mb_substr((string) ($value ?? ""), 0, 50);
-        })->order("push_time", $order)->page($page, $pagecount)->select()->toArray();
-        $count = \App\Support\ThinkDbBridge::name("news_menu as m")->leftJoin("news", "m.id=news.relid")->where($where)->count();
+        $count = $query->count();
+        $news_menu = $query->orderBy('m.push_time', $order)->forPage($page, $pagecount)->get(['m.*']);
         $url = $uploadUrl;
-        $returndata["list"] = array_map(function ($v) use($url) {
+        $returndata["list"] = $news_menu->map(function ($row) use ($url) {
+            $v = (array) $row + ['news.content' => ''];
             $v["head_img"] = isset($v["head_img"][0]) ? $url . $v["head_img"] : "";
             $v["create_date"] = date("Y-m-d", $v["create_time"]);
             $v["update_date"] = date("Y-m-d", $v["update_time"]);
             $v["push_date"] = date("Y-m-d", $v["push_time"]);
             return $v;
-        }, $news_menu);
+        })->all();
         $returndata["pagecount"] = $pagecount;
         $returndata["page"] = $page;
         $returndata["search"] = $param["search"] ?? null;
         $returndata["total_page"] = ceil($count / $pagecount);
         $returndata["count"] = $count;
         if ($parent_id > 0) {
-            $news_type = \App\Support\ThinkDbBridge::name("news_type")->where(["id" => $parent_id, "hidden" => 0])->find();
-            if (empty($news_type["id"])) {
-                return false;
-            }
             $returndata["cateid"] = $parent_id;
-            $returndata["catename"] = $news_type["title"];
+            $returndata["catename"] = $category->title;
         }
         if ($returndata["total_page"] > 1) {
             $num = 3;
@@ -111,20 +113,27 @@ final class ContentViewData
         if (empty($id)) {
             return "";
         }
-        $new_content = \App\Support\ThinkDbBridge::name("news_menu")->field("m.*,n.content,u.user_nickname as author,nt.title as cate_name")->alias("m")->leftJoin("news n", "n.relid=m.id")->leftJoin("news_type nt", "nt.id=m.parent_id")->leftJoin("shd_user u", "u.id=m.admin_id")->where("m.id", $id)->find();
+        $visible = PublicArticles::query((int) $cate_id);
+        $new_content = (array) (clone $visible)->leftJoin('news as n', 'n.relid', '=', 'm.id')
+            ->leftJoin('news_type as nt', 'nt.id', '=', 'm.parent_id')->leftJoin('user as u', 'u.id', '=', 'm.admin_id')
+            ->where('m.id', $id)->first(['m.*', 'n.content', 'u.user_nickname as author', 'nt.title as cate_name']);
         if (empty($new_content)) {
             return false;
         }
         unset($new_content["admin_id"]);
         $new_content["head_img"] = isset($new_content["head_img"][0]) ? $uploadUrl . $new_content["head_img"] : "";
-        $new_content["content"] = htmlspecialchars_decode(htmlspecialchars_decode($new_content["content"]));
-        $returndata = $new_content;
-        $where = [["hidden", "=", 0]];
-        $parent = \App\Support\ThinkDbBridge::name("news_type")->field("id")->where("parent_id", $cate_id)->select()->toArray();
-        $parent = implode(",", array_column($parent, "id"));
-        \App\Support\ThinkDbBridge::name("news_menu")->where("id", $id)->update(["read" => $new_content["read"] + 1]);
-        $returndata["next"] = \App\Support\ThinkDbBridge::name("news_menu")->alias("m")->field("m.id,m.title")->where(array_merge($where, [["id", "<", $id]]))->whereIn("parent_id", $parent)->order("id", "desc")->find();
-        $returndata["prev"] = \App\Support\ThinkDbBridge::name("news_menu")->alias("m")->field("m.id,m.title")->where(array_merge($where, [["id", ">", $id]]))->whereIn("parent_id", $parent)->order("id", "asc")->find();
-        return $returndata;
+        $new_content['content'] = ArticleWriter::decodeBody($new_content['content']);
+        DB::table('news_menu')->where('id', $id)->where('hidden', '0')->increment('read');
+        $new_content['next'] = $this->neighbor(clone $visible, '<', $id, 'desc');
+        $new_content['prev'] = $this->neighbor($visible, '>', $id, 'asc');
+
+        return $new_content;
+    }
+
+    private function neighbor(Builder $query, string $operator, int $id, string $order): ?array
+    {
+        $row = $query->where('m.id', $operator, $id)->orderBy('m.id', $order)->first(['m.id', 'm.title']);
+
+        return $row ? (array) $row : null;
     }
 }

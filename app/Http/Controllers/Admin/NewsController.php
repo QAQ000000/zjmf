@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Content\AdminArticleEditor;
+use App\Services\Content\ArticleWriter;
+
 /**
  * @title 后台新闻
  * @description 接口说明
@@ -338,7 +341,7 @@ class NewsController extends AdminBaseController
 			return jsonrule(["status" => 406, "msg" => lang("NEW_NOT_EXIST")]);
 		}
 		$content = \App\Support\ThinkDbBridge::name("news")->where("relid", $id)->find();
-		$new_data["content"] = htmlspecialchars_decode($content["content"]);
+		$new_data["content"] = ArticleWriter::decodeBody($content["content"] ?? null);
 		return jsonrule(["status" => 200, "data" => $new_data]);
 	}
 	/**
@@ -369,71 +372,8 @@ class NewsController extends AdminBaseController
 		if (!$res) {
 			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 		}
-		if (!empty($param["id"])) {
-			$new_data = \App\Support\ThinkDbBridge::name("news_menu")->where("id", $param["id"])->find();
-			if (empty($new_data)) {
-				return jsonrule(["status" => 406, "msg" => lang("NEW_NOT_EXIST")]);
-			}
-		}
-		if (empty($param["parent_id"])) {
-			return jsonrule(["status" => 406, "msg" => lang("NEW_TYPE_NOT_EXIST")]);
-		}
-		if (isset($param["head_img"][0])) {
-			$upload = new \app\common\logic\Upload();
-			$ret = $upload->moveTo($param["head_img"], $this->upload_path);
-			if (isset($ret["error"])) {
-				return ["status" => 400, "msg" => lang("IMAGE_UPLOAD_FAILED")];
-			}
-		}
-		$id = $param["id"];
-		$content = htmlspecialchars($param["content"]);
-		$news_menu_data = ["parent_id" => $param["parent_id"], "admin_id" => cmf_get_current_admin_id(), "title" => $param["title"], "label" => $param["label"], "keywords" => $param["keywords"] ?? "", "description" => $param["description"] ?? "", "read" => $param["read"] ?? 0, "head_img" => $param["head_img"] ?? "", "hidden" => $param["hidden"] ?? 0, "sort" => $param["sort"] ?? 0, "push_time" => $param["push_time"] ?? time()];
-		$new_content["content"] = $content;
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			if (!empty($id)) {
-				$news_menu_data["update_time"] = time();
-				$news = \App\Support\ThinkDbBridge::name("news")->field("content")->where("relid", $id)->find();
-				$newsm = \App\Support\ThinkDbBridge::name("news_menu")->where("id", $id)->find();
-				\App\Support\ThinkDbBridge::name("news_menu")->where("id", $id)->update($news_menu_data);
-				\App\Support\ThinkDbBridge::name("news")->where("relid", $id)->update($new_content);
-				$dec = "";
-				if (!empty($param["title"]) && $param["title"] != $newsm["title"]) {
-					$dec .= "标题由“" . $newsm["title"] . "“改为”" . $param["title"] . "”，";
-				}
-				if (!empty($param["parent_id"]) && $param["parent_id"] != $newsm["parent_id"]) {
-					$dec .= "分类由“" . $newsm["parent_id"] . "“改为”" . $param["parent_id"] . "”，";
-				}
-				if ($param["hidden"] != $newsm["hidden"]) {
-					if ($param["hidden"] == 1) {
-						$dec .= "由“显示”改为“隐藏”，";
-					} else {
-						$dec .= "由“隐藏”改为“显示”，";
-					}
-				}
-				if (empty($dec)) {
-					$dec .= "什么都没有修改";
-				}
-				active_log(sprintf($this->lang["News_admin_postEditContent"], $id, $dec));
-				unset($dec);
-			} else {
-				$news_menu_data["create_time"] = time();
-				$new_id = \App\Support\ThinkDbBridge::name("news_menu")->insertGetId($news_menu_data);
-				$new_content["relid"] = $new_id;
-				\App\Support\ThinkDbBridge::name("news")->insertGetId($new_content);
-				active_log(sprintf($this->lang["News_admin_postaddContent"], $new_id, $param["title"]));
-			}
-			\App\Support\ThinkDbBridge::commit();
-			return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			if (!empty($file_name)) {
-				if (\file_exists($this->upload_path . $file_name)) {
-					@unlink($this->upload_path . $file_name);
-				}
-			}
-			return jsonrule(["status" => 406, "msg" => lang("ADD FAIL")]);
-		}
+		return jsonrule(app(AdminArticleEditor::class)->save($param, (int) cmf_get_current_admin_id(),
+			$this->upload_path, $this->lang));
 	}
 	/**
 	 * @title 删除新闻

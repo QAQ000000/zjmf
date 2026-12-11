@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Content\PublicArticles;
 use App\Support\ClientRequestRecord;
 
 /**
@@ -76,9 +77,9 @@ class IndexController extends CommonController
 			}
 		}
 		$data["host_nav"] = $datan;
-		$where[] = ["nt.parent_id", "=", 1];
-		$news_menu = \App\Support\ThinkDbBridge::name("news_type")->alias("nt")->join("news_menu nm", "nm.parent_id=nt.id")->order("push_time", "DESC")->where($where)->where("nm.hidden", 0)->where("nt.hidden", 0)->limit(10)->select()->toArray();
-		$data["news"] = $news_menu;
+		$data["news"] = PublicArticles::query(1)->join('news_type as nt', 'nt.id', '=', 'm.parent_id')
+			->where('nt.parent_id', 1)->orderByDesc('m.push_time')->limit(10)->get(['nt.*', 'm.*'])
+			->map(static fn ($row) => (array) $row)->all();
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**

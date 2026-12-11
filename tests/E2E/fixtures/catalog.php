@@ -14,7 +14,12 @@ return static function (array $input): array {
         if (!CatalogPublicationSchema::available()) {
             throw new RuntimeException('The real installation must include the catalog publication upgrade.');
         }
-        foreach (['domain' => $input['domain'], 'company_name' => 'Catalog E2E Site'] as $setting => $value) {
+        $settings = ['domain' => $input['domain'], 'company_name' => 'Catalog E2E Site'];
+        if (isset($input['website_theme'])) {
+            $settings['themes_templates'] = $input['website_theme'];
+            $settings['is_themes'] = '1';
+        }
+        foreach ($settings as $setting => $value) {
             DB::table('configuration')->updateOrInsert(compact('setting'), compact('value'));
         }
         DB::table('product_first_groups')->insertOrIgnore(['id' => 9000, 'name' => 'Catalog E2E First', 'hidden' => 0]);

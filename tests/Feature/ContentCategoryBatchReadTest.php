@@ -212,6 +212,35 @@ final class ContentCategoryBatchReadTest extends TestCase
         $this->getJson('/news/notice', $this->identity())->assertJsonCount(20, 'data')->assertJsonCount(5, 'data.0.list');
     }
 
+    public function test_public_detail_search_and_category_routes_respect_publication_and_section(): void
+    {
+        $this->seedCategories(1, 2);
+        DB::table('news_menu')->where('id', 1011)->update(['title' => 'draft-marker']);
+        DB::table('news_menu')->where('id', 1021)->update(['title' => 'draft-marker hidden category']);
+        DB::table('news_type')->where('id', 102)->update(['hidden' => 1]);
+        DB::table('news')->insert(['relid' => 1011, 'content' => '<p>Test publication</p>']);
+
+        foreach (['/news/content?id=1011', '/notice/content?id=1011', '/news/noticecontent?id=1011'] as $path) {
+            $this->getJson($path)->assertOk()->assertJsonPath('data.new_content.title', 'draft-marker');
+        }
+        $this->getJson('/openapi/news/1011', $this->identity())->assertOk()->assertJsonPath('data.title', 'draft-marker');
+        $this->getJson('/openapi/knowledgebase/1011', $this->identity())->assertOk()->assertJsonPath('status', 400);
+        $this->getJson('/openapi/knowledgebase?cate=101', $this->identity())->assertOk()->assertJsonPath('status', 400);
+
+        DB::table('news_menu')->where('id', 1011)->update(['hidden' => 1]);
+        foreach (['/news/content?id=1011', '/notice/content?id=1011', '/news/noticecontent?id=1021'] as $path) {
+            $this->getJson($path)->assertOk()->assertJsonPath('status', 406)->assertJsonMissingPath('data');
+        }
+        $this->getJson('/openapi/news/1011', $this->identity())->assertOk()->assertJsonPath('status', 400);
+        $this->getJson('/openapi/news?keywords=draft-marker', $this->identity())->assertOk()->assertJsonPath('data.news', []);
+        $this->getJson('/news/list?parent_id=102&search=draft-marker')->assertOk()->assertJsonPath('data.list', []);
+        $this->getJson('/notice/list?search=draft-marker')->assertOk()->assertJsonPath('data.list', []);
+
+        DB::table('news_menu')->where('id', 1011)->update(['hidden' => 0]);
+        DB::table('news_type')->where('id', 1)->update(['hidden' => 1]);
+        $this->getJson('/news/content?id=1011')->assertOk()->assertJsonPath('status', 406);
+    }
+
     private function seedCategories(int $root, int $size): void
     {
         DB::table('news_type')->insert([

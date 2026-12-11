@@ -34,16 +34,17 @@ async function openSettings(page) {
     await page.waitForURL(url => url.hash === '#' + route);
 }
 
-async function choose(page, id, label) {
-    await page.getByTestId(id).click();
-    await page.locator('.el-select-dropdown:visible .el-select-dropdown__item').getByText(label, {exact: true}).click();
+async function choose(page, id, label, multiple = false) {
+    const option = page.locator('.el-select-dropdown:visible .el-select-dropdown__item').getByText(label, {exact: true});
+    if (!multiple || !await option.isVisible()) await page.getByTestId(id).click();
+    await option.click();
 }
 
-async function listClients(origin, token) {
+async function callTool(origin, token, name, args) {
     const headers = {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json',
         Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25'};
     return fetch(origin + '/api/agent-mcp/v1', {method: 'POST', headers, body: JSON.stringify({
-        jsonrpc: '2.0', id: 1, method: 'tools/call', params: {name: 'list_clients', arguments: {per_page: 1}},
+        jsonrpc: '2.0', id: 1, method: 'tools/call', params: {name, arguments: args},
     })});
 }
 
@@ -53,6 +54,7 @@ async function run() {
     const app = await createApplication({candidate: process.env.AGENT_E2E_CANDIDATE, output, frontend: true, emptyBusiness: true});
     let browser;
     try {
+        const fixture = await app.scenario('catalog', {step: 'seed', domain: app.url, website_theme: 'zjmf'});
         browser = await chromium.launch({executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
         const context = await browser.newContext({viewport: {width: 1440, height: 1000}});
         await context.grantPermissions(['clipboard-read', 'clipboard-write'], {origin: app.url});
@@ -79,6 +81,11 @@ async function run() {
         const {data: settings} = await initial.json();
         assert.equal(settings.enabled, false);
         assert.deepEqual(settings.tokens, []);
+        const grants = ['list_clients', 'list_products', 'update_product_group', 'update_product', 'update_product_prices',
+            'save_content_category', 'create_article', 'update_article'];
+        for (const tool of ['get_product_group', 'get_product', 'get_article']) {
+            assert.ok(settings.tools.some(entry => entry.id === tool), `Missing tool in Token editor: ${tool}`);
+        }
         const toggle = page.getByTestId('agent-enabled');
         const [enabled] = await Promise.all([waitFor('PUT', '/enabled'), toggle.click()]);
         assert.equal((await enabled.json()).status, 200);
@@ -86,7 +93,9 @@ async function run() {
         await page.getByTestId('agent-token-name').fill('巡检 Agent');
         await choose(page, 'agent-token-owner', settings.admins[0].name);
         await page.getByTestId('agent-token-ips').fill('127.0.0.1\n::1');
-        await choose(page, 'agent-token-tools', settings.tools.find(tool => tool.id === 'list_clients').label);
+        for (const tool of grants) {
+            await choose(page, 'agent-token-tools', settings.tools.find(entry => entry.id === tool).label, true);
+        }
         await page.getByRole('dialog', {name: '创建 Token'}).getByText('名称', {exact: true}).click();
         const [created, refreshed] = await Promise.all([waitFor('POST', '/tokens'), waitFor('GET', ''), button('保存').click()]);
         assert.equal((await created.json()).status, 200);
@@ -94,7 +103,7 @@ async function run() {
         const [token] = refreshedSettings.tokens;
         assert.equal(token.name, '巡检 Agent');
         assert.deepEqual(token.ips, ['127.0.0.1', '::1']);
-        assert.deepEqual(token.tools, ['list_clients']);
+        assert.deepEqual(token.tools, grants);
         assert.equal(Object.hasOwn(token, 'token'), false);
         const disclosed = page.getByTestId('agent-issued-token');
         const issued = await disclosed.inputValue();
@@ -130,12 +139,59 @@ async function run() {
         assert.ok(replacement.length >= 32 && replacement !== issued, 'Token was not replaced after rotation');
         await button('关闭', page.getByRole('dialog', {name: 'Token（仅显示一次）'})).click();
 
-        assert.equal((await listClients(app.url, issued)).status, 401);
-        const called = await listClients(app.url, replacement);
+        assert.equal((await callTool(app.url, issued, 'list_clients', {per_page: 1})).status, 401);
+        const called = await callTool(app.url, replacement, 'list_clients', {per_page: 1});
         assert.equal(called.status, 200);
         assert.equal((await called.json()).result.isError, false);
         const requestId = called.headers.get('x-request-id');
         assert.ok(requestId);
+        const runTool = async (name, args) => {
+            const response = await callTool(app.url, replacement, name, args);
+            assert.equal(response.status, 200);
+            const data = await response.json();
+            assert.equal(data.result?.isError, false, JSON.stringify(data));
+            return data.result.structuredContent;
+        };
+        const groupId = fixture.product_group_id;
+        const productId = fixture.product_id;
+        const products = await runTool('list_products', {group_id: groupId, search: fixture.product_name});
+        assert.equal(products.items[0].id, productId);
+        await runTool('update_product_group', {group_id: groupId, level: 2, idempotency_key: 'group-1',
+            changes: {publication: {publish_mode: 'on', product_title_template: '{product_name} | {group_name}'}}});
+        await Promise.all([
+            runTool('update_product', {product_id: productId, idempotency_key: 'product-1', changes: {name: 'MCP Updated Product'}}),
+            runTool('update_product', {product_id: productId, idempotency_key: 'product-2',
+                changes: {publication: {content_markdown: 'Agent **product facts**'}}}),
+        ]);
+        await runTool('update_product_prices', {product_id: productId, idempotency_key: 'price-1',
+            prices: [{currency_id: 1, cycle: 'monthly', amount: '23.45'}]});
+        const productAdmin = await context.request.get(`${app.url}/admin/edit_product_page/${productId}`, {headers: {Accept: 'application/json'}});
+        assert.equal((await productAdmin.json()).data.product.name, 'MCP Updated Product');
+        const introduction = await fetch(`${app.url}/catalog/products/${productId}.md`);
+        assert.equal(introduction.status, 200);
+        const markdown = await introduction.text();
+        assert.match(markdown, /Agent \*\*product facts\*\*/);
+        assert.match(markdown, /23\.45 CNY/);
+        const cart = await fetch(`${app.url}/cart?gid=${groupId}`);
+        assert.equal(cart.status, 200);
+        const cartHtml = await cart.text();
+        assert.match(cartHtml, /MCP Updated Product/);
+        assert.match(cartHtml, /23\.45/);
+        const {category_id} = await runTool('save_content_category', {section: 'news', title: 'MCP 验收分类', idempotency_key: 'category-1'});
+        const {article_id} = await runTool('create_article', {
+            section: 'news', category_id, title: 'MCP 验收文章', content: '公开发布验收', tags: ['验收'], idempotency_key: 'create-1',
+        });
+        const articleUrl = `${app.url}/newscontent/${article_id}.html`;
+        const readArticle = () => fetch(articleUrl, {redirect: 'manual'});
+        assert.equal((await readArticle()).status, 404);
+        const publish = {section: 'news', article_id, published: true, idempotency_key: 'publish-1'};
+        const [first, second] = await Promise.all([runTool('update_article', publish), runTool('update_article', publish)]);
+        assert.deepEqual([first.replayed, second.replayed].sort(), [false, true]);
+        const publicArticle = await readArticle();
+        assert.equal(publicArticle.status, 200);
+        assert.ok((await publicArticle.text()).includes('公开发布验收'), 'Published article body is missing');
+        await runTool('update_article', {...publish, published: false, idempotency_key: 'unpublish-1'});
+        assert.equal((await readArticle()).status, 404);
         const [audit] = await Promise.all([waitFor('GET', '/audit'), page.getByRole('tab', {name: '调用记录'}).click()]);
         const auditEntry = (await audit.json()).data.list.find(row => row.request_id === requestId);
         assert.equal(auditEntry.credential_id, token.id);
@@ -155,7 +211,7 @@ async function run() {
         await guard.checkpoint(page);
         await guard.assertClean();
         app.assertRuntimeClean();
-        console.log('PASS real admin menu, enable, create, copy, three installation prompts, edit, rotate, audit, revoke and reload');
+        console.log('PASS real Agent authorization, catalogue and cart changes, article publish and withdrawal, replay and audit');
     } finally {
         await browser?.close();
         await app.close();

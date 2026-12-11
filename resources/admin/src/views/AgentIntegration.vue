@@ -151,7 +151,7 @@ export default function (module, exports, requireModule) {
   ];
   const auditLabels = {
     success: '成功', replayed: '已去重', forbidden: '拒绝', invalid_request: '参数错误',
-    not_found: '目标不存在', idempotency_conflict: '冲突', server_error: '失败'
+    not_found: '目标不存在', idempotency_conflict: '冲突', upgrade_required: '需要升级', server_error: '失败'
   };
   const failure = data => data?.msg || Object.values(data?.errors || {})[0]?.[0] || data?.message || '请求失败';
 

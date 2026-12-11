@@ -310,6 +310,27 @@ final class WebBladeThemeTest extends TestCase
         $this->assertSame('', (new \app\home\model\ViewModel())->newsContent(['html2' => 21])['head_img']);
     }
 
+    public function test_article_pages_require_the_public_section_category_and_publication_state(): void
+    {
+        $this->withExceptionHandling();
+        DB::table('news')->where('relid', 21)->update(['content' => htmlspecialchars('<p><code>&lt;literal&gt;</code></p>')]);
+        $this->get('/newscontent/21.html')->assertOk()->assertSee('<code>&lt;literal&gt;</code>', false);
+        $this->get('/newsarticle/21.html')->assertOk()->assertSee('Fixture News');
+        $this->get('/helpcontent/21.html')->assertNotFound();
+        $this->get('/helparticle/21.html')->assertNotFound();
+        $this->get('/newscate/12.html')->assertNotFound();
+
+        DB::table('news_menu')->where('id', 21)->update(['hidden' => 1]);
+        foreach (['/newscontent/21.html', '/newsarticle/21.html', '/newsview?id=21'] as $path) {
+            $this->get($path)->assertNotFound()->assertDontSee('Fixture News');
+        }
+        DB::table('news_menu')->where('id', 21)->update(['hidden' => 0]);
+        DB::table('news_type')->where('id', 11)->update(['hidden' => 1]);
+        $this->get('/newscontent/21.html')->assertNotFound();
+        DB::table('news_type')->where('id', 12)->update(['hidden' => 1]);
+        $this->get('/knowledgebaseview?id=22')->assertNotFound()->assertDontSee('Fixture Help');
+    }
+
     public function test_clientareaonly_and_missing_or_invalid_paths_keep_redirect_and_404_contracts(): void
     {
         $this->withExceptionHandling();

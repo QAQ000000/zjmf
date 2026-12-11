@@ -15,6 +15,8 @@ final class AgentIntegrationBusinessTest extends TestCase
 {
     use ProductEditDatabase;
 
+    private const TOOLS = ['list_clients', 'list_invoices', 'list_hosts', 'list_tickets', 'add_ticket_note'];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -29,7 +31,8 @@ final class AgentIntegrationBusinessTest extends TestCase
             'is_sale' => 1, 'only_mine' => 1, 'cat_ownerless' => 0]);
         DB::table('role')->insert(['id' => 4, 'status' => 1]);
         DB::table('role_user')->insert(['user_id' => 17, 'role_id' => 4]);
-        foreach (array_values(AgentTools::definitions()) as $index => $definition) {
+        foreach (self::TOOLS as $index => $tool) {
+            $definition = AgentTools::definitions()[$tool];
             $id = 500 + $index;
             DB::table('auth_rule')->insert(['id' => $id, 'name' => $definition['permission'], 'status' => 1,
                 'app' => 'admin', 'type' => 'admin_url']);
@@ -137,7 +140,7 @@ final class AgentIntegrationBusinessTest extends TestCase
 
     private function credential(): object
     {
-        return (object) ['id' => 1, 'admin_id' => 17, 'tools' => AgentTools::NAMES];
+        return (object) ['id' => 1, 'admin_id' => 17, 'tools' => self::TOOLS];
     }
 
     private function callTool(string $tool, array $arguments = []): array

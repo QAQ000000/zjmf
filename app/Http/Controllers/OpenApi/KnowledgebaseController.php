@@ -43,6 +43,9 @@ class KnowledgebaseController extends \cmf\controller\HomeBaseController
 				$helpList = $this->ViewModel->helpList($params);
 			}
 		}
+		if (!is_array($helpList)) {
+			return json(["status" => 400, "msg" => "分类不存在"]);
+		}
 		$helpCate = $this->ViewModel->helpCate();
 		foreach ($helpCate as $k => $v) {
 			unset($helpCate[$k]["parent_id"]);

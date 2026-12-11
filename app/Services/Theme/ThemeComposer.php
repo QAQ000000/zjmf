@@ -2,6 +2,7 @@
 
 namespace App\Services\Theme;
 
+use App\Services\Content\PublicArticles;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -37,8 +38,8 @@ final class ThemeComposer
 
     public function ticketHelp(View $view): void
     {
-        $types = DB::table('news_type')->where('hidden', 0)->where('parent_id', 2)->pluck('id')->all();
-        $articles = DB::table('news_menu')->where('hidden', 0)->whereIn('parent_id', $types)->get()
+        $types = PublicArticles::categories(2)->pluck('id')->all();
+        $articles = DB::table('news_menu')->where('hidden', '0')->whereIn('parent_id', $types)->get()
             ->map(static fn ($row) => (array) $row)->groupBy('parent_id');
         // Preserve original category order followed by the original article order.
         $view->with('helpArticles', collect($types)->flatMap(static fn ($id) => $articles->get($id, []))->all());

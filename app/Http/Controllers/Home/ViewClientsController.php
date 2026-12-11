@@ -799,8 +799,6 @@ class ViewClientsController extends ViewBaseController
 		$param = $request->param();
 		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
 		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sort = $param["sort"] ?? "DESC";
 		$keywords = $param["keywords"] ?? "";
 		$cate = isset($param["cate"]) ? intval($param["cate"]) : 0;
 		$params["limit"] = $limit;
@@ -820,6 +818,7 @@ class ViewClientsController extends ViewBaseController
 				$newsList = $this->ViewModel->newsList($params);
 			}
 		}
+		abort_unless(is_array($newsList), 404);
 		$newsCate = $this->ViewModel->newsCate();
 		$data["NewsCate"] = $newsCate;
 		$data["NewsList"] = $newsList["list"];
@@ -833,8 +832,8 @@ class ViewClientsController extends ViewBaseController
 	{
 		$param = $request->param();
 		$params["html2"] = $param["id"] ?? 0;
-		$data["ViewAnnouncement"] = $this->ViewModel->newsContent($params);
-		if ($data["ViewAnnouncement"]["label"]) {
+		$data["ViewAnnouncement"] = $this->ViewModel->newsContent($params) ?: abort(404);
+		if (!empty($data["ViewAnnouncement"]["label"])) {
 			$data["ViewAnnouncement"]["label"] = array_filter(explode(",", $data["ViewAnnouncement"]["label"]));
 		}
 		$data["Title"] = $data["ViewAnnouncement"]["title"];
@@ -850,8 +849,6 @@ class ViewClientsController extends ViewBaseController
 		$param = $request->param();
 		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
 		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sort = $param["sort"] ?? "DESC";
 		$keywords = $param["keywords"] ?? "";
 		$cate = isset($param["cate"]) ? intval($param["cate"]) : 0;
 		$params["limit"] = $limit;
@@ -871,6 +868,7 @@ class ViewClientsController extends ViewBaseController
 				$helpList = $this->ViewModel->helpList($params);
 			}
 		}
+		abort_unless(is_array($helpList), 404);
 		$helpCate = $this->ViewModel->helpCate();
 		$data["HelpCate"] = $helpCate;
 		$data["HelpList"] = $helpList["list"];
@@ -884,8 +882,8 @@ class ViewClientsController extends ViewBaseController
 	{
 		$param = $request->param();
 		$params["html2"] = $param["id"] ?? 0;
-		$data["KnowledgeBaseArticle"] = $this->ViewModel->helpContent($params);
-		if ($data["KnowledgeBaseArticle"]["label"]) {
+		$data["KnowledgeBaseArticle"] = $this->ViewModel->helpContent($params) ?: abort(404);
+		if (!empty($data["KnowledgeBaseArticle"]["label"])) {
 			$data["KnowledgeBaseArticle"]["label"] = array_filter(explode(",", $data["KnowledgeBaseArticle"]["label"]));
 		}
 		$data["Title"] = $data["KnowledgeBaseArticle"]["title"];

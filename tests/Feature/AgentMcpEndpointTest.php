@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Services\AgentIntegration\Credentials;
 use App\Services\AgentIntegration\IntegrationSchema;
+use App\Services\AgentIntegration\ManagementSchema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
@@ -121,6 +122,61 @@ final class AgentMcpEndpointTest extends TestCase
             ->assertSee('agent note');
         $this->withToken(createJwt(['id' => 7, 'username' => 'Fixture client']))->getJson('/openapi/tickets/209000')
             ->assertOk()->assertJsonPath('status', 200)->assertSee('Public ticket message')->assertDontSee('agent note');
+    }
+
+    public function test_management_tools_discover_write_and_replay_with_the_same_audit_target(): void
+    {
+        $this->enable();
+        $this->createProductEditTables(['news_type', 'news_menu', 'news']);
+        DB::table('news_type')->insert(['id' => 3, 'parent_id' => 1, 'title' => 'Fixture category', 'hidden' => 0, 'status' => 1]);
+        $token = $this->issue(['list_clients', 'list_content_categories', 'create_article', 'update_article']);
+        $this->rpc('tools/list', token: $token)->assertOk()->assertJsonCount(2, 'result.tools');
+        app(ManagementSchema::class)->ensure();
+        $list = $this->rpc('tools/list', token: $token)->assertOk()->json('result.tools');
+        $tools = array_column($list, null, 'name');
+        $this->assertSame(['list_clients', 'list_content_categories', 'create_article', 'update_article'], array_keys($tools));
+        $this->assertFalse($tools['create_article']['annotations']['readOnlyHint']);
+        $this->assertTrue($tools['list_content_categories']['annotations']['readOnlyHint']);
+
+        $input = ['section' => 'news', 'category_id' => 3, 'title' => 'Synthetic news', 'content' => 'Draft text',
+            'tags' => ['alpha', 'beta'], 'idempotency_key' => 'create-1'];
+        $create = fn (array $arguments): TestResponse => $this->rpc('tools/call', [
+            'name' => 'create_article', 'arguments' => $arguments,
+        ], $token);
+        $first = $create($input)->assertOk()->assertJsonPath('result.structuredContent.replayed', false);
+        $id = $first->json('result.structuredContent.article_id');
+        $this->assertGreaterThan(0, $id);
+        $create(array_reverse($input, true))->assertOk()->assertJsonPath('result.structuredContent.article_id', $id)
+            ->assertJsonPath('result.structuredContent.replayed', true);
+        $create(array_replace($input, ['content' => 'Different text']))->assertOk()
+            ->assertJsonPath('result.structuredContent.error', 'idempotency_conflict');
+        $this->assertSame(1, DB::table('news_menu')->count());
+        $this->assertEquals(1, DB::table('news_menu')->where('id', $id)->value('hidden'));
+        $this->assertSame([$id, $id], DB::table('agent_audit')->whereIn('outcome', ['success', 'replayed'])
+            ->orderBy('id')->pluck('resource_id')->all());
+        $this->assertStringNotContainsString('Draft text', DB::table(ManagementSchema::OPERATIONS)->get()->toJson());
+
+        DB::table('agent_credentials')->update(['tools' => '["list_clients"]']);
+        $create($input)->assertOk()->assertJsonStructure(['error' => ['code']]);
+        $this->assertSame(1, DB::table('news_menu')->count());
+    }
+
+    public function test_management_creation_rolls_back_if_audit_insert_fails(): void
+    {
+        $this->enable();
+        $this->createProductEditTables(['news_type', 'news_menu', 'news']);
+        DB::table('news_type')->insert(['id' => 4, 'parent_id' => 2, 'title' => 'Help fixture', 'hidden' => 0, 'status' => 1]);
+        app(ManagementSchema::class)->ensure();
+        $this->rejectDatabaseWrite('fail_management_success_audit', 'INSERT', 'agent_audit', 'blocked', "NEW.outcome = 'success'");
+        $token = $this->issue(['create_article']);
+        $this->rpc('tools/call', ['name' => 'create_article', 'arguments' => [
+            'section' => 'help', 'category_id' => 4, 'title' => 'Synthetic help', 'content' => 'Help draft',
+            'idempotency_key' => 'rollback-1',
+        ]], $token)->assertOk()->assertJsonPath('result.structuredContent.error', 'server_error');
+        $this->assertSame(0, DB::table('news_menu')->count());
+        $this->assertSame(0, DB::table('news')->count());
+        $this->assertSame(0, DB::table(ManagementSchema::OPERATIONS)->count());
+        $this->assertSame('server_error', DB::table('agent_audit')->value('outcome'));
     }
 
     private function rpc(string $method, array $params = [], ?string $token = null, array $headers = []): TestResponse

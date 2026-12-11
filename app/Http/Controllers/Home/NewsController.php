@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Content\ArticleWriter;
+use App\Services\Content\PublicArticles;
+use Illuminate\Http\JsonResponse;
+
 /**
  * @title 前台新闻
  * @description 接口说明
@@ -64,44 +68,7 @@ class NewsController extends \cmf\controller\HomeBaseController
 	 */
 	public function getList(\think\Request $request)
 	{
-		$returndata = [];
-		$pagecount = 9;
-		$param = $request->param();
-		$page = max(1, intval($param["page"] ?? 1));
-		$limit = max(1, intval($param["limit"] ?? 10) ?: 10);
-		$where = [["hidden", "=", 0]];
-		if (isset($param["parent_id"]) && $param["parent_id"] > 0) {
-			$tmp = \App\Support\ThinkDbBridge::name("news_type")->find($param["parent_id"]);
-			if (isset($tmp["id"]) && $tmp["parent_id"] == 0) {
-				$tmp_list = \App\Support\ThinkDbBridge::name("news_type")->where(["hidden" => 0, "parent_id" => $tmp["id"]])->select()->toArray();
-				$tmp_ids = isset($tmp_list[0]) ? array_column($tmp_list, "id") : [];
-				$where[] = ["parent_id", "in", array_merge($tmp_ids, [$tmp["id"]])];
-			} else {
-				$where[] = ["parent_id", "=", $param["parent_id"]];
-			}
-		} else {
-			$tmp_list = \App\Support\ThinkDbBridge::name("news_type")->where("hidden", 0)->select()->toArray();
-			$tmp_ids = array_column($tmp_list, "id");
-			$where[] = ["parent_id", "in", $tmp_ids];
-		}
-		if (isset($param["search"][0])) {
-			$where[] = ["content|title", "LIKE", "%" . $param["search"] . "%", "OR"];
-		}
-		$news_menu = \App\Support\ThinkDbBridge::name("news_menu as m")->field("m.*,news.content")->leftJoin("news", "m.id=news.relid")->where($where)->withAttr("news.content", function ($value) {
-			return mb_substr($value ?? "", 0, 50);
-		})->order("push_time", "DESC")->page($page, $limit)->select()->toArray();
-		$count = \App\Support\ThinkDbBridge::name("news_menu as m")->leftJoin("news", "m.id=news.relid")->where($where)->count();
-		$url = $this->upload_url;
-		$returndata["list"] = array_map(function ($v) use($url) {
-			$v["head_img"] = isset($v["head_img"][0]) ? $url . $v["head_img"] : "";
-			return $v;
-		}, $news_menu);
-		$returndata["pagecount"] = $pagecount;
-		$returndata["page"] = $page;
-		$returndata["search"] = $param["search"] ?? "";
-		$returndata["total_page"] = ceil($count / $pagecount);
-		$returndata["count"] = $count;
-		return json(["status" => 200, "data" => $returndata]);
+		return $this->articleList($request->param(), false);
 	}
 	/**
 	 * @title 工单帮助首页
@@ -119,11 +86,11 @@ class NewsController extends \cmf\controller\HomeBaseController
 	 */
 	public function getNotice(\think\Request $request)
 	{
-		$list = \App\Support\ThinkDbBridge::name("news_type")->where(["parent_id" => 2, "hidden" => 0])->select()->toArray();
+		$list = PublicArticles::categories(2)->get()->map(static fn ($row) => (array) $row)->all();
 		// Keep each legacy LIMIT selection in one statement without loading every article.
 		$query = null;
 		foreach ($list as $category) {
-			$articles = \Illuminate\Support\Facades\DB::table("news_menu")->where("parent_id", $category["id"])->where("hidden", 0)->limit(5);
+			$articles = \Illuminate\Support\Facades\DB::table("news_menu")->where("parent_id", $category["id"])->where("hidden", '0')->limit(5);
 			if ($query === null) {
 				$query = $articles;
 			} else {
@@ -165,36 +132,7 @@ class NewsController extends \cmf\controller\HomeBaseController
 	 */
 	public function getContent(\think\Request $request)
 	{
-		$id = $request->param("id");
-		$id = intval($id);
-		if (empty($id)) {
-			return json(["status" => 406, "msg" => "新闻未找到"]);
-		}
-		$new_content = \App\Support\ThinkDbBridge::name("news_menu")->field("m.*,n.content")->alias("m")->leftJoin("news n", "n.relid=m.id")->where("m.id", $id)->find();
-		if (empty($new_content)) {
-			return json(["status" => 406, "msg" => "新闻未找到"]);
-		}
-		$new_content["head_img"] = isset($new_content["head_img"][0]) ? $this->upload_url . $new_content : "";
-		$new_content["content"] = htmlspecialchars_decode(htmlspecialchars_decode($new_content["content"]));
-		$returndata["new_content"] = $new_content;
-		$where = [["hidden", "=", 0]];
-		$parent = \App\Support\ThinkDbBridge::name("news_type")->find($new_content["parent_id"]);
-		if (isset($parent["parent_id"]) && $parent["parent_id"] == 1) {
-			$tmp = \App\Support\ThinkDbBridge::name("news_type")->where([["parent_id", "=", 1], ["hidden", "=", 0]])->select();
-			if (isset($tmp[0]["id"])) {
-				$tmp_ids = array_column($tmp->toArray(), "id");
-				$tmp_ids[] = 1;
-				$where[] = ["parent_id", "in", $tmp_ids];
-			} else {
-				$where[] = ["parent_id", "=", $parent["id"]];
-			}
-		} else {
-			$where[] = ["parent_id", "=", $parent["id"]];
-		}
-		$returndata["next"] = \App\Support\ThinkDbBridge::name("news_menu")->where(array_merge($where, [["push_time", ">", $new_content["push_time"]]]))->order("push_time", "ASC")->find();
-		$returndata["prev"] = \App\Support\ThinkDbBridge::name("news_menu")->where(array_merge($where, [["push_time", "<", $new_content["push_time"]]]))->order("push_time", "DESC")->find();
-		$returndata["relevant"] = \App\Support\ThinkDbBridge::name("news_menu")->where(array_merge($where, [["id", "<>", $new_content["id"]]]))->order("push_time", "DESC")->limit(3)->page(1)->select()->toArray();
-		return json(["status" => 200, "data" => $returndata]);
+		return $this->articleDetail((int) $request->param('id'), true);
 	}
 	/**
 	 * @title 新闻分类所有数据
@@ -264,45 +202,7 @@ class NewsController extends \cmf\controller\HomeBaseController
 	 */
 	public function getNoticeList(\think\Request $request)
 	{
-		$returndata = [];
-		$pagecount = 9;
-		$param = $request->param();
-		$page = max(1, intval($param["page"] ?? 1));
-		$limit = max(1, intval($param["limit"] ?? 10) ?: 10);
-		$where = [["hidden", "=", 0]];
-		if (isset($param["parent_id"]) && $param["parent_id"] > 0) {
-			$tmp = \App\Support\ThinkDbBridge::name("news_type")->find($param["parent_id"]);
-			if (isset($tmp["id"]) && $tmp["parent_id"] == 0) {
-				$tmp_list = \App\Support\ThinkDbBridge::name("news_type")->where(["hidden" => 0, "parent_id" => $tmp["id"]])->select()->toArray();
-				$tmp_ids = isset($tmp_list[0]) ? array_column($tmp_list, "id") : [];
-				$where[] = ["parent_id", "in", array_merge($tmp_ids, [$tmp["id"]])];
-			} else {
-				$where[] = ["parent_id", "=", $param["parent_id"]];
-			}
-		} else {
-			$tmp_list = \App\Support\ThinkDbBridge::name("news_type")->where("hidden", 0)->select()->toArray();
-			$tmp_ids = array_column($tmp_list, "id");
-			$where[] = ["parent_id", "in", $tmp_ids];
-		}
-		if (isset($param["search"][0])) {
-			$where[] = ["content|title", "LIKE", "%" . $param["search"] . "%", "OR"];
-		}
-		$news_menu = \App\Support\ThinkDbBridge::name("news_menu as m")->field("m.*,news.content")->leftJoin("news", "m.id=news.relid")->where($where)->withAttr("news.content", function ($value) {
-			return mb_substr($value ?? "", 0, 50);
-		})->order("push_time", "DESC")->page($page, $limit)->select()->toArray();
-		$count = \App\Support\ThinkDbBridge::name("news_menu as m")->leftJoin("news", "m.id=news.relid")->where($where)->count();
-		$url = $this->upload_url;
-		$returndata["list"] = array_map(function ($v) use($url) {
-			$v["content"] = strip_tags(htmlspecialchars_decode(htmlspecialchars_decode($v["content"] ?? "")));
-			$v["head_img"] = isset($v["head_img"][0]) ? $url . $v["head_img"] : "";
-			return $v;
-		}, $news_menu);
-		$returndata["pagecount"] = $pagecount;
-		$returndata["page"] = $page;
-		$returndata["search"] = $param["search"] ?? "";
-		$returndata["total_page"] = ceil($count / $pagecount);
-		$returndata["count"] = $count;
-		return json(["status" => 200, "data" => $returndata]);
+		return $this->articleList($request->param(), true);
 	}
 	/**
 	 * @title 获取公告内容
@@ -330,34 +230,62 @@ class NewsController extends \cmf\controller\HomeBaseController
 	 */
 	public function getNoticeContent(\think\Request $request)
 	{
-		$id = $request->param("id");
-		$id = intval($id);
-		if (empty($id)) {
-			return json(["status" => 406, "msg" => "新闻未找到"]);
+		return $this->articleDetail((int) $request->param('id'), false);
+	}
+
+	private function articleList(array $input, bool $plain): JsonResponse
+	{
+		$page = max(1, (int) ($input['page'] ?? 1));
+		$limit = max(1, (int) ($input['limit'] ?? 10) ?: 10);
+		$parentId = (int) ($input['parent_id'] ?? 0);
+		$search = $input['search'] ?? '';
+		$query = PublicArticles::query()->leftJoin('news as n', 'n.relid', '=', 'm.id');
+		if (in_array($parentId, [1, 2], true)) {
+			$query->whereIn('m.parent_id', PublicArticles::categories($parentId, includeRoots: true)->select('id'));
+		} elseif ($parentId > 0) {
+			$query->where('m.parent_id', $parentId);
 		}
-		$new_content = \App\Support\ThinkDbBridge::name("news_menu")->field("m.*,n.content")->alias("m")->leftJoin("news n", "n.relid=m.id")->where("m.id", $id)->find();
-		if (empty($new_content)) {
-			return json(["status" => 406, "msg" => "新闻未找到"]);
+		if (is_string($search) && $search !== '') {
+			$pattern = '%'.$search.'%';
+			$query->where(static fn ($match) => $match->where('n.content', 'like', $pattern)->orWhere('m.title', 'like', $pattern));
 		}
-		$new_content["head_img"] = isset($new_content["head_img"][0]) ? $this->upload_url . $new_content : "";
-		$new_content["content"] = htmlspecialchars_decode(htmlspecialchars_decode($new_content["content"]));
-		$returndata["new_content"] = $new_content;
-		$where = [["hidden", "=", 0]];
-		$parent = \App\Support\ThinkDbBridge::name("news_type")->find($new_content["parent_id"]);
-		if (isset($parent["parent_id"]) && $parent["parent_id"] == 1) {
-			$tmp = \App\Support\ThinkDbBridge::name("news_type")->where([["parent_id", "=", 1], ["hidden", "=", 0]])->select();
-			if (isset($tmp[0]["id"])) {
-				$tmp_ids = array_column($tmp->toArray(), "id");
-				$tmp_ids[] = 1;
-				$where[] = ["parent_id", "in", $tmp_ids];
-			} else {
-				$where[] = ["parent_id", "=", $parent["id"]];
+		$count = $query->count();
+		$list = $query->orderByDesc('m.push_time')->forPage($page, $limit)->get(['m.*', 'n.content'])->map(function ($article) use ($plain): array {
+			$article->head_img = $article->head_img ? $this->upload_url.$article->head_img : '';
+			if ($plain) {
+				$article->content = strip_tags(ArticleWriter::decodeBody($article->content));
 			}
-		} else {
-			$where[] = ["parent_id", "=", $parent["id"]];
+
+			return (array) $article + ['news.content' => ''];
+		})->all();
+
+		return response()->json(['status' => 200, 'data' => [
+			'list' => $list, 'pagecount' => 9, 'page' => $page, 'search' => $search,
+			'total_page' => ceil($count / 9), 'count' => $count,
+		]]);
+	}
+
+	private function articleDetail(int $id, bool $includeRelated): JsonResponse
+	{
+		$row = PublicArticles::query()->leftJoin('news as n', 'n.relid', '=', 'm.id')
+			->join('news_type as c', 'c.id', '=', 'm.parent_id')->where('m.id', $id)->first(['m.*', 'n.content', 'c.parent_id as section_id']);
+		if (!$row) {
+			return response()->json(['status' => 406, 'msg' => '新闻未找到']);
 		}
-		$returndata["next"] = \App\Support\ThinkDbBridge::name("news_menu")->where(array_merge($where, [["push_time", ">", $new_content["push_time"]]]))->order("push_time", "ASC")->find();
-		$returndata["prev"] = \App\Support\ThinkDbBridge::name("news_menu")->where(array_merge($where, [["push_time", "<", $new_content["push_time"]]]))->order("push_time", "DESC")->find();
-		return json(["status" => 200, "data" => $returndata]);
+		$neighbors = (int) $row->section_id === 1
+			? PublicArticles::query(1) : PublicArticles::query()->where('m.parent_id', $row->parent_id);
+		unset($row->section_id);
+		$row->head_img = $row->head_img ? $this->upload_url.$row->head_img : '';
+		$row->content = ArticleWriter::decodeBody($row->content);
+		$result = [
+			'new_content' => $row,
+			'next' => (clone $neighbors)->where('m.push_time', '>', $row->push_time)->orderBy('m.push_time')->first(['m.*']),
+			'prev' => (clone $neighbors)->where('m.push_time', '<', $row->push_time)->orderByDesc('m.push_time')->first(['m.*']),
+		];
+		if ($includeRelated) {
+			$result['relevant'] = $neighbors->where('m.id', '<>', $id)->orderByDesc('m.push_time')->limit(3)->get(['m.*']);
+		}
+
+		return response()->json(['status' => 200, 'data' => $result]);
 	}
 }

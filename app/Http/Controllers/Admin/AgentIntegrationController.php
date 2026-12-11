@@ -20,14 +20,16 @@ final class AgentIntegrationController extends AdminBaseController
     public function index(Credentials $credentials, InstallationProfiles $profiles): JsonResponse
     {
         $origin = $profiles->origin();
-        $labels = ['list_clients' => '客户查询', 'list_invoices' => '账单查询', 'list_hosts' => '主机查询',
-            'list_tickets' => '工单查询', 'add_ticket_note' => '添加工单内部备注'];
+        $tools = [];
+        foreach (AgentTools::definitions() as $id => $definition) {
+            $tools[] = ['id' => $id, 'label' => $definition['label']];
+        }
 
         return $this->respond([
             'enabled' => $credentials->enabled(),
             'tokens' => $credentials->list(),
             'admins' => $credentials->owners()->orderBy('id')->get(['id', 'user_login as name']),
-            'tools' => array_map(static fn (string $id): array => ['id' => $id, 'label' => $labels[$id]], AgentTools::NAMES),
+            'tools' => $tools,
             'site_origin' => $origin,
             'installation' => $profiles->prompts($origin),
         ]);
@@ -91,6 +93,7 @@ final class AgentIntegrationController extends AdminBaseController
 
     private function tokenValues(Request $request, bool $create = false): array
     {
+        $tools = array_keys(AgentTools::definitions());
         $values = $request->validate([
             'name' => ['required', 'string', 'max:80'],
             'admin_id' => [$create ? 'required' : 'sometimes', 'integer', 'min:1'],
@@ -100,8 +103,8 @@ final class AgentIntegrationController extends AdminBaseController
                     $fail('请输入有效的 IP 或 CIDR。');
                 }
             }],
-            'tools' => ['required', 'array', 'list', 'max:'.count(AgentTools::NAMES)],
-            'tools.*' => ['required', 'string', 'distinct', Rule::in(AgentTools::NAMES)],
+            'tools' => ['required', 'array', 'list', 'max:'.count($tools)],
+            'tools.*' => ['required', 'string', 'distinct', Rule::in($tools)],
             'expires_at' => ['required', 'string', 'max:40', 'date', 'after:now'],
         ]);
         $values['ips'] = array_values(array_unique(array_map(IpAllowlist::normalize(...), $values['ips'])));

@@ -56,7 +56,7 @@ final class AgentIntegrationControlPlaneTest extends TestCase
         $this->withSession(['ADMIN_ID' => 1])->getJson(self::ROUTE)
             ->assertJsonPath('status', 200)
             ->assertJsonPath('data.enabled', false)
-            ->assertJsonCount(5, 'data.tools')
+            ->assertJsonCount(18, 'data.tools')
             ->assertJsonCount(2, 'data.admins')
             ->assertJsonPath('data.site_origin', 'https://agent.example.test');
     }
