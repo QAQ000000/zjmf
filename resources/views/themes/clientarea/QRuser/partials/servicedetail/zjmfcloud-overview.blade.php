@@ -22,7 +22,7 @@
   style="position: relative;">
 
   <div class="xf-bg">
-<div class="xf-bg-text"><span style="color: #e31519;">暂停原因：</span>{{ (($Detail['host_data']['suspendreason'] ?? null)
+<div class="xf-bg-text"><span>暂停原因：</span>{{ (($Detail['host_data']['suspendreason'] ?? null)
   ?: ($Detail['host_data']['suspendreason_type'] ?? null) ?? null) }}</div>
 <font class="sj"></font>
   </div>

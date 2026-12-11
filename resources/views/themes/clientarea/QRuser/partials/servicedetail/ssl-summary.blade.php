@@ -104,7 +104,7 @@
   <div class="col-sm-12 col-md-8">
   <div class="card">
   <div class="card-body ssl_detailDiv">
-  <div style="background: #eff2f7;padding: 20px;">
+  <div class="qr-ssl-section">
 <p class="ssl_p">证书信息</p>
 <form class="form-horizontal" role="form">
   <div class="row">
@@ -121,7 +121,7 @@
   </div>
 </form>
   </div>
-  <div style="margin-top: 20px;background: #eff2f7;padding: 20px;">
+  <div class="qr-ssl-section">
   <p class="ssl_p">订单信息</p>
   <form class="form-horizontal" role="form">
   <div class="form-group ssl_orderDetail">
@@ -161,7 +161,7 @@
   </form>
   </div>
   @if(($Detail['host_data']['domainstatus'] ?? null) != 'Pending' && ($Detail['host_data']['domainstatus'] ?? null) != 'Active')
-  <div style="margin-top: 20px;background: #eff2f7;padding: 20px;">
+  <div class="qr-ssl-section">
 <p class="ssl_p">其他信息</p>
 <p style="padding-left: 12px;">联系人信息</p>
 <form class="form-horizontal" role="form">

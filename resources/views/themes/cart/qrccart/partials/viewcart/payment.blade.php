@@ -4,7 +4,7 @@
 @endif
 <!--销售-->
 @if($Userinfo && ($Userinfo['user']['sale_id'] ?? null) == '0' && $sale_setting == '2')
-<div class="col-sm-12 mb-3" style="color:#979699;">{{ $Lang['sales_representative'] ?? '' }}</div>
+<div class="col-sm-12 mb-3 qr-cart-muted">{{ $Lang['sales_representative'] ?? '' }}</div>
 <div class="col-sm-6">
 <select name="sale_id" class="form-control selectpicker"  data-style="btn-default">
 <option value="0">{{ $Lang['nothing_two'] ?? '' }}</option>
@@ -15,7 +15,7 @@
 </div>
 @endif
 
-<div class="col-sm-12 mb-3" style="color:#979699;margin-top:16px;">客户备注</div>
+<div class="col-sm-12 my-3 qr-cart-muted">客户备注</div>
 <div class="col-sm-6">
 <input type="text" class="form-control remarksInput" placeholder="选填，请先和商家协商一致" value="" maxLength="200" name="notes">
 </div>
@@ -50,15 +50,15 @@
 @foreach(($ShopData['gateway_list'] ?? []) as $list)
 <div class="col-sm-3 addfunds">
 
-<div class="addfunds-payment {{ (($list['name'] ?? null)==($ShopData['default_gateway'] ?? null)) ? ('active') : '' }}"
+<label class="addfunds-payment {{ (($list['name'] ?? null)==($ShopData['default_gateway'] ?? null)) ? ('active') : '' }}"
 data-payment="{{ $list['name'] ?? '' }}" title="" data-toggle="tooltip" data-placement="bottom"
 data-original-title="{{ $list['title'] ?? '' }}">
-<input type="radio" name="payment" class="hidden" value="{{ $list['name'] ?? '' }}" @if(($list['name'] ?? null)==($ShopData['default_gateway'] ?? null))checked="checked" @endif>
+<input type="radio" name="payment" class="sr-only" value="{{ $list['name'] ?? '' }}" @if(($list['name'] ?? null)==($ShopData['default_gateway'] ?? null))checked="checked" @endif>
 @if(($list['author_url'] ?? null))
-<img src="{{ Theme::url(($list['author_url'] ?? null), true) }}" />
+<img src="{{ Theme::url(($list['author_url'] ?? null), true) }}" alt="{{ $list['title'] ?? '' }}" />
 @else
 {{ $list['title'] ?? '' }}@endif
-</div>
+</label>
 </div>
 @endforeach
 </div>

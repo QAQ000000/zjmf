@@ -10,6 +10,7 @@ rel="stylesheet" />
 @endunless
 <script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/viewcart.js') }}"></script>
 @include('cartTheme::partials.viewcart.styles')
+@include('cartTheme::partials.colors')
 <form id="submit-form" class="qr-cart-checkout" method="post" action="cart?action=viewcart&statuscart=checkout">
 <input type="hidden" name="register_or_login" value="register">
 <div class="row">

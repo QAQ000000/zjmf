@@ -2,6 +2,7 @@
 @section('content')
 <div class="qr-cart-catalog">
 @include('cartTheme::topbar-categories')
+@include('cartTheme::partials.colors')
 @if(!empty($ErrorMsg))
 <x-qruser.alert variant="danger">{{ $ErrorMsg }}</x-qruser.alert>
 @endif

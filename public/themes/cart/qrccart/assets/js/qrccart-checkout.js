@@ -4,7 +4,7 @@ const qrccartCheckout = JSON.parse(document.querySelector('[data-qrccart-config=
 
 function init_tpl() {
     if ($('.payment-checkbox:checked').length) {
-        $('.addfunds-payment').removeClass('active').find('.hidden').removeAttr('checked');
+        $('.addfunds-payment').removeClass('active').find('input[name="payment"]').prop('checked', false).removeAttr('checked');
     }
 }
 
@@ -127,7 +127,7 @@ function getCode(type, button) {
             wallet.siblings('.checkboxDiv').removeClass('checkboxSelect');
             if (checked) {
                 wallet.siblings('.checkboxDiv').find('input').prop('checked', false);
-                $('.addfunds-payment').removeClass('active').find('.hidden')
+                $('.addfunds-payment').removeClass('active').find('input[name="payment"]')
                     .prop('checked', false).removeAttr('checked');
             }
         });

@@ -4,6 +4,7 @@
 <x-qruser.alert variant="danger">{{ $ErrorMsg }}</x-qruser.alert>
 @else
 <link href="@themeAsset('assets/css/configureproduct.css', '../')" rel="stylesheet">
+@include('cartTheme::partials.colors')
 @if(isset($Get['i']))
 <form id="addCartForm" method="post" class="needs-validation configoption_form qr-cart-configure" novalidate
 action="?action=configureproduct&pid={{ $CartConfig['product']['id'] ?? '' }}&pos[]={{ $themeQuery['i'] ?? '' }}">

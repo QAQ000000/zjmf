@@ -1,7 +1,7 @@
 <table class="table mb-5 mt-2 ordersummary">
 <tbody>
 <tr>
-<td class="color-999 mw-250">{{ $ConfigureTotal['product_name'] ?? '' }}:</td>
+<td class="qr-cart-muted mw-250">{{ $ConfigureTotal['product_name'] ?? '' }}:</td>
 <td class="text-right">{{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ $ConfigureTotal['product_price'] ?? '' }}@if(($ConfigureTotal['product_setup_fee'] ?? null)>0)
 +{{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ $ConfigureTotal['product_setup_fee'] ?? '' }}{{ $Lang['initial_installation_fee'] ?? '' }}@endif
 </td>
@@ -9,7 +9,7 @@
 @foreach(($ConfigureTotal['child'] ?? []) as $configure)
 <tr>
 <td class="mw-250">
-<span class="color-999">{{ $configure['option_name'] ?? '' }}:</span>
+<span class="qr-cart-muted">{{ $configure['option_name'] ?? '' }}:</span>
 @if(($configure['option_type'] ?? null) == '12')
 @if(($configure['icon_flag'] ?? null))
 <img class='mr-1' src='/upload/common/country/{{ $configure['icon_flag'] ?? '' }}.png' height='15'/>
@@ -37,15 +37,15 @@
 <!-- 有折扣时， 才显示总价 -->
 @if(($ConfigureTotal['type'] ?? null))
 <tr>
-<td class="color-999">{{ $Lang['price'] ?? '' }}:</td>
-<td class="text-dark text-right">
+<td class="qr-cart-muted">{{ $Lang['price'] ?? '' }}:</td>
+<td class="qr-cart-item-price text-right">
 {{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ $ConfigureTotal['total'] ?? '' }}</td>
 </tr>
 @endif
 
 @if(($ConfigureTotal['type'] ?? null))
 <tr>
-<td class="color-999">
+<td class="qr-cart-muted">
 @if(($ConfigureTotal['type']['type'] ?? null) == '1')
 <span class="">{{ $Lang['customer_discount_price'] ?? '' }}(<span class="discount-num"></span>{{ $Lang['fracture'] ?? '' }}):
 </span>
@@ -54,15 +54,15 @@
 </span>
 @endif
 </td>
-<td class="text-dark text-right">-
+<td class="qr-cart-item-price text-right">-
 {{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ (bcsub(bcsub(($ConfigureTotal['total'] ?? null),($ConfigureTotal['sale_setupfee_total'] ?? null)),($ConfigureTotal['sale_signal_price'] ?? null)) ?? null) }}</td>
 </tr>
 
 @endif
 
 <tr class="mobile-hide">
-<td class="color-999">{{ $Lang['total_price'] ?? '' }}:</td>
-<td class="font-weight-bold text-dark text-right">
+<td class="qr-cart-muted">{{ $Lang['total_price'] ?? '' }}:</td>
+<td class="font-weight-bold qr-cart-item-price text-right">
 @if(!($ConfigureTotal['type'] ?? null))
 {{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ (bcadd(($ConfigureTotal['signal_price'] ?? null),($ConfigureTotal['signal_setupfee'] ?? null)) ?? null) }}@else
 {{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ (bcadd(($ConfigureTotal['sale_signal_price'] ?? null),($ConfigureTotal['sale_setupfee_total'] ?? null)) ?? null) }}@endif

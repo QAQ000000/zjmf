@@ -107,8 +107,18 @@ text-align: left;
 
 
 
+.qr-ssl-section {
+  padding: 20px;
+  background: var(--qr-color-surface-muted, #eff2f7);
+  color: var(--qr-color-text, #333);
+}
+
+.qr-ssl-section + .qr-ssl-section {
+  margin-top: 20px;
+}
+
 .ssl_p{
-font-size: 16px;font-weight: bold;color: #333333;padding-left: 12px;
+font-size: 16px;font-weight: bold;color: var(--qr-color-heading, #333);padding-left: 12px;
 }
 
 .sslStatus{
@@ -211,7 +221,7 @@ height: auto !important;
 display: flex;
 }
 .ssl_orderDetail>label{
-color: #999999;
+color: var(--qr-color-muted, #999);
 max-width: 100px;
 min-width: 100px;
 text-align: right;

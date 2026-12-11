@@ -11,7 +11,13 @@ $(function () {
     if (creditNum === 0 || (creditNum === 0 && unpaidNum === 0)) {
         percentage = 0;
     }
-    var myChart = echarts.init(document.getElementById('balanceCharts'));
+    var chart = document.getElementById('balanceCharts');
+    var palette = getComputedStyle(chart);
+    var linkColor = palette.getPropertyValue('--qr-color-link').trim();
+    var trackColor = palette.getPropertyValue('--qr-color-border').trim() || '#efefef';
+    var labelColor = palette.getPropertyValue('--qr-color-muted').trim() || qrDashboardOverview.balanceLabelColor;
+    var progressColor = linkColor || '#228cfc';
+    var myChart = echarts.init(chart);
     var option = {
         title: {
             text: '{a|' + credit + '}\n\n{c|' + qrDashboardOverview.current_balance + '}',
@@ -21,11 +27,11 @@ $(function () {
                 rich: {
                     a: {
                         fontSize: 16,
-                        color: '#007bfc',
+                        color: linkColor || '#007bfc',
                     },
                     c: {
                         fontSize: 12,
-                        color: qrDashboardOverview.balanceLabelColor,
+                        color: labelColor,
                         padding: [5, 0],
                     },
                 },
@@ -51,10 +57,10 @@ $(function () {
                     show: true,
                     lineStyle: {
                         color: [
-                            [0, '#228cfc'],
+                            [0, progressColor],
                             //计算比例
-                            [percentage, '#228cfc'],
-                            [1, '#efefef'],
+                            [percentage, progressColor],
+                            [1, trackColor],
                         ],
                         width: 9,
                     },

@@ -12,7 +12,7 @@
 <input type="number" name="qty" class="number form-control" value="{{ $cart['qty'] ?? '' }}" min="1"
 max="{{ min($cart['available_stock'] ?? PHP_INT_MAX, \App\Services\Cart\CheckoutCartInput::MAX_QUANTITY) }}" step="1" required
 style="width: 70px;height:33.33px">
-<button type="button" class="btn btn-sm" style="background: #efefef;"
+<button type="button" class="btn btn-sm qr-cart-update"
 onclick="if (this.previousElementSibling.reportValidity()) cartQtyBtn(this)">{{ $Lang['to_update'] ?? '' }}</button>
 </div>
 @endif
@@ -40,7 +40,7 @@ class="fas fa-pen mr-1"></i></a>
 @if(($cart['type'] ?? null))
 <div class="font-size-16 mt-2 d-flex justify-content-between" style=""><span style="font-size: 12px;">{{ $Lang['price'] ?? '' }}:</span>
 @if(($ShopData['cart_products'] ?? null))
-<span style="color:#666">{{ $ShopData['currency']['prefix'] ?? '' }}{{ $cart['product_pricing'] ?? '' }}</span>
+<span class="qr-cart-item-price">{{ $ShopData['currency']['prefix'] ?? '' }}{{ $cart['product_pricing'] ?? '' }}</span>
 @else
 0.00
 @endif
@@ -56,7 +56,7 @@ class="fas fa-pen mr-1"></i></a>
 </span>
 @endif
 
-<span style="color:#666">-{{ $ShopData['currency']['prefix'] ?? '' }}{{ $cart['saleproducts'] ?? '' }}</span>
+<span class="qr-cart-item-price">-{{ $ShopData['currency']['prefix'] ?? '' }}{{ $cart['saleproducts'] ?? '' }}</span>
 </div>
 @endif
 <div class="font-size-16 mt-2 d-flex justify-content-between"><span style="font-size: 12px;">{{ $Lang['subtotal'] ?? '' }}:</span>

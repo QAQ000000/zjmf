@@ -189,7 +189,7 @@
 }
 
 .qr-theme .qr-cart-product .product-wrap-title {
-    color: var(--qr-color-heading);
+    color: var(--qr-color-heading) !important;
 }
 
 .qr-theme .qr-cart-product .product-wrap-desc {

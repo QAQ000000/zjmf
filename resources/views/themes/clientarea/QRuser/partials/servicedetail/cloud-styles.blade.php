@@ -187,18 +187,22 @@ justify-content: space-between;
 .xf-bg {
 display: none;
 position: absolute;
-background: #fff;
+background: var(--qr-color-surface, #fff);
 padding: 10px 15px;
 border-radius: 4px;
 top: -40px;
 left: 0px;
-box-shadow: 0px 3px 5px 0px rgba(0, 28, 144, 0.21);
+box-shadow: var(--qr-shadow-overlay, 0 3px 5px rgba(0, 28, 144, .21));
 font-size: 12px;
   }
 
 .xf-bg-text {
-color: #333;
+color: var(--qr-color-text, #333);
 word-break: break-all;
+  }
+
+.xf-bg-text > span {
+color: var(--qr-color-danger, #e31519);
   }
 
 @if($zjmfCloud ?? false)
@@ -207,7 +211,7 @@ word-break: break-all;
 display: block;
 width: 10px;
 height: 10px;
-background: #fff;
+background: var(--qr-color-surface, #fff);
 position: absolute;
 bottom: -3px;
 transform: rotate(45deg);

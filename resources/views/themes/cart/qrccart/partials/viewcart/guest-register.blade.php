@@ -112,7 +112,7 @@ placeholder="{{ (($Register['login_register_custom_require_list'][($list['name']
 
 <!--销售-->
 @if($setsaler == '2')
-<div class="col-sm-12 mb-3" style="color:#979699;">{{ $Lang['sales_representative'] ?? '' }}</div>
+<div class="col-sm-12 mb-3 qr-cart-muted">{{ $Lang['sales_representative'] ?? '' }}</div>
 <div class="col-sm-6">
 <select name="sale_id" class="form-control selectpicker" data-style="btn-default">
 <option value="0">{{ $Lang['nothing'] ?? '' }}</option>

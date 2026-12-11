@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {parseArgs} = require('node:util');
-const {chromium, webkit} = require('../../resources/admin/node_modules/playwright');
+const {chromium, devices, webkit} = require('../../resources/admin/node_modules/playwright');
 const {createApplication} = require('./support/application.cjs');
 const {observe} = require('./support/browser-guard.cjs');
 
@@ -27,6 +27,137 @@ const geometryTargets = {
     checkout: {'#submit-form .qr-card': [true, true, true, true]},
     'checkout-remove-modal': {'#customModal .modal-content': [true, true, true, true]},
 };
+
+function rgb(value) {
+    if (value.startsWith('#')) {
+        const hex = value.slice(1);
+        const channels = hex.length === 3 ? [...hex].map(digit => digit.repeat(2)) : hex.match(/../g);
+        return channels.map(channel => parseInt(channel, 16));
+    }
+    assert.match(value, /^rgba?\(/);
+    return value.match(/[\d.]+/g).slice(0, 3).map(Number);
+}
+
+function contrast(first, second) {
+    const luminance = color => rgb(color)
+        .map(value => value / 255)
+        .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+        .reduce((total, value, index) => total + value * [0.2126, 0.7152, 0.0722][index], 0);
+    const [darker, lighter] = [luminance(first), luminance(second)].sort((left, right) => left - right);
+    return (lighter + 0.05) / (darker + 0.05);
+}
+
+async function palette(element, token = '') {
+    await element.waitFor({state: 'visible'});
+    return element.evaluate((node, tokenName) => {
+        const css = getComputedStyle(node);
+        let surface = css;
+        for (let ancestor = node.parentElement;
+            surface.backgroundColor === 'rgba(0, 0, 0, 0)' && ancestor;
+            ancestor = ancestor.parentElement) {
+            surface = getComputedStyle(ancestor);
+        }
+        return {
+            text: css.color, background: surface.backgroundColor, image: css.backgroundImage,
+            border: css.borderTopColor, outline: css.outlineStyle,
+            token: css.getPropertyValue(tokenName).trim(),
+        };
+    }, token);
+}
+
+async function checkThemeColors(page, name, appearance, mobile) {
+    const dark = appearance === 'dark';
+    const read = (selector, token) => palette(page.locator(selector).first(), token);
+    const readable = async selector => {
+        const colors = await read(selector);
+        const ratio = contrast(colors.text, colors.background);
+        assert.ok(ratio >= 4.5, `${name} ${appearance} ${selector} text contrast is ${ratio.toFixed(2)}:1`);
+    };
+    const followsSurface = async (selector, token) => {
+        const colors = await read(selector, token);
+        assert.deepEqual(rgb(colors.background), rgb(colors.token), selector);
+        assert.equal(colors.image, 'none', selector);
+    };
+
+    if (name === 'detail') {
+        const notices = page.locator('.qr-service-notice');
+        assert.equal(await notices.count(), 2);
+        for (const panel of await notices.all()) {
+            const surface = await palette(panel, '--qr-color-surface');
+            if (dark) {
+                assert.deepEqual(rgb(surface.background), rgb(surface.token));
+                assert.equal(surface.image, 'none');
+            }
+            assert.ok(contrast(surface.text, surface.background) >= 4.5);
+        }
+        await readable('.qr-service-notice a');
+        await readable('.qr-service-notice-hint');
+    }
+    if (name === 'catalogue' || name === 'catalogue-products') {
+        if (!mobile) await readable('.project-item-name > span');
+        await readable('.firstgroup_item.active a');
+        await readable('.firstgroup_item:not(.active) a');
+        if (dark && name === 'catalogue') {
+            await followsSurface('.qr-cart-catalog .qr-empty', '--qr-color-surface');
+            await readable('.qr-cart-catalog .qr-empty .empty p');
+        }
+        if (name === 'catalogue-products') {
+            await readable('.qr-cart-product .product-wrap-title');
+            await readable('.secondgroup_item.active a');
+        }
+    }
+    if (name === 'configure') {
+        const banner = page.locator('.qr-cart-configure .subtop');
+        if (dark && !mobile) {
+            assert.equal(await banner.isVisible(), true);
+            await followsSurface('.qr-cart-configure .subtop', '--qr-color-surface-muted');
+            await readable('.qr-cart-configure .subtop-title');
+        }
+        if (mobile) {
+            await readable('.qr-cart-configure .mobile-bottom-total .total');
+            if (dark) await followsSurface('.qr-cart-configure .mobile-bottom-total', '--qr-color-surface');
+        }
+        const add = page.locator('#addToCartBtn:visible, #addToCartBtnTwo:visible').first();
+        await readable('#addToCartBtn:visible, #addToCartBtnTwo:visible');
+        await add.focus();
+        await readable('#addToCartBtn:visible, #addToCartBtnTwo:visible');
+    }
+    if (name === 'checkout') {
+        await readable('.qr-cart-checkout .qr-cart-muted');
+        await readable('.qr-cart-checkout .qr-cart-item-price');
+        await readable('.qr-cart-checkout .qr-cart-update');
+        const alternate = page.locator('.addfunds-payment[data-payment="e2e_alternate"]');
+        const surface = await palette(alternate, '--qr-color-surface');
+        assert.ok(contrast(surface.text, surface.background) >= 4.5);
+        if (dark) assert.ok(contrast(surface.border, surface.token) >= 3);
+        const radio = alternate.locator('input[type="radio"]');
+        await radio.focus();
+        assert.notEqual((await palette(alternate)).outline, 'none');
+        if (mobile) await alternate.click();
+        else await radio.press('Space');
+        assert.equal(await radio.isChecked(), true);
+        assert.equal(await page.locator('.addfunds-payment:has(input:checked)').count(), 1);
+        assert.equal(await page.locator('#paymt').isChecked(), false);
+        assert.notEqual((await palette(alternate)).border, surface.border);
+    }
+    if (name === 'invoices') await readable('a[href="invoicelist?action=invoiceapply"]');
+    if (name === 'overview') {
+        await page.waitForFunction(() => window.echarts?.getInstanceByDom(document.getElementById('balanceCharts'))?.getOption());
+        const chart = await page.locator('#balanceCharts').evaluate(node => {
+            const options = window.echarts.getInstanceByDom(node).getOption();
+            const title = options.title[0].textStyle.rich;
+            const stops = options.series[0].axisLine.lineStyle.color;
+            const css = getComputedStyle(node);
+            return {
+                actual: [title.a.color, title.c.color, stops[0][1], stops.at(-1)[1]],
+                expected: ['link', 'muted', 'link', 'border'].map(name => css.getPropertyValue('--qr-color-' + name).trim()),
+            };
+        });
+        assert.deepEqual(chart.actual, chart.expected);
+        assert.ok(contrast(chart.actual[0], (await read('#balanceCharts')).background) >= 4.5);
+        assert.ok(contrast(chart.actual[2], chart.actual[3]) >= 3);
+    }
+}
 
 async function captureTheme(browser, contextOptions, app, fixture, output) {
     const context = await browser.newContext(contextOptions);
@@ -136,13 +267,14 @@ async function captureTheme(browser, contextOptions, app, fixture, output) {
         const product = `/cart?action=configureproduct&pid=${fixture.product_id}`;
         await visit(product);
         await Promise.all([page.waitForURL(url => url.searchParams.get('action') === 'viewcart'),
-            page.locator('#addToCartBtn').click()]);
+            page.locator(contextOptions.isMobile ? '#addToCartBtnTwo' : '#addToCartBtn').click()]);
         await page.waitForLoadState('networkidle');
 
         const pages = {
             overview: '/clientarea', news: '/news', service: '/service', detail: `/servicedetail?id=${fixture.host_id}`,
             invoices: '/invoicelist', ticket: `/viewticket?id=${fixture.ticket_id}`,
-            catalogue: '/cart', configure: product, checkout: '/cart?action=viewcart',
+            catalogue: '/cart', 'catalogue-products': `/cart?fid=${fixture.product_first_group_id}&gid=${fixture.theme_catalogue_group_id}`,
+            configure: product, checkout: '/cart?action=viewcart',
         };
         for (const appearance of ['light', 'dark']) {
             if (appearance === 'dark') await switchMode('dark');
@@ -155,6 +287,7 @@ async function captureTheme(browser, contextOptions, app, fixture, output) {
                     const [active, suspended] = await Promise.all([badgeBackground('active'), badgeBackground('suspended')]);
                     assert.notEqual(active, suspended, `Service status colors must be distinct in ${appearance} mode`);
                 }
+                await checkThemeColors(page, name, appearance, contextOptions.isMobile);
                 await capture(name, appearance);
             }
             guard.step(`checkout remove modal ${appearance}`);
@@ -195,15 +328,17 @@ async function main() {
     const app = await createApplication({candidate: values.candidate, output, frontend: true});
     try {
         const fixture = await app.scenario('home', {step: 'seed', password: app.password, theme_geometry: true});
-        for (const [label, engine, viewport] of [
-            ['chromium-desktop', chromium, {width: 1440, height: 1000}],
-            ['webkit-mobile', webkit, {width: 390, height: 844}],
+        for (const [label, engine, options] of [
+            ['chromium-desktop', chromium, {viewport: {width: 1440, height: 1000}}],
+            ['webkit-mobile', webkit, {
+                viewport: devices['iPhone 13'].viewport, userAgent: devices['iPhone 13'].userAgent, isMobile: true, hasTouch: true,
+            }],
         ]) {
             const browser = await engine.launch();
             const folder = path.join(output, label);
             fs.mkdirSync(folder);
             try {
-                await captureTheme(browser, {viewport, isMobile: label === 'webkit-mobile', hasTouch: label === 'webkit-mobile'}, app, fixture, folder);
+                await captureTheme(browser, options, app, fixture, folder);
                 console.log(`${label} theme switching and screenshots passed`);
             } finally {
                 await browser.close();
