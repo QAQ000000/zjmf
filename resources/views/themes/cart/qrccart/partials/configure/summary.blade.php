@@ -16,7 +16,7 @@
 </section>
 <br>
 
-<div class="card">
+<x-qruser.card>
 <div class="card-body">
 <h4 class="card-title fs-16">{{ $Lang['order_summary'] ?? '' }}：</h4>
 
@@ -24,6 +24,5 @@
 
 </div>
 </div>
-</div>
-<!-- end card -->
+</x-qruser.card>
 </div>

@@ -1,9 +1,11 @@
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
+<div class="qr-cart-catalog">
 @include('cartTheme::topbar-categories')
 @if(!empty($ErrorMsg))
-<div class="alert alert-danger" role="alert">{{ $ErrorMsg }}</div>
+<x-qruser.alert variant="danger">{{ $ErrorMsg }}</x-qruser.alert>
 @endif
 @include('cartTheme::partials.catalog.products')
+</div>
 @include('cartTheme::partials.page-script', ['cartScript' => 'catalog'])
 @endsection

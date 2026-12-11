@@ -22,6 +22,10 @@ var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
     $emailCodeLogin = app(\App\Services\Security\AlternativeLoginPolicy::class)->enabled('client', 'email_code');
     $passkeyLogin = app(\App\Services\Security\AlternativeLoginPolicy::class)->enabled('client', 'passkey');
     $emailPasswordLogin = !empty($Login['allow_login_email']) || !empty($Login['allow_id']);
+    $allowId = ($Login['allow_id'] ?? null) == 1;
+    $emailPlaceholder = ($Lang['please_enter_your'] ?? '')
+        .(!empty($Login['allow_login_email']) ? ($Lang['mailbox'] ?? '').($allowId ? ($Lang['ors'] ?? '') : '') : '')
+        .($allowId ? 'ID' : '');
 @endphp
 <style>
 @media (max-width: 500px){
@@ -111,7 +115,7 @@ body{
                     <div>
                         <div class="pep-ad-img-wrapper">
                             <a class="pep-smart-recommend-img-card" href="">
-                                <img class="portal-smart-recommends-card-title" src="@themeAsset('assets/images/loginleft.png', '../')">
+                                <img class="portal-smart-recommends-card-title" src="@themeAsset($usesManualThemeMode && $isDark ? 'assets/images/loginleft-dark.png' : 'assets/images/loginleft.png', '../')" alt="">
                             </a>
                         </div>
                     </div>
@@ -142,10 +146,13 @@ onsubmit="return encryptPass('emailPwdInp');" @endif>
                         @if(($CustomDepot['tfs'] ?? null) != '1')<input type="hidden" name="password_transport" value="plain">@endif
                         <div class="loginFormDiv">
                             <div class="inputField" style="position:relative">
-                                <input type="text" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="emailInp" name="email" value="{{ $Post['email'] ?? '' }}" placeholder="{{ $Lang['please_enter_your'] ?? '' }}{{ (($Login['allow_login_email'] ?? null)) ? (($Lang['mailbox'] ?? null)) . ((($Login['allow_id'] ?? null)==1) ? (($Lang['ors'] ?? null)) : '') : '' }}{{ (($Login['allow_id'] ?? null)==1) ? ('ID') : '' }}">
+                                <x-qruser.field class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength"
+                                    id="emailInp" name="email" :value="$Post['email'] ?? ''"
+                                    :placeholder="$emailPlaceholder" />
                             </div>
                             <div class="inputField pwdInputField">
-                                <input type="password" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="emailPwdInp" name="password" placeholder="{{ $Lang['please_enter_password'] ?? '' }}">
+                                <x-qruser.field type="password" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength"
+                                    id="emailPwdInp" name="password" :placeholder="$Lang['please_enter_password'] ?? ''" />
                             </div>
                         </div>
 @include('theme::includes.verify', ['type' => 'allow_login_email_captcha', 'positon' => 'top'])
@@ -153,9 +160,9 @@ onsubmit="return encryptPass('emailPwdInp');" @endif>
                             <div id="buttonArea">
                                 <div class="{{ (($CustomDepot['LoginBtn'] ?? null) != '1') ? ('zdbtn loginBtn') : ('zdbtn loginBtn loginBtnDisabled ng-hide') }}">
 @if(($Login['second_verify_action_home_login'] ?? null)==1)
-                                    <button class="ng-binding align-items-center" type="button" onclick="loginBefore('email');">{{ $Lang['sign_in'] ?? '' }}</button>
+                                    <x-qruser.button :variant="false" class="ng-binding align-items-center" onclick="loginBefore('email');">{{ $Lang['sign_in'] ?? '' }}</x-qruser.button>
 @else
-                                    <button class="ng-binding align-items-center" type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
+                                    <x-qruser.button :variant="false" class="ng-binding align-items-center" type="submit">{{ $Lang['sign_in'] ?? '' }}</x-qruser.button>
 @endif
                                 </div>
                                 <div class="{{ (($CustomDepot['LoginBtn'] ?? null) != '1') ? ('zdbt loginBtn loginBtnDisabled ng-hide') : ('zdbt loginBtn loginBtnDisabled') }}">
@@ -189,28 +196,32 @@ onsubmit="return encryptPass('phonePwdInp');" @endif>
                                             </div>
 @endif
                                             <div class="inputField {{ (($Login['allow_login_register_sms_global'] ?? null)==1) ? ('gbjj') : '' }}">
-                                        <input type="text" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="phoneInp" name="phone" value="{{ $Post['phone'] ?? '' }}" placeholder="{{ $Lang['please_enter_your_mobile_phone_number'] ?? '' }}" maxlength="255" autocomplete="off">
+                                        <x-qruser.field class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength"
+                                            id="phoneInp" name="phone" :value="$Post['phone'] ?? ''"
+                                            :placeholder="$Lang['please_enter_your_mobile_phone_number'] ?? ''" maxlength="255" autocomplete="off" />
                             </div>
                             <div class="inputField pwdInputField allow_login_phone_captcha">
-                                <input type="password" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="phonePwdInp" name="password" placeholder="{{ $Lang['please_enter_password'] ?? '' }}" maxlength="128" autocomplete="new-password">
+                                <x-qruser.field type="password" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength"
+                                    id="phonePwdInp" name="password" :placeholder="$Lang['please_enter_password'] ?? ''" maxlength="128" autocomplete="new-password" />
                             </div>
                         </div>
 @include('theme::includes.verify', ['type' => 'allow_login_phone_captcha', 'positon' => 'top'])
 @include('theme::includes.verify', ['type' => 'allow_login_code_captcha', 'positon' => 'top'])
                         <div class="inputField pwdInputField zdjj allow_login_code_captcha">
-                            <input type="text" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength captcha" id="phoneCodeInp" name="code" value="{{ $Post['code'] ?? '' }}" placeholder="{{ $Lang['please_enter_code'] ?? '' }}">
+                            <x-qruser.field class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength captcha"
+                                id="phoneCodeInp" name="code" :value="$Post['code'] ?? ''" :placeholder="$Lang['please_enter_code'] ?? ''" />
                             <div class="input-group-append" style="height:46px;">
-                                <button class="btn btn-primary" type="button" onclick="getCode(this,'login_send','allow_login_code_captcha')">{{ $Lang['get_code'] ?? '' }}</button>
+                                <x-qruser.button onclick="getCode(this,'login_send','allow_login_code_captcha')">{{ $Lang['get_code'] ?? '' }}</x-qruser.button>
                             </div>
                         </div>
                         <div class="buttonAreaDiv">
                             <div id="button">
                                 <div class="{{ (($CustomDepot['LoginBtn'] ?? null) != '1') ? ('zdbtn loginBtn') : ('zdbtn loginBtn loginBtnDisabled ng-hide') }}">
 @if(($Login['second_verify_action_home_login'] ?? null)==1)
-                                    <button class="ng-binding align-items-center allow_login_phone_captcha" type="button" onclick="loginBefore('phone');">{{ $Lang['sign_in'] ?? '' }}</button>
-                                    <button class="ng-binding align-items-center allow_login_code_captcha" type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
+                                    <x-qruser.button :variant="false" class="ng-binding align-items-center allow_login_phone_captcha" onclick="loginBefore('phone');">{{ $Lang['sign_in'] ?? '' }}</x-qruser.button>
+                                    <x-qruser.button :variant="false" class="ng-binding align-items-center allow_login_code_captcha" type="submit">{{ $Lang['sign_in'] ?? '' }}</x-qruser.button>
 @else
-                                    <button class="ng-binding" type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
+                                    <x-qruser.button :variant="false" class="ng-binding" type="submit">{{ $Lang['sign_in'] ?? '' }}</x-qruser.button>
 @endif
                                 </div>
                                 <div class="{{ (($CustomDepot['LoginBtn'] ?? null) != '1') ? ('zdbt loginBtn loginBtnDisabled ng-hide') : ('zdbt loginBtn loginBtnDisabled') }}">

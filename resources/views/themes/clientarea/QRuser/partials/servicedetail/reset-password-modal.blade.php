@@ -21,11 +21,11 @@
                         </div>
                         <label id="password-error-tip" class="control-label error-tip" for="password"></label>
                     </div>
-                    <div class="alert alert-danger" role="alert">
+                    <x-qruser.alert variant="danger">
                         {{ $Lang['reset_pwd_tip_one'] ?? '' }}<br>
                         {{ $Lang['reset_pwd_tip_two'] ?? '' }}<br>
                         {{ $Lang['reset_pwd_tip_three'] ?? '' }}
-                    </div>
+                    </x-qruser.alert>
                     <div class="form-group row mb-4">
                         <label for="horizontal-firstname-input" class="col-md-3 col-form-label d-flex justify-content-end">强制关机</label>
                         <div class="col-md-6 pt-9">

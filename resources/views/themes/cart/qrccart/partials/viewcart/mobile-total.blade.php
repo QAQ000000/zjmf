@@ -4,7 +4,7 @@
 <div class="font-size-16 mt-2 d-flex justify-content-between" style="padding:0px 20px">
 <span>{{ $Lang['total'] ?? '' }}:</span>
 @if(($ShopData['cart_products'] ?? null))
-<span style="color:#999999; font-size:12px">共<span class="len-num">{{ (count(($ShopData['cart_products'] ?? null)) ?? null) }}</span>件<strong
+<span class="qr-cart-line-count">共<span class="len-num">{{ (count(($ShopData['cart_products'] ?? null)) ?? null) }}</span>件<strong
 class="font-size-18 text-primary" style="margin-left: 10px;">{{ $ShopData['currency']['prefix'] ?? '' }}<span class="price-num">{{ $ShopData['total_price'] ?? '' }}</span></strong></span>
 @else
 0.00
@@ -23,8 +23,8 @@ class="font-size-18 text-primary" style="margin-left: 10px;">{{ $ShopData['curre
 </label>-->
 </div>
 <div class="text-sm-right mt-2">
-<button class="btn btn-primary w-100" type="submit" {{ (!($ShopData['cart_products'] ?? null)) ? ('disabled') : '' }}><i
-class="mdi mdi-truck-fast mr-1"></i>{{ $Lang['check_out_now'] ?? '' }}</button>
+<x-qruser.button class="w-100" type="submit" :disabled="empty($ShopData['cart_products'])"><i
+class="mdi mdi-truck-fast mr-1" aria-hidden="true"></i>{{ $Lang['check_out_now'] ?? '' }}</x-qruser.button>
 </div>
 </div>
 <!-- <div class="text-sm-right mt-2 deleteBtn">

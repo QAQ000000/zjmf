@@ -8,12 +8,9 @@
     'limit' => (is_scalar($themeQuery['limit'] ?? null) ? (string) ($themeQuery['limit']) : ''),
     'orderby' => (is_scalar($themeQuery['orderby'] ?? null) ? (string) ($themeQuery['orderby']) : ''),
 ]])
-<div class="card">
+<x-qruser.card>
 <div class="card-body">
-<a href="invoicelist?action=invoiceapply">
-<button type="button"
-class="btn btn-success btn-sm waves-effect waves-light mb-2">{{ $Lang['invoice_application'] ?? '' }}</button>
-</a>
+<x-qruser.button href="invoicelist?action=invoiceapply" variant="success" size="sm" class="waves-effect waves-light mb-2">{{ $Lang['invoice_application'] ?? '' }}</x-qruser.button>
 <div class="table-container">
 
 <div class="table-responsive">
@@ -87,7 +84,7 @@ class="fas fa-check-circle"></i> {{ $Lang['payment'] ?? '' }}</a>
 @else
 <tr>
 <td colspan="12">
-<div class="no-data">{{ $Lang['nothing'] ?? '' }}</div>
+<x-qruser.empty>{{ $Lang['nothing'] ?? '' }}</x-qruser.empty>
 </td>
 </tr>
 @endif
@@ -98,4 +95,4 @@ class="fas fa-check-circle"></i> {{ $Lang['payment'] ?? '' }}</a>
 @include('theme::includes.tablefooter', ['url' => 'invoicelist'])
 </div>
 </div>
-</div>
+</x-qruser.card>

@@ -1,0 +1,71 @@
+/* Shared design tokens for QRuser and the cart using its layout. */
+body.qr-theme {
+    color-scheme: light;
+    --qr-color-primary: #245bd8;
+    --qr-color-primary-hover: #1745b4;
+    --qr-color-on-primary: #fff;
+    --qr-color-link: #245bd8;
+    --qr-color-accent: #eaf0ff;
+    --qr-color-background: #f4f7fb;
+    --qr-color-surface: #fff;
+    --qr-color-surface-muted: #f0f4f9;
+    --qr-color-surface-hover: #edf3ff;
+    --qr-color-text: #1d2939;
+    --qr-color-heading: #172439;
+    --qr-color-muted: #526176;
+    --qr-color-border: #dce3ed;
+    --qr-color-control-border: #a8b7cb;
+    --qr-color-focus: #3474e8;
+    --qr-color-focus-ring: rgba(52, 116, 232, .24);
+    --qr-color-success: #176a46;
+    --qr-color-success-surface: #e7f5ec;
+    --qr-color-warning: #8a5100;
+    --qr-color-warning-surface: #fff3d9;
+    --qr-color-danger: #b42318;
+    --qr-color-danger-surface: #fcebea;
+    --qr-color-info: #185c9d;
+    --qr-color-info-surface: #e8f2ff;
+    --qr-topbar-glass: rgba(250, 252, 255, .88);
+    --qr-shadow-card: 0 2px 10px rgba(30, 58, 100, .07);
+    --qr-shadow-overlay: 0 12px 30px rgba(30, 58, 100, .14);
+    --qr-radius-sm: 6px;
+    --qr-radius-control: 8px;
+    --qr-radius-card: 12px;
+    --qr-space-1: 4px;
+    --qr-space-2: 8px;
+    --qr-space-3: 12px;
+    --qr-space-4: 16px;
+    --qr-space-5: 24px;
+    --qr-control-height: 40px;
+    --qr-control-height-sm: 32px;
+}
+
+body.qr-theme[data-theme="dark"] {
+    color-scheme: dark;
+    --qr-color-primary: #3269d1;
+    --qr-color-primary-hover: #2858b8;
+    --qr-color-link: #94bdff;
+    --qr-color-accent: #253d64;
+    --qr-color-background: #141c2b;
+    --qr-color-surface: #202b3d;
+    --qr-color-surface-muted: #28354b;
+    --qr-color-surface-hover: #304261;
+    --qr-color-text: #e0e7f2;
+    --qr-color-heading: #f1f5fb;
+    --qr-color-muted: #b5c1d4;
+    --qr-color-border: #35455e;
+    --qr-color-control-border: #647691;
+    --qr-color-focus: #8ab5ff;
+    --qr-color-focus-ring: rgba(138, 181, 255, .28);
+    --qr-color-success: #8ae1b2;
+    --qr-color-success-surface: #203b36;
+    --qr-color-warning: #ffd58a;
+    --qr-color-warning-surface: #443620;
+    --qr-color-danger: #ffb3ae;
+    --qr-color-danger-surface: #462c35;
+    --qr-color-info: #a6cfff;
+    --qr-color-info-surface: #233c5a;
+    --qr-topbar-glass: rgba(32, 43, 61, .88);
+    --qr-shadow-card: 0 2px 9px rgba(0, 0, 0, .16);
+    --qr-shadow-overlay: 0 12px 30px rgba(0, 0, 0, .34);
+}

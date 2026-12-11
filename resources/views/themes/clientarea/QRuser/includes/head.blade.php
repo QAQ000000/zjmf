@@ -1,4 +1,5 @@
 @use('App\Services\Theme\ThemeOutput', 'Theme')
+@use('App\Services\Theme\BladeRenderer')
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/css/bootstrap.min.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/css/icons.min.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/css/app.min.css')" />
@@ -48,7 +49,7 @@
             box-shadow:none!important;
             -webkit-box-shadow:none!important;
             backdrop-filter: blur(5px)!important;
-            background: rgba(248,248,251,0.5)!important;
+            background: var(--qr-topbar-glass, rgba(248,248,251,0.5))!important;
         }
         #page-topbar:hover, #page-topbar:active{
 @if(($CustomDepot['LazCh'] ?? null) != '1')
@@ -59,7 +60,7 @@
             -moz-transition: background-color {{ (($CustomDepot['LazChSe'] ?? null)) ? (($CustomDepot['LazChSe'] ?? null)) . ('s') : ('0.5s') }} ease-out;
             -webkit-transition: background-color {{ (($CustomDepot['LazChSe'] ?? null)) ? (($CustomDepot['LazChSe'] ?? null)) . ('s') : ('0.5s') }} ease-out;
 @endif
-            background-color: {{ ($Night) ? ('#2e3044') : ('#fff') }}!important;
+            background-color: var(--qr-color-surface, {{ $isDark ? '#2e3044' : '#fff' }})!important;
             box-shadow: 8px 8px 20px 0 rgba(55,99,170,.1)!important;
         }
 @endif
@@ -80,7 +81,7 @@
                 border: none!important;
             }
             .loginDiv:hover, .loginDiv:active{
-                background-color: #fff!important;
+                background-color: var(--qr-color-surface, #fff)!important;
                 box-shadow: 8px 8px 20px 0 rgba(55,99,170,.1)!important;
             }
             #hwLoginDivId{
@@ -99,7 +100,7 @@
                 backdrop-filter: blur(5px)!important;
             }
             #hwLoginDivId:hover, #hwLoginDivId:active{
-                background-color: #fff!important;
+                background-color: var(--qr-color-surface, #fff)!important;
             }
 
 @if(($CustomDepot['OnPhone'] ?? null) != '1')
@@ -162,8 +163,12 @@
 @endif
 @endif
         </style>
-       
-        
+@if($usesManualThemeMode)
+    @foreach(['theme-tokens', 'theme-components', 'theme-layout'] as $styles)
+        <link rel="stylesheet" href="{{ BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets_custom/css/'.$styles.'.css') }}">
+    @endforeach
+        <script defer src="{{ BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/theme-mode.js') }}"></script>
+@endif
         <script type="text/javascript" src="@themeAsset('assets/libs/jquery/jquery.min.js')"></script>
         
 @if(($CustomDepot['ClientareaGG'] ?? null))

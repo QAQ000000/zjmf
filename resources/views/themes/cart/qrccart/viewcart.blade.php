@@ -10,19 +10,19 @@ rel="stylesheet" />
 @endunless
 <script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/viewcart.js') }}"></script>
 @include('cartTheme::partials.viewcart.styles')
-<form id="submit-form" method="post" action="cart?action=viewcart&statuscart=checkout">
+<form id="submit-form" class="qr-cart-checkout" method="post" action="cart?action=viewcart&statuscart=checkout">
 <input type="hidden" name="register_or_login" value="register">
 <div class="row">
 <div class="col-md-8">
 @if($ErrorMsg)
-<div class="alert alert-danger">
+<x-qruser.alert variant="danger">
 <a href="#" class="close" data-dismiss="alert">
 &times;
 </a>
 <strong>{{ $ErrorMsg ?? '' }}</strong>
-</div>
+</x-qruser.alert>
 @endif
-<div class="card">
+<x-qruser.card>
 <div class="card-body">
 <h5 class="mb-0">{{ $Lang['payment_order'] ?? '' }}</h5>
 </div>
@@ -42,12 +42,12 @@ rel="stylesheet" />
 @include('cartTheme::partials.viewcart.payment')
 @include('cartTheme::partials.viewcart.promotion')
 </div>
-</div>
+</x-qruser.card>
 </div>
 
 
 <div class="col-md-4">
-<div class="card">
+<x-qruser.card>
 <div class="card-body">
 <h5 class="mb-0">{{ $Lang['products_purchased'] ?? '' }}</h5>
 </div>
@@ -56,8 +56,7 @@ rel="stylesheet" />
 @include('cartTheme::partials.viewcart.items')
 @include('cartTheme::partials.viewcart.desktop-total')
 </div>
-
-</div>
+</x-qruser.card>
 
 </div>
 </div>

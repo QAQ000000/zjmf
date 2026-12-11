@@ -5,6 +5,7 @@
     'knowledgebaseview' => ArticleDocuments::metadata($KnowledgeBaseArticle ?? [], 2),
     default => [],
 })
+@php($collapsedMenu = ($CustomDepot['Outmenu'] ?? null) != '1' && ($CustomDepot['imenu'] ?? null) == '1')
 <!DOCTYPE html>
 <html lang="zh-CN">
     <head>@include('theme::includes.csrf')
@@ -46,15 +47,15 @@
 </div>
 @endif
     </head>
-    <body data-sidebar="light" data-topbar="light" @if(($CustomDepot['Outmenu'] ?? null) != '1') @if(($CustomDepot['imenu'] ?? null) != '1')@else
-class="vertical-collpsed"@endif
-@else
-@endif @if($Night)@else
-@if($TplName != 'login' && $TplName != 'register' && $TplName != 'pwreset') @if(($CustomDepot['Background'] ?? null)) style="background: url({{ $CustomDepot['Background'] ?? '' }})no-repeat left top / 100% 1400px;background-size: cover;opacity:1;background-attachment: fixed;" @else
-@endif
-@else
-@endif
-@endif{{ $Night ?? '' }}>
+    <body data-sidebar="light" data-topbar="light" data-theme="{{ $themeMode }}"
+        @if($usesManualThemeMode || $collapsedMenu)
+            @class(['qr-theme' => $usesManualThemeMode, 'vertical-collpsed' => $collapsedMenu])
+        @endif
+        @if(($CustomDepot['Topbarbackground'] ?? null) == '1') data-qr-custom-topbar @endif
+        @if(($CustomDepot['Xuhua'] ?? null) == '1') data-qr-blur-topbar @endif
+        @if(!$isDark && !in_array($TplName, ['login', 'register', 'pwreset'], true) && !empty($CustomDepot['Background']))
+            style="background: url({{ $CustomDepot['Background'] }})no-repeat left top / 100% 1400px;background-size: cover;opacity:1;background-attachment: fixed;"
+        @endif>
 @if(( ($CustomDepot['LoginNo'] ?? null) != '1' ) or ( $TplName != 'login' && $TplName != 'register' && $TplName != 'pwreset' && $TplName != 'bind' && $TplName != 'loginaccesstoken' ))
         <header id="page-topbar">
             <div class="navbar-header">
@@ -92,6 +93,9 @@ class="vertical-collpsed"@endif
                     </a>
                 </div>
                 <div class="d-flex">
+@if($usesManualThemeMode)
+                    @include('theme::components.theme-toggle')
+@endif
                     <div class="dropdown d-none d-lg-inline-block ml-1" data-toggle="tooltip" data-original-title="{{ $Lang['syea'] ?? '' }}">
                         <a href="/">
                             <button type="button" class="btn header-item noti-icon">
@@ -202,7 +206,8 @@ class="vertical-collpsed"@endif
             </div>
         </header>
 @include('theme::includes.menu')
-@else
+@elseif($usesManualThemeMode)
+    @include('theme::components.theme-toggle', ['standalone' => true])
 @endif
         <div class="main-content">
             <div class="page-content">

@@ -1,5 +1,5 @@
 <section class="col-md-12 col-xl-12 b-1">
-                <div class="card card-body">
+                <x-qruser.card class="card-body">
                     <h4 class="card-title mt-0">{{ $Lang['safety_center'] ?? '' }}</h4>
                     <div class=" align-items-center justify-content-between zduserlj mt-020">
                         <div class="app-overview-card__content">
@@ -43,5 +43,5 @@
                             </div>
                         </div>
                     </div>
-                </div>
+                </x-qruser.card>
             </section>

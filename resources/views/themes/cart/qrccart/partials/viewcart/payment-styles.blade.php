@@ -14,15 +14,15 @@ border: none;
 <style>
 .checkboxDiv{
 width: 50%;
-border-radius: 0.25rem;
-height: 40px;
+border-radius: var(--qr-radius-control, .25rem);
+height: var(--qr-control-height, 40px);
 display: flex;
 align-items: center;
 padding-left:10px;
-border: 1px solid #fff;
+border: 1px solid var(--qr-color-border, #fff);
 }
 .checkboxSelect{
-border-color:#007bfc;
+border-color: var(--qr-color-focus, #007bfc);
 }
 @media screen and (max-width: 755px) {
 .checkboxDiv {
@@ -38,7 +38,7 @@ cursor: pointer;
 
 .payType.active,
 .payType:hover {
-border-color: #2948df !important;
+border-color: var(--qr-color-focus, #2948df) !important;
 }
 
 .new-user {
@@ -53,7 +53,7 @@ cursor: pointer;
 width: 50px;
 }
 
-.remarksInput::-webkit-input-placeholder{
-color: #CACACA;
+.remarksInput::placeholder{
+color: var(--qr-color-muted, #cacaca);
 }
 </style>

@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Services\Theme\BladeRenderer;
+use App\Services\Theme\ThemeComposer;
 use App\Services\Theme\ThemeOutput;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 final class NativeBladeThemeTest extends TestCase
@@ -134,17 +137,46 @@ final class NativeBladeThemeTest extends TestCase
         $this->assertSame('https://example.test/logo.svg', ThemeOutput::url('https://example.test/logo.svg', true));
     }
 
-    public function test_night_mode_is_composed_without_changing_the_process_timezone(): void
+    public function test_manual_theme_mode_uses_cookie_without_changing_the_process_timezone(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-12-01 21:00:00', 'Asia/Shanghai'));
         $timezone = date_default_timezone_get();
         try {
-            $view = view('themes.clientarea.QRuser.layouts.fragment', ['CustomDepot' => ['OpenNight' => '1']]);
-            $view->render();
-            $this->assertSame(' data-theme="dark"', $view->getData()['Night']);
+            foreach ([null, 'light', 'dark', 'invalid'] as $cookie) {
+                $cookies = $cookie === null ? [] : [ThemeComposer::MODE_COOKIE => $cookie];
+                $this->app->instance('request', Request::create('/login', 'GET', [], $cookies));
+                $expected = $cookie === 'dark' ? 'dark' : 'light';
+
+                foreach (['themes.clientarea.QRuser.layouts.fragment', 'themes.cart.qrccart.layouts.app'] as $name) {
+                    $view = view($name, ['CustomDepot' => ['OpenNight' => '1', 'QJNight' => '1']]);
+                    app(ThemeComposer::class)->compose($view);
+                    $this->assertSame($expected, $view->getData()['themeMode']);
+                    $this->assertSame($expected === 'dark', $view->getData()['isDark']);
+                    $this->assertSame($expected === 'dark' ? ' data-theme="dark"' : '', $view->getData()['Night']);
+                }
+            }
             $this->assertSame($timezone, date_default_timezone_get());
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_web_middleware_accepts_the_plain_theme_preference_cookie(): void
+    {
+        Route::middleware('web')->get('/api/tests/theme/mode', static function () {
+            $view = view('themes.clientarea.QRuser.layouts.fragment');
+            $view->render();
+
+            return response()->json([
+                'themeMode' => $view->getData()['themeMode'],
+                'other' => request()->cookie('other_plain_cookie'),
+            ]);
+        });
+
+        $this->withUnencryptedCookie(ThemeComposer::MODE_COOKIE, 'dark')
+            ->withUnencryptedCookie('other_plain_cookie', 'dark')
+            ->get('/api/tests/theme/mode')
+            ->assertOk()
+            ->assertExactJson(['themeMode' => 'dark', 'other' => null]);
     }
 }

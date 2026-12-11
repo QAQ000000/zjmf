@@ -10,22 +10,39 @@ use Illuminate\View\View;
 /** Presentation-only data for the installed Blade themes; never changes global timezone. */
 final class ThemeComposer
 {
+    public const MODE_COOKIE = 'zjmf_theme_mode';
+
     public function compose(View $view): void
     {
         $data = $view->getData();
-        $depot = $data['CustomDepot'] ?? [];
-        $hour = (int) Carbon::now('Asia/Shanghai')->format('G');
-        $night = ($depot['OpenNight'] ?? null) == '1'
-            && (($depot['QJNight'] ?? null) == '1'
-                || $hour >= ($depot['StartNight'] ?? null ?: 20)
-                || $hour <= ($depot['EndNight'] ?? null ?: 8));
-        $view->with('Night', $night ? ' data-theme="dark"' : '');
+        $usesManualThemeMode = $data['usesManualThemeMode'] ?? (
+            str_starts_with($view->name(), 'themes.clientarea.QRuser.') || str_starts_with($view->name(), 'themes.cart.qrccart.')
+        );
+        $night = $usesManualThemeMode
+            ? request()->cookie(self::MODE_COOKIE) === 'dark'
+            : $this->legacyNight($data['CustomDepot'] ?? []);
+        $view->with([
+            'usesManualThemeMode' => $usesManualThemeMode,
+            'themeMode' => $night ? 'dark' : 'light',
+            'isDark' => $night,
+            'Night' => $night ? ' data-theme="dark"' : '',
+        ]);
         // The old language selector uses the URL path, not user-controlled auth attributes.
         $view->with('path', '/'.ltrim(request()->path(), '/'))->with('query', '');
         // Templates have always read $Get['action'] to pick the login/register tab, but the
         // variable was never assigned, so "?action=email" silently did nothing. It is plain
         // request display data; authentication never reads it.
         $view->with('Get', request()->query());
+    }
+
+    private function legacyNight(array $depot): bool
+    {
+        $hour = (int) Carbon::now('Asia/Shanghai')->format('G');
+
+        return ($depot['OpenNight'] ?? null) == '1'
+            && (($depot['QJNight'] ?? null) == '1'
+                || $hour >= ($depot['StartNight'] ?? null ?: 20)
+                || $hour <= ($depot['EndNight'] ?? null ?: 8));
     }
 
     public function navigation(View $view): void

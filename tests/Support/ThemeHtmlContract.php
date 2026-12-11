@@ -2,6 +2,8 @@
 
 namespace Tests\Support;
 
+use PHPUnit\Framework\Assert;
+
 /** Compare delivered markup; ignore formatting whitespace, never discard script/style bodies. */
 final class ThemeHtmlContract
 {
@@ -60,5 +62,19 @@ final class ThemeHtmlContract
         }, $html);
 
         return ['markup' => hash('sha256', $markup), 'scripts' => $scripts, 'styles' => $styles];
+    }
+
+    public static function normalizeQruserAssetVersions(string $html): string
+    {
+        return preg_replace_callback(
+            '~((?:href|src)=")(/themes/clientarea/QRuser/(?:assets_custom/css/theme-(?:tokens|components|layout)\.css|assets/js/theme-mode\.js))([^"]*)"~',
+            static function (array $match): string {
+                $filename = public_path(ltrim($match[2], '/'));
+                Assert::assertFileIsReadable($filename);
+                Assert::assertSame('?v='.substr(hash_file('sha256', $filename), 0, 12), $match[3], $match[2]);
+                return $match[1].$match[2].'?v=fixture"';
+            },
+            $html,
+        );
     }
 }

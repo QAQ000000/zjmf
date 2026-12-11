@@ -19,12 +19,12 @@ display: block;
 }
 .goods_info .title{
 text-indent: 10px;
-color: #409eff;
+color: var(--qr-color-link, #409eff);
 cursor: pointer;
 }
 .goods_info .title font {
 float: left;
-color: #666;
+color: var(--qr-color-muted, #666);
 font-family: cursive;
 font-size: 12px;
 margin-top: 1px;
@@ -35,7 +35,7 @@ margin-top: -4px;
 }
 .goods_info .info{
 width: 100%;
-color: #333;
+color: var(--qr-color-text, #333);
 text-indent: 27px;
 line-height: 24px;
 }
@@ -58,8 +58,8 @@ display: none;
 position: fixed;
 width: 100%;
 padding-right: 1.25rem;
-background: #FFFFFF;
-box-shadow: 0px 0px 10px 0px rgba(0, 0, 0, 0.1);
+background: var(--qr-color-surface, #fff);
+box-shadow: var(--qr-shadow-overlay, 0 0 10px rgba(0, 0, 0, .1));
 z-index: 99999;
 bottom: 0;
 left: 0;
@@ -71,15 +71,15 @@ justify-content: space-between;
 padding-left: 1rem;
 }
 .input-group-append .btn-primary{
-height:40px;
+height: var(--qr-control-height, 40px);
 }
 .form-control{
-height:40px;
-border-radius: 0!important;
+height: var(--qr-control-height, 40px);
+border-radius: var(--qr-radius-control, 0) !important;
 }
 .card-body .mb-0 {
-color:#000;
-border-left:3px solid #006eff;
+color: var(--qr-color-heading, #000);
+border-left: 3px solid var(--qr-color-primary, #006eff);
 font-weight:700;
 padding-left:14px;
 }

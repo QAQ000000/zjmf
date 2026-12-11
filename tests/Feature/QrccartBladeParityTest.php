@@ -347,11 +347,11 @@ final class QrccartBladeParityTest extends TestCase
         $this->assertStringContainsString('<meta name="csrf-token" content="qrccart-fixture-token">', $full);
         $this->assertStringContainsString('<script src="/browser-csrf.js"></script>', $full);
         $this->assertStringContainsString('<title>Cart &amp; checkout</title>', $full);
-        $this->assertStringContainsString('border-color: #303243', $full);
+        $this->assertCount(1, $this->xpath($full)->query('//a[contains(concat(" ", normalize-space(@class), " "), " qr-cart-buy ")]'));
         $this->assertStringEndsWith('<footer>Cart &amp; checkout</footer></body></html>', trim($full));
         $this->assertStringNotContainsString('<head>', $fragment);
         $this->assertStringNotContainsString('<footer>', $fragment);
-        $this->assertStringContainsString('border-color: #303243', $fragment);
+        $this->assertCount(1, $this->xpath($fragment)->query('//a[contains(concat(" ", normalize-space(@class), " "), " qr-cart-buy ")]'));
 
         foreach (['cloud', 'dcim', 'common'] as $type) {
             $page = 'configureproduct-v10-'.$type;

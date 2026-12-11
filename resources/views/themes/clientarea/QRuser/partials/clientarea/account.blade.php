@@ -1,5 +1,5 @@
 <section class="col-md-12 col-xl-12">
-                <div class="card card-body">
+                <x-qruser.card class="card-body">
                     <h4 class="card-title mb-4">{{ $Lang['billinfo'] ?? '' }}</h4>
                     <div class="d-flex h100p">
                         <div class="d-flex flex-column align-items-center justify-content-center flex1">
@@ -11,9 +11,9 @@
                             <span class="d-inline-flex fz-12 text-black-50 mt-4 mb-2">{{ $Lang['order_records'] ?? '' }}</span>
                             <span class="d-inline-flex fz-14 text-black-80">{{ $Lang['unpaid'] ?? '' }}：{{ $ClientArea['index']['invoice_unpaid'] ?? '' }}</span>
 @if(($ClientArea['index']['allow_recharge'] ?? null) == '1')
-                            <a href="/addfunds" class="btn btn-primary mt-5 w-50">{{ $Lang['recharge'] ?? '' }}</a>
+                            <x-qruser.button href="/addfunds" class="mt-5 w-50">{{ $Lang['recharge'] ?? '' }}</x-qruser.button>
 @endif
                         </div>
                     </div>
-                </div>
+                </x-qruser.card>
             </section>

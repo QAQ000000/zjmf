@@ -32,8 +32,8 @@ value="{{ $sub['id'] ?? '' }}">{{ $sub['option_name'] ?? '' }}</option>
 <div class="col-md-10">
 <div class="btn-group btn-group-toggle mt-2 mt-xl-0" data-toggle="buttons">
 @foreach(($option['sub'] ?? []) as $sub_key=>$sub_val)
-<label class="btn btn-primary btn-sm @if(($CartConfig['config_options'][($option['id'] ?? null)] ?? null)==($sub_val['id'] ?? null))active @elseif(((($option['checkSubId'] ?? null)==($sub_val['id'] ?? null)) && !($CartConfig['config_options'] ?? null))) active @elseif(($getUrlConfig['config_options'][($option['id'] ?? null)] ?? null)==($sub_val['id'] ?? null) && !($CartConfig['config_options'] ?? null)) active
-@endif" style="background-color: #fff;color: #0064ff;border-radius: 0px;">
+<label class="btn btn-primary btn-sm qr-cart-cycle @if(($CartConfig['config_options'][($option['id'] ?? null)] ?? null)==($sub_val['id'] ?? null))active @elseif(((($option['checkSubId'] ?? null)==($sub_val['id'] ?? null)) && !($CartConfig['config_options'] ?? null))) active @elseif(($getUrlConfig['config_options'][($option['id'] ?? null)] ?? null)==($sub_val['id'] ?? null) && !($CartConfig['config_options'] ?? null)) active
+@endif">
 <input id="config{{ $option['id'] ?? '' }}_{{ $sub_val['id'] ?? '' }}" type="radio" data-optionid="{{ $option['id'] ?? '' }}"
 data-subid="{{ $sub_val['id'] ?? '' }}" name="configoption[{{ $option['id'] ?? '' }}]" value="{{ $sub_val['id'] ?? '' }}"
 class="form-check-input" @if(($CartConfig['config_options'][($option['id'] ?? null)] ?? null)==($sub_val['id'] ?? null))checked="" @elseif(((($option['checkSubId'] ?? null)==($sub_val['id'] ?? null)) && !($CartConfig['config_options'] ?? null))) checked="" @elseif(($getUrlConfig['config_options'][($option['id'] ?? null)] ?? null)==($sub_val['id'] ?? null) && !($CartConfig['config_options'] ?? null)) checked=""
@@ -55,9 +55,9 @@ class="form-check-input" @if(($CartConfig['config_options'][($option['id'] ?? nu
 <div class="col-md-10">
 <div class="btn-group btn-group-toggle mt-2 mt-xl-0" data-toggle="buttons">
 @foreach(($son_v1['sub'] ?? []) as $sub_key=>$sub_val)
-<label class="btn btn-primary btn-sm @if(($CartConfig['config_options'][($son_v1['id'] ?? null)] ?? null)==($sub_val['id'] ?? null))active
+<label class="btn btn-primary btn-sm qr-cart-cycle @if(($CartConfig['config_options'][($son_v1['id'] ?? null)] ?? null)==($sub_val['id'] ?? null))active
 @elseif(((($son_v1['checkSubId'] ?? null)==($sub_val['id'] ?? null)) && !($CartConfig['config_options'] ?? null))) active @elseif(($getUrlConfig['config_options'][($son_v1['id'] ?? null)] ?? null)==($sub_val['id'] ?? null) && !($CartConfig['config_options'] ?? null)) active
-@endif" style="background-color: #fff;color: #0064ff;border-radius: 0px;">
+@endif">
 <input id="config{{ $son_v1['id'] ?? '' }}_{{ $sub_val['id'] ?? '' }}" type="radio" data-optionid="{{ $option['id'] ?? '' }}"
 data-subid="{{ $sub_val['id'] ?? '' }}" name="configoption[{{ $son_v1['id'] ?? '' }}]" value="{{ $sub_val['id'] ?? '' }}"
 class="form-check-input" @if(($CartConfig['config_options'][($son_v1['id'] ?? null)] ?? null)==($sub_val['id'] ?? null))checked=""
@@ -160,7 +160,7 @@ value="{{ (($getUrlConfig['config_options'][($option['id'] ?? null)] ?? null) ??
 <div class="col-md-10">
 <div class="btn-group-toggle btn-custom-group mt-2 mt-xl-0" data-toggle="buttons">
 @foreach(($option['sub'] ?? []) as $sub_key=>$sub_val)
-<label class="btn btn-primary btn-custom hoverer" style="background-color: #fff;color: #0064ff;border-radius: 0px;">
+<label class="btn btn-primary btn-custom hoverer qr-cart-cycle">
 <input id="config{{ $option['id'] ?? '' }}_{{ $sub_val['id'] ?? '' }}" type="radio" @if(($CartConfig['config_options'][($option['id'] ?? null)] ?? null)==($sub_val['id'] ?? null))checked="" @elseif($sub_key==0 &&
 !($CartConfig['config_options'] ?? null)) checked="" @elseif(($getUrlConfig['config_options'][($option['id'] ?? null)] ?? null)==($sub_val['id'] ?? null) && !($CartConfig['config_options'] ?? null)) checked=""
 @endif name="configoption[{{ $option['id'] ?? '' }}]" value="{{ $sub_val['id'] ?? '' }}"> {{ $sub_val['option_name'] ?? '' }}</label>
@@ -238,7 +238,7 @@ class="btn-group-toggle mt-2 mt-xl-0" data-toggle="buttons" style="display: flex
 }
 </style>
 @foreach(($option['sub'] ?? []) as $sub_key=>$sub_val)
-<label class="btn btn-primary mb-2" style="background-color: #fff;color: #0064ff;border-radius: 0px;height: 40px; width: auto; min-width: 200px;">
+<label class="btn btn-primary mb-2 qr-cart-cycle qr-cart-region">
 <input id="config{{ $option['id'] ?? '' }}_{{ $sub_val['area']['0']['id'] ?? '' }}" type="radio" @if(($CartConfig['config_options'][($option['id'] ?? null)] ?? null)==($sub_val['area']['0']['id'] ?? null))checked="" @elseif($sub_key==0 &&
 !($CartConfig['config_options'] ?? null)) checked="" @elseif(($getUrlConfig['config_options'][($option['id'] ?? null)] ?? null)==($sub_val['area']['0']['id'] ?? null) && !($CartConfig['config_options'] ?? null))
 checked="" @endif name="configoption[{{ $option['id'] ?? '' }}]" value="{{ $sub_val['area']['0']['id'] ?? '' }}">

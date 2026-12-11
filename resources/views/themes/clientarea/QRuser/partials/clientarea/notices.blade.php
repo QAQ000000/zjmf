@@ -1,7 +1,7 @@
 @use('App\Services\Theme\ThemeOutput', 'Theme')
 
 <section class="col-md-6 col-xl-6">
-                <div class="card card-body">
+                <x-qruser.card class="card-body">
                     <h4 class="card-title mb-4">{{ $Lang['tjserve'] ?? '' }}</h4>
                     <div class="app-overview-card__content">
                         <div class="app-overview-row app-overview-grid _ov-history">
@@ -61,5 +61,5 @@
                             </div>
                         </div>
                     </div>
-                </div>
+                </x-qruser.card>
             </section>

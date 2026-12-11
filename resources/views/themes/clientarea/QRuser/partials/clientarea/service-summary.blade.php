@@ -1,5 +1,5 @@
 <section class="col-md-6 col-xl-6">
-                <div class="card card-body">
+                <x-qruser.card class="card-body">
                     <h4 class="card-title mb-4">{{ $Lang['rebate'] ?? '' }}</h4>
                     <div class="app-overview-card__content">
                         <div class="_ov-disk-snapshot" style="background-image: url(&quot;@themeAsset('assets/static/images/cm.svg')&quot;);">
@@ -12,5 +12,5 @@
                             </div>
                         </div>
                     </div>
-                </div>
+                </x-qruser.card>
             </section>

@@ -3,7 +3,7 @@
 <div class="col-md-10">
 <div class="btn-group-toggle btn-custom-group mt-2 mt-xl-0" data-toggle="buttons">
 @foreach(($CartConfig['product']['cycle'] ?? []) as $cycle_key=>$cycle)
-<label class="btn btn-primary btn-custom" style="background-color: #fff;color: #0064ff;border-radius: 0px;">
+<label class="btn btn-primary btn-custom qr-cart-cycle">
 <input type="radio" name="billingcycle" value="{{ $cycle['billingcycle'] ?? '' }}" @if(($CartConfig['billingcyle'] ?? null)==($cycle['billingcycle'] ?? null))checked="" @elseif(($cycle['is_checked'] ?? null)==1 &&
 !($CartConfig['billingcyle'] ?? null) && !($addParam['billingcycle'] ?? null)) checked="" @elseif(($addParam['billingcycle'] ?? null)==($cycle['billingcycle'] ?? null) &&
 !($CartConfig['billingcyle'] ?? null)) checked="" @endif>{{ $cycle['billingcycle_zh'] ?? '' }}@if(($cycle['cycle_discount'] ?? null))

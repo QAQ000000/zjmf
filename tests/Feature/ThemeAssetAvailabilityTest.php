@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\Theme\BladeRenderer;
+use App\Services\Theme\ThemeComposer;
 use Tests\TestCase;
 
 final class ThemeAssetAvailabilityTest extends TestCase
@@ -104,11 +105,14 @@ final class ThemeAssetAvailabilityTest extends TestCase
         $this->assertStringContainsString('transition: background-color 0.5s ease-out', $day);
 
         $data['CustomDepot']['OpenNight'] = '1';
+        $this->assertStringNotContainsString('/Dark-Theme.css', $renderer->renderBlade($template, $data));
+
+        request()->cookies->set(ThemeComposer::MODE_COOKIE, 'dark');
         $night = $renderer->renderBlade($template, $data);
         $this->assertStringContainsString('/Dark-Theme.css', $night);
         $this->assertStringNotContainsString('/round.qr.css', $night);
         $this->assertStringNotContainsString('/Nitai.qr.css', $night);
-        $this->assertStringContainsString('background-color: #2e3044', $night);
+        $this->assertStringContainsString('background-color: var(--qr-color-surface, #2e3044)', $night);
 
         foreach ([$day, $night] as $html) {
             $this->assertStringNotContainsString('solve-error.js', $html);

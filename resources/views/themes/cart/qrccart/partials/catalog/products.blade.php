@@ -3,9 +3,9 @@
 @if(!empty($Cart['products']))
 @foreach(($Cart['products'] ?? []) as $list)
   <div class="col-sm-3">
-    <div class="product-wrap-box" style="border:1px solid #fff;">
+    <div class="product-wrap-box qr-cart-product">
 @if(($list['available_stock'] ?? null) !== null)
-      <p class="card-tag" style="position:absolute;top:16px;right:-1px;padding:2px 10px 2px 17px;background:linear-gradient(90deg,#f9faff 0,#ebf0fc 100%);border-radius:4px;font-size:12px;line-height:24px;font-weight:700;color:#3860f4;top:4px;;right:16px">{{ $Lang['stock'] ?? '' }}： {{ $list['available_stock'] }}</p>
+      <p class="card-tag qr-stock">{{ $Lang['stock'] ?? '' }}： {{ $list['available_stock'] }}</p>
 @endif
       <div class="product-wrap-head">
         <div class="product-wrap-title">
@@ -50,23 +50,21 @@
       </div>
 @if(($list['available_stock'] ?? null) === 0)
           <img src="@themeAsset('assets/img/saleout.svg')" style="position: absolute;top: 35px;right: 20px;width: 50px;" alt="">
-          <a class="btn btn-warning" style="cursor: not-allowed;border-radius: 4px!important;">产品已售罄</a>
+          <x-qruser.button variant="warning" class="qr-cart-unavailable" disabled>产品已售罄</x-qruser.button>
 @else
-        <a class="btn" style="border-color: {{ ($Night) ? ('#303243') : ('#0060ff') }};{{ ($Night) ? ('#303243') : ('color: #0060ff') }}!important;border-radius: 4px!important;" href="/cart?action=configureproduct&pid={{ $list['id'] ?? '' }}@if(($Get['site'] ?? null))&site={{ $Get['site'] ?? '' }}@endif">{{ $Lang['buy_now'] ?? '' }}</a>
+        <x-qruser.button variant="primary" class="qr-cart-buy" :href="'/cart?'.http_build_query(array_filter(['action' => 'configureproduct', 'pid' => $list['id'] ?? '', 'site' => $Get['site'] ?? null], static fn ($value) => $value !== null && $value !== ''))">{{ $Lang['buy_now'] ?? '' }}</x-qruser.button>
 @endif
     </div>
   </div>
 @endforeach
 @else
   <div class="col-md-12">
-    <div class="no-data">
+    <x-qruser.empty>
       <div class="empty">
-        <img src="@themeAsset('assets/img/empty.svg')">
+        <img src="@themeAsset('assets/img/empty.svg')" alt="">
         <p>未查询到该区域下的相关产品</p>
       </div>
-    </div>
+    </x-qruser.empty>
   </div>
-</div>
 @endif
-</div>
 </div>

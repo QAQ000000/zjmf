@@ -11,6 +11,7 @@ use App\Http\Middleware\PreventBrowserRequestForgery;
 use App\Http\Middleware\UserCheck;
 use App\Server\CustomException;
 use App\Server\MaintainException;
+use App\Services\Theme\ThemeComposer;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -59,6 +60,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->web(replace: [
             PreventRequestForgery::class => PreventBrowserRequestForgery::class,
         ]);
+        $middleware->encryptCookies(except: [ThemeComposer::MODE_COOKIE]);
 
         // Preserve empty strings ("") like ThinkPHP 5.1 so NOT NULL columns don't receive NULL
         $middleware->remove(\Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class);

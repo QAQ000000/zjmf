@@ -18,8 +18,7 @@
 {{ $Lang['strips'] ?? '' }}</span>
 </div>
 </div>
-<ul class="pagination pagination-sm">
-{{ $Pages ?? '' }}</ul>
+<x-qruser.pagination :pages="$Pages ?? ''" />
 </div>
 </div>
 

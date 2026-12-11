@@ -41,7 +41,7 @@ $(`#starRating${rid}`).attr("disabled", true);
 </script>
 <div class="row">
 <div class="col-12">
-<div class="card mb-3">
+<x-qruser.card class="mb-3">
 
 
 <h4 class="card-title mb-0 p-3">
@@ -63,11 +63,11 @@ class="btn btn-danger btn-sm">
 <span>{{ $Lang['product'] ?? '' }}：{{ $ViewTicket['ticket']['host'] ?? '' }}</span>
 </div>
 
-</div>
+</x-qruser.card>
 
 <div class="card-body p-0" style="background-color: #f4f5f8;">
 @foreach(($ViewTicket['list'] ?? []) as $reply)
-<div class="ticket-reply card mb-3 {{ (($reply['admin'] ?? null)) ? ('admin') : '' }}">
+<x-qruser.card :class="'ticket-reply mb-3'.(!empty($reply['admin']) ? ' admin' : '')">
 <div class="post-by">
 <div class="post-user">
 <span class="mr-2 badge badge-{{ (($reply['admin'] ?? null)) ? ('primary') : ('success') }}">{{ $reply['user_type'] ?? '' }}</span>
@@ -94,11 +94,11 @@ data-empty="mdi mdi-star-outline text-muted" onchange="adminScore('{!! Theme::js
 </div>
 @endif
 </div>
-</div>
+</x-qruser.card>
 @endforeach
 </div>
 
-<div class="card" id="ticketReplyContainer">
+<x-qruser.card id="ticketReplyContainer">
 <form method="post" enctype="multipart/form-data">
 <input type="hidden" name="tid" value="{{ $ViewTicket['ticket']['tid'] ?? '' }}" />
 <input type="hidden" name="c" value="{{ $ViewTicket['ticket']['c'] ?? '' }}" />
@@ -106,8 +106,7 @@ data-empty="mdi mdi-star-outline text-muted" onchange="adminScore('{!! Theme::js
 <h4 class="card-title">{{ $Lang['reply'] ?? '' }}</h4>
 <div class="form-group">
 @include('theme::includes.summernote', ['height' => '200'])
-<textarea class="form-control" id="content" name="content" rows="10"
-placeholder="{{ $Lang['please_enter_question'] ?? '' }}"></textarea>
+<x-qruser.field type="textarea" id="content" name="content" rows="10" :placeholder="$Lang['please_enter_question'] ?? ''" />
 </div>
 <div class="form-group">
 <label class="form-control-label" for="formrow-firstname-input">{{ $Lang['enclosure'] ?? '' }}</label>
@@ -123,16 +122,16 @@ placeholder="{{ $Lang['please_enter_question'] ?? '' }}"></textarea>
 <div class="form-group">
 <div class="row">
 <div class="col-lg-3 col-xs-6">
-<button type="submit" class="btn btn-primary btn-block">{{ $Lang['reply_work_order'] ?? '' }}</button>
+<x-qruser.button type="submit" class="btn-block">{{ $Lang['reply_work_order'] ?? '' }}</x-qruser.button>
 </div>
 <div class="col-lg-3 col-xs-6">
-<a href="supporttickets" class="btn btn-warning btn-block">{{ $Lang['cancel'] ?? '' }}</a>
+<x-qruser.button href="supporttickets" variant="warning" class="btn-block">{{ $Lang['cancel'] ?? '' }}</x-qruser.button>
 </div>
 </div>
 </div>
 </div>
 </form>
-</div>
+</x-qruser.card>
 </div>
 
 </div>

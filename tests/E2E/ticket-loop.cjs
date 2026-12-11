@@ -141,11 +141,13 @@ async function main() {
         assert.deepEqual(download.magic.slice(0, 4), [137, 80, 78, 71], 'The payload must be the uploaded PNG');
 
         guard.step('profile and API credential pages load');
-        for (const target of ['/details', '/security', '/apimanage']) {
-            await page.goto(app.url + target);
-            await page.waitForLoadState('networkidle');
-            const text = await page.locator('body').innerText();
-            assert.ok(text.length > 150, target + ' must render');
+        for (const [target, selector] of [
+            ['/details', 'input[name=username]'], ['/security', '.page-content .card'], ['/apimanage', '.api-apply-center'],
+        ]) {
+            const response = await page.goto(app.url + target, {waitUntil: 'networkidle'});
+            assert.equal(response.status(), 200, target);
+            assert.equal(new URL(page.url()).pathname, target);
+            await page.locator(selector).first().waitFor({state: 'visible'});
         }
 
         // The wrong-password refusal is the assertion itself; declare exactly one.

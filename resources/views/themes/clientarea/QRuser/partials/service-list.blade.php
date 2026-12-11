@@ -8,7 +8,7 @@
 }
 </style>
 
-<div class="card">
+<x-qruser.card>
     <div class="card-body">
         <div class="table-container">
             @include('theme::partials.service-list-filters')
@@ -71,8 +71,7 @@
 
                                     </div>
 
-                                    <span class="badge badge-pill font-size-12
-                                        status-{{ strtolower($list['domainstatus'] ?? '') }}">{{ $Lang['domainstatus_select_'.strtolower($list['domainstatus'] ?? '')] ?? '' }}</span>
+                                    <x-qruser.status :class="'badge-pill font-size-12 status-'.strtolower($list['domainstatus'] ?? '')">{{ $Lang['domainstatus_select_'.strtolower($list['domainstatus'] ?? '')] ?? '' }}</x-qruser.status>
                                 </td>
                                 <td>
                                     <a href=" servicedetail?id={{ $list['id'] ?? '' }}" class="text-dark">
@@ -141,21 +140,21 @@
                                     data-host-id="{!! Theme::attribute(($list['id'] ?? null)) !!}" data-note="{!! Theme::attribute(($list['notes'] ?? null)) !!}" onclick="editNotesHandleClick(this.dataset.hostId, this.dataset.note)"></i>
                                 </td>
                                 <td>
-                                    <a href="servicedetail?id={{ $list['id'] ?? '' }}" class="btn btn-sm btn-primary w-xs">{{ $Lang['operating'] ?? '' }}</a>
+                                    <x-qruser.button :href="'servicedetail?id='.($list['id'] ?? '')" size="sm" class="w-xs">{{ $Lang['operating'] ?? '' }}</x-qruser.button>
                                 </td>
                             </tr>
                         @empty
                             <tr>
                                 <td colspan="12">
                                     @if($classifiedList ?? false)
-                                        <div class="no-data">{{ $Lang['nothing'] ?? '' }}</div>
+                                        <x-qruser.empty>{{ $Lang['nothing'] ?? '' }}</x-qruser.empty>
                                     @else
-                                        <div class="no-data">
+                                        <x-qruser.empty>
                                             <div class="empty">
                                                 <img src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODAiIGhlaWdodD0iODAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGcgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj48Y2lyY2xlIGN4PSI0MCIgY3k9IjQwIiByPSI0MCIgZmlsbD0iI0VCRUZGNSIvPjxwYXRoIGZpbGw9IiNGRkYiIGQ9Ik0yMCA1NlYyNGg0MHYzMnoiLz48cGF0aCBmaWxsPSIjQzFDQ0REIiBkPSJNMjYgMzdoMjh2MkgyNnptMCA3aDIwdjJIMjZ6bS02LTIwaDQwdjdIMjB6Ii8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDggNDQpIj48Y2lyY2xlIGZpbGw9IiNGRkYiIGN4PSIxMCIgY3k9IjEwIiByPSI3Ii8+PHBhdGggZD0iTTEwIDJhOCA4IDAgMTEwIDE2IDggOCAwIDAxMC0xNnptMSAxMEg5djJoMnYtMnptMC02SDl2NWgyVjZ6IiBmaWxsPSIjMDA2RUZGIi8+PC9nPjwvZz48L3N2Zz4=">
                                                 <b><p style="text-align:center;"><br>{{ $Lang['nothing'] ?? '' }}</p></b>
                                             </div>
-                                        </div>
+                                        </x-qruser.empty>
                                     @endif
                                 </td>
                             </tr>
@@ -165,7 +164,7 @@
             </div>
             <div class="table-footer">
                 <div class="table-tools">
-                    <button disabled class="btn btn-outline-primary btn-sm w-xs" id="readBtn">{{ $Lang['renew'] ?? '' }}</button>
+                    <x-qruser.button variant="outline-primary" size="sm" class="w-xs" id="readBtn" :disabled="true">{{ $Lang['renew'] ?? '' }}</x-qruser.button>
                     <div class="btn-group">
                         <button class="btn btn-secondary btn-sm dropdown-toggle not-allowed" id="bulkOperation" type="button"
                             data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" disabled>
@@ -184,7 +183,7 @@
             </div>
         </div>
     </div>
-</div>
+</x-qruser.card>
 
 <style>
 .dots {
