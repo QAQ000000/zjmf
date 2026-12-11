@@ -14,6 +14,7 @@
 !/storage/framework/sessions/.gitkeep
 /storage/framework/views/*
 !/storage/framework/views/.gitkeep
+/storage/framework/runtime-processes-*.json
 /storage/backups/
 /storage/app/private/database-upgrades/
 /bootstrap/cache/*.php

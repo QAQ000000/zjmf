@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -69,6 +70,34 @@ async function run() {
         await page.getByText('已连接', {exact: true}).waitFor();
         await page.getByText('OPcache（当前节点）', {exact: true}).waitFor();
 
+        const processes = page.locator('.runtime-processes-card');
+        await processes.getByText('进程守护（当前节点）', {exact: true}).waitFor();
+        await processes.getByText('状态不可读', {exact: true}).waitFor();
+
+        const nodeHash = createHash('sha256').update(os.hostname()).digest('hex');
+        const snapshotPath = path.join(app.root, 'storage', 'framework', 'runtime-processes-' + nodeHash + '.json');
+        const items = [
+            {kind: 'queue', supervised: 2, other: 1},
+            {kind: 'bot_queue', supervised: 1, other: 0},
+            {kind: 'bot_poll', supervised: 0, other: 0},
+        ];
+        const checkedAt = Math.floor(Date.now() / 1000);
+        const refreshStatus = page.getByRole('button', {name: '刷新状态', exact: true});
+        fs.writeFileSync(snapshotPath, JSON.stringify({checked_at: checkedAt - 3600, items}));
+        await refreshStatus.click();
+        await processes.getByText('状态已过期', {exact: true}).waitFor();
+        assert.equal(await processes.getByRole('table').count(), 0);
+
+        fs.writeFileSync(snapshotPath, JSON.stringify({checked_at: checkedAt, items}));
+        await refreshStatus.click();
+        await processes.getByText('队列 Worker', {exact: true}).waitFor();
+        await processes.getByText(/^采集时间 /).waitFor();
+        for (const [index, label] of ['队列 Worker', '机器人队列', '机器人轮询'].entries()) {
+            const row = processes.getByRole('row').filter({hasText: label});
+            assert.deepEqual(await row.getByRole('cell').allTextContents(),
+                [label, String(items[index].supervised), String(items[index].other)]);
+        }
+
         const refresh = page.getByRole('button', {name: '刷新站点缓存', exact: true});
         await refresh.click();
         const dialog = page.getByRole('dialog');
@@ -87,7 +116,7 @@ async function run() {
         await guard.assertClean();
         app.assertRuntimeClean();
         await page.screenshot({path: path.join(output, 'runtime-status.png')});
-        console.log('Pass: real login, settings menu, Redis status, confirmation and refresh');
+        console.log('Pass: real login, settings menu, Redis, process snapshots, confirmation and refresh');
     } finally {
         await browser?.close();
         await app?.close();

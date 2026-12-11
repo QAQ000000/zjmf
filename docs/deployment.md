@@ -232,6 +232,8 @@ chmod -R 775 storage bootstrap/cache
 
   启用 Telegram 通知时，单独配置 `bots` 队列 Worker。采用轮询时还需运行 `zjmf:bots:poll telegram`。见 [机器人通知进程配置](bot-notification-channels.md)。
 
+  后台「系统相关 → 缓存与运行状态」显示本节点检测到的队列 Worker、机器人队列和轮询进程。现有 `zjmf:cron` 从 Linux `/proc` 采集运行数与可识别的 Supervisor 归属，超过 30 分钟未采集会标记为过期。需要立即采集时，可用站点 PHP 以 `www` 执行 `artisan zjmf:runtime-processes`。
+
   `zjmf:create` 目前仅单次消费历史 `autoCreate` 队列，不能替代 `provision` 或其他队列的常驻 Worker。发布代码后以 `www` 执行 `artisan queue:restart`，并由 Supervisor 拉起加载新代码的进程。可使用 `artisan queue:failed` 查看失败任务；确认失败原因并修复后，再针对指定任务执行 `artisan queue:retry <uuid>`。
 
   启用异步已付履约时，迁移 `000009_create_paid_invoice_dispatches_table` 会建立持久派发记录。网关入账、余额支付和后台人工入账在支付事务内登记派发，提交后请求中断时记录仍可补投。`zjmf:cron` 会补投已到重试时间的记录。队列恢复后也可执行 `php artisan zjmf:dispatch-paid-invoices`，或用 `php artisan zjmf:dispatch-paid-invoices 123` 指定本地账单 ID。派发失败的记录在 60 秒后具备补投资格，实际时间取决于 Cron 周期或手动执行时间。Worker 执行异常达到三次后由 `queue:failed` 与 `queue:retry <uuid>` 管理。

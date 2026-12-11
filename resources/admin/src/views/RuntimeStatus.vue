@@ -43,6 +43,20 @@
         </el-card>
       </el-col>
     </el-row>
+    <el-card v-if="status" shadow="never" class="runtime-processes-card" style="margin-top: 16px">
+      <el-row slot="header" type="flex" justify="space-between" align="middle" style="flex-wrap: wrap; gap: 8px">
+        <strong>进程守护（当前节点）</strong>
+        <small v-if="processes.checked_at">采集时间 {{ checkedAt(processes.checked_at) }}</small>
+      </el-row>
+      <el-table v-if="processes.status === 'available'" :data="processes.items" size="small">
+        <el-table-column label="进程" min-width="100">
+          <template slot-scope="{row}">{{ processLabels[row.kind] }}</template>
+        </el-table-column>
+        <el-table-column prop="supervised" label="Supervisor" min-width="84" align="center" />
+        <el-table-column prop="other" label="其他运行" min-width="76" align="center" />
+      </el-table>
+      <el-tag v-else size="small" :type="tag(processes.status)">{{ labels[processes.status] }}</el-tag>
+    </el-card>
   </section>
 </template>
 
@@ -75,7 +89,11 @@ export default function (module, exports, requireModule) {
   const request = requireModule('a27e').a;
   const labels = {
     unused: '未用于缓存', connected: '已连接', unreachable: '连接失败',
-    missing: '未安装', disabled: '未启用', running: '运行中', unavailable: '状态不可读'
+    missing: '未安装', disabled: '未启用', running: '运行中',
+    unavailable: '状态不可读', stale: '状态已过期'
+  };
+  const processLabels = {
+    queue: '队列 Worker', bot_queue: '机器人队列', bot_poll: '机器人轮询'
   };
   async function fetchData(url, method = 'get') {
     const {data} = await request({url, method, localStatuses: [400, 401]});
@@ -83,14 +101,18 @@ export default function (module, exports, requireModule) {
     return data;
   }
   exports.default = {
-    data() { return {status: null, labels, error: '', loading: false, refreshing: false}; },
+    data() { return {status: null, labels, processLabels, error: '', loading: false, refreshing: false}; },
+    computed: {
+      processes() { return this.status?.processes || {status: 'unavailable'}; }
+    },
     created() { this.load(); },
     methods: {
       tag(status) {
         if (status === 'connected' || status === 'running') return 'success';
-        return status === 'unreachable' || status === 'unavailable' ? 'warning' : 'info';
+        return ['unreachable', 'unavailable', 'stale'].includes(status) ? 'warning' : 'info';
       },
       memory(bytes) { return bytes == null ? '不可用' : (bytes / 1048576).toFixed(2) + ' MiB'; },
+      checkedAt(value) { return new Date(value).toLocaleString('zh-CN', {hour12: false}); },
       async load() {
         if (this.loading) return;
         this.loading = true;

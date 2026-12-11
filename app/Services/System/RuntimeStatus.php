@@ -7,6 +7,8 @@ use Throwable;
 
 final class RuntimeStatus
 {
+    public function __construct(private readonly RuntimeProcessStatus $processes) {}
+
     public function read(): array
     {
         $store = config('cache.default');
@@ -16,6 +18,7 @@ final class RuntimeStatus
             'cache_driver' => $cache['driver'] ?? $store,
             'redis' => $this->redis($cache),
             'opcache' => $this->opcache(),
+            'processes' => $this->processes->read(),
         ];
     }
 
