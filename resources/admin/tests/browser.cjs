@@ -58,6 +58,7 @@ async function startSite(root, frozen) {
         'GET community/configLang': () => ok(languages),
         'GET community/clientConfigLang': () => ok({languageSystem: 'CN'}),
         'GET login_page': () => ok({second_verify_admin: 0, second_verify_action_admin: []}),
+        'GET auth/methods': () => ok({email_code: false, passkey: false}),
         'POST login': ({body, flow}) => {
             if (body.captcha !== '1234' || !['fixture-operator', 'fixture-restricted'].includes(body.username)) {
                 return {status: 400, msg: 'Fixture login rejected'};
@@ -118,9 +119,9 @@ async function startSite(root, frozen) {
                 await csrf.serve(request, response, laravelFixture);
                 return;
             }
-            if (url.pathname === '/browser-csrf.js') {
+            if (['/browser-csrf.js', '/alternative-auth.js', '/vendor/simplewebauthn/browser.min.js'].includes(url.pathname)) {
                 response.writeHead(200, {'Content-Type': 'application/javascript'});
-                response.end(await readFile(path.resolve(__dirname, '../../../public/browser-csrf.js')));
+                response.end(await readFile(path.join(__dirname, '../../../public', url.pathname)));
                 return;
             }
             if (url.pathname === '/favicon.ico' ||
@@ -507,6 +508,14 @@ async function main() {
         }
         const baseline = await collect(browser, path.resolve(values.baseline), true);
         const candidate = await collect(browser, path.resolve(values.candidate));
+        assert.ok(candidate.assets.login.includes('/alternative-auth.js'));
+        assert.equal(candidate.initialScripts.filter(asset => asset === '/alternative-auth.js').length, 1);
+        candidate.initialScripts = candidate.initialScripts.filter(asset => asset !== '/alternative-auth.js');
+        assert.deepEqual(candidate.sessionFlows.config, [...baseline.sessionFlows.config, '/admin/fixture-api/auth/methods'].sort());
+        candidate.sessionFlows.config = candidate.sessionFlows.config.filter(path => path !== '/admin/fixture-api/auth/methods');
+        for (const [label, assets] of Object.entries(candidate.assets)) {
+            candidate.assets[label] = assets.filter(asset => asset !== '/alternative-auth.js');
+        }
         assert.deepEqual(candidate, baseline);
         console.log('PASS Playwright frozen and rebuilt admin workflows');
     } finally {

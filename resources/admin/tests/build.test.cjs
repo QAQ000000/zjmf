@@ -301,6 +301,10 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         // Module 71bc uses the already-loaded admin client to POST the JNLP download.
         const jnlpModule = baselineFactories['71bc'].find(factory => factory.chunk === 'CustomerProductInnerpage~7d49c497');
         jnlpModule.require = [...jnlpModule.require, 'a27e'].sort();
+        for (const id of ['4328', 'cee4', '2ef0', 'c1df']) {
+            baselineFactories[id][0].require = [];
+            assert.notEqual(compiled.modules[id][0].factorySha256, baseline.modules[id][0].factorySha256);
+        }
         for (const [id, contract] of Object.entries(baselineFactories)) {
             assert.deepEqual(candidateFactories[id], contract, 'Factory edges remain equivalent for ' + id);
         }

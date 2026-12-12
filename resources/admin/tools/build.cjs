@@ -258,6 +258,20 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     if (expectedDefinitions.length !== sourceManifest.modules.length) {
         throw new Error('Source manifest does not cover every application factory');
     }
+    // These frozen webpack entries use CommonJS exports. Replace the actual browser
+    // factories; updating the npm lock alone leaves the original implementations live.
+    for (const [id, asset] of Object.entries({
+        '4328': 'qs/dist/qs.js', cee4: 'axios/dist/axios.min.js',
+        '2ef0': 'lodash/lodash.min.js', c1df: 'moment/min/moment.min.js',
+    })) {
+        const [entry] = index.modules[id];
+        const body = fs.readFileSync(path.join(__dirname, '../node_modules', asset), 'utf8')
+            .replace(/^\/\/# sourceMappingURL=.*$/gm, '');
+        const changes = factoryChanges.get(entry.file) ?? [];
+        changes.push({start: entry.range.start[2], end: entry.range.end[2],
+            text: `function(module,exports){\n${body}\n}`});
+        factoryChanges.set(entry.file, changes);
+    }
     for (const {chunk, id} of retiredDefinitions) {
         const definition = index.modules[id].find(item => item.chunk === chunk);
         const changes = factoryChanges.get(definition.file) ?? [];

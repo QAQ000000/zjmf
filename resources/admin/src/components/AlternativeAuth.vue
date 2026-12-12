@@ -16,8 +16,10 @@ export default function (module, exports, requireModule) {
     async mounted() {
       try {
         await load(); if (this.disposed) return;
+        const api = new URL(typeof window.global === 'string' && window.global || location.pathname, location.href);
+        const prefix = api.origin === location.origin ? api.pathname : location.pathname;
         this.widget = window.ZjmfAlternativeAuth.mount(this.$refs.root, {scope: 'admin', mode: this.mode,
-          adminPrefix: location.pathname.replace(/\/$/, ''), captcha: this.captcha, captchaAfter: this.captchaAfter,
+          adminPrefix: prefix.replace(/\/$/, ''), captcha: this.captcha, captchaAfter: this.captchaAfter,
           authenticated: response => this.$emit('authenticated', response)});
       } catch (error) {if (!this.disposed) this.$message.error(error.message);}
     },

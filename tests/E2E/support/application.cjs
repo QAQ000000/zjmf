@@ -89,10 +89,10 @@ async function createApplication({candidate, output, frontend = false, emptyBusi
     // the real login page still requests driver metadata.
     fs.symlinkSync(path.join(repo, 'public/plugins/captcha'), path.join(root, 'public/plugins/captcha'));
     fs.cpSync(path.join(repo, 'public/upload/common/country'), path.join(root, 'public/upload/common/country'), {recursive: true});
-    if (frontend) {
-        for (const asset of ['themes', 'static', 'vendor', 'browser-csrf.js', 'alternative-auth.js']) {
-            fs.cpSync(path.join(repo, 'public', asset), path.join(root, 'public', asset), {recursive: true});
-        }
+    const assets = ['vendor', 'browser-csrf.js', 'alternative-auth.js'];
+    if (frontend) assets.push('themes', 'static');
+    for (const asset of assets) {
+        fs.cpSync(path.join(repo, 'public', asset), path.join(root, 'public', asset), {recursive: true});
     }
     for (const file of ['bootstrap/app.php', 'bootstrap/providers.php', 'artisan', 'composer.json']) fs.copyFileSync(path.join(repo, file), path.join(root, file));
     fs.writeFileSync(path.join(root, '.env'), '');

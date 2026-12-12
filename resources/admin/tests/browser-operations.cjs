@@ -510,7 +510,10 @@ async function createTicket(site, pageFor, stylesheet, frozen) {
     assert.equal(String(body.dptid), String(department.id));
     assert.match(body.content, /Fixture editor message/);
     assert.equal(query.languagesys, 'CN');
-    const style = await stylesheet(page.locator('.mce-tinymce').first(), ['display', 'width', 'borderTopStyle']);
+    const editorBox = page.locator('.mce-tinymce').first();
+    const style = await stylesheet(editorBox, ['display', 'borderTopStyle']);
+    const {width, available} = await editorBox.evaluate(el => ({width: el.offsetWidth, available: el.parentElement.clientWidth}));
+    assert.ok(width > 0 && Math.abs(width - available) <= 2, `Ticket editor ${width}px in ${available}px`);
 
     const afterSubmission = site.calls.length;
     const traditional = await pageFor('ticket-editor-hk', true, {
