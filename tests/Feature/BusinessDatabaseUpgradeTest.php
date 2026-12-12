@@ -89,6 +89,22 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertDirectoryDoesNotExist($this->backupRoot);
     }
 
+    public function test_legacy_tables_are_restored_and_existing_columns_checked_before_writes(): void
+    {
+        $upgrade = app(BusinessDatabaseUpgrade::class);
+        $this->assertCount(5, $upgrade->preview()['missing_legacy_tables']);
+        $this->apply();
+        DB::table('certssl_product')->insert(['id' => 42, 'brand_name' => 'existing']);
+        Schema::drop('certssl_download');
+        $this->assertFalse($upgrade->preview()['completed']);
+        $this->assertSame('completed', $this->apply()['status']);
+        $this->assertSame('existing', DB::table('certssl_product')->where('id', 42)->value('brand_name'));
+        $this->assertSame([], $upgrade->preview()['missing_legacy_tables']);
+        Schema::table('certssl_orderinfo', fn (Blueprint $table) => $table->dropColumn('hostid'));
+        $this->expectExceptionMessage('Missing columns in certssl_orderinfo: hostid');
+        $upgrade->preview();
+    }
+
     public function test_completed_bot_upgrade_does_not_skip_alternative_login_schema(): void
     {
         $this->apply();

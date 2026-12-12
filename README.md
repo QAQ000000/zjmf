@@ -11,7 +11,7 @@ ZJMF 是基于 **Laravel 13** 的云主机销售与账务管理系统，提供�
 
 ## 安装与升级
 
-Composer 锁定 Laravel 13.44.1，PHP 最低版本为 8.4.1。已验证 PHP 8.4.21，隔离数据库验收使用 MySQL 5.7.44。
+Composer 锁定 Laravel 13.46.0，PHP 最低版本为 8.4.1。已验证 PHP 8.4.21，隔离数据库验收使用 MySQL 5.7.44。
 
 - 空库安装使用 `zjmf:install`，按部署指南配置依赖、`.env`、Nginx、定时任务与队列。 [部署指南](docs/deployment.md)
 - 已部署实例按发布要求应用 Laravel 迁移。需要升级历史业务库结构时，先预检、备份并停写。 [原库升级指南](docs/database-upgrade-script.md)

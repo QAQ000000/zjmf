@@ -20,9 +20,7 @@ final class ModuleTasks
 			foreach ($host as $v) {
 				$data[$v["type"]][] = $v["id"];
 			}
-			foreach ($data as $k => $v) {
-				$provision->usageUpdate($k, $v);
-			}
+			$this->runModules(array_keys($data), 'UsageUpdate', fn ($key) => $provision->usageUpdate($key, $data[$key]));
 		}
 	}
 	public function moduleCron($type = "FiveMinuteCron")
@@ -30,23 +28,32 @@ final class ModuleTasks
 		$dir = CronEffects::plugin_root() . "servers/";
 		$dir2 = CMF_ROOT . "public/plugins/servers/";
 		$module = \App\Support\ThinkDbBridge::name("servers")->where("server_type", "normal")->column("type");
-		$module = array_unique($module);
-		foreach ($module as $v) {
-			if (file_exists($dir . $v . "/" . $v . ".php")) {
-				require_once $dir . $v . "/" . $v . ".php";
-				$func = $v . "_" . $type;
+		$this->runModules(array_unique($module), $type, static function ($name) use ($dir, $dir2, $type) {
+			$file = "$name/$name.php";
+			$path = is_file($dir.$file) ? $dir.$file : $dir2.$file;
+			if (is_file($path)) {
+				require_once $path;
+				$func = $name.'_'.$type;
 				if (function_exists($func)) {
-					call_user_func($func);
-				}
-			} else {
-				if (file_exists($dir2 . $v . "/" . $v . ".php")) {
-					require_once $dir2 . $v . "/" . $v . ".php";
-					$func = $v . "_" . $type;
-					if (function_exists($func)) {
-						call_user_func($func);
-					}
+					$func();
 				}
 			}
-		}
+		});
 	}
+
+    private function runModules(array $modules, string $task, callable $run): void
+    {
+        $failed = [];
+        foreach ($modules as $module) {
+            try {
+                $run($module);
+            } catch (\Throwable $error) {
+                $first ??= $error;
+                $failed[] = $module;
+            }
+        }
+        if ($failed) {
+            throw new \RuntimeException($task.' failed: '.implode(', ', $failed), 0, $first);
+        }
+    }
 }

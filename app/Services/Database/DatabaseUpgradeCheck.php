@@ -20,6 +20,7 @@ final class DatabaseUpgradeCheck
     private const PROTECTED = ['clients', 'host', 'orders', 'invoices', 'invoice_items', 'accounts', 'credit',
         'pricing', 'customfields', 'customfieldsvalues', 'host_config_options', 'ticket', 'ticket_reply',
         'servers', 'user', 'role_user', 'sessions', 'jobs', 'failed_jobs', 'migrations', 'catalog_publications', 'login_passkeys',
+        'notify_log', 'admin_menu', 'certssl_product', 'certssl_orderinfo', 'certssl_download',
         'news_menu', 'news', ...IntegrationSchema::TABLES, ManagementSchema::OPERATIONS];
 
     public function inspect(): array
@@ -48,6 +49,7 @@ final class DatabaseUpgradeCheck
         $rules = app(RuleNormalization::class)->preview();
 
         return ['database' => $connection->getDatabaseName(), 'prefix' => $prefix,
+            'missing_legacy_tables' => app(LegacyContractSchema::class)->missingTables(),
             'server_version' => DB::selectOne('SELECT VERSION() AS version')->version,
             'configuration_duplicate_keys' => $configuration['duplicate_keys'],
             'permission_rules_to_merge' => $rules['merged_rules'], 'version' => BusinessDatabaseUpgrade::VERSION];
@@ -133,6 +135,7 @@ final class DatabaseUpgradeCheck
         app(IntegrationSchema::class)->verify();
         app(ManagementSchema::class)->verify();
         app(ArticleSeoSchema::class)->verify();
+        app(LegacyContractSchema::class)->verify();
     }
 
     private function configurationRowsHash(): string

@@ -19,23 +19,23 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'article-seo-20261211';
+    public const VERSION = 'legacy-contracts-20261212';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
     {
-        return app(DatabaseUpgradeCheck::class)->inspect() + ['completed' => $this->completed()];
+        $preview = app(DatabaseUpgradeCheck::class)->inspect();
+        return $preview + ['completed' => !$preview['missing_legacy_tables'] && $this->completed()];
     }
 
     public function apply(string $backupRoot, bool $writersPaused = false, ?string $mysqlBinary = null, ?string $dumpBinary = null): array
     {
         $this->requirePausedWriters($writersPaused);
         return $this->exclusive(function () use ($backupRoot, $mysqlBinary, $dumpBinary): array {
-            if ($this->completed()) {
+            if ($this->preview()['completed']) {
                 app(DatabaseUpgradeCheck::class)->verifySchema();
                 return ['status' => 'already_current', 'version' => self::VERSION];
             }
-            $this->preview();
             $wasDown = app()->isDownForMaintenance();
             $changed = false;
             $phase = 'backup';
@@ -72,6 +72,7 @@ final class BusinessDatabaseUpgrade
                 $run('agent_integration', app(IntegrationSchema::class)->ensure(...));
                 $run('agent_management', app(ManagementSchema::class)->ensure(...));
                 $run('article_seo', app(ArticleSeoSchema::class)->ensure(...));
+                $run('legacy_contracts', app(LegacyContractSchema::class)->ensure(...));
                 $permissions = $run('permissions_data', static function (): array {
                     $normalization = app(RuleNormalization::class);
                     return $normalization->apply($normalization->preview()['fingerprint']);
