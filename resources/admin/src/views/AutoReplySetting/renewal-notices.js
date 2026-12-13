@@ -37,75 +37,37 @@
       },
       mounted: function () {},
       methods: {
-        getTemplateList: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, c["c"].getTemplateParamsReq();
-                case 2:
-                  a = t.sent, 200 === a.data.status ? e.templateList = a.data.data : e.templateList = [];
-                case 4:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getTemplateList: async function () {
+          var a = await c["c"].getTemplateParamsReq();
+          this.templateList = 200 === a.data.status ? a.data.data : [];
         },
-        getNoticeSet: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, n, r, o;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.prev = 0, t.next = 3, c["c"].getSettingReq({
-                    active: 1
-                  });
-                case 3:
-                  if (a = t.sent, n = a.data, n.data) for (o in r = function (t) {
-                    e.formInfo[t] = Object(l["a"])({}, n.data[t], {
-                      qq: !1,
-                      wx: !1
-                    }), n.data[t].senior_i_type.forEach(function (a) {
-                      "qq" === a && (e.formInfo[t].qq = !0), "wx" === a && (e.formInfo[t].wx = !0);
-                    });
-                  }, n.data) r(o);
-                  t.next = 10;
-                  break;
-                case 8:
-                  t.prev = 8, t.t0 = t["catch"](0);
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t, null, [[0, 8]]);
-          }))();
+        getNoticeSet: async function () {
+          try {
+            var a = await c["c"].getSettingReq({active: 1}), n = a.data;
+            if (n.data) for (var key in n.data) {
+              this.formInfo[key] = Object(l["a"])({}, n.data[key], {qq: !1, wx: !1});
+              n.data[key].senior_i_type.forEach(function (type) {
+                if (type === "qq") this.formInfo[key].qq = !0;
+                if (type === "wx") this.formInfo[key].wx = !0;
+              }, this);
+            }
+          } catch (error) {}
         },
-        changeSwitch: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, n, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  for (n in t.prev = 0, a = {
-                    config: Object(l["a"])({}, e.formInfo)
-                  }, a.config) a.config[n].senior_i_type = [], e.formInfo[n].qq && a.config[n].senior_i_type.push("qq"), e.formInfo[n].wx && a.config[n].senior_i_type.push("wx"), delete a.config[n].qq, delete a.config[n].wx;
-                  return a.active = 1, t.next = 6, c["c"].setSettingReq(Object(l["a"])({}, a));
-                case 6:
-                  r = t.sent, 200 === r.data.status ? (e.$message.success(r.data.msg), e.getNoticeSet()) : e.$message.error(r.data.msg), t.next = 12;
-                  break;
-                case 10:
-                  t.prev = 10, t.t0 = t["catch"](0);
-                case 12:
-                case "end":
-                  return t.stop();
-              }
-            }, t, null, [[0, 10]]);
-          }))();
+        changeSwitch: async function () {
+          try {
+            var a = {config: Object(l["a"])({}, this.formInfo)};
+            for (var key in a.config) {
+              a.config[key].senior_i_type = [];
+              if (this.formInfo[key].qq) a.config[key].senior_i_type.push("qq");
+              if (this.formInfo[key].wx) a.config[key].senior_i_type.push("wx");
+              delete a.config[key].qq;
+              delete a.config[key].wx;
+            }
+            a.active = 1;
+            var r = await c["c"].setSettingReq(Object(l["a"])({}, a));
+            if (200 === r.data.status) { this.$message.success(r.data.msg); this.getNoticeSet(); }
+            else this.$message.error(r.data.msg);
+          } catch (error) {}
         }
       },
       computed: {},

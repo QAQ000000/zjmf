@@ -57,7 +57,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    s = (a("4de4"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("96cf"), a("1da1")),
+    s = (a("4de4"), a("a9e3"), a("ac1f"), a("841c"), a("1276")),
     o = a("90ba"),
     l = {
       data: function () {
@@ -89,24 +89,23 @@ export default function (e, t, a) {
         handleCurrentChange: function (e) {
           this.getData();
         },
-        getData: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var r, n, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.$urlUpdate(t.search, location.href, t.$route.query), t.tableLoading = !0, "loading" === e && (t.btnLoading = !0), t.search.search_time = t.search.search_time ? t.search.search_time : void 0, a.next = 6, Object(o["j"])(t.search);
-                case 6:
-                  r = a.sent, n = r.data, 200 !== n.status ? t.$message.error(n.msg) : (s = n.user_list.filter(function (e) {
-                    return e.id === t.uid;
-                  }), t.search.username = s.length ? s[0].username : "", t.userArray = n.user_list, t.tableData = n.data, t.total = n.count), t.search.search_time = t.search.search_time ? t.search.search_time : void 0, t.btnLoading = !1, t.tableLoading = !1;
-                case 12:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        getData: async function (e) {
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          this.tableLoading = !0;
+          if ("loading" === e) this.btnLoading = !0;
+          this.search.search_time = this.search.search_time ? this.search.search_time : void 0;
+          var r = await Object(o["j"])(this.search), n = r.data;
+          if (200 !== n.status) this.$message.error(n.msg);
+          else {
+            var s = n.user_list.filter(function (e) { return e.id === this.uid; }, this);
+            this.search.username = s.length ? s[0].username : "";
+            this.userArray = n.user_list;
+            this.tableData = n.data;
+            this.total = n.count;
+          }
+          this.search.search_time = this.search.search_time ? this.search.search_time : void 0;
+          this.btnLoading = !1;
+          this.tableLoading = !1;
         },
         resetForm: function () {
           this.$refs.searchFrom.resetFields(), this.search.search_time = void 0, this.search.page = 1, this.getData();

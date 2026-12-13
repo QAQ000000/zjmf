@@ -329,6 +329,23 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         }
         const customerEmailLog = baselineFactories['9965'].find(factory => factory.chunk === 'CustomerEmailLog~31ecd969');
         customerEmailLog.require = customerEmailLog.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
+        // These notification and SMS factories no longer use the async helpers.
+        for (const [id, chunk] of [
+            ['8b1d', 'CustomerNoticelog~31ecd969'],
+            ['9965', 'CustomerNoticelog~31ecd969'],
+            ['a951', 'CustomerNoticelog~31ecd969'],
+            ['a951', 'CustomerSmsLog~31ecd969'],
+            ['cf86', 'DatabaseMessage~f71cff67'],
+            ['0c75', 'MessageWrite~31ecd969'],
+            ['342b', 'SmsCreateTemplate~31ecd969'],
+            ['063a', 'SmsLog~31ecd969'],
+            ['4cc7', 'SmsSendSettings~31ecd969'],
+            ['0671', 'SmsTemplateI~31ecd969'],
+            ['987c', 'SystemMessage~31ecd969'],
+        ]) {
+            const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
+            factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
+        }
         // SupplierRenewalOrder copies search parameters with native object spread.
         const supplierRenewalOrder = baselineFactories['035f'][0];
         supplierRenewalOrder.require = supplierRenewalOrder.require.filter(dependency => dependency !== '5530');

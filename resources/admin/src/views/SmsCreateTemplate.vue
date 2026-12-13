@@ -57,8 +57,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     s = __adminStaticRenderFns0,
-    n = (a("a4d3"), a("e01a"), a("99af"), a("4160"), a("d81d"), a("45fc"), a("b0c0"), a("ac1f"), a("5319"), a("159b"), a("96cf"), a("1da1")),
-    o = a("6770"),
+    o = (a("a4d3"), a("e01a"), a("99af"), a("4160"), a("d81d"), a("45fc"), a("b0c0"), a("ac1f"), a("5319"), a("159b"), a("6770")),
     i = {
       metaInfo: {
         title: window.zjmf_cw_lang.create_sms_template
@@ -130,101 +129,68 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        getEditTemplate: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r, s;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["t"])(e.smsId);
-                case 2:
-                  for (s in a = t.sent, r = a.data, r.temp) e.formData[s] = r.temp[s];
-                  e.sms_operatorOptions = [], e.sms_operatorOptionsAll.map(function (t) {
-                    var a = t.sms_type.some(function (e) {
-                      return 0 == r.temp.range_type && "cn" == e.name || 1 == r.temp.range_type && "global" == e.name || 2 == r.temp.range_type && "cnpro" == e.name || void 0;
-                    });
-                    a && e.sms_operatorOptions.push(t);
-                  }), e.smsSupplierChange(r.temp.sms_operator), e.statusOptions = r.status;
-                case 9:
-                case "end":
-                  return t.stop();
+        async getEditTemplate() {
+          const { data } = await Object(o["t"])(this.smsId);
+          for (const key in data.temp) this.formData[key] = data.temp[key];
+          this.sms_operatorOptions = [];
+          this.sms_operatorOptionsAll.map(operator => {
+            const supported = operator.sms_type.some(type =>
+              (data.temp.range_type == 0 && type.name == "cn") ||
+              (data.temp.range_type == 1 && type.name == "global") ||
+              (data.temp.range_type == 2 && type.name == "cnpro")
+            );
+            if (supported) this.sms_operatorOptions.push(operator);
+          });
+          this.smsSupplierChange(data.temp.sms_operator);
+          this.statusOptions = data.status;        },
+        async createTemplatePage() {
+          const { data } = await Object(o["c"])();
+          this.sms_operatorOptionsAll = data.allowedSmsOperator;
+          if (this.smsId) {
+            this.getEditTemplate();
+          } else {
+            this.sms_operatorOptions = [];
+            data.allowedSmsOperator.map(operator => {
+              if (operator.sms_type.some(type => type.name == "cn")) {
+                this.sms_operatorOptions.push(operator);
               }
-            }, t);
-          }))();
-        },
-        createTemplatePage: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["c"])();
-                case 2:
-                  a = t.sent, r = a.data, e.sms_operatorOptionsAll = r.allowedSmsOperator, e.smsId ? e.getEditTemplate() : (e.sms_operatorOptions = [], r.allowedSmsOperator.map(function (t) {
-                    var a = t.sms_type.some(function (e) {
-                      if ("cn" == e.name) return !0;
-                    });
-                    a && e.sms_operatorOptions.push(t);
-                  }), e.sms_operatorOptions[0] && e.sms_operatorOptions[0].label && (e.formData.sms_operator = e.sms_operatorOptions[0].label, e.smsSupplierChange(e.sms_operatorOptions[0].label))), 200 !== r.status ? e.$message.error(r.msg) : function () {
-                    e.templateTypeOptions = r.data;
-                    var t = [];
-                    for (var a in r.combine) (r.combine[a] || []).forEach(function (e) {
-                      t.push(e);
-                    });
-                    e.base_args = (r.base_args || []).concat(t || []);
-                  }();
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
-        },
+            });
+            const first = this.sms_operatorOptions[0];
+            if (first && first.label) {
+              this.formData.sms_operator = first.label;
+              this.smsSupplierChange(first.label);
+            }
+          }
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.templateTypeOptions = data.data;
+            const extraArgs = [];
+            for (const key in data.combine) {
+              (data.combine[key] || []).forEach(arg => extraArgs.push(arg));
+            }
+            this.base_args = (data.base_args || []).concat(extraArgs);
+          }        },
         tempSelectChange: function () {
           var e = this;
           (this.templateTypeOptions || []).forEach(function (t) {
             e.tempCode === t.id && ("aliyun" === e.formData.sms_operator ? e.templateMsg = t.var.replace(/@var/g, "$") : "submail" === e.formData.sms_operator ? e.templateMsg = t.var.replace(/\$/g, "@var") : "smsbao" === e.formData.sms_operator && (e.templateMsg = t.var.replace(/\$/g, "")));
           });
         },
-        submitForm: function () {
-          var e = this;
-          this.$refs.elForm.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, s, n, i;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    if (e.btnLoading = !0, !e.smsId) {
-                      t.next = 12;
-                      break;
-                    }
-                    return t.next = 6, Object(o["s"])(e.formData);
-                  case 6:
-                    r = t.sent, s = r.data, 200 !== s.status ? e.$message.error(s.msg) : (e.$message.success(s.msg), e.$router.go(-1)), e.btnLoading = !1, t.next = 18;
-                    break;
-                  case 12:
-                    return t.next = 14, Object(o["d"])(e.formData);
-                  case 14:
-                    n = t.sent, i = n.data, 200 !== i.status ? e.$message.error(i.msg) : (e.$message.success(i.msg), e.$router.go(-1)), e.btnLoading = !1;
-                  case 18:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
-        },
+        submitForm() {
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const save = this.smsId ? o["s"] : o["d"];
+            const { data } = await save(this.formData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.$router.go(-1);
+            }
+            this.btnLoading = false;
+          });        },
         resetForm: function () {
           this.$refs.elForm.resetFields();
         },
@@ -241,25 +207,12 @@ export default function (e, t, a) {
             s && t.sms_operatorOptions.push(e);
           }), this.sms_operatorOptions[0] && this.sms_operatorOptions[0].label && (this.formData.sms_operator = this.sms_operatorOptions[0].label, this.smsSupplierChange(this.sms_operatorOptions[0].label));
         },
-        smsSupplierChange: function (e) {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(o["f"])({
-                    name: e
-                  });
-                case 2:
-                  r = a.sent, s = r.data, 200 === s.status && (t.areaHtml = s.description, t.descriptionTemplate = s.descriptionTemplate);
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
-        }
+        async smsSupplierChange(name) {
+          const { data } = await Object(o["f"])({ name });
+          if (data.status === 200) {
+            this.areaHtml = data.description;
+            this.descriptionTemplate = data.descriptionTemplate;
+          }        }
       },
       created: function () {
         this.createTemplatePage();

@@ -68,8 +68,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    s = (a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("96cf"), a("1da1")),
-    o = a("90ba"),
+    o = (a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("90ba")),
     l = {
       metaInfo: {
         title: window.zjmf_cw_lang.message_log
@@ -101,23 +100,22 @@ export default function (e, t, a) {
         handleCurrentChange: function (e) {
           this.getData();
         },
-        getData: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return "loading" === e && (t.btnLoading = !0), t.tableLoading = !0, t.search.search_time = t.search.search_time ? t.search.search_time : void 0, t.$urlUpdate(t.search, location.href, t.$route.query), a.next = 6, Object(o["j"])(t.search);
-                case 6:
-                  r = a.sent, n = r.data, 200 !== n.status ? t.$message.error(n.msg) : (t.userArray = n.user_list, t.tableData = n.data, t.total = n.count), t.search.search_time = t.search.search_time ? t.search.search_time : void 0, t.btnLoading = !1, t.tableLoading = !1;
-                case 12:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
-        },
+        async getData(mode) {
+          if (mode === "loading") this.btnLoading = true;
+          this.tableLoading = true;
+          this.search.search_time = this.search.search_time ? this.search.search_time : undefined;
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          const { data } = await Object(o["j"])(this.search);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.userArray = data.user_list;
+            this.tableData = data.data;
+            this.total = data.count;
+          }
+          this.search.search_time = this.search.search_time ? this.search.search_time : undefined;
+          this.btnLoading = false;
+          this.tableLoading = false;        },
         resetForm: function () {
           this.search.search_time = "", this.search.phone = "", this.search.username = "";
         },

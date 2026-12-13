@@ -86,8 +86,7 @@ export default function (e, t, a) {
   a.r(t);
   var s = __adminRender0,
     r = __adminStaticRenderFns0,
-    n = (a("4160"), a("45fc"), a("b0c0"), a("d3b7"), a("25f0"), a("159b"), a("96cf"), a("1da1")),
-    o = a("6770"),
+    o = (a("4160"), a("45fc"), a("b0c0"), a("d3b7"), a("25f0"), a("159b"), a("6770")),
     l = {
       metaInfo: {
         title: window.zjmf_cw_lang.send_setting
@@ -141,120 +140,100 @@ export default function (e, t, a) {
         gysChange: function () {
           this.gysTip = !0;
         },
-        dataInit: function (e) {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var s, r, n, l, i, m;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(o["i"])("qhSure" == e ? t.formData.sms_operator : "", t.formData.range_type);
-                case 2:
-                  if (s = a.sent, r = s.data, 200 === r.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return t.$message.error(r.msg), a.abrupt("return", !1);
-                case 7:
-                  for (m in 0 == r.range_type ? (t.formData.zkg = 1 == r.sms_setting.shd_allow_sms_send, n = r.sms_setting.allowedSmsOperator.some(function (e) {
-                    return e.label == r.sms_setting.sms_operator;
-                  }), t.formData.sms_operator = n ? r.sms_setting.sms_operator : void 0, t.oldGysVal = r.sms_setting.sms_operator) : (t.formData.zkg = 1 == r.sms_setting.shd_allow_sms_send_global, l = r.sms_setting.allowedSmsOperator.some(function (e) {
-                    return e.label == r.sms_setting.sms_operator_global;
-                  }), t.formData.sms_operator = l ? r.sms_setting.sms_operator_global : void 0, t.formData.sms_operator = r.sms_setting.sms_operator_global, t.oldGysVal = r.sms_setting.sms_operator_global), t.gysTip = !1, t.sms_operatorOptions = r.sms_setting.allowedSmsOperator, t.gysShow = !0, t.formData.range_type = r.range_type.toString(), t.generated_invoiceOptions = r.templates, (r.select_temp || []).forEach(function (e) {
-                    t.formData[e.type] = e.sms_temp_id;
-                  }), i = r.message_template_lists, i) i[m] = i[m].reverse(), (i[m] || []).forEach(function (e) {
-                    (r.select_temp || []).forEach(function (t) {
-                      t.type === e.name && (e.name_value = t.sms_temp_id, e.is_use_value = t.is_use);
-                    });
-                  });
-                  t.pageDataArr = i;
-                case 17:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
-        },
-        submitForm: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, s, r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (a = e.formData.sms_operator, s = e.formData.shd_allow_sms_send, !e.$valIsNull(e.formData.sms_operator)) {
-                    t.next = 5;
-                    break;
-                  }
-                  return e.$message.warning(e.$lang.select_suppliers), t.abrupt("return");
-                case 5:
-                  for (r in e.pageDataArr) (e.pageDataArr[r] || []).forEach(function (t) {
-                    e.formData[t.name] = [t.name_value, t.is_use_value];
-                  });
-                  return 0 == e.formData.range_type ? (e.$set(e.formData, "shd_allow_sms_send", e.formData.zkg ? 1 : 0), e.$set(e.formData, "sms_operator", e.formData.sms_operator)) : (e.$set(e.formData, "shd_allow_sms_send_global", e.formData.zkg ? 1 : 0), e.$set(e.formData, "sms_operator_global", e.formData.sms_operator), e.$set(e.formData, "shd_allow_sms_send", s), e.$set(e.formData, "sms_operator", a)), e.btnLoading = !0, t.next = 10, Object(o["m"])(e.formData);
-                case 10:
-                  n = t.sent, 200 === n.data.status ? (e.$message.success(n.data.msg), e.dataInit()) : e.$message.error(n.data.msg), e.btnLoading = !1;
-                case 13:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
-        },
+        async dataInit(mode) {
+          const operator = mode == "qhSure" ? this.formData.sms_operator : "";
+          const { data } = await Object(o["i"])(operator, this.formData.range_type);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return false;
+          }
+          const settings = data.sms_setting;
+          if (data.range_type == 0) {
+            this.formData.zkg = settings.shd_allow_sms_send == 1;
+            const allowed = settings.allowedSmsOperator.some(item => item.label == settings.sms_operator);
+            this.formData.sms_operator = allowed ? settings.sms_operator : undefined;
+            this.oldGysVal = settings.sms_operator;
+          } else {
+            this.formData.zkg = settings.shd_allow_sms_send_global == 1;
+            const allowed = settings.allowedSmsOperator.some(item => item.label == settings.sms_operator_global);
+            this.formData.sms_operator = allowed ? settings.sms_operator_global : undefined;
+            this.formData.sms_operator = settings.sms_operator_global;
+            this.oldGysVal = settings.sms_operator_global;
+          }
+          this.gysTip = false;
+          this.sms_operatorOptions = settings.allowedSmsOperator;
+          this.gysShow = true;
+          this.formData.range_type = data.range_type.toString();
+          this.generated_invoiceOptions = data.templates;
+          (data.select_temp || []).forEach(item => {
+            this.formData[item.type] = item.sms_temp_id;
+          });
+          const lists = data.message_template_lists;
+          for (const key in lists) {
+            lists[key] = lists[key].reverse();
+            (lists[key] || []).forEach(row => {
+              (data.select_temp || []).forEach(item => {
+                if (item.type === row.name) {
+                  row.name_value = item.sms_temp_id;
+                  row.is_use_value = item.is_use;
+                }
+              });
+            });
+          }
+          this.pageDataArr = lists;        },
+        async submitForm() {
+          const operator = this.formData.sms_operator;
+          const allow = this.formData.shd_allow_sms_send;
+          if (this.$valIsNull(this.formData.sms_operator)) {
+            this.$message.warning(this.$lang.select_suppliers);
+            return;
+          }
+          for (const key in this.pageDataArr) {
+            (this.pageDataArr[key] || []).forEach(row => {
+              this.formData[row.name] = [row.name_value, row.is_use_value];
+            });
+          }
+          if (this.formData.range_type == 0) {
+            this.$set(this.formData, "shd_allow_sms_send", this.formData.zkg ? 1 : 0);
+            this.$set(this.formData, "sms_operator", this.formData.sms_operator);
+          } else {
+            this.$set(this.formData, "shd_allow_sms_send_global", this.formData.zkg ? 1 : 0);
+            this.$set(this.formData, "sms_operator_global", this.formData.sms_operator);
+            this.$set(this.formData, "shd_allow_sms_send", allow);
+            this.$set(this.formData, "sms_operator", operator);
+          }
+          this.btnLoading = true;
+          const { data } = await Object(o["m"])(this.formData);
+          if (data.status === 200) {
+            this.$message.success(data.msg);
+            this.dataInit();
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.btnLoading = false;        },
         resetForm: function () {
           this.dataInit();
         },
-        testSendPage: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, s, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return a = {
-                    sms_operator: e.testSendFrom.sms_operator
-                  }, t.next = 3, Object(o["p"])(a);
-                case 3:
-                  s = t.sent, r = s.data, 200 !== r.status ? e.$message.error(r.msg) : e.sms_countryOptions = r.sms;
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
-        },
-        testSend: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, s;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.testSendFrom.sms_operator = e.formData.sms_operator, e.submitLoading = !0, t.next = 4, Object(o["j"])(e.testSendFrom);
-                case 4:
-                  a = t.sent, s = a.data, 200 !== s.status ? e.$message.error(s.msg) : e.$message.success(s.msg), e.submitLoading = !1;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
-        }
+        async testSendPage() {
+          const { data } = await Object(o["p"])({ sms_operator: this.testSendFrom.sms_operator });
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.sms_countryOptions = data.sms;
+          }        },
+        async testSend() {
+          this.testSendFrom.sms_operator = this.formData.sms_operator;
+          this.submitLoading = true;
+          const { data } = await Object(o["j"])(this.testSendFrom);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+          }
+          this.submitLoading = false;        }
       },
-      created: function () {
-        var e = this;
-        return Object(n["a"])(regeneratorRuntime.mark(function t() {
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                e.dataInit();
-              case 1:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
-      }
+      async created() {
+        this.dataInit();      }
     },
     i = l,
     m = (a("f4b4"), a("2877")),

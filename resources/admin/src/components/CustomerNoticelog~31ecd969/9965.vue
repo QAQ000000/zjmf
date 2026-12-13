@@ -56,7 +56,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    s = (a("a9e3"), a("ac1f"), a("841c"), a("96cf"), a("1da1")),
+    s = (a("a9e3"), a("ac1f"), a("841c")),
     o = a("90ba"),
     l = {
       metaInfo: {
@@ -86,22 +86,18 @@ export default function (e, t, a) {
         handleSizeChange: function (e) {
           this.search.page = 1, this.getData();
         },
-        getData: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.tableLoading = !0, t.search.search_time = t.search.search_time || void 0, "loading" === e && (t.btnLoading = !0), a.next = 5, Object(o["g"])(t.search);
-                case 5:
-                  r = a.sent, n = r.data, 200 === n.status ? (t.totalCount = n.count, t.tableData = n.data) : t.$message.error(n.msg), t.tableLoading = !1, t.search.search_time = t.search.search_time || void 0, t.btnLoading = !1;
-                case 11:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        getData: async function (e) {
+          this.tableLoading = !0;
+          this.search.search_time = this.search.search_time || void 0;
+          if ("loading" === e) this.btnLoading = !0;
+          var r = await Object(o["g"])(this.search), n = r.data;
+          if (200 === n.status) {
+            this.totalCount = n.count;
+            this.tableData = n.data;
+          } else this.$message.error(n.msg);
+          this.tableLoading = !1;
+          this.search.search_time = this.search.search_time || void 0;
+          this.btnLoading = !1;
         },
         resetForm: function () {
           this.$refs.searchFrom.resetFields(), this.getData();
@@ -109,20 +105,10 @@ export default function (e, t, a) {
         sortChange: function (e, t, a) {
           this.search.orderby = e.prop, "ascending" === e.order ? this.search.sorting = "asc" : this.search.sorting = "desc", this.getData();
         },
-        subjectHandleClick: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  r = t.$baseUrl + "/#/email-log-detail1?id=" + e, t.preWindow && t.preWindow.close(), t.preWindow = window.open(r, "newwindow", "height=900,width=1800,top=0,left=0,toolbar=no,menubar=no,scrollbars=no, resizable=no,location=no, status=no");
-                case 3:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        subjectHandleClick: async function (e) {
+          var r = this.$baseUrl + "/#/email-log-detail1?id=" + e;
+          if (this.preWindow) this.preWindow.close();
+          this.preWindow = window.open(r, "newwindow", "height=900,width=1800,top=0,left=0,toolbar=no,menubar=no,scrollbars=no, resizable=no,location=no, status=no");
         },
         sendEmailHandleClick: function (e) {}
       },

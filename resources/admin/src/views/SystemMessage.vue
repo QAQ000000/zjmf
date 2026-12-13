@@ -74,9 +74,9 @@ export default function (e, t, a) {
   "use strict";
 
   a.r(t);
+  a("4160"), a("a15b"), a("a9e3"), a("ac1f"), a("1276"), a("159b");
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    s = (a("4160"), a("a15b"), a("a9e3"), a("ac1f"), a("1276"), a("159b"), a("96cf"), a("1da1")),
     o = a("51bf"),
     i = {
       metaInfo: {
@@ -104,99 +104,73 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        getSystemInfo: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.dataLoading = !0, t.next = 3, Object(o["l"])();
-                case 3:
-                  a = t.sent, r = a.data, 200 !== r.status || (e.listArray = r.data, e.versionType = r.data.system_version_type, e.getLastVersion(r.data.install_version)), e.dataLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getSystemInfo() {
+          this.dataLoading = true;
+          const { data } = await Object(o["l"])();
+          if (data.status === 200) {
+            this.listArray = data.data;
+            this.versionType = data.data.system_version_type;
+            this.getLastVersion(data.data.install_version);
+          }
+          this.dataLoading = false;
         },
-        getLastVersion: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var r, n, s, i, l, c;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.dataLoading = !0, a.next = 3, Object(o["h"])();
-                case 3:
-                  r = a.sent, n = r.data, t.dataLoading = !1, 200 !== n.status ? t.$message.error(n.msg) : (t.lastVersion = n.data.last_version, t.lastVersionCheck = n.data.last_version_check, s = e.split("."), i = n.data.last_version.split("."), l = "", c = "", s.forEach(function (e) {
-                    l += e;
-                  }), i.forEach(function (e) {
-                    c += e;
-                  }), Number(l) < Number(c) ? (t.isLastestVersion = !1, t.$store.commit("setIsFirstVersion", !1)) : (t.isLastestVersion = !0, t.$store.commit("setIsFirstVersion", !0))), t.checkIsDownload();
-                case 8:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getLastVersion(installedVersion) {
+          this.dataLoading = true;
+          const { data } = await Object(o["h"])();
+          this.dataLoading = false;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.lastVersion = data.data.last_version;
+            this.lastVersionCheck = data.data.last_version_check;
+            const installed = Number(installedVersion.split(".").join(""));
+            const latest = Number(data.data.last_version.split(".").join(""));
+            const isLatest = !(installed < latest);
+            this.isLastestVersion = isLatest;
+            this.$store.commit("setIsFirstVersion", isLatest);
+          }
+          this.checkIsDownload();
         },
-        checkIsDownload: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.prev = 0, t.next = 3, Object(o["g"])();
-                case 3:
-                  a = t.sent, r = a.data, e.isDownload = r.data.is_download, t.next = 10;
-                  break;
-                case 8:
-                  t.prev = 8, t.t0 = t["catch"](0);
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t, null, [[0, 8]]);
-          }))();
+        async checkIsDownload() {
+          try {
+            const { data } = await Object(o["g"])();
+            this.isDownload = data.data.is_download;
+          } catch {
+          }
         },
-        getUpdateProgress: function () {
-          var e = this;
-          this.timer && clearInterval(this.timer), this.dialogVisible = !0, this.timer = setInterval(Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["b"])();
-                case 2:
-                  a = t.sent, "30%" === a.data.progress ? (e.progress = 100, e.updateDesc = e.$lang.download_completes, e.clearTimer()) : "10%" === a.data.progress ? (e.progress = 10, e.updateDesc = e.$lang.being_updated) : "20%" === a.data.progress ? (e.progress = parseFloat(a.data.progress_msg.split("%")[0]), e.updateDesc = a.data.msg) : (e.$message.error(e.$lang.download_failed), e.dialogVisible = !1, e.clearTimer());
-                case 4:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          })), 1e3);
+        getUpdateProgress() {
+          if (this.timer) clearInterval(this.timer);
+          this.dialogVisible = true;
+          this.timer = setInterval(async () => {
+            const { data } = await Object(o["b"])();
+            switch (data.progress) {
+              case "30%":
+                this.progress = 100;
+                this.updateDesc = this.$lang.download_completes;
+                this.clearTimer();
+                break;
+              case "10%":
+                this.progress = 10;
+                this.updateDesc = this.$lang.being_updated;
+                break;
+              case "20%":
+                this.progress = parseFloat(data.progress_msg.split("%")[0]);
+                this.updateDesc = data.msg;
+                break;
+              default:
+                this.$message.error(this.$lang.download_failed);
+                this.dialogVisible = false;
+                this.clearTimer();
+            }
+          }, 1e3);
         },
-        updateHandleClick: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.prev = 0, e.getUpdateProgress(), t.next = 4, Object(o["e"])();
-                case 4:
-                  t.next = 9;
-                  break;
-                case 6:
-                  t.prev = 6, t.t0 = t["catch"](0), e.$message.error(t.t0.msg);
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t, null, [[0, 6]]);
-          }))();
+        async updateHandleClick() {
+          try {
+            this.getUpdateProgress();
+            await Object(o["e"])();
+          } catch (error) {
+            this.$message.error(error.msg);
+          }
         },
         goToInstall: function () {
           this.preWindow = this.$router.push({
@@ -209,70 +183,44 @@ export default function (e, t, a) {
         clearTimer: function () {
           clearInterval(this.timer);
         },
-        toggleVersion: function () {
-          var e = this,
-            t = "";
-          t = "stable" === this.versionType ? this.$lang.upgrade_confirm_msg : this.$lang.upgrade_confirm_msg_two;
-          const lines = t.split(/<br\s*\/?>/gi).map(line => this.$createElement("div", [line.trim()]));
+        toggleVersion() {
+          const text = "stable" === this.versionType ? this.$lang.upgrade_confirm_msg : this.$lang.upgrade_confirm_msg_two;
+          const lines = text.split(/<br\s*\/?>/gi).map(line => this.$createElement("div", [line.trim()]));
           this.$confirm(this.$createElement("div", lines), this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "",
             customClass: "custom-width"
-          }).then(Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["m"])({
-                    type: "stable" === e.versionType ? "beta" : "stable"
-                  });
-                case 2:
-                  a = t.sent, r = a.data, 200 !== r.status ? (e.listArray.system_version_type = e.versionType, e.$message.error(r.msg)) : (e.$message.success(r.msg), e.getSystemInfo());
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {
-            e.listArray.system_version_type = e.versionType;
+          }).then(async () => {
+            const { data } = await Object(o["m"])({
+              type: "stable" === this.versionType ? "beta" : "stable"
+            });
+            if (data.status !== 200) {
+              this.listArray.system_version_type = this.versionType;
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.getSystemInfo();
+            }
+          }).catch(() => {
+            this.listArray.system_version_type = this.versionType;
           });
         },
-        getUpdateContent: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (e.updateContentDialog = !0, !e.$valIsNull(e.updataContent)) {
-                    t.next = 9;
-                    break;
-                  }
-                  return e.updateModalLoading = !0, t.next = 5, Object(o["p"])();
-                case 5:
-                  a = t.sent, r = a.data, e.updateModalLoading = !1, 200 !== r.status ? e.$message.error(r.msg) : e.updataContent = r.data;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getUpdateContent() {
+          this.updateContentDialog = true;
+          if (!this.$valIsNull(this.updataContent)) return;
+          this.updateModalLoading = true;
+          const { data } = await Object(o["p"])();
+          this.updateModalLoading = false;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.updataContent = data.data;
+          }
         },
       },
-      created: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return t.next = 2, e.getSystemInfo();
-              case 2:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      async created() {
+        await this.getSystemInfo();
       },
       computed: {
         clientWidth: function () {

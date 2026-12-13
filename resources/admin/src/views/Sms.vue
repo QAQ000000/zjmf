@@ -37,7 +37,6 @@ export default function (t, e, a) {
   a.r(e);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    s = (a("96cf"), a("1da1")),
     i = a("6770"),
     o = __adminRender1,
     l = __adminStaticRenderFns1,
@@ -90,194 +89,135 @@ export default function (t, e, a) {
         }
       },
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(u["b"])(t.moduleName);
-                case 3:
-                  a = e.sent, n = a.data, 200 === n.status ? (t.tableData = n.data, t.apiList = [], n.data.map(function (e) {
-                    3 != e.status && t.apiList.push(e);
-                  })) : t.$message.error(n.msg), t.tableLoading = !1;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          const { data } = await Object(u["b"])(this.moduleName);
+          if (data.status === 200) {
+            this.tableData = data.data;
+            this.apiList = [];
+            data.data.map(item => {
+              if (item.status != 3) this.apiList.push(item);
+            });
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.tableLoading = false;
         },
         plAzClick: function (t) {
           1 == t.sms_type.length && "cnpro" == t.sms_type[0].name ? (this.azDisabled = !0, this.mrRadio = "0") : (this.azDisabled = !1, this.mrRadio = "1"), this.azName = t.name, this.dialogVisibleAz = !0;
         },
-        plInstallHandleClick: Object(d["a"])(Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var e, a;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return t.next = 2, Object(u["e"])({
-                  name: this.azName,
-                  module: "sms",
-                  sms_default_send: this.mrRadio
-                });
-              case 2:
-                e = t.sent, a = e.data, 200 === a.status ? (this.getData(), this.$message.success(a.msg), this.dialogVisibleAz = !1) : this.$message.warning(a.msg);
-              case 5:
-              case "end":
-                return t.stop();
-            }
-          }, t, this);
-        }))),
+        plInstallHandleClick: Object(d["a"])(async function () {
+          const { data } = await Object(u["e"])({
+            name: this.azName,
+            module: "sms",
+            sms_default_send: this.mrRadio
+          });
+          if (data.status === 200) {
+            this.getData();
+            this.$message.success(data.msg);
+            this.dialogVisibleAz = false;
+          } else {
+            this.$message.warning(data.msg);
+          }
+        }),
         applyApi: function (t) {
           window.open(t.help_url);
         },
         plUnInstallHandleClick: function (t) {
           this.jyFlag = !1, this.uninstallDialogVisible = !0, this.plName = t.name, this.plId = t.id, this.pltitle = this.$lang.uninstall;
         },
-        plUnInstallApi: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.btnLoading = !0, e.next = 3, Object(u["j"])({
-                    id: t.plId,
-                    module: "sms",
-                    sms_default_send_name: t.xzMrApi,
-                    sms_delete_template: t.delRadio
-                  });
-                case 3:
-                  a = e.sent, n = a.data, 200 === n.status ? (t.getData(), t.$message.success(n.msg), t.uninstallDialogVisible = !1, t.xzMrApi = void 0, t.delRadio = "1") : t.$message.warning(n.msg), t.btnLoading = !1;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async plUnInstallApi() {
+          this.btnLoading = true;
+          const { data } = await Object(u["j"])({
+            id: this.plId,
+            module: "sms",
+            sms_default_send_name: this.xzMrApi,
+            sms_delete_template: this.delRadio
+          });
+          if (data.status === 200) {
+            this.getData();
+            this.$message.success(data.msg);
+            this.uninstallDialogVisible = false;
+            this.xzMrApi = undefined;
+            this.delRadio = "1";
+          } else {
+            this.$message.warning(data.msg);
+          }
+          this.btnLoading = false;
         },
-        plToggleHandleClick: function (t, e) {
-          var a = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function n() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  if (a.toggleparam.id = t, a.toggleparam.disable = void 0, a.toggleparam.enable = void 0, a.toggleparam[e] = e, "enable" != e) {
-                    n.next = 10;
-                    break;
-                  }
-                  return n.next = 7, Object(u["i"])(a.toggleparam);
-                case 7:
-                  r = n.sent, s = r.data, 200 === s.status ? (a.getData(), a.$message.success(s.msg), a.uninstallDialogVisible = !1) : a.$message.warning(s.msg);
-                case 10:
-                  "disable" == e && (a.jyFlag = !0, a.pltitle = a.$lang.forbidden, a.plId = t, a.uninstallDialogVisible = !0);
-                case 11:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async plToggleHandleClick(id, action) {
+          this.toggleparam.id = id;
+          this.toggleparam.disable = undefined;
+          this.toggleparam.enable = undefined;
+          this.toggleparam[action] = action;
+          if (action == "enable") {
+            const { data } = await Object(u["i"])(this.toggleparam);
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+              this.uninstallDialogVisible = false;
+            } else {
+              this.$message.warning(data.msg);
+            }
+          }
+          if (action == "disable") {
+            this.jyFlag = true;
+            this.pltitle = this.$lang.forbidden;
+            this.plId = id;
+            this.uninstallDialogVisible = true;
+          }
         },
-        plToggleApi: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.btnLoading = !0, t.toggleparam.default = t.plModel.newGatewayId, e.next = 4, Object(u["i"])(t.toggleparam);
-                case 4:
-                  a = e.sent, n = a.data, 200 === n.status ? (t.getData(), t.$message.success(n.msg), t.uninstallDialogVisible = !1) : t.$message.warning(n.msg), t.btnLoading = !1;
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async plToggleApi() {
+          this.btnLoading = true;
+          this.toggleparam.default = this.plModel.newGatewayId;
+          const { data } = await Object(u["i"])(this.toggleparam);
+          if (data.status === 200) {
+            this.getData();
+            this.$message.success(data.msg);
+            this.uninstallDialogVisible = false;
+          } else {
+            this.$message.warning(data.msg);
+          }
+          this.btnLoading = false;
         },
-        plSettingHandleClick: function (t) {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(u["g"])(t);
-                case 2:
-                  n = a.sent, r = n.data, 200 === r.status ? e.plInfo = r.data.data : e.$message.error(r.msg), e.dialogVisible = !0;
-                case 6:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async plSettingHandleClick(id) {
+          const { data } = await Object(u["g"])(id);
+          if (data.status === 200) {
+            this.plInfo = data.data.data;
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.dialogVisible = true;
         },
-        plCopyHandleClick: function (t) {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(u["d"])({
-                    name: t.name
-                  });
-                case 2:
-                  n = a.sent, r = n.data, 200 !== r.status ? e.$message.error(r.msg) : (e.$message.success(r.msg), e.getData());
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async plCopyHandleClick(plugin) {
+          const { data } = await Object(u["d"])({ name: plugin.name });
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+            this.getData();
+          }
         },
-        saveHandleClick: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n, r, s;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  for (n in a = {
-                    id: t.plInfo.id,
-                    module: "sms",
-                    config: []
-                  }, t.plInfo.config) a.config[n] = t.plInfo.config[n].value;
-                  return t.btnLoading = !0, e.next = 5, Object(u["f"])(t.$qs.stringify(a));
-                case 5:
-                  r = e.sent, s = r.data, 200 !== s.status ? t.$message.error(s.msg) : (t.$message.success(s.msg), t.dialogVisible = !1, t.getData()), t.btnLoading = !1;
-                case 9:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async saveHandleClick() {
+          const payload = { id: this.plInfo.id, module: "sms", config: [] };
+          for (const key in this.plInfo.config) {
+            payload.config[key] = this.plInfo.config[key].value;
+          }
+          this.btnLoading = true;
+          const { data } = await Object(u["f"])(this.$qs.stringify(payload));
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+            this.dialogVisible = false;
+            this.getData();
+          }
+          this.btnLoading = false;
         },
-        getGetways: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(m["d"])();
-                case 2:
-                  if (a = e.sent, n = a.data, 200 === n.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 6:
-                  t.gateway = n.gateway;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getGetways() {
+          const { data } = await Object(m["d"])();
+          if (data.status !== 200) return false;
+          this.gateway = data.gateway;
         },
         sure: function () {
           var t = this;
@@ -291,45 +231,32 @@ export default function (t, e, a) {
         plDialogClose: function () {
           this.jyFlag = !1, this.uninstallDialogVisible = !1, this.xzMrApi = void 0, this.delRadio = "1";
         },
-        rowDrag: function () {
-          var t = this,
-            e = document.querySelector(".el-table__body-wrapper tbody");
-          setTimeout(function () {
-            p["a"].create(e, {
+        rowDrag() {
+          const body = document.querySelector(".el-table__body-wrapper tbody");
+          setTimeout(() => {
+            p["a"].create(body, {
               animation: 500,
               handle: ".el-icon-rank",
-              onEnd: function () {
-                var e = Object(s["a"])(regeneratorRuntime.mark(function e(a) {
-                  var n, r, s, i, o;
-                  return regeneratorRuntime.wrap(function (e) {
-                    while (1) switch (e.prev = e.next) {
-                      case 0:
-                        if (n = t.tableData[a.oldIndex], r = t.tableData[a.newIndex], a.newIndex !== a.oldIndex) {
-                          e.next = 4;
-                          break;
-                        }
-                        return e.abrupt("return", !1);
-                      case 4:
-                        return a.newIndex > a.oldIndex && (r = t.tableData[a.newIndex]), a.newIndex < a.oldIndex && (r = 0 === a.newIndex ? {
-                          id: 0
-                        } : t.tableData[a.newIndex - 1]), s = {
-                          id: n.id,
-                          moduleName: n.module,
-                          pre_id: r.id
-                        }, e.next = 9, Object(u["h"])(s);
-                      case 9:
-                        i = e.sent, o = i.data, 200 !== o.status ? t.$message.error(o.msg) : (t.$message.success(o.msg), t.getData());
-                      case 12:
-                      case "end":
-                        return e.stop();
-                    }
-                  }, e);
-                }));
-                function a(t) {
-                  return e.apply(this, arguments);
+              onEnd: async ({ oldIndex, newIndex }) => {
+                const moved = this.tableData[oldIndex];
+                let previous = this.tableData[newIndex];
+                if (newIndex === oldIndex) return false;
+                if (newIndex > oldIndex) previous = this.tableData[newIndex];
+                if (newIndex < oldIndex) {
+                  previous = newIndex === 0 ? { id: 0 } : this.tableData[newIndex - 1];
                 }
-                return a;
-              }()
+                const { data } = await Object(u["h"])({
+                  id: moved.id,
+                  moduleName: moved.module,
+                  pre_id: previous.id
+                });
+                if (data.status !== 200) {
+                  this.$message.error(data.msg);
+                } else {
+                  this.$message.success(data.msg);
+                  this.getData();
+                }
+              }
             });
           }, 500);
         }
@@ -397,101 +324,55 @@ export default function (t, e, a) {
         goApplication: function () {
           "aliyun" === this.formData.smg_operator ? open("https://www.aliyun.com/product/sms?spm=5176.10695662.1128094.1.2a6b4beeoQkcCw") : "submail" === this.formData.smg_operator ? open("https://www.mysubmail.com/chs/store") : "smsbao" === this.formData.smg_operator && open("http://www.smsbao.com/");
         },
-        smsInit: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(i["k"])();
-                case 2:
-                  if (a = e.sent, n = a.data, 200 === n.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return t.$message.error(n.msg), e.abrupt("return");
-                case 7:
-                  t.typeOptions = n.msg_config.sms_operator_list, t.formData = n.msg_config;
-                case 9:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async smsInit() {
+          const { data } = await Object(i["k"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.typeOptions = data.msg_config.sms_operator_list;
+          this.formData = data.msg_config;
         },
-        submitForm: function () {
-          var t = this;
-          this.$refs.elForm.validate(function () {
-            var e = Object(s["a"])(regeneratorRuntime.mark(function e(a) {
-              var n, r;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (a) {
-                      e.next = 3;
-                      break;
-                    }
-                    return t.$message.error(t.$lang.complete_required_information), e.abrupt("return");
-                  case 3:
-                    return t.btnLoading = !0, t.$delete(t.formData, "sms_operator_list"), e.next = 7, Object(i["l"])(t.formData);
-                  case 7:
-                    if (n = e.sent, r = n.data, 200 === r.status) {
-                      e.next = 13;
-                      break;
-                    }
-                    return t.$message.error(r.msg), t.btnLoading = !1, e.abrupt("return");
-                  case 13:
-                    t.smsInit(), t.btnLoading = !1, t.$message.success(r.msg);
-                  case 16:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+        submitForm() {
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) {
+              this.$message.error(this.$lang.complete_required_information);
+              return;
+            }
+            this.btnLoading = true;
+            this.$delete(this.formData, "sms_operator_list");
+            const { data } = await Object(i["l"])(this.formData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              this.btnLoading = false;
+              return;
+            }
+            this.smsInit();
+            this.btnLoading = false;
+            this.$message.success(data.msg);
+          });
         },
         resetForm: function () {
           this.$refs.elForm.resetFields();
         },
-        testSendPage: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return a = {
-                    sms_operator: t.testSendFrom.sms_operator
-                  }, e.next = 3, Object(i["p"])(a);
-                case 3:
-                  n = e.sent, r = n.data, 200 !== r.status ? t.$message.error(r.msg) : t.sms_countryOptions = r.sms;
-                case 6:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async testSendPage() {
+          const { data } = await Object(i["p"])({ sms_operator: this.testSendFrom.sms_operator });
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.sms_countryOptions = data.sms;
+          }
         },
-        testSend: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.testSendFrom.sms_operator = t.formData.smg_operator, t.submitLoading = !0, e.next = 4, Object(i["j"])(t.testSendFrom);
-                case 4:
-                  a = e.sent, n = a.data, 200 !== n.status ? t.$message.error(n.msg) : t.$message.success(n.msg), t.submitLoading = !1;
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async testSend() {
+          this.testSendFrom.sms_operator = this.formData.smg_operator;
+          this.submitLoading = true;
+          const { data } = await Object(i["j"])(this.testSendFrom);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+          }
+          this.submitLoading = false;
         }
       },
       created: function () {}

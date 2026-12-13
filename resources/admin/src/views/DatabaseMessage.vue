@@ -37,9 +37,9 @@ export default function (t, e, n) {
   "use strict";
 
   n.r(e);
+  n("d3b7"), n("3ca3"), n("ddb0"), n("2b3d");
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    o = (n("d3b7"), n("3ca3"), n("ddb0"), n("2b3d"), n("96cf"), n("1da1")),
     u = n("51bf"),
     s = {
       metaInfo: {
@@ -57,87 +57,38 @@ export default function (t, e, n) {
         };
       },
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(u["f"])();
-                case 3:
-                  if (n = e.sent, a = n.data, 200 === a.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 7:
-                  t.tableData = a.data.report_array, t.total_count = a.data.total_count, t.total_rows = a.data.total_rows, t.total_size = a.data.total_size, t.tableLoading = !1;
-                case 12:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          const { data } = await Object(u["f"])();
+          if (data.status !== 200) return false;
+          this.tableData = data.data.report_array;
+          this.total_count = data.data.total_count;
+          this.total_rows = data.data.total_rows;
+          this.total_size = data.data.total_size;
+          this.tableLoading = false;
         },
-        optimize: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.optLoading = !0, e.next = 3, Object(u["i"])();
-                case 3:
-                  if (n = e.sent, a = n.data, 200 === a.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 7:
-                  t.getData(), t.$message({
-                    message: "优化成功!",
-                    type: "success"
-                  }), t.optLoading = !1;
-                case 10:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async optimize() {
+          this.optLoading = true;
+          const { data } = await Object(u["i"])();
+          if (data.status !== 200) return false;
+          this.getData();
+          this.$message({ message: "优化成功!", type: "success" });
+          this.optLoading = false;
         },
-        download: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.downloading = !0, e.next = 3, Object(u["d"])();
-                case 3:
-                  n = e.sent, t.downloadBinary(n.data, n.headers), t.downloading = !1;
-                case 6:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async download() {
+          this.downloading = true;
+          const { data, headers } = await Object(u["d"])();
+          this.downloadBinary(data, headers);
+          this.downloading = false;
         },
-        downloadBinary: function (t, e) {
-          return Object(o["a"])(regeneratorRuntime.mark(function n() {
-            var a, r, o;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  a = new Blob([t], {
-                    type: "".concat(t.type, ";charset=utf-8")
-                  }), r = document.createElement("a"), o = window.URL.createObjectURL(a), r.href = o, r.download = e.file_name, document.body.appendChild(r), r.click(), document.body.removeChild(r);
-                case 8:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async downloadBinary(data, headers) {
+          const blob = new Blob([data], { type: "".concat(data.type, ";charset=utf-8") });
+          const link = document.createElement("a");
+          link.href = window.URL.createObjectURL(blob);
+          link.download = headers.file_name;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
         }
       },
       created: function () {

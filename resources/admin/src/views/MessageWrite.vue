@@ -139,7 +139,6 @@ export default function (t, e, a) {
   var s = __adminRender0,
     n = __adminStaticRenderFns0,
     r = (a("4de4"), a("c740"), a("4160"), a("caad"), a("a434"), a("2532"), a("159b"), a("5530")),
-    i = (a("96cf"), a("1da1")),
     l = a("0fe6"),
     o = {
       metaInfo: {
@@ -193,63 +192,52 @@ export default function (t, e, a) {
           });
           window.open(e.href, "_blank");
         },
-        submit: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  if (0 !== t.formData.send_mothod.length) {
-                    e.next = 3;
-                    break;
-                  }
-                  return t.$message.error(t.$lang.please_select_push_mode), e.abrupt("return");
-                case 3:
-                  if (0 === t.formData.is_market || 1 === t.formData.is_market) {
-                    e.next = 6;
-                    break;
-                  }
-                  return t.$message.error(t.$lang.please_select_message_type), e.abrupt("return");
-                case 6:
-                  if (!t.formData.send_mothod.includes("system") || t.formData.system_subject) {
-                    e.next = 9;
-                    break;
-                  }
-                  return t.$message.error(t.$lang.title_cannot_be_empty), e.abrupt("return");
-                case 9:
-                  if (!t.formData.send_mothod.includes("email") || t.formData.email_subject) {
-                    e.next = 12;
-                    break;
-                  }
-                  return t.$message.error(t.$lang.title_cannot_be_empty_mail), e.abrupt("return");
-                case 12:
-                  t.$confirm(t.$lang.whether_to + "".concat(t.userList.length) + t.$lang.send_message_to_customer_confirm, t.$lang.message_routing, {
-                    confirmButtonText: t.$lang.confirm,
-                    cancelButtonText: t.$lang.cancel,
-                    type: "warning"
-                  }).then(function () {
-                    t.formData.send_type = t.query.send_type, t.formData.clients = t.userList;
-                    var e = Object(r["a"])({}, t.formData),
-                      a = "";
-                    "clients_and_host" == t.formData.send_type ? t.formData.clients.forEach(function (t) {
-                      var e = t.id + ":" + t.host_id + ",";
-                      a += e;
-                    }) : t.formData.clients.forEach(function (t) {
-                      a += t.id + ",";
-                    }), e.clients = a, t.sendLoading = !0, Object(l["e"])(e).then(function (e) {
-                      200 !== e.data.status ? (t.$message.error(e.data.msg), t.sendLoading = !1) : (t.$message.success(e.data.msg), t.$router.push({
-                        name: "MarketingPush"
-                      }), t.sendLoading = !1);
-                    });
-                  }).catch(function () {
-                    t.$message.info(data.data.msg), t.sendLoading = !1;
-                  });
-                case 13:
-                case "end":
-                  return e.stop();
+        async submit() {
+          if (this.formData.send_mothod.length === 0) {
+            this.$message.error(this.$lang.please_select_push_mode);
+            return;
+          }
+          if (this.formData.is_market !== 0 && this.formData.is_market !== 1) {
+            this.$message.error(this.$lang.please_select_message_type);
+            return;
+          }
+          if (this.formData.send_mothod.includes("system") && !this.formData.system_subject) {
+            this.$message.error(this.$lang.title_cannot_be_empty);
+            return;
+          }
+          if (this.formData.send_mothod.includes("email") && !this.formData.email_subject) {
+            this.$message.error(this.$lang.title_cannot_be_empty_mail);
+            return;
+          }
+          this.$confirm(this.$lang.whether_to + "".concat(this.userList.length) + this.$lang.send_message_to_customer_confirm, this.$lang.message_routing, {
+            confirmButtonText: this.$lang.confirm,
+            cancelButtonText: this.$lang.cancel,
+            type: "warning"
+          }).then(() => {
+            this.formData.send_type = this.query.send_type;
+            this.formData.clients = this.userList;
+            const payload = Object(r["a"])({}, this.formData);
+            let clients = "";
+            if ("clients_and_host" == this.formData.send_type) {
+              this.formData.clients.forEach(client => { clients += client.id + ":" + client.host_id + ","; });
+            } else {
+              this.formData.clients.forEach(client => { clients += client.id + ","; });
+            }
+            payload.clients = clients;
+            this.sendLoading = true;
+            Object(l["e"])(payload).then(({ data }) => {
+              if (data.status !== 200) {
+                this.$message.error(data.msg);
+              } else {
+                this.$message.success(data.msg);
+                this.$router.push({ name: "MarketingPush" });
               }
-            }, e);
-          }))();
+              this.sendLoading = false;
+            });
+          }).catch(() => {
+            this.$message.info(data.data.msg);
+            this.sendLoading = false;
+          });
         },
         handleRemove: function (t) {
           var e = this.formData.system_attachments.findIndex(function (e) {
@@ -285,88 +273,27 @@ export default function (t, e, a) {
             a.id === t && (e.smsContent = a.content);
           });
         },
-        getSendMethod: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var a, s;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(l["b"])();
-                case 2:
-                  a = e.sent, s = a.data, t.sendTypeOptions = s.data.send_method;
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getSendMethod() {
+          const { data } = await Object(l["b"])();
+          this.sendTypeOptions = data.data.send_method;
         },
-        getData: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var a, s;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(l["c"])(t.query.send_type);
-                case 2:
-                  if (a = e.sent, s = a.data, 200 === s.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 6:
-                  t.messageTemplate = s.templates;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          const { data } = await Object(l["c"])(this.query.send_type);
+          if (data.status !== 200) return false;
+          this.messageTemplate = data.templates;
         },
-        searchlist: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var a, s;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(l["d"])(t.query);
-                case 2:
-                  a = e.sent, s = a.data, t.userNum = s.client_count, t.userList = s.data;
-                case 6:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async searchlist() {
+          const { data } = await Object(l["d"])(this.query);
+          this.userNum = data.client_count;
+          this.userList = data.data;
         },
         tagClose: function (t, e) {
           this.userList.splice(e, 1);
         },
-        getBaseArg: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var a, s;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(l["a"])(t.query.send_type);
-                case 2:
-                  if (a = e.sent, s = a.data, 200 === s.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 6:
-                  t.baseArgs = s.data;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getBaseArg() {
+          const { data } = await Object(l["a"])(this.query.send_type);
+          if (data.status !== 200) return false;
+          this.baseArgs = data.data;
         }
       },
       created: function () {
