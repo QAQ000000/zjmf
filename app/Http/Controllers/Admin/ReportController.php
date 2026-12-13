@@ -274,14 +274,14 @@ class ReportController extends AdminBaseController
 		$data["pre_month"] = [];
 		if ($now_list) {
 			foreach ($now_list as $item) {
-				$data["tomonth_order_count"] = bcadd($item["count"], $data["tomonth_order_count"]);
+				$data["tomonth_order_count"] = bcadd($item["count"], $data["tomonth_order_count"], 0);
 				$data["tomonth_order_amount_count"] = bcadd($item["amount_total"], $data["tomonth_order_amount_count"], 2);
 				$data["tomonth"][] = $item;
 			}
 		}
 		if ($pre_list) {
 			foreach ($pre_list as $item) {
-				$data["pre_month_order_count"] = bcadd($item["count"], $data["pre_month_order_count"]);
+				$data["pre_month_order_count"] = bcadd($item["count"], $data["pre_month_order_count"], 0);
 				$data["pre_month_order_amount_count"] = bcadd($item["amount_total"], $data["pre_month_order_amount_count"], 2);
 				$data["pre_month"][] = $item;
 			}

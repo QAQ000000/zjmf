@@ -305,7 +305,7 @@ trait LegacyOrderListActions
 			}
 		}
 		session_write_close();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "sum" => bcadd($sum, $sum1)]);
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "sum" => bcadd($sum, $sum1, 2)]);
 	}
 	/**
 	 * @title 订单提成

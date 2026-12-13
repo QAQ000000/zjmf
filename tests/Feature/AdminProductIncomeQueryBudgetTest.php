@@ -88,9 +88,9 @@ final class AdminProductIncomeQueryBudgetTest extends TestCase
             $products = array_merge([], ...array_column($payload['data'], 'products'));
             $this->assertCount($size, $products);
             foreach ($products as $product) {
-                $this->assertSame($transactions ? '9.01' : 0, $product['new_order_amount']);
+                $this->assertSame($transactions ? '8.61' : 0, $product['new_order_amount']);
                 $this->assertSame($transactions ? '12.23' : 0, $product['renew_order_amount']);
-                $this->assertSame($transactions ? '21.24' : '0.00', $product['total_amount']);
+                $this->assertSame($transactions ? '20.84' : '0.00', $product['total_amount']);
                 $this->assertSame($transactions ? 1 : 0, $product['new_order_num']);
             }
             $this->assertSame($this->legacy(), $payload);
@@ -140,13 +140,14 @@ final class AdminProductIncomeQueryBudgetTest extends TestCase
             ['relid' => 101, 'uid' => 9, 'description' => 'Credit Applied to Invoice #101', 'amount' => '999.00'],
             ['relid' => 103, 'uid' => 9, 'description' => 'Credit Removed from Invoice #103', 'amount' => '-999.00'],
         ]);
-        foreach ([0, 2] as $scale) {
+        foreach ([0, 2, 4] as $scale) {
             $previous = bcscale($scale);
             try {
                 [$payload] = $this->measure();
                 $this->assertSame($this->legacy(), $payload);
                 $products = array_column($payload['data'][0]['products'], null, 'id');
-                $this->assertSame($scale === 0 ? '6.23' : '5.28', $products[1]['new_order_amount']);
+                $this->assertSame('5.28', $products[1]['new_order_amount']);
+                $this->assertSame('45.50', $products[1]['total_amount']);
                 $this->assertSame('40.22', $products[1]['renew_order_amount']);
                 $this->assertSame(3, $products[1]['renew_order_num']);
                 $this->assertSame('20.08', $products[2]['renew_order_amount']);
@@ -236,7 +237,7 @@ final class AdminProductIncomeQueryBudgetTest extends TestCase
         $this->assertSame($this->legacy(), $payload);
         $this->assertSame((string) $firstYear, $payload['years'][0]['value']);
         $this->assertCount(3, $payload['years']);
-        $this->assertSame('9.01', $payload['data'][0]['products'][0]['new_order_amount']);
+        $this->assertSame('8.76', $payload['data'][0]['products'][0]['new_order_amount']);
         $this->assertSame('¥', $payload['data'][0]['products'][0]['new_order_prefix']);
         $this->assertSame('元', $payload['data'][0]['products'][0]['new_order_suffix']);
     }
@@ -277,11 +278,13 @@ final class AdminProductIncomeQueryBudgetTest extends TestCase
     {
         $controller = (new \ReflectionClass(LegacyProductIncomeReport::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(\think\Controller::class, 'request'))->setValue($controller, new ThinkRequest());
+        $previousScale = bcscale(2);
         $errors = error_reporting(E_ALL & ~E_DEPRECATED);
         try {
             return json_decode($controller->productIncome()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         } finally {
             error_reporting($errors);
+            bcscale($previousScale);
         }
     }
 

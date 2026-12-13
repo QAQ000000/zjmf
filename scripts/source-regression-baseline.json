@@ -1,8 +1,4 @@
 {
-  "app/Http/Controllers/Admin/Orders/LegacyOrderListActions.php": {"66111f9195e4be8796d6288b686094e64b415d0319dcd80ff113f470661d43f0":1},
-  "app/Http/Controllers/Admin/ReportController.php": {"4ae973e88f9b7df46cd5515a8e39078f9b57aa94f7fdf9a11aeee615deeb60ac":1,"a3bd0243451ce93b350e659c0dc8323dc4f5200494657627d3daa61ffef4db25":1},
-  "app/Services/Admin/Reports/ProductIncomeReport.php": {"5fc6d66358213579dc9826427a2064ccc0f09138f5a38c4cf9e945b9930b4bcd":1},
-  "app/Support/LegacyFunctions/Common/ProductPricing.php": {"654e11c15f26bd00c5471243dd0e02f5895fe1cc2dc74d9b4a76c9a6fc23f03a":1,"812229c846d21651eee77298c846ab534a62e640c8d3bcdb1b386ca5a339bf19":2,"cdad9649ab77e3b3c2d7dd555d3f8d1ddc331035770713a058fb97d167461b75":2,"ecdd683971de4ec220806a9dd012eb89c514c6de29491b57174eb0f859abcac7":1,"f7771a733a00d9caec8e9d4cb7f01cf035262725de56966635f6708c6223b69e":4},
   "resources/admin/src/App.vue": {"regeneratorRuntime":4},
   "resources/admin/src/components/AdminEdit~31ecd969/bbcf.vue": {"regeneratorRuntime":4},
   "resources/admin/src/components/ConfigureEdit~CustomerProductInnerpage~MunualResource~31ecd969/0aab.vue": {"regeneratorRuntime":4},

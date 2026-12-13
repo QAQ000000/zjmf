@@ -91,8 +91,7 @@ final class ProductIncomeReport
             $renewRow = $renew->get($productId);
             $newAmount = $newRow->amount ?? 0;
             if ($newRow) {
-                // Keep legacy sum() numeric coercion and its implicit bcscale stage before the final cents subtraction.
-                $refund = bcsub(($newRefunds[$productId] ?? 0) + 0, ($creditRefunds[$productId] ?? 0) + 0);
+                $refund = bcsub(($newRefunds[$productId] ?? 0) + 0, ($creditRefunds[$productId] ?? 0) + 0, 2);
                 $newAmount = bcsub($newAmount, $refund, 2);
             }
             $renewAmount = $renewRow ? bcsub(($renewAmounts[$productId] ?? 0) + 0, ($renewRefunds[$productId] ?? 0) + 0, 2) : 0;

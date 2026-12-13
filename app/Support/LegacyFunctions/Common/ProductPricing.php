@@ -1,5 +1,8 @@
 <?php
 
+use App\Services\Pricing\PriceDecimal;
+use App\Services\Pricing\PricePercentageAllocation;
+
 function crossProductUpgrade($hostid, $new_productid)
 {
 	$pid = \App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->value("productid");
@@ -91,14 +94,13 @@ function getDiscount($hostid, $amount, $type = 1)
 			$flag = getsaleproductuser($pid, $uid);
 			if ($flag) {
 				if ($flag["type"] == 1) {
-					$v["saleproducts"] = bcmul($amount, 1 - $flag["bates"] / 100);
-					$v["amount"] = round(bcsub($amount, bcmul($amount, 1 - $flag["bates"] / 100)), 2);
-				} elseif ($flag["type"] == 2) {
-					$v["saleproducts"] = $flag["bates"];
-					$v["amount"] = round(bcsub($amount, $flag["bates"]), 2) > 0 ? round(bcsub($amount, $flag["bates"]), 2) : 0;
+					$v = calculateProductPercentageDiscount($amount, $flag["bates"]);
+					$v["amount"] = (float) $v["amount"];
 				} else {
+					$price = PriceDecimal::normalize($amount);
 					$v["saleproducts"] = $flag["bates"];
-					$v["amount"] = round(bcsub($amount, $flag["bates"]), 2) > 0 ? round(bcsub($amount, $flag["bates"]), 2) : 0;
+					$payable = round(bcsub($price, $flag["bates"], 4), 2);
+					$v["amount"] = $payable > 0 ? $payable : 0;
 				}
 			}
 		}
@@ -106,32 +108,20 @@ function getDiscount($hostid, $amount, $type = 1)
 		$flag = getsaleproductuser($pid, $uid);
 		if ($flag) {
 			if ($flag["type"] == 1) {
-				$bates = 1 - $flag["bates"] / 100;
+				$price = PriceDecimal::normalize($amount);
+				$payableRate = bcdiv($flag["bates"], "100", 4);
+				$originalPrice = bcdiv($price, $payableRate, 8);
+				$discount = sprintf("%.2f", bcsub($originalPrice, $price, 8));
 				if ($type == 1) {
-					$v["saleproducts"] = sprintf("%.2f", bcsub($amount / (1 - $bates), $amount));
+					$v["saleproducts"] = $discount;
 					$v["amount"] = $amount;
 				} else {
 					$v["amount"] = $amount;
-					$v["saleproducts"] = sprintf("%.2f", bcsub($amount / (1 - $bates), $amount));
-				}
-			} elseif ($flag["type"] == 2) {
-				$bates = $flag["bates"];
-				if ($type == 1) {
-					$v["saleproducts"] = $bates;
-					$v["amount"] = $amount;
-				} else {
-					$v["saleproducts"] = $bates;
-					$v["amount"] = $amount;
+					$v["saleproducts"] = $discount;
 				}
 			} else {
-				$bates = $flag["bates"];
-				if ($type == 1) {
-					$v["saleproducts"] = $bates;
-					$v["amount"] = $amount;
-				} else {
-					$v["saleproducts"] = $bates;
-					$v["amount"] = $amount;
-				}
+				$v["saleproducts"] = $flag["bates"];
+				$v["amount"] = $amount;
 			}
 		}
 	}
@@ -143,9 +133,8 @@ function getDiscounts($pid, $uid, $amount)
 	$flag = getsaleproductuser($pid, $uid);
 	if ($flag) {
 		if ($flag["type"] == 1) {
-			$bates = 1 - $flag["bates"] / 100;
-			$v["saleproducts"] = sprintf("%.2f", bcmul($bates, $amount));
-			$v["amount"] = bcsub($amount, $v["saleproducts"], 4) > 0 ? sprintf("%.2f", bcsub($amount, $v["saleproducts"], 4)) : 0.0;
+			$v = calculateProductPercentageDiscount($amount, $flag["bates"]);
+			$v["amount"] = bccomp($v["amount"], "0", 2) > 0 ? $v["amount"] : 0.0;
 		} elseif ($flag["type"] == 2) {
 			$bates = $flag["bates"];
 			$v["saleproducts"] = $bates;
@@ -157,6 +146,17 @@ function getDiscounts($pid, $uid, $amount)
 		}
 	}
 	return $v;
+}
+
+function calculateProductPercentageDiscount($amount, $percent): array
+{
+	$price = bcadd(PriceDecimal::normalize($amount), "0", 2);
+	$payable = PricePercentageAllocation::apply(
+		[["cycle" => $price, "setup" => "0.00", "eligible" => true]],
+		PriceDecimal::clamp($percent, 100, 8)
+	)[0]["cycle"];
+
+	return ["saleproducts" => bcsub($price, $payable, 2), "amount" => $payable];
 }
 
 function judgeOntrialNum($pid, $uid, $qty, $admin = false, $cart = false, $edit = -1, $includeCart = true)
