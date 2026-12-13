@@ -102,7 +102,8 @@ class DcimClientReadRoutesTest extends TestCase
         $this->partialMock(Dcim::class)->shouldNotReceive('post');
         $transferred = false;
         DB::listen(function (QueryExecuted $query) use (&$transferred): void {
-            if (!$transferred && str_starts_with($query->sql, 'select') && str_contains($query->sql, 'from "servers"')) {
+            $table = $query->connection->getQueryGrammar()->wrapTable('servers');
+            if (!$transferred && str_starts_with($query->sql, 'select') && str_contains($query->sql, 'from '.$table)) {
                 $transferred = true;
                 DB::table('host')->where('id', 51)->update(['uid' => 8]);
             }
@@ -187,7 +188,8 @@ class DcimClientReadRoutesTest extends TestCase
         $this->partialMock(DcimCloud::class)->shouldNotReceive('curl');
         $transferred = false;
         DB::listen(function (QueryExecuted $query) use (&$transferred): void {
-            if (!$transferred && str_starts_with($query->sql, 'select') && str_contains($query->sql, 'from "host"')
+            $table = $query->connection->getQueryGrammar()->wrapTable('host');
+            if (!$transferred && str_starts_with($query->sql, 'select') && str_contains($query->sql, 'from '.$table)
                 && in_array(52, $query->bindings, true)) {
                 $transferred = true;
                 DB::table('host')->where('id', 52)->update(['uid' => 8]);

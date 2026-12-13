@@ -92,6 +92,27 @@ class LegacyControllerAuthInitializationTest extends TestCase
         $this->assertOnlySelectQueries();
     }
 
+    public function test_pending_certification_cannot_use_another_clients_approval(): void
+    {
+        DB::table('certifi_person')->where('auth_user_id', 7)->update(['status' => 3]);
+        DB::table('certifi_person')->insert(['auth_user_id' => 99, 'status' => 1]);
+        $authorization = 'JWT '.$this->token();
+
+        Cache::put('on_15500000007', 'synthetic-verification-code');
+        $this->withHeader('Authorization', $authorization)
+            ->postJson('/__initialization/home/11/on', [
+                'uid' => 99, 'code' => 'synthetic-verification-code',
+            ])
+            ->assertOk()->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', lang('DCIM_CHECK_CERTIFY_ERROR'));
+
+        Cache::put('verification_success8615500000007', true);
+        $this->withHeader('Authorization', $authorization)
+            ->putJson('/__initialization/openapi/11/on', ['uid' => 99])
+            ->assertOk()->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', lang('DCIM_CHECK_CERTIFY_ERROR'));
+    }
+
     private function token(): string
     {
         $token = JWT::encode([
@@ -111,7 +132,7 @@ class LegacyControllerAuthInitializationTest extends TestCase
             fn (array $query) => str_contains($query['query'], '"certifi_person"')
         );
         $this->assertCount(1, $queries);
-        $this->assertSame([7, 1], array_values($queries->first()['bindings']));
+        $this->assertSame([7], array_values($queries->first()['bindings']));
     }
 
     private function assertOnlySelectQueries(): void

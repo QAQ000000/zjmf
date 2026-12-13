@@ -52,6 +52,7 @@ final class HomeViewOAuthDefaultsTest extends TestCase
         });
         DB::table('configuration')->insert([
             ['setting' => 'language', 'value' => 'chinese'],
+            ['setting' => 'affiliate_enabled', 'value' => '1'],
             ['setting' => 'clientarea_default_themes', 'value' => 'QRuser'],
         ]);
         Schema::create('invoices', function (Blueprint $table) {

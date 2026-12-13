@@ -114,6 +114,25 @@ final class ClientHostOptionalJsonTest extends TestCase
             ->assertJsonPath('data.list.0.area_code', 'east')->assertJsonPath('data.list.0.auth', ['on' => 'on']);
     }
 
+    public function test_home_host_list_matches_the_area_id_for_each_server(): void
+    {
+        DB::table('dcim_servers')->insert([
+            ['serverid' => 3, 'area' => '[{"id":7,"area":"east","name":"East"}]'],
+            ['serverid' => 4, 'area' => '[{"id":8,"area":"east","name":"East"}]'],
+        ]);
+        $host = ['uid' => 7, 'productid' => 21, 'orderid' => 31, 'domainstatus' => 'Pending', 'billingcycle' => 'onetime'];
+        DB::table('host')->insert([
+            ['id' => 12, 'serverid' => 4, 'dcim_area' => 8] + $host,
+            ['id' => 13, 'serverid' => 4, 'dcim_area' => 7] + $host,
+            ['id' => 14, 'serverid' => 3, 'dcim_area' => 8] + $host,
+            ['id' => 15, 'serverid' => 4, 'dcim_area' => 8, 'uid' => 99] + $host,
+        ]);
+
+        $this->getJson('/host/list?dcim_area=East&sort=asc', $this->authorization())->assertOk()
+            ->assertJsonPath('status', 200)->assertJsonPath('data.sum', 2)->assertJsonCount(2, 'data.list')
+            ->assertJsonPath('data.list.0.id', 11)->assertJsonPath('data.list.1.id', 12);
+    }
+
     private function authorization(): array
     {
         return ['Authorization' => 'JWT '.createJwt(['id' => 7, 'username' => 'Fixture client'])];

@@ -22,6 +22,11 @@ final class HostOperationRequest
         return true;
     }
 
+    public static function routeId(Request $request): int
+    {
+        return self::id($request->route('id'));
+    }
+
     public static function id(mixed $value): int
     {
         return ClientHostDetails::positiveId($value);

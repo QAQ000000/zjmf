@@ -228,8 +228,25 @@ final class SiteNavigationAndHookCacheTest extends TestCase
                 ],
             ],
         ], $navigation[1]['son']);
-        $this->assertSame(2, $this->selectsFrom('product_groups'));
-        $this->assertSame(2, $this->selectsFrom('products'));
+        $catalogueTables = ['product_first_groups', 'product_groups', 'products'];
+        foreach ($catalogueTables as $table) {
+            $this->assertSame(1, $this->selectsFrom($table), $table);
+        }
+
+        $this->startRequest();
+        DB::flushQueryLog();
+        $this->assertSame($navigation, (new Menu())->getWebNav());
+        foreach ($catalogueTables as $table) {
+            $this->assertSame(0, $this->selectsFrom($table), $table);
+        }
+
+        DB::table('products')->where('id', 11)->update(['name' => 'Updated product']);
+        DB::flushQueryLog();
+        $navigation = (new Menu())->getWebNav();
+        $this->assertSame('Updated product', $navigation[1]['son'][0]['son'][0]['name']);
+        foreach ($catalogueTables as $table) {
+            $this->assertSame(1, $this->selectsFrom($table), $table);
+        }
     }
 
     private function createPluginTables(): void

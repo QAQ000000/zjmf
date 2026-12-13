@@ -2,14 +2,14 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Theme\Clientarea\BillingPages;
+use App\Services\Theme\Clientarea\DocumentPages;
+use App\Services\Theme\Clientarea\HostPages;
+use App\Services\Theme\Clientarea\SupportPages;
+use App\Services\Theme\Clientarea\CertificationPage;
 use App\Services\Captcha\CaptchaManager;
 
-use App\Services\Logic\CertificationSubmission;
-use App\Services\Logic\ClientHostDetails;
-use App\Services\Logic\InvoiceBalance;
-use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Theme\ThemeOutput;
-use App\Services\Theme\ThemeSelection;
 use App\Support\ClientRequestRecord;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\HtmlString;
@@ -256,220 +256,7 @@ class ViewClientsController extends ViewBaseController
 	}
 	public function verified(\think\Request $request)
 	{
-		if (configuration("certifi_open") == 2) {
-			header("location:{$this->ViewModel->domain}/clientarea");
-			exit;
-		}
-		$param = $request->param();
-		$action = $param["action"] ?? "";
-		$step = $param["step"] ?? "";
-		$plugin = $param["plugin"] ?? "";
-		$uid = (int) $request->uid;
-		$Certification = controller("Certification");
-		$certifi = $Certification->certifi();
-		$data = [
-			"Verified" => $certifi["data"] ?? [],
-			"Url" => false,
-			"QrcodeUrl" => "",
-			"CertifiHtml" => "",
-			"CertifiPlugin" => "",
-			"PersonalCertifiStatus" => 0,
-		];
-		if (($certifi["status"] ?? 400) != 200 || empty($data["Verified"])) {
-			$data["ErrorMsg"] = $certifi["msg"] ?? lang("ERROR MESSAGE");
-			$data["Title"] = get_title_lang("title_verified");
-			return $this->view("verified", $data);
-		}
-		if (empty($plugin)) {
-			$plugin = $data["Verified"]["default"] ?? "";
-		}
-		if (empty($action)) {
-			if (($data["Verified"]["certifi_message"]["type"] ?? "") == "certifi_person") {
-				$action = "personal";
-			} else {
-				$action = "enterprises";
-			}
-		}
-		$attemptType = $action === "personal" ? 1 : 2;
-		$linkedAttempt = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $uid)->where("type", $attemptType)
-			->order("id", "desc")->find();
-		if (isset($linkedAttempt["invoice_id"])) {
-			$plugin = $linkedAttempt["certifi_type"];
-		}
-		$data["Verified"]["step"] = $step;
-		$data["Verified"]["plugin"] = $plugin;
-		$data["Verified"]["action"] = $action;
-		$data["Title"] = get_title_lang("title_verified");
-		$phone = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("phonenumber") ?? "";
-		$is_phone = isset($param["phone"]);
-		if (!$phone && configuration("certifi_isbindphone") == 1 && $is_phone) {
-			$data["ErrorMsg"] = "需要先绑定手机号！";
-			$error = 1;
-		}
-		if (configuration("certifi_isbindphone") == 1 && $phone) {
-			$data["Verified"]["phonenumber"] = $phone;
-			$data["Verified"]["disabled"] = "readonly";
-		}
-		if ($request->isPost() && empty($error)) {
-			if ($action == "personal") {
-				if ($step == "info") {
-					$uploadImage = $this->verifiedUploadImage();
-					if ($uploadImage["status"] !== 200) {
-						$data["ErrorMsg"] = $uploadImage["msg"];
-					} else {
-						if ($uploadImage["idimage"]) {
-							$request->idimage = $uploadImage["idimage"];
-						}
-						$result = $Certification->personCertifiPost($request);
-						if ($result["status"] == 200) {
-							$certifi_type = $param["certifi_type"];
-							header("location:{$this->ViewModel->domain}/verified?action={$action}&step=authstart&plugin={$certifi_type}");
-							exit;
-						} else {
-							$data["ErrorMsg"] = $result["msg"];
-						}
-					}
-				}
-			} elseif ($action == "enterprises") {
-				if ($step == "info") {
-					$uploadImage = $this->verifiedUploadImage();
-					if ($uploadImage["status"] !== 200) {
-						$data["ErrorMsg"] = $uploadImage["msg"];
-					} else {
-						if ($uploadImage["idimage"]) {
-							$request->idimage = $uploadImage["idimage"];
-						}
-						$result = $Certification->companyCertifiPost($request);
-						if ($result["status"] == 200) {
-							$certifi_type = $param["certifi_type"];
-							header("location:{$this->ViewModel->domain}/verified?action={$action}&step=authstart&plugin={$certifi_type}");
-							exit;
-						} else {
-							$data["ErrorMsg"] = $result["msg"];
-						}
-					}
-				}
-			}
-		}
-		if ($plugin != "artificial" && in_array($action, ["personal", "enterprises"], true)) {
-			$_config = \App\Support\ThinkDbBridge::name("plugin")->where("module", "certification")->where("status", 1)->where("name", $plugin)->value("config");
-			$_config = json_decode((string) $_config, true) ?? [];
-			$table = $action === "personal" ? "certifi_person" : "certifi_company";
-			$free = (int) ($_config["free"] ?? 0);
-			$count = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $uid)->where("status", "<>", 4)->where("card_type", 1)->where("certifi_type", $plugin)->count();
-			$pay = false;
-			if ($free == 0 || $free > 0 && $free <= $count) {
-				$pay = true;
-			}
-			$flag = true;
-			$data["Verified"]["freetimes"] = $free;
-			$data["Verified"]["freetimes_use"] = $count <= $free ? $free - $count : 0;
-			$data["Verified"]["paid"] = false;
-			if (isset($linkedAttempt["invoice_id"])) {
-				$submission = app(CertificationSubmission::class);
-				$invoice = $submission->invoiceForAttempt((object) $linkedAttempt);
-				$data["Verified"]["paid"] = $invoice?->status === "Paid";
-				$flag = !$submission->isAwaitingPayment((object) $linkedAttempt, $invoice);
-				if (!$flag && $invoice !== null && in_array($invoice->status, InvoiceBalance::PAYABLE_STATUSES, true)) {
-					$data["Verified"]["invoiceid"] = (int) $invoice->id;
-					$data["Verified"]["total"] = $invoice->subtotal;
-				} elseif (!$flag) {
-					$data["ErrorMsg"] = "认证账单不可用，请重新提交认证资料。";
-				}
-			} elseif (floatval($_config["amount"] ?? 0) > 0 && $pay) {
-				$invoice = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->field("b.status,b.id,b.url,b.subtotal")->leftJoin("invoices b", "a.invoice_id = b.id")->where("a.uid", $uid)->where("a.rel_id", $uid)->where("a.type", $table)->order("a.id", "desc")->find();
-				$invoiceStatus = $invoice["status"] ?? "";
-				if ($invoiceStatus == "Unpaid") {
-					$invoiceid = $invoice["id"];
-					$data["Verified"]["invoiceid"] = $invoiceid;
-					$data["Verified"]["total"] = $invoice["subtotal"];
-					$flag = false;
-				} elseif ($invoiceStatus == "Paid") {
-					$data["Verified"]["paid"] = true;
-				} else {
-					$amount = floatval($_config["amount"]);
-					$gateway = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway") ?? "";
-					$invoices_data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "paid_time" => 0, "last_capture_attempt" => 0, "subtotal" => $amount, "credit" => 0, "tax" => 0, "tax2" => 0, "total" => $amount, "taxrate" => 0, "taxrate2" => 0, "status" => "Unpaid", "payment" => $gateway, "notes" => "", "type" => "certifi_person", "url" => "verified?action=personal&step=authstart&type={$plugin}"];
-					$invoices_items = ["uid" => $uid, "type" => "certifi_person", "description" => "个人认证", "description2" => "个人认证", "amount" => $amount, "due_time" => time(), "payment" => $gateway, "rel_id" => $uid];
-					\App\Support\ThinkDbBridge::startTrans();
-					try {
-						$invoiceid = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoices_data);
-						$invoices_items["invoice_id"] = $invoiceid;
-						\App\Support\ThinkDbBridge::name("invoice_items")->insert($invoices_items);
-						\App\Support\ThinkDbBridge::commit();
-						$data["Verified"]["invoiceid"] = $invoiceid;
-						$data["Verified"]["total"] = $amount;
-					} catch (\Exception $e) {
-						\App\Support\ThinkDbBridge::rollback();
-						report($e);
-						$data["ErrorMsg"] = "认证账单不可用，请重新提交认证资料。";
-					}
-					$flag = false;
-				}
-			}
-			if ($request->isGet()) {
-				$tmp = \App\Support\ThinkDbBridge::name($table)->where("auth_user_id", $uid)->find();
-				if ($step == "authstart") {
-					if (empty($tmp)) {
-						header("location:{$this->ViewModel->domain}/verified?action={$action}&step=info");
-						exit;
-					}
-				}
-				if (($tmp["status"] ?? null) == 4 && $flag) {
-					$postdata = ["name" => $tmp["auth_real_name"] ?: "", "card" => $tmp["auth_card_number"] ?: "", "phone" => $tmp["auth_card_number"] ?: "", "bank" => $tmp["bank"] ?: "", "company_name" => $tmp["company_name"] ?? "", "company_organ_code" => $tmp["company_organ_code"] ?? ""];
-					$customfields = getCertificationCustomFields($plugin, "certification");
-					$customfield_plugin = [];
-					if (!empty($customfields[0])) {
-						foreach ($customfields as $key => $customfield) {
-							if ($customfield["type"] == "file") {
-								if (!empty($tmp["custom_fields" . ($key + 1)])) {
-									$customfield_plugin[$customfield["field"]] = config("certificate") . $tmp["custom_fields" . ($key + 1)];
-								} else {
-									$customfield_plugin[$customfield["field"]] = "";
-								}
-							} else {
-								$customfield_plugin[$customfield["field"]] = $tmp["custom_fields" . ($key + 1)] ?? "";
-							}
-						}
-					}
-					$postdata = array_merge($postdata, $customfield_plugin);
-					$method = $action === "personal" ? "personal" : "company";
-					$res_data = zjmfhook($plugin, "certification", $postdata, $method);
-					if (is_array($res_data) && ($res_data["status"] ?? null) == 400) {
-						$data["ErrorMsg"] = $res_data["msg"] ?? "认证方式不可用";
-					} elseif (!is_array($res_data) && !is_string($res_data)) {
-						$data["ErrorMsg"] = "认证方式不可用";
-					} else {
-						$data["Url"] = true;
-						$data["CertifiPlugin"] = $plugin;
-						if (is_array($res_data)) {
-							if (($res_data["type"] ?? null) == "html") {
-								$data["QrcodeUrl"] = $res_data["data"] ?? "";
-							}
-						} else {
-							$data["CertifiHtml"] = $res_data;
-						}
-					}
-				}
-			}
-		}
-		$certifi_person = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $uid)->find();
-		$certifi_company = \App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", $uid)->find();
-		if (isset($certifi_person["id"])) {
-			if ($certifi_person["status"] == 1 && isset($certifi_company["status"]) && $certifi_company["status"] == 2) {
-				$data["PersonalCertifiStatus"] = 1;
-			}
-		}
-		if (isset($param["status"]) && $param["status"] == "closed") {
-			if ($data["PersonalCertifiStatus"]) {
-				$data["Verified"]["certifi_message"]["status"] = 1;
-				$data["Verified"]["certifi_message"]["type"] = "certifi_person";
-			} else {
-				header("location:{$this->ViewModel->domain}/verified?status=home");
-				exit;
-			}
-		}
-		return $this->view("verified", $data);
+		return (new CertificationPage($this->view(...), $this->ViewModel, $this->verifiedUploadImage(...)))->verified($request);
 	}
 	public function authorDown()
 	{
@@ -543,537 +330,59 @@ class ViewClientsController extends ViewBaseController
 	}
 	public function addfunds(\think\Request $request)
 	{
-		$Pay = controller("Pay");
-		$rechargePage = $Pay->rechargePage();
-		$dataAddfunds["addfunds"] = $rechargePage["data"] ?? [];
-		$data["Addfunds"] = $dataAddfunds;
-		$data["Title"] = get_title_lang("title_addfunds");
-		return $this->view("addfunds", $data);
+		return $this->billingPages()->addfunds($request);
 	}
 	public function billing(\think\Request $request)
 	{
-		$param = $request->param();
-		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sort = $param["sort"] ?? "DESC";
-		$request->page = $page;
-		$request->limit = $limit;
-		$request->order = $orderby;
-		$request->sort = $sort;
-		$UserInvoice = controller("UserInvoice");
-		$getInvoices = $UserInvoice->getInvoices();
-		$getCombineInvoices = $UserInvoice->getCombineInvoices();
-		$dataBilling = $getInvoices["data"]["invoices"];
-		foreach ($dataBilling as &$value) {
-			$value = ["id" => $value["id"], "subtotal" => $value["subtotal"], "paid_time" => $value["paid_time"], "due_time" => $value["due_time"], "status" => $value["status"], "status_zh" => $value["status_zh"], "type" => $value["type"], "type_zh" => $value["type_zh"], "payment_zh" => $value["payment_zh"]];
-		}
-		$data["Currency"] = $getInvoices["data"]["currency"];
-		$data["Combine_billing"] = $getCombineInvoices["data"]["invoices"];
-		$data["Count"] = $getCombineInvoices["data"]["count"];
-		$data["Billing"] = $dataBilling;
-		$data["Title"] = get_title_lang("title_billing");
-		$data["Total"] = $getInvoices["data"]["total"];
-		$data["Total_money"] = $getCombineInvoices["data"]["total"];
-		$data["Pages"] = $this->ajaxPages($dataBilling, $limit, $page, $getInvoices["data"]["total"]);
-		$data["Limit"] = $limit;
-		return $this->view("billing", $data);
+		return $this->billingPages()->billing($request);
 	}
 	public function combinebilling(\think\Request $request)
 	{
-		$UserInvoice = controller("UserInvoice");
-		if ($request->isGet()) {
-			$getCombineInvoices = $UserInvoice->getCombineInvoices();
-			$data["Combine_billing"] = $getCombineInvoices["data"]["invoices"];
-			$data["Count"] = $getCombineInvoices["data"]["count"];
-			$data["Title"] = get_title_lang("title_combinebilling");
-			$data["Total"] = round($getCombineInvoices["data"]["total"], 2);
-		}
-		if ($request->isPost()) {
-			$combine = $UserInvoice->combineInvoices();
-			if ($combine["status"] == 1001 || $combine["status"] == 200) {
-				$query = http_build_query(["id" => $combine["data"]["invoice_id"], "payment" => $combine["data"]["payment"] ?? ""]);
-				return redirect($this->ViewModel->domain . "/viewbilling?" . $query);
-			} else {
-				$data["ErrorMsg"] = $combine["msg"];
-			}
-		}
-		return $this->view("combinebilling", $data);
+		return $this->billingPages()->combinebilling($request);
 	}
 	public function viewbilling(\think\Request $request)
 	{
-		$UserInvoice = controller("UserInvoice");
-		$getInvoicesDetail = $UserInvoice->getInvoicesDetail();
-		$data["ViewBilling"] = $getInvoicesDetail["data"] ?? [];
-		$prefix = $getInvoicesDetail["data"]["currency"]["prefix"] ?? "";
-		$suffix = $getInvoicesDetail["data"]["currency"]["suffix"] ?? "";
-		$uid = $request->uid;
-		$invoiceid = $request->id;
-		$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("uid", $uid)->find();
-		if (!$invoice) {
-			return redirect("/billing");
-		}
-		$status = $invoice["status"];
-		$data["Pay"]["invoice_num"] = $invoice["invoice_num"];
-		if ($status == "Paid") {
-			$data["Pay"]["PayStatus"] = "Paid";
-			$data["Pay"]["total"] = $invoice["subtotal"];
-			$data["Pay"]["invoiceid"] = $invoiceid;
-		} else {
-			$Pay = controller("Pay");
-			$request->invoiceid = $invoiceid;
-			$request->flag = true;
-			if ($invoice["type"] == "recharge") {
-				$data["Action"] = "recharge";
-				$request->flag = false;
-				$pay_data = $Pay->startPay($request);
-				$data["Pay"] = $pay_data["data"] ?? [];
-				if ($pay_data["status"] != 200) {
-					$data["ErrorMsg"] = $pay_data["msg"];
-					$subtotal = $invoice["subtotal"];
-					$data["Pay"]["total"] = $subtotal;
-				}
-			} else {
-				$data["Action"] = "billing";
-				$client = \App\Support\ThinkDbBridge::name("clients")->field("credit,credit_limit,is_open_credit_limit,currency")->where("id", $uid)->find();
-				$client["is_open_credit_limit"] = configuration("credit_limit") == 1 ? $client["is_open_credit_limit"] : 0;
-				$credit = $client["credit"];
-				$subtotal = $invoice["subtotal"];
-				$client["amount_to_be_settled"] = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $uid)->sum("total");
-				$unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", $uid)->sum("total");
-				$client["credit_limit_used"] = round($client["amount_to_be_settled"] + $unpaid, 2);
-				$client["credit_limit_balance"] = round($client["credit_limit"] - $client["credit_limit_used"] > 0 ? $client["credit_limit"] - $client["credit_limit_used"] : 0, 2);
-				$param = $request->param();
-				if (!empty($client["is_open_credit_limit"]) && $subtotal <= $client["credit_limit_balance"]) {
-					if (isset($param["use_credit_limit"])) {
-						if ($param["use_credit_limit"] == 1) {
-							$data["Pay"]["use_credit_limit"] = 1;
-							$apply_limit_credit = $Pay->applyCreditLimit($request);
-							if ($apply_limit_credit["status"] == 1001) {
-								$data["Pay"]["PayStatus"] = "Paid";
-							} else {
-								$data["ErrorMsg"] = $apply_limit_credit["msg"];
-							}
-							$data["Title"] = get_title_lang("title_viewbilling");
-							return $this->view("viewbilling", $data);
-						}
-					} else {
-						$currency = \App\Support\ThinkDbBridge::name("currencies")->field("prefix,suffix")->where("id", $client["currency"])->find();
-						$data["Pay"]["use_credit_limit"] = 1;
-						$data["Pay"]["total"] = $subtotal;
-						$data["Pay"]["total_desc"] = $currency["prefix"] . $subtotal . $currency["suffix"];
-						$data["Pay"]["deduction"] = $subtotal;
-						$data["Pay"]["credit_limit_balance"] = $client["credit_limit_balance"];
-						$data["Pay"]["invoiceid"] = $invoiceid;
-						$data["Pay"]["action"] = "viewbilling";
-						$data["Title"] = get_title_lang("title_viewbilling");
-						return $this->view("viewbilling", $data);
-					}
-				}
-				if ($credit <= 0) {
-					$request->flag = false;
-					$pay_data = $Pay->startPay($request);
-					if ($pay_data["status"] == 200) {
-						$data["Pay"] = $pay_data["data"] ?? [];
-					} else {
-						$data["ErrorMsg"] = $pay_data["msg"];
-						$data["Pay"]["total"] = $subtotal;
-					}
-				} else {
-					$subtotal = $invoice["subtotal"];
-					$credit_page = $Pay->useCreditPage();
-					if (($credit_page["status"] ?? 400) != 200 || !is_array($credit_page["data"] ?? null)) {
-						$data["ErrorMsg"] = $credit_page["msg"] ?? lang("ERROR MESSAGE");
-						$data["Pay"]["total"] = $subtotal;
-						$data["Pay"]["invoiceid"] = $invoiceid;
-						$data["Title"] = get_title_lang("title_billing") . "-" . $invoiceid;
-						return $this->view("viewbilling", $data);
-					}
-					$credit_data = $credit_page["data"] ?? [];
-					$data["Pay"]["gateway_list"] = $credit_data["gateway_list"];
-					$data["Pay"]["payment"] = $credit_data["payment"];
-					$data["Pay"]["total"] = $credit_data["total"];
-					$data["Pay"]["total_desc"] = $credit_data["currency"]["prefix"] . $credit_data["total"] . $credit_data["currency"]["suffix"];
-					$data["Pay"]["credit"] = $credit_data["credit"];
-					$data["Pay"]["invoiceid"] = $credit_data["invoiceid"];
-					$data["Pay"]["deduction"] = $credit_data["deduction"];
-					$pay_data = $Pay->startPay($request);
-					if ($pay_data["status"] == 200) {
-						$data["Pay"] = $pay_data["data"] ?? [];
-						$data["Pay"]["pay"] = true;
-						$data["Pay"]["deduction"] = $credit;
-						$data["Pay"]["use_credit"] = 1;
-						if ($subtotal <= $credit) {
-							$data["Pay"]["deduction"] = $subtotal;
-							$data["Pay"]["credit_enough"] = 1;
-							$data["Pay"]["total"] = $subtotal;
-							$data["Pay"]["total_desc"] = $prefix . $subtotal . $suffix;
-						} else {
-							$data["Pay"]["deduction"] = $credit;
-							$data["Pay"]["credit_enough"] = 0;
-							$data["Pay"]["total"] = $subtotal;
-							$data["Pay"]["total_desc"] = $prefix . bcsub($subtotal, $credit, 2) . $suffix;
-						}
-					} else {
-						$data["ErrorMsg"] = $pay_data["msg"];
-						$data["Pay"]["total"] = $subtotal;
-					}
-				}
-			}
-		}
-		$data["Title"] = get_title_lang("title_billing") . "-" . $invoiceid;
-		return $this->view("viewbilling", $data);
+		return $this->billingPages()->viewbilling($request);
 	}
 	public function transaction(\think\Request $request)
 	{
-		$param = $request->param();
-		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sort = $param["sort"] ?? "DESC";
-		$action = isset($param["action"]) ? $param["action"] : "accounts_record";
-		$request->page = $page;
-		$request->limit = $limit;
-		$request->orderby = $orderby;
-		$request->sorting = $sort;
-		$UserInvoice = controller("UserInvoice");
-		if ($action == "accounts_record") {
-			if (!in_array($orderby, ["id", "invoice_id", "amount_in", "pay_time", "gateway", "description", "type", "trans_id"])) {
-				$orderby = "id";
-			}
-			$UserInvoice->request->order = $orderby;
-			$records = $UserInvoice->accountsRecord();
-		} elseif ($action == "credit_record") {
-			if (!in_array($orderby, ["id", "amount", "description", "type", "create_time"])) {
-				$orderby = "id";
-			}
-			$UserInvoice->request->order = $orderby;
-			$records = $UserInvoice->creditRecord();
-		} elseif ($action == "credit_limit") {
-			if (!in_array($orderby, ["id", "create_time", "due_time", "paid_time", "subtotal", "payment", "status"])) {
-				$orderby = "id";
-			}
-			$CreditLimt = controller("CreditLimit");
-			$CreditLimt->request->order = $orderby;
-			$index = $CreditLimt->list();
-			$records["data"]["accounts"] = $index["invoices"];
-			$records["data"]["total"] = $index["count"];
-			$records["data"]["currency"] = getUserCurrency((int) $request->uid);
-			$data["InvoiceStatus"] = $index["invoice_status"];
-		} elseif ($action == "recharge_record") {
-			if (!in_array($orderby, ["id", "invoice_id", "amount_in", "pay_time", "gateway", "description", "type", "trans_id"])) {
-				$orderby = "id";
-			}
-			$UserInvoice->request->order = $orderby;
-			$records = $UserInvoice->rechargeRecord();
-		} elseif ($action == "refund_record") {
-			if (!in_array($orderby, ["id", "invoice_id", "amount_out", "pay_time", "description", "create_time"])) {
-				$orderby = "id";
-			}
-			$UserInvoice->request->order = $orderby;
-			$records = $UserInvoice->refundRecord();
-		} elseif ($action == "withdraw_record") {
-			if (!in_array($orderby, ["id", "num", "reason", "des", "status", "create_time"])) {
-				$orderby = "id";
-			}
-			$UserInvoice->request->order = $orderby;
-			$records = $UserInvoice->withdrawRecord();
-			$records["data"]["accounts"] = $records["data"]["rows"];
-		}
-		$dataTransaction = $records["data"]["accounts"];
-		$data["Currency"] = $records["data"]["currency"];
-		$data["Transaction"] = $dataTransaction;
-		$data["Title"] = get_title_lang("title_transaction");
-		$data["Total"] = $records["data"]["total"];
-		$data["Pages"] = $this->ajaxPages($dataTransaction, $limit, $page, $records["data"]["total"]);
-		$data["Limit"] = $limit;
-		return $this->view("transaction", $data);
+		return $this->billingPages()->transaction($request);
 	}
 	public function news(\think\Request $request)
 	{
-		$alias = trim((string) $request->alias);
-		if ($alias !== "") {
-			$model = \App\Support\ThinkDbBridge::name("news_type")->field("id")->where("alias", $alias)->find();
-			$request->cate = $model["id"] ?? abort(404);
-		}
-		$param = $request->param();
-		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$keywords = $param["keywords"] ?? "";
-		$cate = isset($param["cate"]) ? intval($param["cate"]) : 0;
-		$params["limit"] = $limit;
-		if (!empty($keywords)) {
-			$params["search"] = $keywords;
-			$params["page"] = $page;
-			$params["data"] = "Search";
-			$newsList = $this->ViewModel->newsSearch($params);
-		} else {
-			if (!empty($cate)) {
-				$params["html2"] = $cate;
-				$params["html3"] = $page;
-				$params["data"] = "ListCate";
-				$newsList = $this->ViewModel->newsListCate($params);
-			} else {
-				$params["html2"] = $page;
-				$newsList = $this->ViewModel->newsList($params);
-			}
-		}
-		abort_unless(is_array($newsList), 404);
-		$newsCate = $this->ViewModel->newsCate();
-		$data["NewsCate"] = $newsCate;
-		$data["NewsList"] = $newsList["list"];
-		$data["Title"] = get_title_lang("title_news");
-		$data["Total"] = $newsList["count"];
-		$data["Pages"] = $this->ajaxPages($newsList["list"], $limit, $page, $newsList["count"]);
-		$data["Limit"] = $limit;
-		return $this->view("news", $data);
+		return $this->supportPages()->news($request);
 	}
 	public function newsview(\think\Request $request)
 	{
-		$param = $request->param();
-		$params["html2"] = $param["id"] ?? 0;
-		$data["ViewAnnouncement"] = $this->ViewModel->newsContent($params) ?: abort(404);
-		if (!empty($data["ViewAnnouncement"]["label"])) {
-			$data["ViewAnnouncement"]["label"] = array_filter(explode(",", $data["ViewAnnouncement"]["label"]));
-		}
-		$data["Title"] = $data["ViewAnnouncement"]["title"];
-		return $this->view("newsview", $data);
+		return $this->supportPages()->newsview($request);
 	}
 	public function knowledgebase(\think\Request $request)
 	{
-		$alias = trim((string) $request->alias);
-		if ($alias !== "") {
-			$model = \App\Support\ThinkDbBridge::name("news_type")->field("id")->where("alias", $alias)->find();
-			$request->cate = $model ? $model["id"] : $request->cate;
-		}
-		$param = $request->param();
-		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$keywords = $param["keywords"] ?? "";
-		$cate = isset($param["cate"]) ? intval($param["cate"]) : 0;
-		$params["limit"] = $limit;
-		if (!empty($keywords)) {
-			$params["search"] = $keywords;
-			$params["page"] = $page;
-			$params["data"] = "Search";
-			$helpList = $this->ViewModel->helpSearch($params);
-		} else {
-			if (!empty($cate)) {
-				$params["html2"] = $cate;
-				$params["html3"] = $page;
-				$params["data"] = "ListCate";
-				$helpList = $this->ViewModel->helpListCate($params);
-			} else {
-				$params["html2"] = $page;
-				$helpList = $this->ViewModel->helpList($params);
-			}
-		}
-		abort_unless(is_array($helpList), 404);
-		$helpCate = $this->ViewModel->helpCate();
-		$data["HelpCate"] = $helpCate;
-		$data["HelpList"] = $helpList["list"];
-		$data["Title"] = get_title_lang("title_knowledgebase");
-		$data["Total"] = $helpList["count"];
-		$data["Pages"] = $this->ajaxPages($helpList["list"], $limit, $page, $helpList["count"]);
-		$data["Limit"] = $limit;
-		return $this->view("knowledgebase", $data);
+		return $this->supportPages()->knowledgebase($request);
 	}
 	public function knowledgebaseview(\think\Request $request)
 	{
-		$param = $request->param();
-		$params["html2"] = $param["id"] ?? 0;
-		$data["KnowledgeBaseArticle"] = $this->ViewModel->helpContent($params) ?: abort(404);
-		if (!empty($data["KnowledgeBaseArticle"]["label"])) {
-			$data["KnowledgeBaseArticle"]["label"] = array_filter(explode(",", $data["KnowledgeBaseArticle"]["label"]));
-		}
-		$data["Title"] = $data["KnowledgeBaseArticle"]["title"];
-		return $this->view("knowledgebaseview", $data);
+		return $this->supportPages()->knowledgebaseview($request);
 	}
 	public function supporttickets(\think\Request $request)
 	{
-		$param = $request->param();
-		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sort = $param["sort"] ?? "DESC";
-		$request->page = $page;
-		$request->limit = $limit;
-		$request->orderby = $orderby;
-		$request->sort = $sort;
-		$Ticket = controller("Ticket");
-		$getList = $Ticket->getList($request);
-		$dataSupporttickets = $getList["data"]["list"] ?? [];
-		$data["SupportTickets"] = $dataSupporttickets;
-		$data["Title"] = get_title_lang("title_supporttickets");
-		$data["Total"] = $getList["data"]["sum"] ?? 0;
-		$data["Pages"] = $this->ajaxPages($dataSupporttickets, $limit, $page, $getList["data"]["sum"] ?? 0);
-		$data["Limit"] = $limit;
-		return $this->view("supporttickets", $data);
+		return $this->supportPages()->supporttickets($request);
 	}
 	public function viewticket(\think\Request $request)
 	{
-		$Ticket = controller("Ticket");
-		if ($request->isPost()) {
-			$uploadImage = $this->ticketUploadImage();
-			if ($uploadImage["status"] !== 200) {
-				$data["ErrorMsg"] = $uploadImage["msg"];
-			} else {
-				if ($uploadImage["attachment"]) {
-					$request->attachment = $uploadImage["attachment"];
-				}
-				$result = $Ticket->replyTicket($request);
-				if ($result["status"] == 200) {
-					$data["SuccessMsg"] = $result["msg"];
-					return redirect("{$this->ViewModel->domain}/supporttickets");
-				} else {
-					$data["ErrorMsg"] = $result["msg"];
-				}
-			}
-		}
-		$ticketDetail = $Ticket->ticketDetail($request);
-		$data["ViewTicket"] = $ticketDetail["data"] ?? [];
-		$data["Title"] = get_title_lang("title_viewticket");
-		return $this->view("viewticket", $data);
+		return $this->supportPages()->viewticket($request);
 	}
 	public function submitticket(\think\Request $request)
 	{
-		$Ticket = controller("Ticket");
-		if ($request->isPost()) {
-			$uploadImage = $this->ticketUploadImage();
-			if ($uploadImage["status"] !== 200) {
-				$data["ErrorMsg"] = $uploadImage["msg"];
-			} else {
-				if ($uploadImage["attachment"]) {
-					$request->attachment = $uploadImage["attachment"];
-				}
-				$result = $Ticket->createTicket($request);
-				if ($result["status"] == 200) {
-					$data["SuccessMsg"] = $result["msg"];
-					return redirect("{$this->ViewModel->domain}/supporttickets");
-				} else {
-					$data["ErrorMsg"] = $result["msg"] ?: "上传附件格式不正确";
-				}
-			}
-		}
-		$getOpenTicketPage = $Ticket->getOpenTicketPage($request);
-		$getDepartmentList = $Ticket->getDepartmentList($request);
-		$dataSubmitticket["ticketpage"] = $getOpenTicketPage["data"] ?? [];
-		$dataSubmitticket["department"] = $getDepartmentList["data"] ?? [];
-		$data["SubmitTicket"] = $dataSubmitticket;
-		if ($request->dptid) {
-			$ticketCustom = \App\Support\ThinkDbBridge::name("customfields")->where("relid", $request->dptid)->where("type", "ticket")->select()->toArray();
-			foreach ($ticketCustom as $key => $val) {
-				if ($val["fieldtype"] == "dropdown") {
-					$ticketCustom[$key]["dropdown_option"] = explode(",", $val["fieldoptions"]);
-				}
-			}
-			$data["ticketCustom"] = $ticketCustom;
-		}
-		$data["Title"] = get_title_lang("title_submitticket");
-		return $this->view("submitticket", $data);
+		return $this->supportPages()->submitticket($request);
 	}
 	public function affiliates(\think\Request $request)
 	{
-		if (configuration("affiliate_enabled") != 1) {
-			return redirect("/clientarea");
-		}
-		$param = $request->param();
-		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sort = $param["sort"] ?? "DESC";
-		$action = isset($param["action"]) ? $param["action"] : "";
-		$request->page = $page;
-		$request->limit = $limit;
-		$request->order = $orderby;
-		$request->username = $param["keywords"] ?? "";
-		$UserAffiliate = controller("UserAffiliate");
-		$affpage = $UserAffiliate->affpage($request);
-		$affindex = $UserAffiliate->affindex($request);
-		$dataAffiliates["aff"] = $affpage["aff"] ?? 0;
-		$dataAffiliates["data"] = $affindex["data"] ?? [];
-		$dataAffiliates["datarr"] = $affindex["datarr"] ?? [];
-		$dataAffiliates["is_withdraw"] = $affindex["is_withdraw"] ?? 0;
-		$dataAffiliates["affiliate_withdraw"] = $affindex["affiliate_withdraw"] ?? 0;
-		$dataAffiliates["is_open"] = configuration("affiliate_enabled");
-		$data["Affiliates"] = $dataAffiliates;
-		$data["Title"] = get_title_lang("title_affiliates");
-		$data["Limit"] = $limit;
-		if ($action == "affbuyrecord") {
-			$affbuyrecord = $UserAffiliate->affbuyrecord($request);
-			$dataAffbuyrecord = $affbuyrecord["data"] ?? [];
-			$data["AffBuyRecord"] = $dataAffbuyrecord;
-			$data["Total"] = ($affbuyrecord["total"] ?? 0);
-			$data["Pages"] = $this->ajaxPages($dataAffbuyrecord, $limit, $page, ($affbuyrecord["total"] ?? 0));
-			$data["Orderby"] = $orderby;
-			$data["Sort"] = $sort;
-			echo $this->view("affiliates/affbuyrecord", $data, ["autoinclude" => false]);
-			exit;
-		} elseif ($action == "withdrawrecord") {
-			$withdrawrecord = $UserAffiliate->withdrawrecord($request);
-			$dataWithdrawrecord = $withdrawrecord["data"] ?? [];
-			$data["WithdrawRecord"] = $dataWithdrawrecord;
-			$data["Total"] = ($withdrawrecord["total"] ?? 0);
-			$data["Pages"] = $this->ajaxPages($dataWithdrawrecord, $limit, $page, ($withdrawrecord["total"] ?? 0));
-			$data["Orderby"] = $orderby;
-			$data["Sort"] = $sort;
-			echo $this->view("affiliates/withdrawrecord", $data, ["autoinclude" => false]);
-			exit;
-		} elseif ($action == "useraffilist") {
-			$useraffilist = $UserAffiliate->useraffilist($request);
-			$dataUseraffilist = $useraffilist["data"]["rows"];
-			$data["UserAffilist"] = $dataUseraffilist;
-			$data["Total"] = $useraffilist["data"]["total"];
-			$data["Pages"] = $this->ajaxPages($dataUseraffilist, $limit, $page, $useraffilist["data"]["total"]);
-			$data["Orderby"] = $orderby;
-			$data["Sort"] = $sort;
-			echo $this->view("affiliates/useraffilist", $data, ["autoinclude" => false]);
-			exit;
-		}
-		return $this->view("affiliates", $data);
+		return $this->supportPages()->affiliates($request);
 	}
 	public function downloads(\think\Request $request)
 	{
-		$param = $request->param();
-		$action = $param["action"] ?? "";
-		$Down = controller("Down");
-		if ($action == "download") {
-			$request->type = $request->type ?? 1;
-			$download = $Down->productFile($request);
-			if (is_array($download) && $download["status"] == 200) {
-				$url = $this->ViewModel->domain . "/downloads?" . http_build_query(["action" => "download", "id" => $param["id"] ?? 0, "cate_id" => $param["cate_id"] ?? 0, "type" => 0]);
-				think_cookie("downloads_location_url", $url);
-				$this->redirect("/downloads");
-			} else {
-				if (is_array($download)) {
-					if (($download["type"] ?? 0) == 1) {
-						header("location:{$this->ViewModel->domain}/login");
-						exit;
-					} else {
-						$data["ErrorMsg"] = $download["msg"];
-					}
-				} else {
-					return $download;
-				}
-			}
-			if ($request->type == 0) {
-				if (is_array($download) && $download["msg"]) {
-					$msg = $download["msg"];
-				} else {
-					$msg = "";
-				}
-				return response($msg)->header("Content-Type", "text/plain; charset=UTF-8");
-			}
-		}
-		$cates = $Down->cates($request);
-		$dataDownloads["downloads"] = $cates["data"] ?? [];
-		$data["Downloads"] = $dataDownloads;
-		if (think_cookie("downloads_location_url")) {
-			$data["Downloads"]["location_url"] = think_cookie("downloads_location_url");
-			think_cookie("downloads_location_url", null);
-		}
-		$data["Title"] = get_title_lang("title_downloads");
-		return $this->view("downloads", $data);
+		return $this->supportPages()->downloads($request);
 	}
 	public function systemlog(\think\Request $request)
 	{
@@ -1155,775 +464,46 @@ class ViewClientsController extends ViewBaseController
 	}
 	public function invoicelist(\think\Request $request)
 	{
-		$param = $request->param();
-		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sort = $param["sort"] ?? "DESC";
-		$id = isset($param["id"]) ? intval($param["id"]) : 0;
-		$action = isset($param["action"]) ? $param["action"] : "";
-		$Voucher = controller("Voucher");
-		$request->page = $page;
-		$request->limit = $limit;
-		$request->orderby = $orderby;
-		$request->sort = $sort;
-		if ($request->isPost()) {
-			$result = $Voucher->postIssueVoucher();
-			if ($result["status"] == 200) {
-				$data["SuccessMsg"] = $result["msg"];
-				header("location:{$this->ViewModel->domain}/invoicelist");
-				exit;
-			} else {
-				$data["ErrorMsg"] = $result["msg"];
-			}
-		}
-		if (!empty($id) && $action == "check") {
-			$getCurrency = $Voucher->getCurrency();
-			$getVoucherDetail = $Voucher->getVoucherDetail();
-			$data["Currency"] = $getCurrency["data"]["currency"] ?? [];
-			$dataVoucherdetail = $getVoucherDetail["data"] ?? [];
-			$data["Invoicedetail"] = $dataVoucherdetail;
-			$data["Title"] = get_title_lang("title_invoicelist_check");
-		} else {
-			if ($action == "invoiceapply") {
-				$getVoucherRequest = $Voucher->getVoucherRequest();
-				$getIssueVoucher = $Voucher->getIssueVoucher();
-				$getCurrency = $Voucher->getCurrency();
-				$data["Currency"] = $getCurrency["data"]["currency"] ?? [];
-				$dataVoucherrequest = $getVoucherRequest["data"]["invoices"];
-				$data["Issuevoucher"] = $getIssueVoucher["data"] ?? [];
-				$data["Invoiceapply"] = $dataVoucherrequest;
-				$data["Title"] = get_title_lang("title_invoicelist_invoiceapply");
-				$data["Total"] = $getVoucherRequest["data"]["total"];
-				$data["Pages"] = $this->ajaxPages($dataVoucherrequest, $limit, $page, $getVoucherRequest["data"]["total"]);
-				$data["Limit"] = $limit;
-			} else {
-				if (!in_array($orderby, ["id", "create_time", "title", "amount", "status", "name"])) {
-					$orderby = "id";
-				}
-				$Voucher->request->order = $orderby;
-				$getCurrency = $Voucher->getCurrency();
-				$getVoucherList = $Voucher->getVoucherList();
-				$data["Currency"] = $getCurrency["data"]["currency"] ?? [];
-				$dataInvoice = $getVoucherList["data"]["voucher"];
-				$data["Invoicelist"] = $dataInvoice;
-				$data["Title"] = get_title_lang("title_invoicelist_else");
-				$data["Total"] = $getVoucherList["data"]["total"];
-				$data["Pages"] = $this->ajaxPages($dataInvoice, $limit, $page, $getVoucherList["data"]["total"]);
-				$data["Limit"] = $limit;
-			}
-		}
-		return $this->view("invoicelist", $data);
+		return $this->documentPages()->invoicelist($request);
 	}
 	public function invoicecompany(\think\Request $request)
 	{
-		$param = $request->param();
-		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sort = $param["sort"] ?? "DESC";
-		$id = isset($param["id"]) ? intval($param["id"]) : 0;
-		$action = isset($param["action"]) ? $param["action"] : "";
-		$request->page = $page;
-		$request->limit = $limit;
-		$request->orderby = $orderby;
-		$request->sort = $sort;
-		$Voucher = controller("Voucher");
-		if ($request->isPost()) {
-			if (!empty($id) && $action == "del") {
-				$result = $Voucher->deleteVoucherInfo();
-			} else {
-				$result = $Voucher->postVoucherInfo();
-			}
-			if ($result["status"] == 200) {
-				$data["SuccessMsg"] = $result["msg"];
-				header("location:{$this->ViewModel->domain}/invoicecompany");
-				exit;
-			} else {
-				$data["ErrorMsg"] = $result["msg"];
-			}
-		}
-		if (!empty($id) && $action == "edit") {
-			$getVoucherInfo = $Voucher->getVoucherInfo();
-			$data["Invoicecompany"] = $getVoucherInfo["data"] ?? [];
-			$data["Title"] = get_title_lang("title_invoicecompany_edit");
-		} else {
-			if (!in_array($orderby, ["id", "title", "issue_type", "voucher_type", "tax_id"])) {
-				$orderby = "id";
-			}
-			$Voucher->request->order = $orderby;
-			$getVoucherInfoList = $Voucher->getVoucherInfoList();
-			$dataVoucherinfolist = $getVoucherInfoList["data"]["voucher_type"];
-			$data["Invoicecompany"] = $dataVoucherinfolist;
-			$data["Title"] = get_title_lang("title_invoicecompany");
-			$data["Total"] = $getVoucherInfoList["data"]["total"];
-			$data["Pages"] = $this->ajaxPages($dataVoucherinfolist, $limit, $page, $getVoucherInfoList["data"]["total"]);
-			$data["Limit"] = $limit;
-		}
-		return $this->view("invoicecompany", $data);
+		return $this->documentPages()->invoicecompany($request);
 	}
 	public function invoiceaddress(\think\Request $request)
 	{
-		$param = $request->param();
-		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sort = $param["sort"] ?? "DESC";
-		$id = isset($param["id"]) ? intval($param["id"]) : 0;
-		$action = isset($param["action"]) ? $param["action"] : "";
-		$request->page = $page;
-		$request->limit = $limit;
-		$request->orderby = $orderby;
-		$request->sort = $sort;
-		$Voucher = controller("Voucher");
-		if ($request->isPost()) {
-			if (!empty($id) && $action == "del") {
-				$result = $Voucher->deleteVoucherPost();
-			} else {
-				$result = $Voucher->postVoucherPost();
-			}
-			if ($result["status"] == 200) {
-				$data["SuccessMsg"] = $result["msg"];
-				header("location:{$this->ViewModel->domain}/invoiceaddress");
-				exit;
-			} else {
-				$data["ErrorMsg"] = $result["msg"];
-			}
-		}
-		if (!empty($id) && $action == "edit") {
-			$getVoucherPost = $Voucher->getVoucherPost();
-			$getAreaList = $Voucher->getAreaList();
-			$data["Areas"] = $getAreaList["data"]["areas"];
-			$data["Invoiceaddress"] = $getVoucherPost["data"]["voucher_post"];
-			$data["Title"] = get_title_lang("title_invoiceaddress_edit");
-		} else {
-			if (!in_array($orderby, ["id", "phone"])) {
-				$orderby = "id";
-			}
-			$Voucher->request->order = $orderby;
-			$getVoucherPostList = $Voucher->getVoucherPostList();
-			$getAreaList = $Voucher->getAreaList();
-			$dataVoucherpostlist = $getVoucherPostList["data"]["voucher_post"];
-			$data["Areas"] = $getAreaList["data"]["areas"];
-			$data["Invoiceaddress"] = $dataVoucherpostlist;
-			$data["Title"] = get_title_lang("title_invoiceaddress");
-			$data["Total"] = $getVoucherPostList["data"]["total"];
-			$data["Pages"] = $this->ajaxPages($dataVoucherpostlist, $limit, $page, $getVoucherPostList["data"]["total"]);
-			$data["Limit"] = $limit;
-		}
-		return $this->view("invoiceaddress", $data);
+		return $this->documentPages()->invoiceaddress($request);
 	}
-
-
-
-
 	public function credit(\think\Request $request)
 	{
-		$param = $request->param();
-		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sorting = $param["sorting"] ?? "DESC";
-		$action = isset($param["action"]) ? $param["action"] : "";
-		$request->page = $page;
-		$request->limit = $limit;
-		$request->orderby = $orderby;
-		$request->sort = $sorting;
-		$CreditLimt = controller("CreditLimit");
-		$index = $CreditLimt->index();
-		$userInvoice = $CreditLimt->userInvoice();
-		$data["Credit"] = $index["user"];
-		$data["Invoices"] = $userInvoice["invoices"];
-		$data["InvoiceStatus"] = $userInvoice["invoice_status"];
-		$data["Title"] = get_title_lang("title_credit");
-		$data["Total"] = $userInvoice["count"];
-		$data["Pages"] = $this->ajaxPages($userInvoice["invoices"], $limit, $page, $userInvoice["count"]);
-		$data["Limit"] = $limit;
-		return $this->view("credit", $data);
+		return $this->documentPages()->credit($request);
 	}
 	public function creditdetail(\think\Request $request)
 	{
-		$param = $request->param();
-		$action = isset($param["action"]) ? $param["action"] : "";
-		$CreditLimt = controller("CreditLimit");
-		if ($action == "used") {
-			$index = $CreditLimt->creditLimitUsed();
-			$data["CreditUsedDetail"] = $index["data"] ?? [];
-			$data["Title"] = get_title_lang("title_creditdetail_used");
-		} else {
-			$index = $CreditLimt->creditLimitInvoice(false);
-			$data["CreditDetail"] = $index["data"] ?? [];
-			$prefix = $index["data"]["currency"]["prefix"] ?? "";
-			$suffix = $index["data"]["currency"]["suffix"] ?? "";
-			$invoiceid = $request->id;
-			$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("uid", $request->uid)->find();
-			if (!$invoice) {
-				return redirect("/credit");
-			}
-			$status = $invoice["status"];
-			if ($status == "Paid") {
-				$data["Pay"]["PayStatus"] = "Paid";
-			} else {
-				$Pay = controller("Pay");
-				$uid = $request->uid;
-				$request->invoiceid = $invoiceid;
-				$request->flag = true;
-				if ($invoice["type"] == "recharge") {
-					$data["Action"] = "recharge";
-					$request->flag = false;
-					$pay_data = $Pay->startPay($request);
-					if ($pay_data["status"] == 200) {
-						$data["Pay"] = $pay_data["data"] ?? [];
-					} else {
-						$data["ErrorMsg"] = $pay_data["msg"];
-					}
-				} else {
-					$data["Action"] = "billing";
-					$client = \App\Support\ThinkDbBridge::name("clients")->field("credit,currency")->where("id", $uid)->find();
-					$credit = $client["credit"];
-					$subtotal = $invoice["subtotal"];
-					if ($credit <= 0) {
-						$request->flag = false;
-						$pay_data = $Pay->startPay($request);
-						if ($pay_data["status"] == 200) {
-							$data["Pay"] = $pay_data["data"] ?? [];
-						} else {
-							$data["ErrorMsg"] = $pay_data["msg"];
-						}
-					} else {
-						$subtotal = $invoice["subtotal"];
-						$credit_page = $Pay->useCreditPage();
-						if (($credit_page["status"] ?? 400) != 200 || !is_array($credit_page["data"] ?? null)) {
-							$data["ErrorMsg"] = $credit_page["msg"] ?? lang("ERROR MESSAGE");
-							$data["Pay"]["total"] = $subtotal;
-							$data["Pay"]["invoiceid"] = $invoiceid;
-							$data["Title"] = get_title_lang("title_creditdetail");
-							return $this->view("creditdetail", $data);
-						}
-						$credit_data = $credit_page["data"] ?? [];
-						$data["Pay"]["gateway_list"] = $credit_data["gateway_list"];
-						$data["Pay"]["payment"] = $credit_data["payment"];
-						$data["Pay"]["total"] = $credit_data["total"];
-						$data["Pay"]["total_desc"] = $credit_data["currency"]["prefix"] . $credit_data["total"] . $credit_data["currency"]["suffix"];
-						$data["Pay"]["credit"] = $credit_data["credit"];
-						$data["Pay"]["invoiceid"] = $credit_data["invoiceid"];
-						$data["Pay"]["deduction"] = $credit_data["deduction"];
-						$pay_data = $Pay->startPay($request);
-						if ($pay_data["status"] == 200) {
-							$data["Pay"] = $pay_data["data"] ?? [];
-							$data["Pay"]["pay"] = true;
-							$data["Pay"]["deduction"] = $credit;
-							$data["Pay"]["use_credit"] = 1;
-							if ($subtotal <= $credit) {
-								$data["Pay"]["deduction"] = $subtotal;
-								$data["Pay"]["credit_enough"] = 1;
-								$data["Pay"]["total"] = $subtotal;
-								$data["Pay"]["total_desc"] = $prefix . $subtotal . $suffix;
-							} else {
-								$data["Pay"]["deduction"] = $credit;
-								$data["Pay"]["credit_enough"] = 0;
-								$data["Pay"]["total"] = $subtotal;
-								$data["Pay"]["total_desc"] = $prefix . bcsub($subtotal, $credit, 2) . $suffix;
-							}
-						} else {
-							$data["ErrorMsg"] = $pay_data["msg"];
-						}
-					}
-				}
-			}
-			$data["Title"] = get_title_lang("title_creditdetail");
-		}
-		return $this->view("creditdetail", $data);
+		return $this->documentPages()->creditdetail($request);
 	}
 	public function service(\think\Request $request)
 	{
-		$param = $request->param();
-		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sort = $param["sort"] ?? "DESC";
-		$request->page = $page;
-		$request->limit = $limit;
-		$request->order = $orderby;
-		$request->sort = $sort;
-		$request->search = $param["keywords"] ?? "";
-		$nav_list = (new \app\common\logic\Menu())->getOneNavs("client", null);
-		$nav_info = $nav_list[$param["groupid"] ?? ""] ?? [];
-		if (!getEdition()) {
-			$nav_info["orderFuc"] = 0;
-		}
-		$theme = ThemeSelection::current("clientarea");
-		$pageTemplate = $nav_info["templatePage"] ?? "";
-		if (ThemeSelection::clientareaTemplateTheme($theme, $pageTemplate) === null) {
-			$nav_info["templatePage"] = "service";
-		}
-		$request->navRelid = array_values(array_filter(array_map("trim", explode(",", (string) ($nav_info["relid"] ?? ""))), static fn ($id) => $id !== "")); // explode(',', '') is [''], truthy; a list filtering on "p.id in ('')" stayed empty.
-		$Host = controller("Host");
-		$domain_status_empty = 0;
-		if (!$request->param("domain_status")) {
-			$domain_status_empty = 1;
-			$request->domain_status = ["Pending", "Active", "Suspended"];
-		}
-		if ($nav_info["templatePage"] == "service_ssl") {
-			if ($domain_status_empty) {
-				$request->domain_status = ["Pending", "Active", "Verifiy_Active", "Overdue_Active", "Issue_Active", "Cancelled", "Deleted"];
-			}
-		}
-		$request->templatePage = $nav_info["templatePage"];
-		$getList = $Host->getList($request);
-		foreach (($getList["data"]["list"] ?? []) as $k => $v) {
-			if (!empty($v["assignedips"])) {
-				$dedicatedip = [];
-				$dedicatedip[] = $v["dedicatedip"];
-				$assignedips = array_merge($dedicatedip, $v["assignedips"]);
-				$getList["data"]["list"][$k]["assignedips"] = array_unique($assignedips);
-			}
-		}
-		$data["isSslPage"] = 0;
-		if ($nav_info["templatePage"] == "service_ssl") {
-			$getList["data"]["domainstatus"] = config("public.sslDomainStatus");
-			unset($getList["data"]["domainstatus"]["Overdue_Active"]);
-			unset($getList["data"]["domainstatus"]["Deleted"]);
-			$data["isSslPage"] = 1;
-			$data["certifi_log"] = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $this->request->uid)->where("type", 1)->find();
-			if ($data["certifi_log"]) {
-				$data["certifi_log"]["lastname"] = mb_substr($data["certifi_log"]["certifi_name"], 0, 1);
-				$data["certifi_log"]["firstname"] = mb_substr($data["certifi_log"]["certifi_name"], 1);
-				$data["certifi_log"]["orgName"] = $data["certifi_log"]["company_name"] ?: "";
-				$data["certifi_log"]["creditCode"] = $data["certifi_log"]["company_organ_code"] ?: "";
-			}
-			$data["iso_arr"] = \App\Support\ThinkDbBridge::name("sms_country")->field("iso,name_zh")->select()->toArray();
-		}
-		$data["Currency"] = $getList["data"]["page"] ?? [];
-		$data["Service"] = $getList["data"] ?? [];
-		$data["Title"] = (new \app\common\logic\Menu())->getOneNavs("client", ($param["groupid"] ?? 0) ?: 0, "name") ?: get_title_lang("title_other_server");
-		$data["Total"] = $getList["data"]["sum"] ?? 0;
-		$data["Pages"] = $this->ajaxPages($getList["data"]["list"] ?? [], $limit, $page, $getList["data"]["sum"] ?? 0);
-		$data["Limit"] = $limit;
-		$data["nav_info"] = $nav_info;
-		return $this->view($nav_info["templatePage"], $data);
+		return $this->hostPages()->service($request);
 	}
 	public function servicedetail(\think\Request $request)
 	{
-		$param = $request->param();
-		$hostId = ClientHostDetails::positiveId($param["id"] ?? null);
-		$uid = (int) $request->uid;
-		if (!ClientHostDetails::canView(request()) || !ClientHostDetails::stillOwned($hostId, $uid)) {
-			return redirect("/service");
-		}
-		$request->host_id = $hostId;
-		$request->hostid = $hostId;
-		$request->tplcloud = true;
-		$action = $param["action"] ?? "";
-		$isNat = $action === "nat" && $request->isGet();
-		if ($isNat) {
-			$request->nat = true;
-		}
-		$Host = controller("Host");
-		$getHeader = $Host->getHeader($request);
-		if ($getHeader instanceof \Illuminate\Http\JsonResponse) {
-			$getHeader = $getHeader->getData(true);
-		}
-		if (($getHeader["status"] ?? 0) != 200) {
-			return redirect("/service");
-		}
-		$data = ["ForceContract" => []];
-		$Upgrade = controller("Upgrade");
-		$RecordLog = controller("RecordLog");
-		$regdate = $getHeader["data"]["host_data"]["regdate"];
-		$tpl = (new \app\common\logic\Contract())->getHostContract($hostId);
-		if (!empty($tpl) && configuration("contract_open") == 1) {
-			$has_contract = \App\Support\ThinkDbBridge::name("contract_pdf")->where("host_id", $hostId)->where("contract_id", $tpl["id"])->order("id", "desc")->find();
-			if (!empty($has_contract)) {
-				$data["ForceContract"]["has_contract"] = true;
-			}
-			$data["ForceContract"]["force"] = $tpl["force"];
-			$data["ForceContract"]["base"] = $tpl["base"] ?? null;
-			$data["ForceContract"]["suspended_type"] = $tpl["suspended_type"] ?? null;
-			$data["ForceContract"]["suspended"] = $tpl["suspended"] ?? null;
-			if ($regdate + intval($tpl["suspended"] ?? 0) * 24 * 3600 <= time()) {
-				$data["ForceContract"]["regdated"] = true;
-			} else {
-				$data["ForceContract"]["regdated"] = false;
-			}
-		}
-		if ($isNat) {
-			$data["Detail"] = $getHeader["data"] ?? [];
-			return $this->view("servicedetail/nat", $data, ["autoinclude" => false]);
-		}
-		if ($request->isPost()) {
-			if ($action == "cancel") {
-				$result = $Host->postCancel($request);
-			} elseif ($action == "delete_cancel") {
-				$result = $Host->deleteCancel();
-			} elseif ($action == "upgrade") {
-				$Upgrade->request->hid = $request->id;
-				$result = $Upgrade->upgradeProductPost();
-				if ($result["status"] == 200) {
-					$getUpgradeProductPage = $Upgrade->getUpgradeProductPage();
-					$data["Upgrade"] = $getUpgradeProductPage["data"] ?? [];
-				}
-				if ($result["status"] == 200) {
-					$data["SuccessMsg"] = $result["msg"];
-				} else {
-					$data["ErrorMsg"] = $result["msg"];
-				}
-				$data["Action"] = $action;
-				echo $this->view("includes/upgrade", $data, ["autoinclude" => false]);
-				exit;
-			} elseif ($action == "upgrade_use_promo_code") {
-				$Upgrade->request->hid = $request->id;
-				$result = $Upgrade->addPromoToProduct();
-				if ($result["status"] == 200) {
-					$getUpgradeProductPage = $Upgrade->getUpgradeProductPage();
-					$data["Upgrade"] = $getUpgradeProductPage["data"] ?? [];
-				}
-				if ($result["status"] == 200) {
-					$data["SuccessMsg"] = $result["msg"];
-				} else {
-					$data["ErrorMsg"] = $result["msg"];
-				}
-				$data["Action"] = $action;
-				echo $this->view("includes/upgrade", $data, ["autoinclude" => false]);
-				exit;
-			} elseif ($action == "upgrade_remove_promo_code") {
-				$Upgrade->request->hid = $request->id;
-				$result = $Upgrade->RemovePromoFromProduct();
-				if ($result["status"] == 200) {
-					$getUpgradeProductPage = $Upgrade->getUpgradeProductPage();
-					$data["Upgrade"] = $getUpgradeProductPage["data"] ?? [];
-				}
-				if ($result["status"] == 200) {
-					$data["SuccessMsg"] = $result["msg"];
-				} else {
-					$data["ErrorMsg"] = $result["msg"];
-				}
-				$data["Action"] = $action;
-				echo $this->view("includes/upgrade", $data, ["autoinclude" => false]);
-				exit;
-			} elseif ($action == "renew") {
-				$Host = controller("Host");
-				$result = $Host->postRenew($request);
-				if ($result["status"] == 200) {
-					$invoiceid = $result["data"]["invoiceid"];
-					if (!empty($invoiceid)) {
-						$payment = $result["data"]["payment"];
-						header("location:{$this->ViewModel->domain}/viewbilling?id={$invoiceid}&payment={$payment}");
-						exit;
-					}
-				} else {
-					$data["ErrorMsg"] = $result["msg"];
-				}
-				$data["Action"] = $action;
-			} elseif ($action == "upgrade_config") {
-				$Upgrade->request->hid = $request->id;
-				$result = $Upgrade->upgradeConfigPost();
-				if ($result["status"] == 200) {
-					$getUpgradeProductPage = $Upgrade->getUpgradeConfigPage();
-					$data["UpgradeConfig"] = $getUpgradeProductPage["data"] ?? [];
-				}
-				if ($result["status"] == 200) {
-					$data["SuccessMsg"] = $result["msg"];
-				} else {
-					$data["ErrorMsg"] = $result["msg"];
-				}
-				$data["Action"] = $action;
-				echo $this->view("includes/upgradeoption", $data, ["autoinclude" => false]);
-				exit;
-			} elseif ($action == "upgrade_config_use_promo_code") {
-				$Upgrade->request->hid = $request->id;
-				$result = $Upgrade->addPromoCodeToConfig();
-				if ($result["status"] == 200) {
-					$getUpgradeProductPage = $Upgrade->getUpgradeConfigPage();
-					$data["UpgradeConfig"] = $getUpgradeProductPage["data"] ?? [];
-				}
-				if ($result["status"] == 200) {
-					$data["SuccessMsg"] = $result["msg"];
-				} else {
-					$data["ErrorMsg"] = $result["msg"];
-				}
-				$data["Action"] = $action;
-				echo $this->view("includes/upgradeoption", $data, ["autoinclude" => false]);
-				exit;
-			} elseif ($action == "upgrade_config_remove_promo_code") {
-				$Upgrade->request->hid = $request->id;
-				$result = $Upgrade->removePromoCodeFromConfig();
-				if ($result["status"] == 200) {
-					$getUpgradeProductPage = $Upgrade->getUpgradeConfigPage();
-					$data["UpgradeConfig"] = $getUpgradeProductPage["data"] ?? [];
-				}
-				if ($result["status"] == 200) {
-					$data["SuccessMsg"] = $result["msg"];
-				} else {
-					$data["ErrorMsg"] = $result["msg"];
-				}
-				$data["Action"] = $action;
-				echo $this->view("includes/upgradeoption", $data, ["autoinclude" => false]);
-				exit;
-			}
-			if ($result["status"] == 200) {
-				$data["SuccessMsg"] = $result["msg"];
-			} else {
-				$data["ErrorMsg"] = $result["msg"];
-			}
-		}
-		$getHeader["data"]["host_data"]["format_nextduedate"] = format_nextduedate($getHeader["data"]["host_data"]["nextduedate"]);
-		$tpls = ["hostingaccount" => "hosting", "server" => "dedicated", "cloud" => "cloud", "dcimcloud" => "zjmfcloud", "dcim" => "zjmfdcim", "software" => "software", "cdn" => "cdn", "other" => "general"];
-		if (!empty($action) && $request->isGet()) {
-			$product_tpl = $tpls[$getHeader["data"]["host_data"]["type"]];
-			$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-			$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-			if ($action == "log_page") {
-				$orderby = strval($param["orderby"] ?? "") ?: "id";
-				$sort = $param["sort"] ?? "DESC";
-				$getUserLogDcs = $RecordLog->getUserLogDcs($request);
-				$data["RecordLog"] = $this->recordLogViewRows($getUserLogDcs["data"]["log_list"]);
-				$data["Total"] = $getUserLogDcs["data"]["count"];
-				$data["Pages"] = $this->ajaxPages($getUserLogDcs["data"]["log_list"], $limit, $page, $getUserLogDcs["data"]["count"]);
-				$data["Limit"] = $limit;
-				echo $this->view("servicedetail/servicedetail-log", $data, ["autoinclude" => false]);
-				exit;
-			} elseif ($action == "billing_page") {
-				$orderby = strval($param["orderby"] ?? "") ?: "id";
-				$sort = $param["sort"] ?? "DESC";
-				$getHostRecharge = $Host->getHostRecharge();
-				if (($getHostRecharge["status"] ?? 0) != 200) {
-					return redirect("/service");
-				}
-				$data["HostRecharge"] = $getHostRecharge["data"]["invoices"];
-				$data["Currency"] = $getHostRecharge["data"]["currency"];
-				$data["Total"] = $getHostRecharge["data"]["count"];
-				$data["Pages"] = $this->ajaxPages($getHostRecharge["data"]["invoices"], $limit, $page, $getHostRecharge["data"]["count"]);
-				$data["Limit"] = $limit;
-				return $this->view("servicedetail/servicedetail-billing", $data, ["autoinclude" => false]);
-			} elseif ($action == "upgrade_page") {
-				$Host->request->hid = $request->id;
-				$upgradeProduct = $Upgrade->upgradeProduct();
-				$data["UpgradeProduct"] = $upgradeProduct["data"] ?? [];
-				$data["Action"] = $action;
-				echo $this->view("includes/upgrade", $data, ["autoinclude" => false]);
-				exit;
-			} elseif ($action == "upgrade_configoption_page") {
-				$Host->request->hid = $request->id;
-				$upgradeConfig = $Upgrade->index();
-				$data["UpgradeConfig"] = $upgradeConfig["data"] ?? [];
-				$data["Action"] = $action;
-				echo $this->view("includes/upgradeoption", $data, ["autoinclude" => false]);
-				exit;
-			} elseif ($action == "renew") {
-				$getRenewPage = $Host->getRenewPageView($request);
-				$data["Renew"] = $getRenewPage["data"] ?? [];
-				echo $this->view("includes/renew", $data, ["autoinclude" => false]);
-				exit;
-			} elseif ($action == "flowpacket") {
-				$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-				$limit = 10;
-				$flowpacket = HostHeaderUpstream::arraySection($getHeader["data"]["dcim"]["flowpacket"] ?? null);
-				$data["Flowpacket"] = array_slice($flowpacket, ($page - 1) * $limit, $limit);
-				$data["Total"] = count($flowpacket);
-				$data["Pages"] = $this->ajaxPages($data["Flowpacket"], $limit, $page, $data["Total"]);
-				$data["Limit"] = $limit;
-				return $this->view("includes/orderflow", $data, ["autoinclude" => false]);
-			}
-		}
-		$getCancel = $Host->getCancel($request);
-		$Host->request->hostid = $request->id;
-		$getRenewPage = $Host->getRenewPage($request);
-		if ($getHeader["data"]["second"]["second_verify"] == 1) {
-			$User = controller("User");
-			$getSecondVerifyPage = $User->getSecondVerifyPage();
-			$data["SecondVerify"] = $getSecondVerifyPage["data"] ?? [];
-		}
-		$getHeader["data"]["host_data"]["remark"] = htmlspecialchars($getHeader["data"]["host_data"]["remark"]);
-		$cancelType = $getHeader["data"]["host_cancel"]["type"] ?? "";
-		if ($cancelType == "Immediate") {
-			$cron_day_start_time = configuration("cron_day_start_time");
-			$getHeader["data"]["host_data"]["deletedate"] = strtotime(date("Y-m-d 00:00:00")) + $cron_day_start_time * 3600;
-		} elseif ($cancelType == "Endofbilling") {
-			if (configuration("cron_host_terminate") == 1) {
-				if (configuration("cron_host_terminate_high") == 1) {
-					$cron_host_terminate_time = configuration("cron_host_terminate_time_" . $getHeader["data"]["host_data"]["type"]);
-				} else {
-					$cron_host_terminate_time = configuration("cron_host_terminate_time");
-				}
-				$getHeader["data"]["host_data"]["deletedate"] = $getHeader["data"]["host_data"]["nextduedate"] + $cron_host_terminate_time * 24 * 3600;
-			}
-		}
-		if (!empty($getHeader["data"]["host_data"]["assignedips"])) {
-			$dedicatedip = [];
-			$dedicatedip[] = $getHeader["data"]["host_data"]["dedicatedip"];
-			$assignedips = array_merge($dedicatedip, $getHeader["data"]["host_data"]["assignedips"]);
-			$getHeader["data"]["host_data"]["assignedips"] = array_unique($assignedips);
-			if (count($getHeader["data"]["host_data"]["assignedips"]) == 1 && $getHeader["data"]["host_data"]["assignedips"][0] == $dedicatedip[0]) {
-				$getHeader["data"]["host_data"]["assignedips"] = [];
-			}
-			$getHeader["data"]["host_data"]["ip_num"] = count($getHeader["data"]["host_data"]["assignedips"]);
-		}
-		$data["Detail"] = $getHeader["data"] ?? [];
-		$data["Cancel"] = $getCancel["data"] ?? [];
-		$data["Renew"] = $getRenewPage["data"] ?? [];
-		$data["Title"] = get_title_lang("title_servicedetail");
-		return $this->view("servicedetail", $data);
+		return $this->hostPages()->servicedetail($request);
 	}
 	public function mulitrenew(\think\Request $request)
 	{
-		$Host = controller("Host");
-		$mulitrenew_data = $Host->postBatchRenewPage($request);
-		$data["MultiRenew"] = $mulitrenew_data["data"] ?? [];
-		$param = $request->param();
-		$action = $param["action"] ?? "";
-		if ($action == "batchrenew") {
-			$batch_renew = $Host->postBatchRenew();
-			if ($batch_renew["status"] == 1001 || $batch_renew["status"] == 200) {
-				$invoiceid = $batch_renew["data"]["invoice_id"];
-				$payment = $batch_renew["data"]["payment"];
-				$data["SuccessMsg"] = $batch_renew["msg"];
-				header("location:{$this->ViewModel->domain}/viewbilling?id={$invoiceid}&payment={$payment}");
-				exit;
-			} else {
-				$data["ErrorMsg"] = $batch_renew["msg"];
-			}
-		}
-		$data["Title"] = get_title_lang("title_mulitrenew");
-		return $this->view("mulitrenew", $data);
+		return $this->hostPages()->mulitrenew($request);
 	}
 	public function pay(\think\Request $request)
 	{
-		$action = $request->param("action");
-		$pay = controller("Pay");
-		if ($action === "recharge") {
-			$result = $pay->recharge();
-			if ($result["status"] == 200) {
-				$request->invoiceid = $result["data"]["invoice_id"];
-				$request->flag = false;
-				$payment = $pay->startPay($request);
-				if ($payment["status"] == 200) {
-					return $this->renderPaymentFragment(["Action" => "recharge", "SuccessMsg" => $result["msg"], "Pay" => $payment["data"]]);
-				}
-				$result = $payment;
-			}
-			return $request->param("beforeCheck") ? jsons($result) : $this->renderPaymentFragment(["ErrorMsg" => $result["msg"]]);
-		}
-
-		if ($action !== "billing" || !$pay->canUseTemplateInvoice($request)) {
-			return $this->renderPaymentFragment(["ErrorMsg" => "账单未找到或不可支付"]);
-		}
-
-		$uid = (int) $request->uid;
-		$invoice = $pay->templateInvoice($uid, $request->param("invoiceid"));
-		if (!$invoice) {
-			return $this->renderPaymentFragment(["ErrorMsg" => "账单ID不存在!"]);
-		}
-
-		$invoiceId = (int) $invoice["id"];
-		$request->invoiceid = $invoiceId;
-		$request->id = $invoiceId;
-		$billing = controller("UserInvoice")->getInvoicesDetail();
-		if (($billing["status"] ?? 0) != 200) {
-			return $this->renderPaymentFragment(["ErrorMsg" => $billing["msg"] ?? "账单不存在"]);
-		}
-		$data = ["ViewBilling" => $billing["data"], "ReturnUrl" => $invoice["url"] ?: ""];
-		if ($invoice["status"] === "Paid") {
-			$data["Pay"] = ["PayStatus" => "Paid", "invoiceid" => $invoiceId];
-			return $this->renderPaymentFragment($data);
-		}
-		if (!$pay->isTemplateInvoicePayable($invoice)) {
-			$data["ErrorMsg"] = "账单未找到或不可支付";
-			return $this->renderPaymentFragment($data);
-		}
-
-		$choices = $pay->creditPageData($invoice, $uid);
-		$currency = $choices["currency"];
-		$recharge = $invoice["type"] === "recharge";
-		$data["Action"] = $recharge ? "recharge" : "billing";
-		$requestedLimit = $request->param("use_credit_limit");
-		$confirmed = in_array($request->param("pay"), [true, 1, "1", "true"], true);
-		$canUseLimit = false;
-		if (!in_array($invoice["type"], ["credit_limit", "recharge"], true)) {
-			$data["paymt"] = $pay->creditLimitPageData($invoice, $uid);
-			$canUseLimit = $invoice["use_credit_limit"] == 1 && $data["paymt"]["is_open_credit_limit"]
-				&& $invoice["subtotal"] <= $data["paymt"]["credit_limit_balance"];
-		}
-		if ($canUseLimit && ($requestedLimit === null || $requestedLimit == 1)) {
-			$data["Pay"] = [
-				"use_credit_limit" => 1, "invoiceid" => $invoiceId,
-				"credit_limit_balance" => $data["paymt"]["credit_limit_balance"],
-				"total" => $invoice["subtotal"],
-				"total_desc" => ($currency["prefix"] ?? "") . $invoice["subtotal"] . ($currency["suffix"] ?? ""),
-				"deduction" => $invoice["subtotal"],
-			];
-			if ($confirmed && $requestedLimit == 1) {
-				$this->applyTemplatePaymentResult($data, $pay->applyCreditLimit($request, true));
-			}
-			return $this->renderPaymentFragment($data);
-		}
-		if ($confirmed && $requestedLimit == 1) {
-			$data["ErrorMsg"] = "当前账单不可使用信用额支付";
-			return $this->renderPaymentFragment($data);
-		}
-
-		$requestedBalance = $request->param("use_credit");
-		$useBalance = !$recharge && $choices["credit"] > 0 && ($requestedBalance === null || $requestedBalance == 1);
-		$amounts = $pay->templatePaymentAmounts($invoice, (string) $choices["credit"], $useBalance);
-		$creditEnough = $useBalance && bccomp($amounts["cash"], "0.00", 2) === 0;
-		$displayTotal = $creditEnough ? $invoice["subtotal"] : $amounts["cash"];
-		$gatewayNames = array_column($choices["gateway_list"], "name");
-		$requestedGateway = $request->param("payment");
-		$displayGateway = in_array($requestedGateway, $gatewayNames, true) ? $requestedGateway : $choices["payment"];
-		$gatewaySelected = !$creditEnough && !$recharge && in_array($requestedBalance, [0, 1, "0", "1"], true)
-			&& in_array($requestedGateway, $gatewayNames, true);
-		$data["Pay"] = [
-			"gateway_list" => $choices["gateway_list"],
-			"payment" => $displayGateway,
-			"invoiceid" => $invoiceId,
-			"total" => $displayTotal,
-			"total_desc" => ($currency["prefix"] ?? "") . $displayTotal . ($currency["suffix"] ?? ""),
-			"credit" => $choices["credit"],
-			"deduction" => $amounts["deduction"],
-			"use_credit" => (int) $useBalance,
-			"credit_enough" => (int) $creditEnough,
-			"pay" => true,
-		];
-		if (!$creditEnough && !$recharge) {
-			$data["Pay"]["pay_html"] = ["type" => "html", "data" => ""];
-		}
-		if ($confirmed || $gatewaySelected) {
-			$request->payment = $displayGateway;
-			$this->applyTemplatePaymentResult($data, $pay->confirmTemplatePayment($request, $invoiceId, $useBalance));
-			if ($request->invoiceid !== $invoiceId) {
-				$request->id = $request->invoiceid;
-				$currentBilling = controller("UserInvoice")->getInvoicesDetail();
-				if (($currentBilling["status"] ?? 0) == 200) {
-					$data["ViewBilling"] = $currentBilling["data"] ?? [];
-				}
-			}
-		}
-		return $this->renderPaymentFragment($data);
+		return $this->billingPages()->pay($request);
 	}
-
-	private function applyTemplatePaymentResult(array &$data, array $result): void
-	{
-		if ($result["status"] == 1001) {
-			$data["Pay"]["PayStatus"] = "Paid";
-		} elseif ($result["status"] == 200) {
-			$data["Pay"] = array_replace($data["Pay"], $result["data"] ?? []);
-			$data["Pay"]["pay"] = false;
-		} else {
-			$data["ErrorMsg"] = $result["msg"] ?? "启动支付失败";
-		}
-	}
-
 	private function recordLogViewRows(array $rows): array
 	{
 		return array_map(static function (array $row): array {
 			$row["description"] = new HtmlString(ThemeOutput::html($row["description"] ?? ""));
 			return $row;
 		}, $rows);
-	}
-
-	private function renderPaymentFragment(array $data)
-	{
-		return response($this->view("includes/pay", $data, ["autoinclude" => false]));
 	}
 	public function verify()
 	{
@@ -1965,61 +545,55 @@ class ViewClientsController extends ViewBaseController
 	}
 	public function contractHost(\think\Request $request)
 	{
-		if (!configuration("contract_open")) {
-			return redirect("/clientarea");
-		}
-		$param = $request->param();
-		$page = !empty($param["page"]) ? intval($param["page"]) : 1;
-		$limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
-		$data = [];
-		$res = Controller("Contract")->host($request);
-		$contract_host = ($res["data"] ?? []) ?: [];
-		$ClientsModel = new \app\home\model\ClientsModel();
-		$client_data = $ClientsModel->getClientByField("id", $request->uid, "companyname,address1,phonenumber,email");
-		$ClientsModel->replaceClientName($request->uid, $client_data);
-		$data["data"]["client_data"] = $client_data;
-		$data["pageInfo"] = $contract_host;
-		$data["pageInfo"]["pages"] = $this->ajaxPages($contract_host["hosts"] ?? [], $limit, $page, $contract_host["count"] ?? 0);
-		$data["Title"] = get_title_lang("apply_contract");
-		return $this->view("/contracthost", $data);
+		return $this->documentPages()->contractHost($request);
 	}
 	public function contract(\think\Request $request)
 	{
-		if (!configuration("contract_open")) {
-			return redirect("/clientarea");
-		}
-		$contract = Controller("Contract");
-		$this->page_data_register($request);
-		$data = $contract->contractList();
-		$_data = $data["data"]["lists"];
-		$_count = $data["data"]["total"];
-		$page_data = $this->page_data_rendering($request, $_data, $_count);
-		$ClientsModel = new \app\home\model\ClientsModel();
-		$client_data = $ClientsModel->getClientByField("id", $request->uid, "companyname,address1,phonenumber,email,username");
-		$ClientsModel->replaceClientName($request->uid, $client_data);
-		$address_client_data = $contract->postPage();
-		$data["page_data"] = $page_data;
-		$data["Title"] = get_title_lang("manage_contract");
-		$data["data"]["client_data"] = $client_data;
-		$data["data"]["address_client_data"] = $address_client_data["data"] ?? [];
-		return $this->view("/contract", $data);
+		return $this->documentPages()->contract($request);
 	}
-	private function page_data_register(\think\Request $request): void
+
+
+	private function billingPages(): BillingPages
 	{
-		$param = $request->param();
-		$request->page = !empty($param["page"]) ? intval($param["page"]) : 1;
-		$request->limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
-		$request->order = !empty($param["order"]) ? trim($param["order"]) : "a.create_time";
-		$request->sort = !empty($param["sort"]) ? trim($param["sort"]) : "desc";
+		return new BillingPages(
+			$this->view(...),
+			$this->ajaxPages(...),
+			$this->ViewModel,
+			$this->controllerRequest(...),
+		);
 	}
-	private function page_data_rendering(\think\Request $request, $data, $count)
+	private function documentPages(): DocumentPages
 	{
-		$param = $request->param();
-		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
-		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
-		$page_data["Pages"] = $this->ajaxPages($data, $limit, $page, $count);
-		$page_data["Limit"] = $limit;
-		$page_data["Count"] = $count;
-		return $page_data;
+		return new DocumentPages(
+			$this->view(...),
+			$this->ajaxPages(...),
+			$this->ViewModel,
+			$this->controllerRequest(...),
+		);
+	}
+	private function hostPages(): HostPages
+	{
+		return new HostPages(
+			$this->view(...),
+			$this->ajaxPages(...),
+			$this->ViewModel,
+			$this->request,
+			$this->recordLogViewRows(...),
+			$this->controllerRequest(...),
+		);
+	}
+	private function supportPages(): SupportPages
+	{
+		return new SupportPages(
+			$this->view(...),
+			$this->ajaxPages(...),
+			$this->ViewModel,
+			$this->ticketUploadImage(...),
+			$this->redirect(...),
+		);
+	}
+	private function controllerRequest(object $controller)
+	{
+		return $controller->request;
 	}
 }

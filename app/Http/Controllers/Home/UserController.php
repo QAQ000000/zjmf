@@ -2,10 +2,15 @@
 
 namespace App\Http\Controllers\Home;
 
-use App\Services\Captcha\CaptchaManager;
-
-use App\Services\Logic\ClientPasswordChange;
-use App\Support\ClientRequestRecord;
+use App\Services\Clients\Home\ProfileLocations;
+use App\Services\Clients\Home\ProfileUpdates;
+use App\Services\Clients\Home\WeChatBinding;
+use App\Services\Clients\Home\PasswordChanges;
+use App\Services\Clients\Home\AccountActivity;
+use App\Services\Clients\Home\SecondaryVerification;
+use App\Services\Clients\Home\PhoneBinding;
+use App\Services\Clients\Home\EmailBinding;
+use App\Services\Clients\Home\LoginNotifications;
 
 /**
  * @title 前台用户
@@ -13,18 +18,6 @@ use App\Support\ClientRequestRecord;
  */
 class UserController extends CommonController
 {
-	private function secondVerify()
-	{
-		$action = request()->action();
-		if ($action == "modifypassword") {
-			$action = "modify_password";
-		} elseif ($action == "getapipwd") {
-			$action = "get_api_pwd";
-		} elseif ($action == "modifyapipwd") {
-			$action = "modify_api_pwd";
-		}
-		return secondVerifyResultHome($action);
-	}
 	/**
 	* @title 基本信息
 	* @description 接口说明
@@ -103,7 +96,6 @@ class UserController extends CommonController
 	{
 		return app(\App\Services\Clients\ClientProfile::class)->read($request ?? $this->request ?? new \think\Request());
 	}
-
 	/**
 	 * @title 二次验证切换开关
 	 * @description 接口说明:二次验证切换开关,单独处理二次验证
@@ -116,53 +108,7 @@ class UserController extends CommonController
 	 */
 	public function toggleSecondVerify()
 	{
-		$param = $this->request->param();
-		$second_verify = intval($param["second_verify"]);
-		if (!in_array($second_verify, [0, 1])) {
-			return jsons(["status" => 400, "msg" => "参数错误"]);
-		}
-		if (!configuration("second_verify_home")) {
-			return jsons(["status" => 400, "msg" => "未开启二次验证功能"]);
-		}
-		$uid = request()->uid;
-		$client = \App\Support\ThinkDbBridge::name("clients")->field("phonenumber,email,second_verify")->where("id", $uid)->find();
-		if (empty($client)) {
-			return jsons(["status" => 400, "msg" => "非法操作"]);
-		}
-		if ($client["second_verify"] == 0 && $second_verify == 0) {
-			return jsons(["status" => 400, "msg" => "不可重复操作"]);
-		}
-		if ($client["second_verify"] == 1 && $second_verify == 1) {
-			return jsons(["status" => 400, "msg" => "不可重复操作"]);
-		}
-		if (empty($client["phonenumber"]) && empty($client["email"]) && $second_verify == 1) {
-			return jsons(["status" => 400, "msg" => "未绑定手机或邮箱,无法开启二次验证"]);
-		}
-		if ($second_verify == 0 && in_array("closed", explode(",", configuration("second_verify_action_home")))) {
-			$code = $param["code"] ? trim($param["code"]) : "";
-			$type = $param["type"] ? trim($param["type"]) : "";
-			if (empty($code)) {
-				return jsons(["status" => 400, "msg" => "请输入验证码"]);
-			}
-			if (!in_array($type, explode(",", configuration("second_verify_action_home_type")))) {
-				return jsons(["status" => 400, "msg" => "发送方式错误"]);
-			}
-			$action = "closed";
-			$mobile = $client["phonenumber"];
-			$email = $client["email"];
-			if ($code != tp_cache($action . "_" . $mobile) && $code != tp_cache($action . "_" . $email)) {
-				return jsons(["status" => 400, "msg" => "验证码错误"]);
-			} else {
-				tp_cache($action . "_" . $mobile, null);
-				tp_cache($action . "_" . $email, null);
-			}
-		}
-		$up = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->update(["second_verify" => $second_verify, "update_time" => time()]);
-		if ($up) {
-			return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
-		} else {
-			return jsons(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
-		}
+		return (new SecondaryVerification($this->request))->toggleSecondVerify();
 	}
 	/**
 	 * @title 二次验证页面
@@ -173,25 +119,7 @@ class UserController extends CommonController
 	 */
 	public function getSecondVerifyPage()
 	{
-		$uid = request()->uid;
-		$type = explode(",", configuration("second_verify_action_home_type"));
-		$all_type = config("second_verify_action_home_type");
-		$client = ClientRequestRecord::read((int) $uid);
-		$allow_type = [];
-		foreach ($all_type as $v) {
-			foreach ($type as $vv) {
-				if ($vv == $v["name"]) {
-					if ($v["name"] == "email") {
-						$v["account"] = !empty($client["email"]) ? str_replace(substr($client["email"], 3, 4), "****", $client["email"]) : "未绑定邮箱";
-					} elseif ($v["name"] == "phone") {
-						$v["account"] = !empty($client["phonenumber"]) ? str_replace(substr($client["phonenumber"], 3, 4), "****", $client["phonenumber"]) : "未绑定手机";
-					}
-					$allow_type[] = $v;
-				}
-			}
-		}
-		$data = ["allow_type" => $allow_type];
-		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+		return (new SecondaryVerification($this->request))->getSecondVerifyPage();
 	}
 	/**
 	 * @title 二次验证发送验证码
@@ -204,79 +132,7 @@ class UserController extends CommonController
 	 */
 	public function secondVerifySend()
 	{
-		$params = $this->request->param();
-		$type = $params["type"] ? trim($params["type"]) : "";
-		$allow_type = explode(",", configuration("second_verify_action_home_type"));
-		if (!in_array($type, $allow_type)) {
-			return jsons(["status" => 400, "msg" => "发送方式错误"]);
-		}
-		$action = $params["action"] ? trim($params["action"]) : "";
-		if (!in_array($action, array_column(config("second_verify_action_home"), "name"))) {
-			return jsons(["status" => 400, "msg" => "非法操作"]);
-		}
-		$uid = request()->uid;
-		$client = \App\Support\ThinkDbBridge::name("clients")->field("id,phone_code,phonenumber,email")->where("id", $uid)->find();
-		$code = mt_rand(100000, 999999);
-		if ($type == "phone") {
-			if (empty($client["phonenumber"])) {
-				return jsons(["status" => 400, "msg" => "短信发送失败"]);
-			}
-			$agent = $this->request->header("user-agent");
-			if (strpos($agent, "Mozilla") === false) {
-				return jsons(["status" => 400, "msg" => "短信发送失败"]);
-			}
-			$phone_code = trim($client["phone_code"]);
-			$mobile = trim($client["phonenumber"]);
-			$rangeTypeCheck = rangeTypeCheck($phone_code . $mobile);
-			if ($rangeTypeCheck["status"] == 400) {
-				return jsonrule($rangeTypeCheck);
-			}
-			if (\think\facade\Cache::has($action . "_" . $mobile . "_time")) {
-				return jsons(["status" => 400, "msg" => lang("CODE_SENDED")]);
-			}
-			if ($phone_code == "+86" || $phone_code == "86" || empty($phone_code)) {
-				$phone = $mobile;
-			} else {
-				if (substr($phone_code, 0, 1) == "+") {
-					$phone = substr($phone_code, 1) . "-" . $mobile;
-				} else {
-					$phone = $phone_code . "-" . $mobile;
-				}
-			}
-			$params = ["code" => $code];
-			$sms = new \app\common\logic\Sms();
-			$result = $sms->sendSms(8, $phone, $params, false, $client["id"]);
-			if ($result["status"] == 200) {
-				tp_cache($action . "_" . $mobile, $code, 300);
-				\think\facade\Cache::set($action . "_" . $mobile . "_time", $code, 60);
-				return jsons(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
-			} else {
-				return jsons(["status" => 400, "msg" => lang("CODE_SEND_FAIL")]);
-			}
-		} elseif ($type == "email") {
-			if (configuration("shd_allow_email_send") == 0) {
-				return jsonrule(["status" => 400, "msg" => "邮箱发送功能已关闭"]);
-			}
-			if (empty($client["email"])) {
-				return jsons(["status" => 400, "msg" => "发送失败"]);
-			}
-			$email = $client["email"];
-			if (!\think\facade\Cache::has($action . "_" . $email . "_time")) {
-				$email_logic = new \app\common\logic\Email();
-				$result = $email_logic->sendEmailCode($email, $code);
-				if ($result) {
-					tp_cache($action . "_" . $email, $code, 300);
-					\think\facade\Cache::set($action . "_" . $email . "_time", $code, 60);
-					return jsons(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
-				} else {
-					return jsons(["status" => 400, "msg" => lang("CODE_SEND_FAIL")]);
-				}
-			} else {
-				return jsons(["status" => 400, "msg" => lang("CODE_SENDED")]);
-			}
-		} else {
-			return jsons(["status" => 400, "msg" => "发送失败"]);
-		}
+		return (new SecondaryVerification($this->request))->secondVerifySend();
 	}
 	/**
 	 * @title 修改api秘钥页面
@@ -287,20 +143,7 @@ class UserController extends CommonController
 	 */
 	public function getApiPwd()
 	{
-		if ((int) $this->request->contactid > 0) {
-			return jsons(["status" => 403, "msg" => "This contact does not have permission for this action"]);
-		}
-		if (!judgeApiIs()) {
-			return jsons(["status" => 400, "msg" => "未开启API设置"]);
-		}
-		$res = $this->secondVerify();
-		if ($res["status"] != 200) {
-			return jsons($res);
-		}
-		$uid = request()->uid;
-		$user = \App\Support\ThinkDbBridge::name("clients")->where("id", intval($uid))->find();
-		$api_password = $user["api_password"] ? htmlspecialchars_decode(aesPasswordDecode($user["api_password"])) : "";
-		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $api_password]);
+		return (new SecondaryVerification($this->request))->getApiPwd();
 	}
 	/**
 	 * @title 修改api秘钥
@@ -312,31 +155,7 @@ class UserController extends CommonController
 	 */
 	public function modifyApiPwd()
 	{
-		if ((int) $this->request->contactid > 0) {
-			return jsons(["status" => 403, "msg" => "This contact does not have permission for this action"]);
-		}
-		if (!judgeApiIs()) {
-			return jsons(["status" => 400, "msg" => "未开启API设置"]);
-		}
-		$res = $this->secondVerify();
-		if ($res["status"] != 200) {
-			return jsons($res);
-		}
-		$params = $this->request->param();
-		$api_password = $params["api_password"] ?? "";
-		if (empty($api_password)) {
-			return json(["status" => 400, "msg" => "密钥不能为空"]);
-		}
-		if (preg_match("/[\\x{4e00}-\\x{9fa5}]+/u", $api_password)) {
-			return json(["status" => 400, "msg" => "密钥不能包含中文"]);
-		}
-		if (!preg_match("/(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[\\W_]).{8,32}/", $api_password)) {
-			return json(["status" => 400, "msg" => "密钥由大小写字母、数字、特殊字符组成"]);
-		}
-		$uid = request()->uid;
-		$up = ["api_password" => aesPasswordEncode($api_password)];
-		\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->update($up);
-		return jsons(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
+		return (new SecondaryVerification($this->request))->modifyApiPwd();
 	}
 	/**
 	 * @title 随机生成api秘钥
@@ -347,11 +166,7 @@ class UserController extends CommonController
 	 */
 	public function autoApiPwd()
 	{
-		if ((int) $this->request->contactid > 0) {
-			return jsons(["status" => 403, "msg" => "This contact does not have permission for this action"]);
-		}
-		$data = ["api_password" => randStrToPass(12, 0)];
-		return jsons(["status" => 200, "msg" => lang("UPDATE SUCCESS"), "data" => $data]);
+		return (new SecondaryVerification($this->request))->autoApiPwd();
 	}
 	/**
 	 * @title 修改用户资料
@@ -427,136 +242,7 @@ class UserController extends CommonController
 	 */
 	public function update(\think\Request $request)
 	{
-		$id = $request->uid;
-		$data = $params = $this->request->only(["username", "sex", "avatar", "profession", "signature", "companyname", "country", "province", "city", "region", "address1", "postcode", "currency", "defaultgateway", "notes", "language", "know_us", "custom", "qq", "marketing_emails_opt_in", "send_close"]);
-		if (empty($data["marketing_emails_opt_in"])) {
-			$data["marketing_emails_opt_in"] = 0;
-		}
-		if (empty($data["send_close"])) {
-			$data["send_close"] = 0;
-		}
-		$validate = new \app\home\validate\UserValidate();
-		if (true !== $validate->remove("country", "require")->check($data)) {
-			return json(["status" => 400, "msg" => $validate->getError()]);
-		}
-		unset($data["__token__"]);
-		unset($data["_method"]);
-		if (isset($data["avatar"][0])) {
-			$upload = new \app\common\logic\Upload();
-			$avatar = $upload->moveTo($data["avatar"], config("client_avatar"));
-			if (isset($avatar["error"])) {
-				return json(["status" => 400, "msg" => $avatar["error"]]);
-			}
-		}
-		if (isset($data["custom"]) && !empty($data["custom"])) {
-			$customs = $data["custom"];
-			unset($data["custom"]);
-		}
-		$data["status"] = 1;
-		$data["update_time"] = time();
-		$currency_id = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
-		if (empty($data["currency"])) {
-			$data["currency"] = $currency_id;
-		}
-		$resultuid = db("clients")->where("id", $id)->find();
-		$dec = "";
-		if (!empty($params["username"]) && $params["username"] != $resultuid["username"]) {
-			$dec .= "  客户名: " . $resultuid["username"] . "改为" . $params["username"] . " - ";
-		}
-		if (!empty($params["password"]) && $params["password"] != $resultuid["password"]) {
-			$dec .= "  密码: " . $resultuid["password"] . "改为" . $params["password"] . " - ";
-		}
-		if (!empty($params["sex"]) && $params["sex"] != $resultuid["sex"]) {
-			$dec .= "  性别: " . $resultuid["sex"] . "改为" . $params["sex"] . " - ";
-		}
-		if (!empty($params["qq"]) && $params["qq"] != $resultuid["qq"]) {
-			$dec .= "  qq: " . $resultuid["qq"] . "改为" . $params["qq"] . " - ";
-		}
-		if (!empty($params["avatar"]) && $params["avatar"] != $resultuid["avatar"]) {
-			$dec .= "  头像: " . $resultuid["avatar"] . "改为" . $params["avatar"] . " - ";
-		}
-		if (!empty($params["profession"]) && $params["profession"] != $resultuid["profession"]) {
-			$dec .= "  职业: " . $resultuid["profession"] . "改为" . $params["profession"] . " - ";
-		}
-		if (!empty($params["signature"]) && $params["signature"] != $resultuid["signature"]) {
-			$dec .= "  个性签名: " . $resultuid["signature"] . "改为" . $params["signature"] . " - ";
-		}
-		if (!empty($params["companyname"]) && $params["companyname"] != $resultuid["companyname"]) {
-			$dec .= "  所在公司: " . $resultuid["companyname"] . "改为" . $params["companyname"] . " - ";
-		}
-		if (!empty($params["email"]) && $params["email"] != $resultuid["email"]) {
-			$dec .= "  邮件: " . $resultuid["email"] . "改为" . $params["email"] . " - ";
-		}
-		if (!empty($params["country"]) && $params["country"] != $resultuid["country"]) {
-			$dec .= "  国家: " . $resultuid["country"] . "改为" . $params["country"] . " - ";
-		}
-		if (!empty($params["province"]) && $params["province"] != $resultuid["province"]) {
-			$dec .= "  省份: " . $resultuid["province"] . "改为" . $params["province"] . " - ";
-		}
-		if (!empty($params["city"]) && $params["city"] != $resultuid["city"]) {
-			$dec .= "  城市: " . $resultuid["city"] . "改为" . $params["city"] . " - ";
-		}
-		if (!empty($params["region"]) && $params["region"] != $resultuid["region"]) {
-			$dec .= "  区: " . $resultuid["region"] . "改为" . $params["region"] . " - ";
-		}
-		if (!empty($params["address1"]) && $params["address1"] != $resultuid["address1"]) {
-			$dec .= "  具体地址1: " . $resultuid["address1"] . "改为" . $params["address1"] . " - ";
-		}
-		if (!empty($params["address2"]) && $params["address2"] != $resultuid["address2"]) {
-			$dec .= "  具体地址2: " . $resultuid["address2"] . "改为" . $params["address2"] . " - ";
-		}
-		if (!empty($params["postcode"]) && $params["postcode"] != $resultuid["postcode"]) {
-			$dec .= "  邮编: " . $resultuid["postcode"] . "改为" . $params["postcode"] . " - ";
-		}
-		if (!empty($params["phone_code"]) && $params["phone_code"] != $resultuid["phone_code"]) {
-			$dec .= "  国际电话区号: " . $resultuid["phone_code"] . "改为" . $params["phone_code"] . " - ";
-		}
-		if (!empty($params["phonenumber"]) && $params["phonenumber"] != $resultuid["phonenumber"]) {
-			$dec .= "  电话: " . $resultuid["phonenumber"] . "改为" . $params["phonenumber"] . " - ";
-		}
-		if (!empty($params["defaultgateway"]) && $params["defaultgateway"] != $resultuid["defaultgateway"]) {
-			$arr = gateway_list();
-			$arr = array_column($arr, "title", "name");
-			$dec .= "  选择默认支付接口: " . $arr[$resultuid["defaultgateway"]] . "改为" . $arr[$params["defaultgateway"]];
-		}
-		if (!empty($params["notes"]) && $params["notes"] != $resultuid["notes"]) {
-			$dec .= "  备注: " . $resultuid["notes"] . "改为" . $params["notes"] . " - ";
-		}
-		if (!empty($params["groupid"]) && $params["groupid"] != $resultuid["groupid"]) {
-			$dec .= "  客户分组Group ID:" . $resultuid["groupid"] . "改为" . $params["groupid"] . " - ";
-		}
-		if (!empty($params["status"]) && $params["status"] != $resultuid["status"]) {
-			$dec .= "  状态: " . $resultuid["status"] . "改为" . $params["status"] . " - ";
-		}
-		if (!empty($params["language"]) && $params["language"] != $resultuid["language"]) {
-			$dec .= "  语言: " . $resultuid["language"] . "改为" . $params["language"] . " - ";
-		}
-		if (!empty($params["know_us"]) && $params["know_us"] != $resultuid["know_us"]) {
-			$dec .= "  了解途径: " . $resultuid["know_us"] . "改为" . $params["know_us"] . " - ";
-		}
-		$custom_model = new \app\common\model\CustomfieldsModel();
-		$client_customs = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname,fieldtype,fieldoptions,required,regexpr")->where("type", "client")->where("adminonly", 0)->select()->toArray();
-		$res = $custom_model->check($client_customs, $customs);
-		if ($res["status"] == "error") {
-			return json(["status" => 400, "msg" => $res["msg"]]);
-		}
-		$flag = true;
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			db("clients")->where("id", $id)->update($data);
-			$custom_model->updateCustomValue(0, $id, $customs, "client");
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			$flag = false;
-		}
-		if ($flag) {
-			active_logs(sprintf($this->lang["User_home_update_userinfo_success"], $id, $dec), $id);
-			active_logs(sprintf($this->lang["User_home_update_userinfo_success_home"], $id), $id, "", 2);
-			unset($dec);
-			return jsons(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
-		}
-		return jsons(["status" => 400, "msg" => lang("UPDATE FAIL")]);
+		return (new ProfileUpdates($this->request, $this->lang))->update($request);
 	}
 	/**
 	 * @title 绑定手机:发送验证码 --页面
@@ -567,12 +253,7 @@ class UserController extends CommonController
 	 */
 	public function checkOriginPhone()
 	{
-		$data = [];
-		$uid = request()->uid;
-		$phone = \App\Support\ThinkDbBridge::name("clients")->field("phone_code,phonenumber,email")->where("id", $uid)->where("status", 1)->find();
-		$data["tel"] = $phone;
-		$data["country_code"] = getCountryCode();
-		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+		return (new PhoneBinding($this->request, $this->lang))->checkOriginPhone();
 	}
 	/**
 	 * @title 绑定手机:发送验证码
@@ -586,46 +267,7 @@ class UserController extends CommonController
 	 */
 	public function bind_phone_send()
 	{
-		return app(CaptchaManager::class)->track("allow_phone_bind_captcha", $this->attemptBindPhoneSend(...), clearOnSuccess: false);
-	}
-
-	private function attemptBindPhoneSend()
-	{
-		$agent = $this->request->header("user-agent");
-		if (strpos($agent, "Mozilla") === false) {
-			return json(["status" => 400, "msg" => "短信发送失败1"]);
-		}
-		if ($this->request->isPost()) {
-			$validate = new \think\Validate(["phone" => "require"]);
-			$data = $this->request->param();
-			if (!app(CaptchaManager::class)->verifyIfRequired("allow_phone_bind_captcha")) {
-				return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
-			}
-			if (!$validate->check($data)) {
-				return jsons(["status" => 400, "msg" => $validate->getError()]);
-			}
-			$id = $this->request->uid;
-			$clientsModel = new \app\home\model\ClientsModel();
-			$res = $clientsModel->where("phonenumber", $data["phone"])->find();
-			if (!empty($res)) {
-				if ($res["phonenumber"] == $data["phone"]) {
-					return jsons(["status" => 400, "msg" => "该手机号已绑定，无需重复操作"]);
-				}
-				if ($res["id"] != $id) {
-					return jsons(["status" => 400, "msg" => "绑定失败"]);
-				}
-			}
-			$phone_code = trim($data["phone_code"]);
-			$mobile = trim($data["phone"]);
-			$rangeTypeCheck = rangeTypeCheck($phone_code . $mobile);
-			if ($rangeTypeCheck["status"] == 400) {
-				return jsonrule($rangeTypeCheck);
-			}
-			$prefix = "bind_phone";
-			$result = $this->sendPhoneCode($phone_code, $mobile, $prefix, $id);
-			return $result;
-		}
-		return jsons(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		return (new PhoneBinding($this->request, $this->lang))->bind_phone_send();
 	}
 	/**
 	 * @title 绑定手机
@@ -639,58 +281,7 @@ class UserController extends CommonController
 	 */
 	public function bind_phone_handle()
 	{
-		$validate = new \think\Validate(["phone_code" => "require", "phone" => "require", "code" => "require"]);
-		$data = $this->request->param();
-		if (!$validate->check($data)) {
-			return jsons(["status" => 400, "msg" => $validate->getError()]);
-		}
-		$mobile = $data["phone"];
-		$id = $this->request->uid;
-		$clientsModel = new \app\home\model\ClientsModel();
-		$res = $clientsModel->where("phonenumber", $data["phone"])->find();
-		if (!empty($res)) {
-			if ($res["id"] != $id) {
-				return jsons(["status" => 400, "msg" => "该手机号已被他人绑定，请检查"]);
-			}
-			if ($res["phonenumber"] == $data["phone"]) {
-				return jsons(["status" => 400, "msg" => "你已绑定该手机号，无需重复操作"]);
-			}
-		}
-		$code = $data["code"];
-		$rel_code = tp_cache("bind_phone" . $mobile);
-		if (!isset($rel_code)) {
-			return json(["status" => 400, "msg" => "过期的验证"]);
-		}
-		if ($code != $rel_code) {
-			return json(["status" => 400, "msg" => "验证码错误"]);
-		}
-		$User = \app\home\model\ClientsModel::get($id);
-		$where = ["id" => $id];
-		$res = $User->save(["phonenumber" => $mobile, "phone_code" => $data["phone_code"]], $where);
-		if ($res) {
-			\think\facade\Cache::rm("bind_phone" . $mobile);
-			$email_logic = new \app\common\logic\Email();
-			$email_logic->sendEmailBind($res["email"] ?? "", "bind phone");
-			$message_template_type = array_column(config("message_template_type"), "id", "name");
-			$sms = new \app\common\logic\Sms();
-			$client = check_type_is_use($message_template_type[strtolower("email_bond_notice")], $id, $sms);
-			if ($client) {
-				$params = ["username" => $User["username"], "epw_type" => "手机", "epw_account" => $mobile];
-				$ret = sendmsglimit($client["phonenumber"]);
-				if ($ret["status"] == 400) {
-					return json(["status" => 400, "msg" => lang("SEND FAIL") . ":" . $ret["msg"]]);
-				}
-				$ret = $sms->sendSms($message_template_type[strtolower("email_bond_notice")], $client["phone_code"] . $client["phonenumber"], $params, false, $id);
-				if ($ret["status"] == 200) {
-					$data = ["ip" => get_client_ip6(), "phone" => $client["phonenumber"], "time" => time()];
-					\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-				}
-			}
-			active_logs(sprintf($this->lang["User_home_bind_phone_handle_success"], substr_replace($mobile, "****", 3, 4)), $id);
-			active_logs(sprintf($this->lang["User_home_bind_phone_handle_success"], substr_replace($mobile, "****", 3, 4)), $id, "", 2);
-			return jsons(["status" => 200, "msg" => "绑定成功！"]);
-		}
-		return jsons(["status" => 400, "msg" => "绑定失败"]);
+		return (new PhoneBinding($this->request, $this->lang))->bind_phone_handle();
 	}
 	/**
 	 * @title 更绑手机：发送手机验证码
@@ -705,101 +296,7 @@ class UserController extends CommonController
 	 */
 	public function bind_phone_code(\think\Request $request)
 	{
-		return app(CaptchaManager::class)->track("allow_phone_bind_captcha", fn () => $this->attemptBindPhoneCode($request), clearOnSuccess: false);
-	}
-
-	private function attemptBindPhoneCode(\think\Request $request)
-	{
-		$agent = $this->request->header("user-agent");
-		if (strpos($agent, "Mozilla") === false) {
-			return json(["status" => 400, "msg" => "短信发送失败"]);
-		}
-		$data = $this->request->param();
-		if (!app(CaptchaManager::class)->verifyIfRequired("allow_phone_bind_captcha")) {
-			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
-		}
-		$id = $request->uid;
-		$client = db("clients")->find($id);
-		if (isset($data["type"]) && $data["type"] == 2) {
-			$validate = new \think\Validate(["tel" => "require|mobile"]);
-			if (!$validate->check($data)) {
-				return json(["status" => 400, "msg" => $validate->getError()]);
-			}
-			$type = 2;
-		} else {
-			$data = ["tel" => $client["phonenumber"], "phone_code" => $client["phone_code"], "code" => $data["code"]];
-			$type = 1;
-		}
-		$phone_code = $data["phone_code"];
-		$tel = $data["tel"];
-		$rangeTypeCheck = rangeTypeCheck($phone_code . $tel);
-		if ($rangeTypeCheck["status"] == 400) {
-			return jsonrule($rangeTypeCheck);
-		}
-		if ($type == 1) {
-			if (!isset($client["phonenumber"][0])) {
-				return json(["status" => 400, "msg" => "没有绑定手机号"]);
-			}
-			if ($client["phonenumber"] != $tel) {
-				return json(["status" => 400, "msg" => "原手机号吗错误"]);
-			}
-			$prefix = "ori_phone" . $id . "_";
-			$result = $this->sendPhoneCode($phone_code, $tel, $prefix, $id);
-			return $result;
-		}
-		$status = tp_cache("bind_change" . $id . "_status") ?? 0;
-		if (!$status) {
-			return json(["status" => 400, "msg" => "绑定错误，请重新操作"]);
-		}
-		if ($client["phonenumber"] == $tel) {
-			return json(["status" => 400, "msg" => "手机号没有变化"]);
-		}
-		$tmp = db("clients")->where([["phonenumber", "=", $tel], ["id", "<>", $id]])->find();
-		if (isset($tmp["id"])) {
-			return json(["status" => 400, "msg" => "该手机号已被他人绑定，请检查"]);
-		}
-		$prefix = "new_phone" . $id . "_";
-		$result = $this->sendPhoneCode($phone_code, $tel, $prefix, $id);
-		return $result;
-	}
-	private function sendPhoneCode($phone_code, $mobile, $prefix = "", $uid = 0)
-	{
-		if ($phone_code == "+86" || $phone_code == "86" || empty($phone_code)) {
-			$phone = $mobile;
-		} else {
-			if (substr($phone_code, 0, 1) == "+") {
-				$phone = substr($phone_code, 1) . "-" . $mobile;
-			} else {
-				$phone = $phone_code . "-" . $mobile;
-			}
-		}
-		$code = mt_rand(100000, 999999);
-		if (!\think\facade\Cache::get("bindtime" . $mobile)) {
-			$params = ["code" => $code];
-			$sms = new \app\common\logic\Sms();
-			$ret = sendmsglimit($phone);
-			if ($ret["status"] == 400) {
-				return json(["status" => 400, "msg" => lang("SEND FAIL") . ":" . $ret["msg"]]);
-			}
-			$result = $sms->sendSms(8, $phone, $params, false, $uid);
-			if ($result["status"] == "200") {
-				$data = ["ip" => get_client_ip6(), "phone" => $phone, "time" => time()];
-				\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-				\think\facade\Cache::set("bindtime" . $mobile, 1, 60);
-				tp_cache($prefix . $mobile, $code, 300);
-				trace("new_phone_code:" . $code, "info");
-				return json(["status" => 200, "msg" => "验证码发送成功"]);
-			} else {
-				$msg = lang("CODE_SEND_FAIL");
-				$tmp = config()["public"]["ali_sms_error_code"];
-				if (isset($tmp[$result["data"]["Code"]])) {
-					$msg = $tmp[$result["data"]["Code"]];
-				}
-				return json(["status" => 400, "msg" => $msg]);
-			}
-		} else {
-			return json(["status" => 400, "msg" => "验证码已发送，请一分钟后再试"]);
-		}
+		return (new PhoneBinding($this->request, $this->lang))->bind_phone_code($request);
 	}
 	/**
 	 * @title 更绑手机
@@ -813,80 +310,7 @@ class UserController extends CommonController
 	 */
 	public function bind_phone_change(\think\Request $request)
 	{
-		$data = $this->request->param();
-		$id = $request->uid;
-		$client = db("clients")->find($id);
-		if (isset($data["type"]) && $data["type"] == 2) {
-			$validate = new \think\Validate(["tel" => "require|mobile"]);
-			if (!$validate->check($data)) {
-				return json(["status" => 400, "msg" => $validate->getError()]);
-			}
-			$type = 2;
-		} else {
-			$data = ["tel" => $client["phonenumber"], "code" => $data["code"]];
-			$type = 1;
-		}
-		$phone_code = $data["phone_code"];
-		$tel = $data["tel"];
-		$code = $data["code"];
-		$data = ["phonenumber" => $tel, "code" => $code, "type" => $type];
-		$rule = ["phonenumber" => "require|max:25", "code" => "integer|length:6", "type" => "integer|length:1"];
-		$validate = \think\Validate::make($rule);
-		if ($validate->check($data) !== true) {
-			return json(["msg" => $validate->getError(), "status" => 400]);
-		}
-		$name = "ori_phone";
-		if ($type == 2) {
-			$name = "new_phone";
-		}
-		$rel_code = tp_cache($name . $id . "_" . $tel);
-		if (!isset($rel_code)) {
-			return json(["status" => 400, "msg" => "过期的验证"]);
-		}
-		if ($code != $rel_code) {
-			return json(["status" => 400, "msg" => "验证码错误", "code" => $code, "rel_code" => $rel_code]);
-		}
-		if ($type == 2) {
-			$User = \app\home\model\ClientsModel::get($id);
-			if ($User["phonenumber"] == $tel) {
-				return json(["status" => 400, "msg" => "手机号没有变化"]);
-			}
-			$data = ["phonenumber" => $tel, "phone_code" => $phone_code];
-			$where = ["id" => $id];
-			$res = $User->save($data, $where);
-			if ($res) {
-				\think\facade\Cache::rm("bind_change" . $id . "_status");
-				\think\facade\Cache::rm($name . $id . "_" . $tel);
-				active_logs(sprintf($this->lang["User_home_bind_phone_change_success"], substr_replace($tel, "****", 3, 4)), $id);
-				active_logs(sprintf($this->lang["User_home_bind_phone_change_success"], substr_replace($tel, "****", 3, 4)), $id, "", 2);
-				$email_logic = new \app\common\logic\Email();
-				$email_logic->sendEmailBind($User["email"], "bind phone");
-				$message_template_type = array_column(config("message_template_type"), "id", "name");
-				$sms = new \app\common\logic\Sms();
-				$client = check_type_is_use($message_template_type[strtolower("email_bond_notice")], $id, $sms);
-				if ($client) {
-					$params = ["username" => $User["username"], "epw_type" => "手机", "epw_account" => $tel];
-					$ret = sendmsglimit($client["phonenumber"]);
-					if ($ret["status"] == 400) {
-						return json(["status" => 400, "msg" => lang("SEND FAIL") . ":" . $ret["msg"]]);
-					}
-					$ret = $sms->sendSms($message_template_type[strtolower("email_bond_notice")], $client["phone_code"] . $client["phonenumber"], $params, false, $id);
-					if ($ret["status"] == 200) {
-						$data = ["ip" => get_client_ip6(), "phone" => $client["phonenumber"], "time" => time()];
-						\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-					}
-				}
-				return json(["status" => 200, "msg" => "更绑成功！"]);
-			}
-			return json(["status" => 400, "msg" => "绑定失败"]);
-		}
-		if ($type == 1) {
-			session(["bind_phone_change" => 1]);
-		} else {
-			session()->forget("bind_phone_change");
-		}
-		tp_cache("bind_change" . $id . "_status", true, 600);
-		return json(["status" => 200, "msg" => "ok"]);
+		return (new PhoneBinding($this->request, $this->lang))->bind_phone_change($request);
 	}
 	/**
 	 * @title 展示 绑定微信二维码
@@ -898,14 +322,7 @@ class UserController extends CommonController
 	 **/
 	public function bind_wechat()
 	{
-		header("Content-type:text/html;charset=utf-8");
-		$appid = config("appid");
-		$type = $this->request->param();
-		$redirect_uri = urlencode("http://f.test.idcsmart.com/bind_wechat_handle/" . $this->request->uid . "/");
-		$state = md5(uniqid(rand(), true));
-		session(["wx_state" => $state]);
-		$wxlogin_url = "https://open.weixin.qq.com/connect/qrconnect?appid=" . $appid . "&redirect_uri={$redirect_uri}&response_type=code&scope=snsapi_login&state={$state}#wechat_redirect";
-		return json(["status" => 200, "data" => $wxlogin_url, "msg" => ""]);
+		return (new WeChatBinding($this->request, $this->lang, $this->wechat_regist_bind(...)))->bind_wechat();
 	}
 	/**
 	 * @title 微信绑定处理
@@ -919,45 +336,7 @@ class UserController extends CommonController
 	 */
 	public function bind_wechat_handle(\think\Request $request)
 	{
-		$uid = $request->uid;
-		$param = $request->only(["code", "state", "id"]);
-		$wx_state = session("?wx_state");
-		if (!$wx_state || $wx_state != $param["state"]) {
-			return json(["status" => 400, "msg" => "无效的请求"]);
-		}
-		if (!isset($param["code"]) || !($param["id"] ?? null)) {
-			return json(["status" => 400, "msg" => "错误的请求"]);
-		}
-		$appid = config("appid");
-		$secret = config("secret");
-		$url = "https://api.weixin.qq.com/sns/oauth2/access_token?appid=" . $appid . "&" . "secret=" . $secret . "&" . "code=" . $param["code"] . "&grant_type=authorization_code";
-		$res = get_data($url);
-		if (isset($res["unionid"])) {
-			$wechat_id = db("wechat_user")->getFieldByUnionid($res["unionid"], "id");
-			if (empty($wechat_id)) {
-				return $this->wechat_regist_bind($res, $appid, $param["id"]);
-			} else {
-				$cWhere = ["wechat_id" => $wechat_id, "id" => $uid];
-				$flag = true;
-				\App\Support\ThinkDbBridge::startTrans();
-				try {
-					db("wechat_user")->where("id", $wechat_id)->delete();
-					db("clients")->where($cWhere)->setField("wechat_id", "");
-					\App\Support\ThinkDbBridge::commit();
-				} catch (\Exception $e) {
-					$flag = false;
-					\App\Support\ThinkDbBridge::rollback();
-				}
-				if ($flag) {
-					active_logs(sprintf($this->lang["User_home_bind_wechat_handle_success"], $param["id"]), $uid);
-					active_logs(sprintf($this->lang["User_home_bind_wechat_handle_success"], $param["id"]), $uid, "", 2);
-					return json(["status" => 204, "msg" => "微信解绑成功！"]);
-				} else {
-					return json(["status" => 400, "msg" => "微信解绑失败！"]);
-				}
-			}
-		}
-		return json(["status" => 400, "msg" => "获取信息错误"]);
+		return (new WeChatBinding($this->request, $this->lang, $this->wechat_regist_bind(...)))->bind_wechat_handle($request);
 	}
 	/**
 	 * 注册微信资料并绑定
@@ -967,59 +346,7 @@ class UserController extends CommonController
 	 */
 	protected function wechat_regist_bind($res, $appid, $id)
 	{
-		$userinfo = model("clients")->where("id", $id)->find();
-		if (!empty($userinfo["wechat_id"])) {
-			return json(["status" => 400, "msg" => "该账户已有绑定微信"]);
-		}
-		$verify_url = "https://api.weixin.qq.com/sns/auth?access_token=" . $res["access_token"] . "&openid=" . $res["openid"];
-		$verify_res = get_data($verify_url);
-		if ($verify_res["errcode"] != 0) {
-			$renewal_url = "https://api.weixin.qq.com/sns/oauth2/refresh_token?appid=" . $appid . "&grant_type=refresh_token&refresh_token=" . $res["refresh_token"];
-			$renewal_res = get_data($renewal_url);
-			if (isset($renewal_res["errcode"])) {
-				return json(["status" => 400, "msg" => "access_token续期失败"]);
-			} else {
-				$res = $renewal_res;
-			}
-		}
-		$url = "https://api.weixin.qq.com/sns/userinfo?access_token=" . $res["access_token"] . "&openid=" . $res["openid"];
-		$get_user_info = get_data($url);
-		$get_user_info["update_time"] = $get_user_info["create_time"] = time();
-		$success = true;
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			$result_id = model("wechat_user")->strict(false)->insertGetId($get_user_info);
-			$where = ["id" => $id];
-			$data = ["wechat_id" => $result_id, "update_time" => time()];
-			model("clients")->save($data, $where);
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			$success = false;
-		}
-		if (!$success) {
-			return json(["status" => 400, "msg" => "微信绑定失败"]);
-		}
-		active_logs(sprintf($this->lang["User_home_wechat_regist_bind_success"], $appid));
-		active_logs(sprintf($this->lang["User_home_wechat_regist_bind_success"], $appid), $id, "", 2);
-		$email_logic = new \app\common\logic\Email();
-		$email_logic->sendEmailBind($userinfo["email"], "bind wechat");
-		$message_template_type = array_column(config("message_template_type"), "id", "name");
-		$sms = new \app\common\logic\Sms();
-		$client = check_type_is_use($message_template_type[strtolower("email_bond_notice")], $id, $sms);
-		if ($client) {
-			$params = ["username" => $userinfo["username"], "epw_type" => "微信", "epw_account" => $result_id];
-			$ret = sendmsglimit($client["phonenumber"]);
-			if ($ret["status"] == 400) {
-				return json(["status" => 400, "msg" => lang("SEND FAIL") . ":" . $ret["msg"]]);
-			}
-			$ret = $sms->sendSms($message_template_type[strtolower("email_bond_notice")], $client["phone_code"] . $client["phonenumber"], $params, false, $id);
-			if ($ret["status"] == 200) {
-				$data = ["ip" => get_client_ip6(), "phone" => $client["phonenumber"], "time" => time()];
-				\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-			}
-		}
-		return json(["status" => 203, "msg" => "绑定成功"]);
+		return (new WeChatBinding($this->request, $this->lang, $this->wechat_regist_bind(...)))->wechat_regist_bind($res, $appid, $id);
 	}
 	/**
 	 * @title 邮箱绑定:获取验证码
@@ -1031,60 +358,7 @@ class UserController extends CommonController
 	 */
 	public function bind_email(\think\Request $request)
 	{
-		return app(CaptchaManager::class)->track("allow_email_bind_captcha", fn () => $this->attemptBindEmail($request), clearOnSuccess: false);
-	}
-
-	private function attemptBindEmail(\think\Request $request)
-	{
-		if (configuration("shd_allow_email_send") == 0) {
-			return jsonrule(["status" => 400, "msg" => "邮箱发送功能已关闭"]);
-		}
-		$id = $request->uid;
-		$data = $this->request->param();
-		if (!app(CaptchaManager::class)->verifyIfRequired("allow_email_bind_captcha")) {
-			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
-		}
-		$key = "home_client_" . $id;
-		if (\think\facade\Cache::has($key)) {
-			return json(["status" => 200, "msg" => "发送中，请稍等"]);
-		}
-		\think\facade\Cache::set($key, 1, 5);
-		$data = $request->only("email", "post");
-		$validate = new \think\Validate(["email" => "email"]);
-		$validate->message(["email" => "邮箱格式错误"]);
-		if (!$validate->check($data)) {
-			return json(["status" => 400, "msg" => $validate->getError()]);
-		}
-		$clientsModel = new \app\home\model\ClientsModel();
-		$res = $clientsModel->where("email", $data["email"])->find();
-		if (!empty($res)) {
-			if ($res["id"] != $id) {
-				return json(["status" => 400, "msg" => "该邮箱已被他人绑定，请检查"]);
-			}
-			if ($res["email"] == $data["email"]) {
-				return json(["status" => 400, "msg" => "你已绑定该邮箱，无需重复操作"]);
-			}
-		}
-		$email = $data["email"];
-		$code = mt_rand(100000, 999999);
-		if (!\think\facade\Cache::get("bind_time" . $email)) {
-			$email_logic = new \app\common\logic\Email();
-			$result = $email_logic->sendEmailCode($email, $code, "bind email");
-			if ($result) {
-				\think\facade\Cache::set("bind_time" . $email, 1, 60);
-				tp_cache("bind_email" . $email, $code, 600);
-				return json(["status" => 200, "msg" => "验证码发送成功"]);
-			} else {
-				$msg = lang("CODE_SEND_FAIL");
-				$tmp = config()["public"]["ali_sms_error_code"];
-				if (isset($tmp[$result["data"]["Code"]])) {
-					$msg = $tmp[$result["data"]["Code"]];
-				}
-				return json(["status" => 400, "msg" => $msg]);
-			}
-		} else {
-			return json(["status" => 400, "msg" => "请勿频繁发送"]);
-		}
+		return (new EmailBinding($this->request, $this->lang))->bind_email($request);
 	}
 	/**
 	 * @title 邮箱绑定:执行
@@ -1097,44 +371,7 @@ class UserController extends CommonController
 	 */
 	public function bind_email_handle(\think\Request $request)
 	{
-		$validate = new \think\Validate(["code" => "require", "email" => "email"]);
-		$validate->message(["code.require" => "验证码不能为空", "email" => "email格式错误"]);
-		$data = $request->only(["email", "code", "captcha"]);
-		if (!$validate->check($data)) {
-			return json(["error" => $validate->getError()]);
-		}
-		$email = $data["email"];
-		$id = $request->uid;
-		$rel_code = tp_cache("bind_email" . $email);
-		if ($rel_code != $data["code"]) {
-			return json(["status" => 400, "msg" => "验证码错误或已过期"]);
-		}
-		unset($data["code"]);
-		unset($data["captcha"]);
-		$clientsModel = new \app\home\model\ClientsModel();
-		$res = $clientsModel->where("id", $id)->find();
-		$msg = "绑定成功";
-		if (!empty($res["email"])) {
-			$msg = "修改邮箱成功";
-		}
-		$data["id"] = $id;
-		$log = $clientsModel->where("id", $id)->update($data);
-		if (!$log) {
-			return json(["status" => 400, "msg" => "绑定出错啦"]);
-		}
-		$email_logic = new \app\common\logic\Email();
-		$email_logic->sendEmailBind($email, "bind email");
-		$User = \app\home\model\ClientsModel::get($id);
-		$message_template_type = array_column(config("message_template_type"), "id", "name");
-		$sms = new \app\common\logic\Sms();
-		$client = check_type_is_use($message_template_type[strtolower("email_bond_notice")], $id, $sms);
-		if ($client) {
-			$params = ["username" => $User["username"], "epw_type" => "邮箱", "epw_account" => $data["email"]];
-			$sms->sendSms($message_template_type[strtolower("email_bond_notice")], $client["phone_code"] . $client["phonenumber"], $params, false, $id);
-		}
-		active_logs(sprintf($this->lang["User_home_bind_email_handle_success"], substr_replace($email, "****", 3, 4)), $id);
-		active_logs(sprintf($this->lang["User_home_bind_email_handle_success"], substr_replace($email, "****", 3, 4)), $id, "", 2);
-		return json(["data" => $data, "status" => 200, "msg" => $msg]);
+		return (new EmailBinding($this->request, $this->lang))->bind_email_handle($request);
 	}
 	/**
 	 * @title 邮箱更绑:获取验证码
@@ -1147,89 +384,7 @@ class UserController extends CommonController
 	 */
 	public function change_email(\think\Request $request)
 	{
-		return app(CaptchaManager::class)->track("allow_email_bind_captcha", fn () => $this->attemptChangeEmail($request), clearOnSuccess: false);
-	}
-
-	private function attemptChangeEmail(\think\Request $request)
-	{
-		if (configuration("shd_allow_email_send") == 0) {
-			return jsonrule(["status" => 400, "msg" => "邮箱发送功能已关闭"]);
-		}
-		$type = $request->type ?? 1;
-		$id = $request->uid;
-		$data = $this->request->param();
-		if (!app(CaptchaManager::class)->verifyIfRequired("allow_email_bind_captcha")) {
-			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
-		}
-		$key = "home_client_" . $id;
-		if (\think\facade\Cache::has($key)) {
-			return json(["status" => 200, "msg" => "发送中，请稍等"]);
-		}
-		\think\facade\Cache::set($key, 1, 5);
-		$data = $request->only("email", "post");
-		$validate = new \think\Validate(["email" => "require|email"]);
-		$validate->message(["email" => "邮箱格式错误"]);
-		if (!$validate->check($data)) {
-			return json(["status" => 400, "msg" => $validate->getError()]);
-		}
-		$clientsModel = new \app\home\model\ClientsModel();
-		$data["id"] = $id;
-		$name = "ori_email_";
-		$email = $data["email"];
-		if ($type == 1) {
-			$res = $clientsModel->where($data)->find();
-			if (empty($res)) {
-				return json(["status" => 400, "msg" => "你没有绑定该邮箱"]);
-			}
-			$code = mt_rand(100000, 999999);
-			if (!\think\facade\Cache::get("bindtime" . $email)) {
-				$email_logic = new \app\common\logic\Email();
-				$result = $email_logic->sendEmailCode($email, $code, "bind email");
-				if ($result) {
-					\think\facade\Cache::set("bindtime" . $email, 1, 60);
-					tp_cache($name . $email, $code, 600);
-					return json(["status" => 200, "msg" => "验证码发送成功"]);
-				} else {
-					$msg = lang("CODE_SEND_FAIL");
-					$tmp = config()["public"]["ali_sms_error_code"];
-					if (isset($tmp[$result["data"]["Code"]])) {
-						$msg = $tmp[$result["data"]["Code"]];
-					}
-					return json(["status" => 400, "msg" => $msg]);
-				}
-			} else {
-				return json(["status" => 400, "msg" => "请勿频繁发送"]);
-			}
-		} else {
-			$status = tp_cache("email_change_" . $id . "_status");
-			if (!$status) {
-				return json(["status" => 400, "msg" => " 过期的请求，请重新验证"]);
-			}
-			$name = "new_email_";
-			$res = $clientsModel->where("email", $data["email"])->find();
-			if (!empty($res)) {
-				return json(["status" => 400, "msg" => "该邮箱已被他人绑定，请检查"]);
-			}
-			$code = mt_rand(100000, 999999);
-			if (!\think\facade\Cache::get("bindtime2" . $email)) {
-				$email_logic = new \app\common\logic\Email();
-				$result = $email_logic->sendEmailCode($email, $code, "bind email");
-				if ($result) {
-					\think\facade\Cache::set("bindtime2" . $email, time(), 60);
-					tp_cache($name . $email, $code, 600);
-					return json(["status" => 200, "msg" => "验证码发送成功"]);
-				} else {
-					$msg = lang("CODE_SEND_FAIL");
-					$tmp = config()["public"]["ali_sms_error_code"];
-					if (isset($tmp[$result["data"]["Code"]])) {
-						$msg = $tmp[$result["data"]["Code"]];
-					}
-					return json(["status" => 400, "msg" => $msg]);
-				}
-			} else {
-				return json(["status" => 400, "msg" => "请勿频繁发送"]);
-			}
-		}
+		return (new EmailBinding($this->request, $this->lang))->change_email($request);
 	}
 	/**
 	 * @title 邮箱更绑:执行验证
@@ -1243,68 +398,7 @@ class UserController extends CommonController
 	 */
 	public function change_email_handle(\think\Request $request)
 	{
-		$email = $request->email;
-		$id = $request->uid;
-		$code = $request->code;
-		$type = $request->type ?? 1;
-		$validate = new \think\Validate(["email" => "require|email"]);
-		$validate->message(["email" => "邮箱格式错误"]);
-		if (!$validate->check(["email" => $email])) {
-			return json(["status" => 400, "msg" => $validate->getError()]);
-		}
-		$data = $this->request->param();
-		$name = "ori_email_";
-		if ($type == 2) {
-			$name = "new_email_";
-			$status = tp_cache("email_change_" . $id . "_status");
-			if (!$status) {
-				return json(["status" => 400, "msg" => "过期的验证"]);
-			}
-		}
-		$rel_code = tp_cache($name . $email);
-		if (!isset($rel_code)) {
-			return json(["status" => 400, "msg" => "过期的验证"]);
-		}
-		if ($code != $rel_code) {
-			return json(["status" => 400, "msg" => "验证码错误"]);
-		}
-		if ($type == 2) {
-			$data = ["email" => $email];
-			$User = \app\home\model\ClientsModel::get($id);
-			$where = ["id" => $id];
-			$res = $User->save($data, $where);
-			if ($res) {
-				tp_cache("email_change_" . $id . "_status", true, 600);
-				active_logs(sprintf($this->lang["User_home_change_email_handle_success"], $email), $id);
-				active_logs(sprintf($this->lang["User_home_change_email_handle_success"], $email), $id, "", 2);
-				$email_logic = new \app\common\logic\Email();
-				$email_logic->sendEmailBind($email, "bind email");
-				$message_template_type = array_column(config("message_template_type"), "id", "name");
-				$sms = new \app\common\logic\Sms();
-				$client = check_type_is_use($message_template_type[strtolower("email_bond_notice")], $id, $sms);
-				if ($client) {
-					$params = ["username" => $User["username"], "epw_type" => "邮箱", "epw_account" => $data["email"]];
-					$ret = sendmsglimit($client["phonenumber"]);
-					if ($ret["status"] == 400) {
-						return json(["status" => 400, "msg" => lang("SEND FAIL") . ":" . $ret["msg"]]);
-					}
-					$ret = $sms->sendSms($message_template_type[strtolower("email_bond_notice")], $client["phone_code"] . $client["phonenumber"], $params, false, $id);
-					if ($ret["status"] == 200) {
-						$data = ["ip" => get_client_ip6(), "phone" => $client["phonenumber"], "time" => time()];
-						\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-					}
-				}
-				return json(["status" => 200, "msg" => "更绑成功！"]);
-			}
-			return json(["status" => 400, "msg" => "绑定失败"]);
-		}
-		if ($type == 1) {
-			session(["bind_email_change" => 1]);
-		} else {
-			session()->forget("bind_email_change");
-		}
-		tp_cache("email_change_" . $id . "_status", true, 600);
-		return json(["status" => 200, "msg" => "ok"]);
+		return (new EmailBinding($this->request, $this->lang))->change_email_handle($request);
 	}
 	/**
 	 * @title 用户日志
@@ -1325,40 +419,7 @@ class UserController extends CommonController
 	 */
 	public function user_action_log(\think\Request $request)
 	{
-		$page = $request->param("page", 1);
-		$limit = $request->param("limit", 10);
-		$orderby = $request->param("orderby", "id");
-		$sort = $request->param("sort", "desc");
-		$where[] = ["uid", "=", $request->uid];
-		$param = $request->param();
-		$where[] = ["type", "=", 1];
-		$res = \App\Support\ThinkDbBridge::name("activity_log")->where($where)->where(function (\think\db\Query $query) use($param) {
-			if (!empty($param["keywords"])) {
-				$search_desc = $param["keywords"];
-				$query->whereOr("description", "like", "%{$search_desc}%");
-				$query->whereOr("ipaddr", "like", "%{$search_desc}%");
-			}
-		})->withAttr("ipaddr", function ($value, $data) {
-			if (empty($data["port"])) {
-				return $value;
-			} else {
-				return $value .= ":" . $data["port"];
-			}
-		})->page($page, $limit)->order($orderby, $sort)->select()->toArray();
-		foreach ($res as $key => $value) {
-			$res[$key]["username"] = $value["user"];
-			$res[$key]["url"] = $value["description"];
-			$res[$key]["ip"] = $value["ipaddr"];
-		}
-		$count = \App\Support\ThinkDbBridge::name("activity_log")->where($where)->where(function (\think\db\Query $query) use($param) {
-			if (!empty($param["keywords"])) {
-				$search_desc = $param["keywords"];
-				$query->whereOr("description", "like", "%{$search_desc}%");
-				$query->whereOr("ipaddr", "like", "%{$search_desc}%");
-			}
-		})->count();
-		$data = ["sum" => $count, "list" => $res, "page" => $page, "limit" => $limit];
-		return json(["data" => $data, "status" => "200", "msg" => "ok"]);
+		return app(AccountActivity::class)->user_action_log($request);
 	}
 	/**
 	 * @title 地区列表
@@ -1374,8 +435,7 @@ class UserController extends CommonController
 	 */
 	public function areas()
 	{
-		$areas = model("Areas")->listQuery();
-		return json(["msg" => "ok", "status" => 200, "data" => $areas]);
+		return app(ProfileLocations::class)->areas();
 	}
 	/**
 	 * @title 获取国家列表
@@ -1388,8 +448,7 @@ class UserController extends CommonController
 	 */
 	public function country()
 	{
-		$arr = config("country.country");
-		return json(["data" => $arr, "status" => 200, "msg" => "ok"]);
+		return app(ProfileLocations::class)->country();
 	}
 	/**
 	 * @title 用户修改密码
@@ -1405,60 +464,8 @@ class UserController extends CommonController
 	 */
 	public function modifyPassword()
 	{
-		$account = ClientPasswordChange::account(request());
-		if (!$this->request->isPost() || !$account) {
-			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
-		}
-
-		$data = $this->request->param();
-		$hasPassword = (string) $account["password"] !== "";
-		$captchaAction = $hasPassword ? "allow_resetpwd_captcha" : "allow_setpwd_captcha";
-		return app(CaptchaManager::class)->track($captchaAction, fn () => $this->changePassword($account, $data, $hasPassword, $captchaAction));
+		return (new PasswordChanges($this->request, $this->lang))->modifyPassword();
 	}
-
-	private function changePassword(array $account, array $data, bool $hasPassword, string $captchaAction)
-	{
-		if (!app(CaptchaManager::class)->verifyIfRequired($captchaAction)) {
-			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
-		}
-		$rules = ["password" => "require|min:6|max:32", "re_password" => "require|min:6|max:32"];
-		if ($hasPassword) {
-			$rules["old_password"] = "require|min:6|max:32";
-		}
-		foreach (array_keys($rules) as $field) {
-			if (!is_string($data[$field] ?? null)) {
-				return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
-			}
-		}
-		$validate = new \think\Validate($rules);
-		if (!$validate->check($data)) {
-			return json(["status" => 400, "msg" => $validate->getError()]);
-		}
-		$password = $data["password"];
-		if ($password !== $data["re_password"]) {
-			return json(["status" => 400, "msg" => lang("两次输入密码不一致")]);
-		}
-		if ($hasPassword && !cmf_compare_password($data["old_password"], $account["password"])) {
-			return json(["status" => 400, "msg" => lang("LOGIN_NO")]);
-		}
-		if ($hasPassword && cmf_compare_password($password, $account["password"])) {
-			return json(["status" => 400, "msg" => lang("LOGIN_NEW_SAME")]);
-		}
-		if (!is_string($data["code"] ?? "") && !is_int($data["code"])) {
-			return json(["status" => 400, "msg" => "验证码错误"]);
-		}
-		$verification = secondVerifyResultHome("modify_password");
-		if ($verification["status"] !== 200) {
-			return jsons($verification);
-		}
-		if (!ClientPasswordChange::save($account, $password)) {
-			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
-		}
-		active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $account["id"]);
-		active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $account["id"], "", 2);
-		return json(["status" => 200, "msg" => lang("LOGIN_UPDATE")]);
-	}
-
 	/**
 	 * 时间 2020/4/30 16:40
 	 * @title 登录短信提醒
@@ -1472,37 +479,7 @@ class UserController extends CommonController
 	 */
 	public function loginSmsReminder()
 	{
-		$status = \intval($this->request->post("status", 0));
-		$code = \intval($this->request->post("code", 0));
-		if ($status !== 0 && $status !== 1) {
-			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
-		}
-		$user = \App\Support\ThinkDbBridge::name("clients")->find($this->request->uid);
-		if (!isset($user["phonenumber"][0]) && !isset($user["email"][0])) {
-			return json(["status" => 400, "msg" => "请先绑定手机号"]);
-		}
-		$data = $this->request->param();
-		if ($status === 0) {
-			if ($code <= 0) {
-				return json(["status" => 400, "msg" => "验证码不正确"]);
-			}
-			$tmp = \intval(tp_cache("remind_" . $user["phone_code"] . "-" . $user["phonenumber"]));
-			if ($code !== $tmp) {
-				return json(["status" => 400, "msg" => "验证码不正确"]);
-			}
-		}
-		$res = \App\Support\ThinkDbBridge::name("clients")->where("id", $this->request->uid)->update(["is_login_sms_reminder" => $status]);
-		if ($res) {
-			if ($status == 1) {
-				active_logs(sprintf($this->lang["User_home_loginSmsReminder_success1"]), $this->request->uid);
-				active_logs(sprintf($this->lang["User_home_loginSmsReminder_success1"]), $this->request->uid, "", 2);
-			} else {
-				active_logs(sprintf($this->lang["User_home_loginSmsReminder_success2"]), $this->request->uid);
-				active_logs(sprintf($this->lang["User_home_loginSmsReminder_success2"]), $this->request->uid, "", 2);
-			}
-			return json(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
-		}
-		return json(["status" => 400, "msg" => lang("UPDATE FAIL")]);
+		return (new LoginNotifications($this->request, $this->lang))->loginSmsReminder();
 	}
 	/**
 	 * @title 登录提醒关闭验证短信发送
@@ -1514,50 +491,7 @@ class UserController extends CommonController
 	 */
 	public function remindSend()
 	{
-		return app(CaptchaManager::class)->track("allow_cancel_sms_captcha", $this->attemptRemindSend(...), clearOnSuccess: false);
-	}
-
-	private function attemptRemindSend()
-	{
-		if (!app(CaptchaManager::class)->verifyIfRequired("allow_cancel_sms_captcha")) {
-			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
-		}
-		$client = \App\Support\ThinkDbBridge::name("clients")->find($this->request->uid);
-		$mobile = $client["phone_code"] . "-" . $client["phonenumber"];
-		if ($client["phone_code"] == "+86" || $client["phone_code"] == "86") {
-			$phone = $client["phonenumber"];
-		} else {
-			if (substr($client["phone_code"], 0, 1) == "+") {
-				$phone = substr($client["phone_code"], 1) . "-" . $client["phonenumber"];
-			} else {
-				$phone = $client["phone_code"] . "-" . $client["phonenumber"];
-			}
-		}
-		if (\think\facade\Cache::has("remind_" . $mobile . "_time")) {
-			return json(["status" => 400, "msg" => lang("CODE_SENDED")]);
-		}
-		$code = mt_rand(100000, 999999);
-		$params = ["code" => $code];
-		$sms = new \app\common\logic\Sms();
-		$ret = sendmsglimit($phone);
-		if ($ret["status"] == 400) {
-			return json(["status" => 400, "msg" => lang("SEND FAIL") . ":" . $ret["msg"]]);
-		}
-		$result = $sms->sendSms(8, $phone, $params, false, $client["id"]);
-		if ($result["status"] == 200) {
-			$data = ["ip" => get_client_ip6(), "phone" => $phone, "time" => time()];
-			\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-			tp_cache("remind_" . $mobile, $code, 300);
-			\think\facade\Cache::set("remind_" . $mobile . "_time", $code, 60);
-			return json(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
-		} else {
-			$msg = lang("CODE_SEND_FAIL");
-			$tmp = config()["public"]["ali_sms_error_code"];
-			if (isset($tmp[$result["data"]["Code"]])) {
-				$msg = $tmp[$result["data"]["Code"]];
-			}
-			return json(["status" => 400, "msg" => $msg]);
-		}
+		return (new LoginNotifications($this->request, $this->lang))->remindSend();
 	}
 	/**
 	 * @title 登录提醒关闭验证邮件发送
@@ -1569,39 +503,7 @@ class UserController extends CommonController
 	 */
 	public function remindEmailSend()
 	{
-		return app(CaptchaManager::class)->track("allow_cancel_email_captcha", $this->attemptRemindEmailSend(...), clearOnSuccess: false);
-	}
-
-	private function attemptRemindEmailSend()
-	{
-		if (!app(CaptchaManager::class)->verifyIfRequired("allow_cancel_email_captcha")) {
-			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
-		}
-		$data = \App\Support\ThinkDbBridge::name("clients")->find($this->request->uid);
-		$validate = new \think\Validate(["email" => "require"]);
-		$validate->message(["email.require" => "邮箱不能为空"]);
-		if (!$validate->check($data)) {
-			return json(["status" => 400, "msg" => $validate->getError()]);
-		}
-		$email = trim($data["email"]);
-		if (\think\facade\Validate::isEmail($email)) {
-			$code = mt_rand(100000, 999999);
-			if (time() - session("email_remind" . $email) >= 60) {
-				$email_logic = new \app\common\logic\Email();
-				$result = $email_logic->sendEmailCode($email, $code);
-				session("email_remind" . $email, time());
-				if ($result) {
-					tp_cache("email_remind" . $email, $code, 600);
-					return json(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
-				} else {
-					return json(["status" => 400, "msg" => lang("CODE_SEND_FAIL")]);
-				}
-			} else {
-				return json(["status" => 400, "msg" => lang("CODE_SENDED")]);
-			}
-		} else {
-			return json(["status" => 400, "msg" => lang("EMAIL_ERROR")]);
-		}
+		return (new LoginNotifications($this->request, $this->lang))->remindEmailSend();
 	}
 	/**
 	 * 时间 2020/12/11 16:40
@@ -1616,37 +518,7 @@ class UserController extends CommonController
 	 */
 	public function loginEmailReminder()
 	{
-		$status = \intval($this->request->post("status", 0));
-		$code = \intval($this->request->post("code", 0));
-		if ($status !== 0 && $status !== 1) {
-			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
-		}
-		$user = \App\Support\ThinkDbBridge::name("clients")->find($this->request->uid);
-		if (!isset($user["phonenumber"][0]) && !isset($user["email"][0])) {
-			return json(["status" => 400, "msg" => "请先绑定邮箱"]);
-		}
-		$data = $this->request->param();
-		if ($status === 0) {
-			if ($code <= 0) {
-				return json(["status" => 400, "msg" => "验证码不正确"]);
-			}
-			$tmp = \intval(tp_cache("email_remind" . $user["email"]));
-			if ($code !== $tmp) {
-				return json(["status" => 400, "msg" => "验证码不正确"]);
-			}
-		}
-		$res = \App\Support\ThinkDbBridge::name("clients")->where("id", $this->request->uid)->update(["email_remind" => $status]);
-		if ($res) {
-			if ($status == 1) {
-				active_logs(sprintf($this->lang["User_home_loginSmsReminder_success1"]), $this->request->uid);
-				active_logs(sprintf($this->lang["User_home_loginSmsReminder_success1"]), $this->request->uid, "", 2);
-			} else {
-				active_logs(sprintf($this->lang["User_home_loginSmsReminder_success2"]), $this->request->uid);
-				active_logs(sprintf($this->lang["User_home_loginSmsReminder_success2"]), $this->request->uid, "", 2);
-			}
-			return json(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
-		}
-		return json(["status" => 400, "msg" => lang("UPDATE FAIL")]);
+		return (new LoginNotifications($this->request, $this->lang))->loginEmailReminder();
 	}
 	/**
 	 * 时间 2020/5/9 17:25
@@ -1661,10 +533,7 @@ class UserController extends CommonController
 	 */
 	public function getAreas()
 	{
-		$country = config("country.country");
-		$areas = \App\Support\ThinkDbBridge::name("areas")->field("area_id,pid,name")->where("show", 1)->where("data_flag", 1)->select()->toArray();
-		$areas = getStructuredTree($areas);
-		return jsons(["status" => 200, "msg" => \lang("SUCCESS MESSAGE"), "data" => ["areas" => $areas, "country" => $country]]);
+		return app(ProfileLocations::class)->getAreas();
 	}
 	/**
 	 * 时间 2020/6/24 11:25
@@ -1705,47 +574,7 @@ class UserController extends CommonController
 	 */
 	public function setSaler()
 	{
-		$param = $this->request->param();
-		$sale_id = isset($param["sale_id"]) ? intval($param["sale_id"]) : 0;
-		$uid = (int) $this->request->uid;
-		if ($uid <= 0) {
-			return jsons(["status" => 405, "msg" => "请登陆后再试"]);
-		}
-		if (!\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("sale_id")) {
-			return jsons(["status" => 200, "msg" => "设定成功"]);
-		}
-		if (!$sale_id) {
-			$sale_setting = configuration("sale_setting");
-			if ($sale_setting == 0) {
-				return jsons(["status" => 200, "msg" => "设定成功"]);
-			} elseif ($sale_setting == 1) {
-				$sale_auto_setting = configuration("sale_auto_setting");
-				if ($sale_auto_setting == 1) {
-					$data = db("user")->field("id,user_nickname,user_email")->where("is_sale", 1)->where("sale_is_use", 1)->select()->toArray();
-					$num = rand(0, count($data));
-					if (count($data) == 1) {
-						$num = 0;
-					}
-					$sale_id = $data[$num]["id"];
-				} else {
-					$setsalerinc = configuration("setsalerinc") ?? 0;
-					$data = db("user")->field("id")->where("is_sale", 1)->where("id", ">", $setsalerinc)->order("id", "asc")->where("sale_is_use", 1)->find();
-					if (empty($data)) {
-						$data = db("user")->field("id")->where("is_sale", 1)->where("sale_is_use", 1)->order("id", "asc")->find();
-					}
-					$sale_id = $data["id"];
-					updateConfiguration("setsalerinc", $sale_id);
-				}
-			}
-		}
-		$data = db("user")->field("id,user_nickname,user_email")->where("id", $sale_id)->where("is_sale", 1)->where("sale_is_use", 1)->find();
-		if ($sale_id != 0 && empty($data)) {
-			return jsons(["status" => 400, "msg" => "失败"]);
-		}
-		if ($sale_id) {
-			$res = Db("clients")->where("id", $uid)->update(["sale_id" => $sale_id]);
-		}
-		return jsons(["status" => 200, "msg" => "设定成功"]);
+		return (new ProfileUpdates($this->request, $this->lang))->setSaler();
 	}
 	/**
 	 * @title 注销

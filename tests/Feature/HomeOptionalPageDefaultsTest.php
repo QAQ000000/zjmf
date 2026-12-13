@@ -36,6 +36,7 @@ class HomeOptionalPageDefaultsTest extends TestCase
         DB::table('configuration')->insert([
             ['setting' => 'cookie_clientarea_nmae', 'value' => 'optional_page_fixture'],
             ['setting' => 'language', 'value' => 'chinese'],
+            ['setting' => 'affiliate_enabled', 'value' => '1'],
         ]);
         $this->withoutMiddleware(UserCheck::class);
         $this->withoutExceptionHandling();

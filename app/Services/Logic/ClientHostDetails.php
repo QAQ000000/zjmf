@@ -25,6 +25,13 @@ final class ClientHostDetails
     private const MODULE_FIELDS = 'h.initiative_renew,p.groupid,h.promoid,p.id as pid,h.dcimid,'
         .'p.upstream_price_type,p.upstream_price_value';
 
+    public static function decodeOptionalArray(mixed $value): array
+    {
+        $decoded = is_string($value) ? json_decode($value, true) : null;
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
     public static function positiveId(mixed $value): int
     {
         if (!is_int($value) && !is_string($value)) {

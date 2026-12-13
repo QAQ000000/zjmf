@@ -3,9 +3,7 @@
 namespace App\Services\Logic;
 
 use App\Services\Theme\ThemeSelection;
-use App\Support\ClientRequestRecord;
 use App\Support\SiteDataCache;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 class Menu
@@ -41,7 +39,7 @@ class Menu
 	 */
 	public function getClientMenu($type = "client", $domain = "", $language = "")
 	{
-		$menu = $this->activeMenuId($type);
+		$menu = $this->navigation()->activeMenuId($type);
 		if (empty($menu)) {
 			return [];
 		} else {
@@ -50,187 +48,15 @@ class Menu
 	}
 	public function getNavs($type = "client", $domain = "", $language = "", $is_admin = false)
 	{
-		try {
-			$nav_list = $this->activeNavigation($type);
-			if (!$nav_list) {
-				return [];
-			}
-			$nav_list_ids = array_column($nav_list, "id");
-			$nav_model = $this->navigationRows($nav_list_ids, true);
-			$is_open_credit_limit = $this->clientHasCredit();
-			$display_nav = array_merge($this->getDisplayNav(), $this->getVerisonDisplayNav());
-			$new_nav_list = [];
-			foreach ($nav_model as $val) {
-				if ((!$is_open_credit_limit && $val["hide_without_credit"]) || in_array($val["id"], $display_nav)) {
-					continue;
-				}
-				$entry = $nav_list[$val["id"]];
-				$entry["url"] = $val["url"];
-				$entry["lang"] = !empty($entry["muti"]) ? ($entry["lang"] ?? $val["lang"]) : $val["lang"];
-				if (!empty($language)) {
-					$lang = $this->decodeLanguage($entry["lang"]);
-					$entry["name"] = ($lang[$language] ?? null) ?: ($entry["name"] ?? "");
-				}
-				if (!$is_admin) {
-					unset($entry["nav_type"], $entry["relid"], $entry["is_display"], $entry["other_name"]);
-				}
-				$new_nav_list[] = $entry;
-			}
-			usort($new_nav_list, static fn ($a, $b) => ($a["order"] ?? 0) <=> ($b["order"] ?? 0));
-			return $this->getTree($new_nav_list, "child");
-		} catch (\Throwable $e) {
-			return [];
-		}
+		return $this->navigation()->getNavs($type, $language, $is_admin, self::$order, fn () => array_merge($this->getDisplayNav(), $this->getVerisonDisplayNav()));
 	}
 	public function getWebNav($type = "www_top", $domain = "", $language = "", $is_admin = false)
 	{
-		try {
-			$nav_list = $this->activeNavigation($type);
-			if (!$nav_list) {
-				return [];
-			}
-			$nav_list_ids = array_column($nav_list, "id");
-			$nav_model = $this->navigationRows($nav_list_ids, false);
-			$new_nav_list = $this->webPackData($nav_list, $nav_model);
-			usort($new_nav_list, static fn ($a, $b) => ($a["order"] ?? 0) <=> ($b["order"] ?? 0));
-			return $this->getTree($new_nav_list, "child");
-		} catch (\Throwable $e) {
-			return [];
-		}
-	}
-	private function activeMenuId($type): int
-	{
-		$cache = app(SiteDataCache::class);
-		if (!in_array($type, array_keys($this->menuType), true)) {
-			return $cache->remember('menus:active:'.$type, static fn () => (int) DB::table('menu_active')->where('type', $type)->value('menuid'));
-		}
-		$active = $cache->remember('menus:active', function (): array {
-			$ids = [];
-			$rows = DB::table('menu_active')->whereIn('type', array_keys($this->menuType))->get(['type', 'menuid']);
-			foreach ($rows as $row) {
-				$row = (array) $row;
-				$ids[strtolower($row['type'])] ??= (int) $row['menuid'];
-			}
-			return $ids;
-		});
-		return $active[$type] ?? 0;
-	}
-	private function activeNavigation($type): array
-	{
-		$menuId = $this->activeMenuId($type);
-		if (!$menuId) {
-			return [];
-		}
-		return array_column($this->changeTwoArr($this->navigationDefinition($menuId), 'son', false), null, 'id');
-	}
-	private function navigationDefinition(int $menuId): array
-	{
-		$navList = app(SiteDataCache::class)->remember('menus:definition:'.$this->menu_table.':'.$menuId, fn () => (string) DB::table($this->menu_table)->where('id', $menuId)->value('nav_list'));
-		$tree = $navList ? json_decode($navList, true) : null;
-		return is_array($tree) ? $tree : [];
-	}
-	private function navigationRows(array $ids, bool $client): array
-	{
-		$key = ($client ? 'client:' : 'web:url:').hash('sha256', serialize($ids));
-		return app(SiteDataCache::class)->remember('menus:core-rows:'.$key, function () use ($ids, $client): array {
-			$query = DB::table('nav')->select($client ? ['id', 'url', 'lang', 'nav_type'] : ['id', 'url', 'nav_type'])->whereIn('id', $ids)->where('plugin', '');
-			if ($client) {
-				$query->selectRaw('CASE WHEN url <> ? THEN 0 ELSE 1 END AS hide_without_credit', ['credit']);
-				$query->where('nav_type', '<>', 3);
-			}
-			return $query->get()->map(static fn ($row): array => (array) $row)->all();
-		});
-	}
-	private function clientHasCredit(): bool
-	{
-		$client = ClientRequestRecord::read((int) (new \think\Request())->uid);
-		return (int) ($client['status'] ?? 0) === 1 && !empty($client['is_open_credit_limit']);
-	}
-	private function decodeLanguage(mixed $value): array
-	{
-		if (is_string($value) && $value !== "") {
-			$value = json_decode($value, true);
-		}
-		return is_array($value) ? $value : [];
-	}
-	/**
-	 * @title 组装web数据
-	 * @param $model
-	 * @param $data
-	 * @return array
-	 */
-	private function webPackData($model, $data)
-	{
-		$_data = array_column($data, null, "id");
-		$result = [];
-		foreach ($model as $val) {
-			$stored = $_data[$val["id"]] ?? null;
-			if ($stored === null) {
-				continue;
-			}
-			$val["nav_type"] = $val["nav_type"] ?? $stored["nav_type"];
-			if ($val["nav_type"] === "") {
-				$val["nav_type"] = $stored["nav_type"];
-			}
-			$val["url"] = $val["url"] ?? $stored["url"] ?? "";
-			switch ($val["nav_type"]) {
-				case 1:
-					$val["son"] = $this->getTopGroupData($val);
-					break;
-				case 2:
-					$val["son"] = $this->getProductGroups($val);
-					break;
-			}
-			$val["nav_type_name"] = $this->webNavType[$stored["nav_type"]] ?? "其他";
-			if (in_array($val["nav_type"], ["0", "4"])) {
-				$val["url"] .= $val["url"] ? ".html" : "";
-				$val["url"] = "/" . $val["url"];
-			}
-			$result[] = $val;
-		}
-		return $this->getTree($result);
-	}
-	private function getProductGroups($data)
-	{
-		return app(\App\Services\Theme\WebProductNavigation::class)->groups($data);
-	}
-	private function getTopGroupData($data)
-	{
-		return app(\App\Services\Theme\WebProductNavigation::class)->groups($data, true);
+		return $this->navigation()->getWebNav($type, self::$order);
 	}
 	public function getOneNavs($type, $id, $p_name = "relid")
 	{
-		try {
-			$menuid = $this->activeMenuId($type);
-			if (!$menuid) {
-				return [];
-			}
-			$nav_list = array_column($this->changeTwoArr($this->navigationDefinition($menuid)), null, "id");
-			$rows = array_column($this->navigationRows(array_keys($nav_list), $type === "client"), null, "id");
-			$nav_list = array_intersect_key($nav_list, $rows);
-			$missingTypes = array_filter($nav_list, static fn ($entry) => !isset($entry["nav_type"]) || $entry["nav_type"] === "");
-			$storedTypes = array_column($rows, "nav_type", "id");
-			foreach (array_keys($missingTypes) as $navId) {
-				$nav_list[$navId]["nav_type"] = $storedTypes[$navId] ?? 0;
-			}
-			foreach ($nav_list as &$entry) {
-				$relid = $entry["relid"] ?? "";
-				$entry["relid"] = is_array($relid) ? implode(",", $relid) : (string) $relid;
-			}
-			unset($entry);
-			if ($id === null) {
-				return $nav_list;
-			}
-			if (!empty($nav_list[$id]["muti"]) && !empty($nav_list[$id]["lang"]) && $p_name == "name") {
-				$lang = get_lang("all");
-				$language = load_lang($lang);
-				$name_lang = $this->decodeLanguage($nav_list[$id]["lang"]);
-				return $name_lang[$language] ?? $nav_list[$id][$p_name] ?? "";
-			}
-			return $nav_list[$id][$p_name] ?? "";
-		} catch (\Throwable $e) {
-			return [$e->getMessage(), $e->getLine()];
-		}
+		return $this->navigation()->getOneNavs($type, $id, $p_name, self::$order);
 	}
 	public function editDefaultNav($data, $type = "client")
 	{
@@ -240,7 +66,7 @@ class Menu
 				return [];
 			}
 			$data = $this->defaultNavUnique($data);
-			return DB::table($this->menu_table)->where("id", $menuid)->update(["nav_list" => json_encode($this->getTree($data))]);
+			return DB::table($this->menu_table)->where("id", $menuid)->update(["nav_list" => json_encode(MenuTree::build($data))]);
 		} catch (\Throwable $e) {
 			return [$e->getMessage(), $e->getLine()];
 		}
@@ -337,7 +163,7 @@ class Menu
 				$nav_arr[$key]["order"] = $key;
 				$nav_arr[$key]["muti"] = empty($val["lang"]) ? 0 : 1;
 			}
-			return DB::table($this->menu_table)->insertGetId(["name" => $param["name"], "type" => $menuType, "nav_list" => json_encode($this->getTree($nav_arr)), "active" => 1]);
+			return DB::table($this->menu_table)->insertGetId(["name" => $param["name"], "type" => $menuType, "nav_list" => json_encode(MenuTree::build($nav_arr)), "active" => 1]);
 		} catch (\Throwable $e) {
 			return 0;
 		}
@@ -371,29 +197,6 @@ class Menu
 				$nav_arr[$key]["relid"] = "";
 			}
 		}
-	}
-	private function changeTwoArr($tree, $children = "son", $order = true, $parent = null)
-	{
-		$imparr = [];
-		foreach (is_array($tree) ? $tree : [] as $node) {
-			if (!is_array($node) || !isset($node["id"])) {
-				continue;
-			}
-			self::$order++;
-			if ($parent !== null) {
-				$node["pid"] = $parent;
-			}
-			if ($order) {
-				$node["order"] = self::$order;
-			}
-			$descendants = $node[$children] ?? null;
-			unset($node[$children]);
-			$imparr[] = $node;
-			if (is_array($descendants)) {
-				$imparr = array_merge($imparr, $this->changeTwoArr($descendants, $children, $order, $node["id"]));
-			}
-		}
-		return $imparr;
 	}
 	/**
 	 * 前后台菜单 显隐的统一处理
@@ -431,7 +234,7 @@ class Menu
 		}
 		unset($val);
 
-		return $this->getTree($nav);
+		return MenuTree::build($nav);
 	}
 	public function getVerisonDisplayNav()
 	{
@@ -469,23 +272,6 @@ class Menu
 		}
 		return [];
 	}
-	private function getTree($data, $son = "son")
-	{
-		if (empty($data)) {
-			return [];
-		}
-		$_data = array_column($data, null, "id");
-		$result = [];
-		foreach ($_data as $key => $val) {
-			$parent = $val["pid"] ?? 0;
-			if ($parent && $parent != $key && isset($_data[$parent])) {
-				$_data[$parent][$son][] =& $_data[$key];
-			} else {
-				$result[] =& $_data[$key];
-			}
-		}
-		return $result;
-	}
 	/**
 	 * 时间 2021-01-22
 	 * @title 获取指定菜单导航
@@ -498,51 +284,7 @@ class Menu
 	 */
 	public function getNav($menuid, $pid = 0, $domain = "", $is_admin = false, $language = "")
 	{
-		if (!is_array($pid)) {
-			$pid = [$pid];
-		}
-		$is_open_credit_limit = configuration("credit_limit") == 1 && $this->clientHasCredit();
-		$where = function (Builder $query) use($is_open_credit_limit) {
-			if (!$is_open_credit_limit) {
-				$query->where("url", "<>", "credit");
-			}
-			$query->where("plugin", "");
-		};
-		$data = DB::table("nav")
-			->whereIn("pid", $pid)->where("menuid", $menuid)->where($where)
-			->orderBy("order")->orderBy("id")
-			->get(["id", "name", "url", "fa_icon", "pid", "nav_type", "relid", "lang"])
-			->map(static fn ($row): array => (array) $row)->all();
-		if (!empty($data)) {
-			$pids = array_column($data, "id");
-			$res = $this->getNav($menuid, $pids, $domain, false, $language);
-			$tmp = [];
-			foreach ($res as $v) {
-				$tmp[$v["pid"]][] = $v;
-			}
-		}
-		foreach ($data as $k => $v) {
-			if ($v["lang"]) {
-				$lang = $this->decodeLanguage($v["lang"]);
-				if (!empty($language)) {
-					$data[$k]["name"] = $lang[$language] ?? $v["name"];
-				}
-				unset($data[$k]["lang"]);
-			}
-			if ($v["nav_type"] == 2) {
-				$v["url"] = "service?menu=" . $v["id"];
-			} elseif ($v["nav_type"] == 1) {
-			}
-			if (!empty($v["url"]) && strpos($v["url"], "http://") !== 0 && strpos($v["url"], "https://") !== 0) {
-				$data[$k]["url"] = $domain . "/" . ltrim($v["url"]);
-			}
-			$data[$k]["child"] = $tmp[$v["id"]] ?? [];
-			if (!$is_admin) {
-				unset($data[$k]["nav_type"]);
-				unset($data[$k]["relid"]);
-			}
-		}
-		return $data;
+		return $this->navigation()->getNav($menuid, $pid, $domain, $is_admin, $language);
 	}
 	/**
 	 * 时间 2021-01-22
@@ -652,7 +394,7 @@ class Menu
 				if (empty($m_model["nav_list"])) {
 					return false;
 				}
-				$m_model_arr = array_column($this->changeTwoArr(json_decode($m_model["nav_list"], true), "son", false), null, "id");
+				$m_model_arr = array_column(MenuTree::flatten(self::$order, json_decode($m_model["nav_list"], true), "son", false), null, "id");
 				$nav_group = DB::table("nav_group")->get()->map(static fn ($row): array => (array) $row)->all();
 				if (!$nav_group) {
 					return false;
@@ -683,7 +425,7 @@ class Menu
 					$m_model_arr[$val]["relid"] = implode(",", $ids);
 					$m_model_arr[$val]["order"] = $val;
 				}
-				return DB::table($this->menu_table)->where("id", $m_active_model["menuid"])->update(["nav_list" => json_encode($this->getTree($m_model_arr))]);
+				return DB::table($this->menu_table)->where("id", $m_active_model["menuid"])->update(["nav_list" => json_encode(MenuTree::build($m_model_arr))]);
 			});
 		} catch (\Throwable $e) {
 			return false;
@@ -711,7 +453,7 @@ class Menu
 				$nav_arr[$key]["order"] = $key;
 				$nav_arr[$key]["muti"] = empty($val["lang"]) ? 0 : 1;
 			}
-			$model_id = DB::table($this->menu_table)->insertGetId(["name" => "默认菜单(系统-多语言)", "type" => 1, "nav_list" => json_encode($this->getTree($nav_arr)), "active" => 1]);
+			$model_id = DB::table($this->menu_table)->insertGetId(["name" => "默认菜单(系统-多语言)", "type" => 1, "nav_list" => json_encode(MenuTree::build($nav_arr)), "active" => 1]);
 			return DB::table("menu_active")->where("type", "client")->update(["menuid" => $model_id]);
 		});
 	}
@@ -771,5 +513,10 @@ class Menu
 			\think\facade\Log::record(date("Y-m-d H:i:s") . $e->getMessage(), "MENUS_ERROR");
 			return [];
 		}
+	}
+
+	private function navigation(): MenuNavigation
+	{
+		return new MenuNavigation($this->menu_table, array_keys($this->menuType), $this->webNavType);
 	}
 }
