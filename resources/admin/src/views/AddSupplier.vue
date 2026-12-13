@@ -48,9 +48,10 @@ export default function (a, t, e) {
   "use strict";
 
   e.r(t);
+  e("b0c0");
+  e("a9e3");
   var r = __adminRender0,
     s = __adminStaticRenderFns0,
-    n = (e("b0c0"), e("a9e3"), e("96cf"), e("1da1")),
     l = e("e52a"),
     o = {
       data: function () {
@@ -94,65 +95,46 @@ export default function (a, t, e) {
         this.$route.query.id && this.getData();
       },
       methods: {
-        getData: function () {
-          var a = this;
-          Object(l["c"])(this.$route.query.id).then(function (t) {
-            200 === t.data.status && (a.formData.id = t.data.data.id, a.formData.name = t.data.data.name, a.formData.hostname = t.data.data.hostname, a.formData.username = t.data.data.username, a.formData.password = t.data.data.password, a.formData.des = t.data.data.des, a.formData.type = t.data.data.type, a.formData.contact_way = t.data.data.contact_way);
-          });
+        getData() {
+          const request = Object(l["c"])(this.$route.query.id);
+          void (async () => {
+            const { data } = await request;
+            if (data.status !== 200) return;
+            const supplier = data.data;
+            this.formData.id = supplier.id;
+            this.formData.name = supplier.name;
+            this.formData.hostname = supplier.hostname;
+            this.formData.username = supplier.username;
+            this.formData.password = supplier.password;
+            this.formData.des = supplier.des;
+            this.formData.type = supplier.type;
+            this.formData.contact_way = supplier.contact_way;
+          })();
         },
         changeType: function () {
           this.formData.hostname = "", this.formData.username = "", this.formData.password = "", this.$refs.elForm.clearValidate();
         },
-        submit: function () {
-          var a = this;
-          this.$refs.elForm.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(e) {
-              var r, s, n, o;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (e) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    if (a.formData.id) {
-                      t.next = 12;
-                      break;
-                    }
-                    return a.btnLoading = !0, t.next = 6, Object(l["a"])(a.formData);
-                  case 6:
-                    r = t.sent, s = r.data, 200 !== s.status ? a.$message.error(s.msg) : (a.$message.success(s.msg), s.data.id ? a.$router.push({
-                      name: "ZjmfApi",
-                      params: {
-                        refreshId: Number(s.data.id)
-                      }
-                    }) : a.$router.push({
-                      name: "ZjmfApi"
-                    })), a.btnLoading = !1, t.next = 19;
-                    break;
-                  case 12:
-                    return a.btnLoading = !0, t.next = 15, Object(l["f"])(a.formData);
-                  case 15:
-                    n = t.sent, o = n.data, 200 !== o.status ? a.$message.error(o.msg) : (a.$message.success(o.msg), "zjmf_api" == a.formData.type ? a.$router.push({
-                      name: "ZjmfApi",
-                      params: {
-                        refreshId: a.formData.id
-                      }
-                    }) : a.$router.push({
-                      name: "ZjmfApi"
-                    })), a.btnLoading = !1;
-                  case 19:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (a) {
-              return t.apply(this, arguments);
-            };
-          }());
+        submit() {
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return false;
+            const editing = Boolean(this.formData.id);
+            this.btnLoading = true;
+            const save = editing ? l["f"] : l["a"];
+            const { data } = await save(this.formData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              const route = { name: "ZjmfApi" };
+              if (editing && this.formData.type == "zjmf_api") {
+                route.params = { refreshId: this.formData.id };
+              } else if (!editing && data.data.id) {
+                route.params = { refreshId: Number(data.data.id) };
+              }
+              this.$router.push(route);
+            }
+            this.btnLoading = false;
+          });
         }
       }
     },

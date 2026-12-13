@@ -16,8 +16,7 @@ export default function (e, t, i) {
         // @include ./edit-configurable-option/option-actions-render.js
     },
     o = [],
-    n = (i("99af"), i("4de4"), i("4160"), i("caad"), i("c975"), i("d81d"), i("a434"), i("a9e3"), i("b680"), i("d3b7"), i("ac1f"), i("25f0"), i("2532"), i("1276"), i("159b"), i("96cf"), i("1da1")),
-    r = i("aa47"),
+    r = (i("99af"), i("4de4"), i("4160"), i("caad"), i("c975"), i("d81d"), i("a434"), i("a9e3"), i("b680"), i("d3b7"), i("ac1f"), i("25f0"), i("2532"), i("1276"), i("159b"), i("aa47")),
     l = i("33e2"),
     s = i("f421"),
     u = i("2118"),

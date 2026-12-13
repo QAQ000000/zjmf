@@ -46,7 +46,6 @@ export default function (e, t, r) {
   r("a4d3"), r("e01a"), r("99af"), r("4de4"), r("4160"), r("b0c0"), r("a9e3"), r("b680"), r("d3b7"), r("ac1f"), r("6062"), r("8a79"), r("3ca3"), r("5319"), r("2ca0"), r("159b"), r("ddb0");
   var c = r("5530"),
     a = r("2909"),
-    n = (r("96cf"), r("1da1")),
     i = r("6a8e"),
     o = r("f421"),
     u = r("33e2"),
@@ -126,22 +125,11 @@ export default function (e, t, r) {
         freeChange: function (e) {
           e || 0 != sessionStorage.getItem("zjmf_cw_license_type") || (this.editProductFormData.cancel_control = 1, this.$message.warning(this.$lang.free_version_this_feature_is_not_available));
         },
-        getCommon: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, c;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["b"])();
-                case 2:
-                  r = t.sent, c = r.data, 200 !== c.status ? e.$message.error(c.msg) : void 0;
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getCommon: async function () {
+          const { data } = await Object(s["b"])();
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+          }
         },
         onCopy: function (e) {
           this.$message({
@@ -178,51 +166,22 @@ export default function (e, t, r) {
         },
         // @include ./product-editor/billing-cycle-changes.js
         // @include ./product-editor/configuration-groups.js
-        getProductsList: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, c, a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return r = 1, c = e.$route.query.id, t.next = 4, Object(i["f"])(r, c);
-                case 4:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 9;
-                    break;
-                  }
-                  return e.$message.error(n.msg), t.abrupt("return");
-                case 9:
-                  e.upgradepackagesOptions = n.client_groups;
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getProductsList: async function () {
+          const { data } = await Object(i["f"])(1, this.$route.query.id);
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.upgradepackagesOptions = data.client_groups;
         },
-        getEmailList: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, c;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["c"])("product");
-                case 2:
-                  if (r = t.sent, c = r.data, 200 === c.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(c.msg), t.abrupt("return");
-                case 7:
-                  e.upgradeemailOptions = c.email, e.welcomeemailOptions = c.email;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getEmailList: async function () {
+          const { data } = await Object(i["c"])("product");
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.upgradeemailOptions = data.email;
+          this.welcomeemailOptions = data.email;
         }
       },
       created: function () {

@@ -156,8 +156,7 @@ export default function (e, t, a) {
     l = __adminStaticRenderFns0,
     s = (a("b0c0"), __adminRender1),
     r = __adminStaticRenderFns1,
-    n = (a("d81d"), a("96cf"), a("1da1")),
-    o = a("0085"),
+    o = (a("d81d"), a("0085")),
     c = {
       data: function () {
         return {
@@ -227,30 +226,16 @@ export default function (e, t, a) {
         this.overview_query = JSON.parse(sessionStorage.getItem("overview_query")), window.addEventListener("resize", this.resize), this.getList();
       },
       methods: {
-        getList: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, i;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, e.tableLoading = !0, a = {
-                    id: e.overview_query.id
-                  }, t.next = 5, Object(o["a"])(a);
-                case 5:
-                  if (i = t.sent, e.tableLoading = !1, 200 == i.data.status) {
-                    t.next = 9;
-                    break;
-                  }
-                  return t.abrupt("return", e.$message.error(i.data.msg));
-                case 9:
-                  e.client = i.data.data.client, e.tableData = i.data.data.free_products, "zjmf_api" == e.overview_query.type && e.chartFunc(i.data.data.form_api);
-                case 12:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getList() {
+          this.tableLoading = true;
+          this.tableLoading = true;
+          const response = await Object(o["a"])({ id: this.overview_query.id });
+          this.tableLoading = false;
+          if (response.data.status != 200) return this.$message.error(response.data.msg);
+
+          this.client = response.data.data.client;
+          this.tableData = response.data.data.free_products;
+          if (this.overview_query.type == "zjmf_api") this.chartFunc(response.data.data.form_api);
         },
         dateChange: function (e) {
           e && (this.tags = this.tags.map(function (e) {

@@ -57,8 +57,7 @@ export default function (t, e, n) {
   n.r(e);
   var r = __adminRender0,
     a = __adminStaticRenderFns0,
-    o = (n("ac1f"), n("841c"), n("1276"), n("96cf"), n("1da1")),
-    i = n("33e2"),
+    i = (n("ac1f"), n("841c"), n("1276"), n("33e2")),
     s = {
       metaInfo: {
         title: window.zjmf_cw_lang.global_configurable_item
@@ -97,48 +96,30 @@ export default function (t, e, n) {
         handleCopyClosed: function (t) {
           this.$refs[t].resetFields();
         },
-        getSearchDate: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var n, r, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(i["s"])();
-                case 2:
-                  if (n = e.sent, r = n.data, 200 !== r.status) t.$message.error(r.msg);else {
-                    for (a in t.typeOptions = r.type, t.search.type = [], r.type) "dcim" !== a && "dcimcloud" !== a && t.search.type.push(a);
-                    t.getData();
-                  }
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getSearchDate() {
+          const { data } = await Object(i["s"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.typeOptions = data.type;
+          this.search.type = [];
+          for (const type in data.type) {
+            if (type !== "dcim" && type !== "dcimcloud") this.search.type.push(type);
+          }
+          this.getData();
         },
-        getData: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.$urlUpdate(t.search, location.href, t.$route.query), t.tableLoading = !0, e.next = 4, Object(i["m"])(t.search);
-                case 4:
-                  if (n = e.sent, r = n.data, 200 === r.status) {
-                    e.next = 10;
-                    break;
-                  }
-                  return t.$message.error(r.msg), t.tableLoading = !1, e.abrupt("return");
-                case 10:
-                  t.groupTableData = r.list, t.total = r.total, t.tableLoading = !1;
-                case 13:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          this.tableLoading = true;
+          const { data } = await Object(i["m"])(this.search);
+          if (data.status === 200) {
+            this.groupTableData = data.list;
+            this.total = data.total;
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.tableLoading = false;
         },
         handleSizeChange: function (t) {
           this.search.limit = t, this.getData();
@@ -154,22 +135,11 @@ export default function (t, e, n) {
             }
           });
         },
-        duplicateGroupHandleClick: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(i["g"])();
-                case 2:
-                  n = e.sent, r = n.data, 200 !== r.status ? t.$message.error(r.msg) : t.groupOptions = r.groups, t.dialogFormVisible = !0;
-                case 6:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async duplicateGroupHandleClick() {
+          const { data } = await Object(i["g"])();
+          if (data.status === 200) this.groupOptions = data.groups;
+          else this.$message.error(data.msg);
+          this.dialogFormVisible = true;
         },
         editGroupHandleClick: function (t) {
           this.$router.push({
@@ -193,32 +163,18 @@ export default function (t, e, n) {
           }).catch(function () {});
         },
         submitForm: function () {
-          var t = this;
-          this.$refs.elForm.validate(function () {
-            var e = Object(o["a"])(regeneratorRuntime.mark(function e(n) {
-              var r, a;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (n) {
-                      e.next = 4;
-                      break;
-                    }
-                    return e.abrupt("return", !1);
-                  case 4:
-                    return e.next = 6, Object(i["h"])(t.formData);
-                  case 6:
-                    r = e.sent, a = r.data, 200 !== a.status ? t.$message.error(a.msg) : (t.$message.success(a.msg), t.getData(), t.dialogFormVisible = !1);
-                  case 9:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return false;
+
+            const { data } = await Object(i["h"])(this.formData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              return;
+            }
+            this.$message.success(data.msg);
+            this.getData();
+            this.dialogFormVisible = false;
+          });
         }
       },
       created: function () {

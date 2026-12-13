@@ -87,8 +87,7 @@ export default function (t, e, n) {
   var r,
     o = __adminRender0,
     a = __adminStaticRenderFns0,
-    i = (n("a4d3"), n("e01a"), n("4160"), n("caad"), n("b0c0"), n("ac1f"), n("2532"), n("5319"), n("159b"), n("96cf"), n("1da1")),
-    u = n("33e2"),
+    u = (n("a4d3"), n("e01a"), n("4160"), n("caad"), n("b0c0"), n("ac1f"), n("2532"), n("5319"), n("159b"), n("33e2")),
     s = n("6a8e"),
     l = {
       inject: ["reload"],
@@ -164,101 +163,81 @@ export default function (t, e, n) {
         }
       },
       methods: {
-        getProductList: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(s["f"])();
-                case 2:
-                  n = e.sent, r = n.data, 200 !== r.status ? t.$message.error(r.msg) : (t.groupList = r.client_groups, t.groupId && t.getEditGroupsPage());
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getProductList() {
+          const { data } = await Object(s["f"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.groupList = data.client_groups;
+          if (this.groupId) this.getEditGroupsPage();
         },
-        getEditGroupsPage: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var n, r, o;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(u["l"])(t.groupId, 1);
-                case 2:
-                  n = e.sent, r = n.data, 200 === r.status && (o = [], (t.groupList || []).forEach(function (t) {
-                    (t.product || []).forEach(function (t) {
-                      o.push(t.id);
-                    });
-                  }), t.groupFormData = r.group, t.groupFormData.p_id = [], (r.pid || []).forEach(function (e) {
-                    o.includes(e.pid) && t.groupFormData.p_id.push(e.pid);
-                  }), t.optionTableData = r.options);
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getEditGroupsPage() {
+          const { data } = await Object(u["l"])(this.groupId, 1);
+          if (data.status !== 200) return;
+
+          const productIds = [];
+          (this.groupList || []).forEach(group => {
+            (group.product || []).forEach(product => productIds.push(product.id));
+          });
+          this.groupFormData = data.group;
+          this.groupFormData.p_id = [];
+          (data.pid || []).forEach(link => {
+            if (productIds.includes(link.pid)) this.groupFormData.p_id.push(link.pid);
+          });
+          this.optionTableData = data.options;
         },
         saveChangesSubmitForm: function () {
-          var t = this;
-          this.$refs.elForm.validate(function () {
-            var e = Object(i["a"])(regeneratorRuntime.mark(function e(n) {
-              var r, o, a, i, s, l, c, d, p;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (n) {
-                      e.next = 4;
-                      break;
-                    }
-                    return e.abrupt("return");
-                  case 4:
-                    if (t.groupId) {
-                      e.next = 14;
-                      break;
-                    }
-                    return t.btnLoading = !0, e.next = 8, Object(u["c"])(t.groupFormData);
-                  case 8:
-                    r = e.sent, o = r.data, 200 === o.status ? (t.$message.success(o.msg), t.groupId = o.groupid, t.$router.replace({
-                      path: "/edit-configurable-option-group",
-                      query: {
-                        groupId: o.groupid,
-                        prePage: t.prePage
-                      }
-                    }), t.getEditGroupsPage()) : t.$message.error(o.msg), t.btnLoading = !1, e.next = 27;
-                    break;
-                  case 14:
-                    return a = [], i = [], s = [], l = [], (t.optionTableData || []).forEach(function (t) {
-                      a[t.id] = t.order, i[t.id] = t.hidden, s[t.id] = t.upgrade, l[t.id] = t.is_discount;
-                    }), c = {
-                      gid: t.groupFormData.id,
-                      name: t.groupFormData.name,
-                      description: t.groupFormData.description,
-                      productlinks: t.groupFormData.p_id,
-                      order: a,
-                      hidden: i,
-                      upgrade: s,
-                      is_discount: l,
-                      global: t.groupFormData.global,
-                      upstream_id: t.groupFormData.upstream_id
-                    }, t.btnLoading = !0, e.next = 23, Object(u["k"])(t.$qs.stringify(c));
-                  case 23:
-                    d = e.sent, p = d.data, 200 === p.status ? (t.$message.success(p.msg), t.getEditGroupsPage()) : t.$message.error(p.msg), t.btnLoading = !1;
-                  case 27:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return;
+
+            if (!this.groupId) {
+              this.btnLoading = true;
+              const { data } = await Object(u["c"])(this.groupFormData);
+              if (data.status === 200) {
+                this.$message.success(data.msg);
+                this.groupId = data.groupid;
+                this.$router.replace({
+                  path: "/edit-configurable-option-group",
+                  query: { groupId: data.groupid, prePage: this.prePage }
+                });
+                this.getEditGroupsPage();
+              } else {
+                this.$message.error(data.msg);
+              }
+              this.btnLoading = false;
+              return;
+            }
+
+            const order = [], hidden = [], upgrade = [], is_discount = [];
+            (this.optionTableData || []).forEach(option => {
+              order[option.id] = option.order;
+              hidden[option.id] = option.hidden;
+              upgrade[option.id] = option.upgrade;
+              is_discount[option.id] = option.is_discount;
+            });
+            const payload = {
+              gid: this.groupFormData.id,
+              name: this.groupFormData.name,
+              description: this.groupFormData.description,
+              productlinks: this.groupFormData.p_id,
+              order,
+              hidden,
+              upgrade,
+              is_discount,
+              global: this.groupFormData.global,
+              upstream_id: this.groupFormData.upstream_id
             };
-          }());
+            this.btnLoading = true;
+            const { data } = await Object(u["k"])(this.$qs.stringify(payload));
+            if (data.status === 200) {
+              this.$message.success(data.msg);
+              this.getEditGroupsPage();
+            } else {
+              this.$message.error(data.msg);
+            }
+            this.btnLoading = false;
+          });
         },
         backtToGroupListHandleClick: function () {
           this.$router.push({

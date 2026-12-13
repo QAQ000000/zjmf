@@ -7,40 +7,26 @@
           };
           this.domUpdate = !1, this.group_list[e].sub_son.push(t), this.group_list[e].addShow = !1, this.domUpdate = !0;
         },
-        del_list: function (e, t) {
-          var i = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  -1 != t.toString().indexOf("addNull") ? i.group_list[e].sub_son.map(function (a, o) {
-                    a.id == t && i.group_list[e].sub_son.splice(o, 1);
-                  }) : i.$confirm("此操作将删除该级内容及其下级数据, 是否继续?", "提示", {
-                    confirmButtonText: "确定",
-                    cancelButtonText: "取消",
-                    type: "warning"
-                  }).then(Object(n["a"])(regeneratorRuntime.mark(function a() {
-                    var o, n;
-                    return regeneratorRuntime.wrap(function (a) {
-                      while (1) switch (a.prev = a.next) {
-                        case 0:
-                          return a.next = 2, Object(l["n"])({
-                            sub_id: t
-                          });
-                        case 2:
-                          o = a.sent, n = o.data, i.domUpdate = !1, i.group_list[e].addShow = !0, i.domUpdate = !0, 200 !== n.status ? i.$message.error(n.msg) : i.editConfigPage();
-                        case 8:
-                        case "end":
-                          return a.stop();
-                      }
-                    }, a);
-                  })));
-                case 1:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async del_list(level, subId) {
+          if (subId.toString().indexOf("addNull") != -1) {
+            this.group_list[level].sub_son.map((item, index) => {
+              if (item.id == subId) this.group_list[level].sub_son.splice(index, 1);
+            });
+            return;
+          }
+
+          this.$confirm("此操作将删除该级内容及其下级数据, 是否继续?", "提示", {
+            confirmButtonText: "确定",
+            cancelButtonText: "取消",
+            type: "warning"
+          }).then(async () => {
+            const { data } = await Object(l["n"])({ sub_id: subId });
+            this.domUpdate = false;
+            this.group_list[level].addShow = true;
+            this.domUpdate = true;
+            if (data.status === 200) this.editConfigPage();
+            else this.$message.error(data.msg);
+          });
         },
         moduleDrag: function () {
           const targets = [0, 1, 2, 3, 4].map(index =>
@@ -67,65 +53,63 @@
             }, 500);
           });
         },
-        inputBlur: function (e, t, i, a, o) {
-          var r = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function n() {
-            var s, u, c;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return r.getFocus = !1, s = 0 == e ? {
-                    gid: Number(r.groupId),
-                    option_name: r.optionFormData.option_name,
-                    option_type: r.optionFormData.option_type,
-                    linkage_pid: 0,
-                    is_discount: 0,
-                    unit: r.optionFormData.unit,
-                    option_id: -1 == r.group_list[e].id.toString().indexOf("addNull") ? r.group_list[e].id : 0,
-                    notes: r.optionFormData.notes,
-                    senior: r.optionFormData.senior,
-                    option_sub_name: t,
-                    sub_linkage_pid: 0,
-                    hidden: 0,
-                    sub_option_id: r.updateSubId ? r.updateSubId : 0
-                  } : {
-                    gid: Number(r.groupId),
-                    option_name: r.group_list[e].option_name,
-                    option_type: r.optionFormData.option_type,
-                    linkage_pid: r.group_list[e - 1].id,
-                    is_discount: 0,
-                    unit: r.optionFormData.unit,
-                    senior: r.optionFormData.senior,
-                    option_id: -1 == i.toString().indexOf("addNull") ? i : 0,
-                    notes: r.optionFormData.notes,
-                    option_sub_name: t,
-                    sub_linkage_pid: o,
-                    hidden: 0,
-                    sub_option_id: r.updateSubId ? r.updateSubId : 0
-                  }, n.next = 4, Object(l["q"])(s);
-                case 4:
-                  if (u = n.sent, c = u.data, 200 == c.status) {
-                    n.next = 9;
-                    break;
-                  }
-                  return r.$message.error(c.msg), n.abrupt("return");
-                case 9:
-                  r.domUpdate = !1, r.$route.query.optionId || (r.optionId = c.option_id, r.$router.push({
-                    path: "/edit-configurable-option1",
-                    query: {
-                      groupId: r.groupId,
-                      optionId: c.option_id,
-                      pid: r.pid
-                    }
-                  }).catch(function (e) {})), r.$valIsNull(r.group_list[e]) || r.group_list[e].sub_pid != o || r.group_list[e].sub_son.map(function (i) {
-                    i.id == a && (r.$set(i, "option_name", t), r.$set(i, "disabled", !1), "number" !== typeof a && (r.$set(i, "id", c.sub_option_id), r.$set(r.group_list[e], "id", c.option_id)));
-                  }), r.domUpdate = !0;
-                case 13:
-                case "end":
-                  return n.stop();
+        async inputBlur(level, name, optionId, itemId, parentSubId) {
+          this.getFocus = false;
+          const payload = level == 0 ? {
+            gid: Number(this.groupId),
+            option_name: this.optionFormData.option_name,
+            option_type: this.optionFormData.option_type,
+            linkage_pid: 0,
+            is_discount: 0,
+            unit: this.optionFormData.unit,
+            option_id: -1 == this.group_list[level].id.toString().indexOf("addNull") ? this.group_list[level].id : 0,
+            notes: this.optionFormData.notes,
+            senior: this.optionFormData.senior,
+            option_sub_name: name,
+            sub_linkage_pid: 0,
+            hidden: 0,
+            sub_option_id: this.updateSubId ? this.updateSubId : 0
+          } : {
+            gid: Number(this.groupId),
+            option_name: this.group_list[level].option_name,
+            option_type: this.optionFormData.option_type,
+            linkage_pid: this.group_list[level - 1].id,
+            is_discount: 0,
+            unit: this.optionFormData.unit,
+            senior: this.optionFormData.senior,
+            option_id: -1 == optionId.toString().indexOf("addNull") ? optionId : 0,
+            notes: this.optionFormData.notes,
+            option_sub_name: name,
+            sub_linkage_pid: parentSubId,
+            hidden: 0,
+            sub_option_id: this.updateSubId ? this.updateSubId : 0
+          };
+          const { data } = await Object(l["q"])(payload);
+          if (data.status != 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+
+          this.domUpdate = false;
+          if (!this.$route.query.optionId) {
+            this.optionId = data.option_id;
+            this.$router.push({
+              path: "/edit-configurable-option1",
+              query: { groupId: this.groupId, optionId: data.option_id, pid: this.pid }
+            }).catch(() => {});
+          }
+          if (!this.$valIsNull(this.group_list[level]) && this.group_list[level].sub_pid == parentSubId) {
+            this.group_list[level].sub_son.map(item => {
+              if (item.id != itemId) return;
+              this.$set(item, "option_name", name);
+              this.$set(item, "disabled", false);
+              if (typeof itemId !== "number") {
+                this.$set(item, "id", data.sub_option_id);
+                this.$set(this.group_list[level], "id", data.option_id);
               }
-            }, n);
-          }))();
+            });
+          }
+          this.domUpdate = true;
         },
         inputFocus: function (e) {
           this.getFocus = !0, -1 == e.toString().indexOf("addNull") ? this.updateSubId = e : this.updateSubId = void 0;

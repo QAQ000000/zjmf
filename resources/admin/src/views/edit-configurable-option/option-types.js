@@ -113,20 +113,14 @@
           var t = "";
           return "hsetupfee" === e ? t = "hour" : "dsetupfee" === e ? t = "day" : "ontrialfee" === e ? t = "ontrial" : "msetupfee" === e ? t = "monthly" : "qsetupfee" === e ? t = "quarterly" : "ssetupfee" === e ? t = "semiannually" : "asetupfee" === e ? t = "annually" : "bsetupfee" === e ? t = "biennially" : "tsetupfee" === e ? t = "triennially" : "foursetupfee" === e ? t = "fourly" : "fivesetupfee" === e ? t = "fively" : "sixsetupfee" === e ? t = "sixly" : "sevensetupfee" === e ? t = "sevenly" : "eightsetupfee" === e ? t = "eightly" : "ninesetupfee" === e ? t = "ninely" : "tensetupfee" === e && (t = "tenly"), t;
         },
-        asyncOsApi: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var i, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.asyncBtnLoading = !0, t.next = 3, Object(s["g"])(e.pid);
-                case 3:
-                  i = t.sent, a = i.data, e.asyncBtnLoading = !1, 200 !== a.status ? e.$message.error(a.msg) : (e.$message.success(a.msg), e.editConfigPage());
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async asyncOsApi() {
+          this.asyncBtnLoading = true;
+          const { data } = await Object(s["g"])(this.pid);
+          this.asyncBtnLoading = false;
+          if (data.status === 200) {
+            this.$message.success(data.msg);
+            this.editConfigPage();
+          } else {
+            this.$message.error(data.msg);
+          }
         },

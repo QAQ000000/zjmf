@@ -1,22 +1,15 @@
-        editProduct: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  "zjmf_api" !== e.savedApiType && "zjmf_api" === e.zjmfApitypeShow ? e.$confirm(e.$lang.financial_api_etting_confirm, e.$lang.hint, {
-                    confirmButtonText: e.$lang.confirm,
-                    cancelButtonText: e.$lang.cancel,
-                    type: ""
-                  }).then(function () {
-                    e.saveApi();
-                  }).catch(function () {}) : e.saveApi();
-                case 1:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        editProduct: async function () {
+          if (this.savedApiType !== "zjmf_api" && this.zjmfApitypeShow === "zjmf_api") {
+            this.$confirm(this.$lang.financial_api_etting_confirm, this.$lang.hint, {
+              confirmButtonText: this.$lang.confirm,
+              cancelButtonText: this.$lang.cancel,
+              type: ""
+            }).then(() => {
+              this.saveApi();
+            }).catch(function () {});
+          } else {
+            this.saveApi();
+          }
         },
         saveApi: function () {
           var e = this;
@@ -28,120 +21,127 @@
             e.editProductFormData.customfieldname[t.id] = t.fieldname, e.editProductFormData.customfieldtype[t.id] = t.fieldtype, e.editProductFormData.customfielddesc[t.id] = t.description, e.editProductFormData.customfieldregexpr[t.id] = t.regexpr, e.editProductFormData.customfieldoptions[t.id] = t.fieldoptions, e.editProductFormData.customsortorder[t.id] = t.sortorder, e.editProductFormData.customadminonly[t.id] = t.adminonly, e.editProductFormData.customrequired[t.id] = t.required, e.editProductFormData.customshoworder[t.id] = t.showorder, e.editProductFormData.customshowdetail[t.id] = t.showdetail, e.editProductFormData.customshowinvoice[t.id] = t.showinvoice;
           }), this.editProductFormData.packageconfigoption = [], (this.modulesList || []).forEach(function (t, r) {
             e.editProductFormData.packageconfigoption[r + 1] = t.default;
-          }), this.editProductFormData.id = this.productId, this.$refs.editProductFormRef.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(r) {
-              var a, n, i;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!r) {
-                      t.next = 19;
-                      break;
-                    }
-                    if ("free" === e.editProductFormData.pay_type && (e.editProductFormData.pay_ontrial_status = 0), "recurring" !== e.editProductFormData.pay_type || e.tableData[0].checkedDay || e.tableData[0].checkedEight || e.tableData[0].checkedFive || e.tableData[0].checkedFour || e.tableData[0].checkedHafe || e.tableData[0].checkedHour || e.tableData[0].checkedMonth || e.tableData[0].checkedNine || e.tableData[0].checkedQuarter || e.tableData[0].checkedSeven || e.tableData[0].checkedSix || e.tableData[0].checkedTen || e.tableData[0].checkedThree || e.tableData[0].checkedTwo || e.tableData[0].checkedYear) {
-                      t.next = 5;
-                      break;
-                    }
-                    return e.$message.warning(e.$lang.please_enable_least_one_payment_method), t.abrupt("return");
-                  case 5:
-                    if ("onetime" !== e.editProductFormData.pay_type || e.tableData[0].checkedOne) {
-                      t.next = 8;
-                      break;
-                    }
-                    return e.$message.warning(e.$lang.please_enable_least_one_payment_method), t.abrupt("return");
-                  case 8:
-                    return e.editProductFormData.groupid = "", e.saveLoading = !0, a = Object(c["a"])({}, e.editProductFormData), "manual" != e.editProductFormData.api_type && "zjmf_api" != e.editProductFormData.api_type || (n = e.server_groupOptions.filter(function (t) {
-                      return t.id == e.editProductFormData.server_group;
-                    }), a.api_type = n[0].type || e.editProductFormData.api_type), t.next = 14, Object(o["q"])(e.$qs.stringify(a));
-                  case 14:
-                    i = t.sent, 200 !== i.data.status ? e.$message({
-                      message: i.data.msg,
-                      type: "error"
-                    }) : (e.$message({
-                      message: i.data.msg,
-                      type: "success"
-                    }), e.getData(), e.editProductFormData.addfieldname = void 0, e.editProductFormData.addfieldtype = void 0, e.editProductFormData.addcustomfielddesc = void 0, e.editProductFormData.addregexpr = void 0, e.editProductFormData.addfieldoptions = void 0, e.editProductFormData.addsortorder = void 0, e.editProductFormData.addshowdetail = 0, e.editProductFormData.addadminonly = 0, e.editProductFormData.addrequired = 0, e.editProductFormData.addshoworder = 0, e.editProductFormData.addshowinvoice = 0, "nopromo" === e.pricePlan && localStorage.setItem("localProRatio", JSON.stringify({
-                      monthly: 1,
-                      quarterly: 3,
-                      semiannually: 6,
-                      annually: 12,
-                      biennially: 24,
-                      triennially: 36,
-                      fourly: 48,
-                      fively: 60,
-                      sixly: 72,
-                      sevenly: 84,
-                      eightly: 96,
-                      ninely: 108,
-                      tenly: 120
-                    })), "year" === e.pricePlan && localStorage.setItem("localProRatio", JSON.stringify({
-                      monthly: 1,
-                      quarterly: 3,
-                      semiannually: 6,
-                      annually: 10,
-                      biennially: 20,
-                      triennially: 30,
-                      fourly: 40,
-                      fively: 50,
-                      sixly: 60,
-                      sevenly: 70,
-                      eightly: 80,
-                      ninely: 90,
-                      tenly: 100
-                    })), "large" === e.pricePlan && localStorage.setItem("localProRatio", JSON.stringify({
-                      monthly: 1,
-                      quarterly: 2.7,
-                      semiannually: 5.1,
-                      annually: 8.4,
-                      biennially: 14.4,
-                      triennially: 18,
-                      fourly: 24,
-                      fively: 30,
-                      sixly: 36,
-                      sevenly: 42,
-                      eightly: 48,
-                      ninely: 54,
-                      tenly: 60
-                    })), "rule1" === e.pricePlan && localStorage.setItem("localProRatio", JSON.stringify({
-                      monthly: 1,
-                      quarterly: 3,
-                      semiannually: 4.8,
-                      annually: 9,
-                      biennially: 16.8,
-                      triennially: 21.6,
-                      fourly: 0,
-                      fively: 0,
-                      sixly: 0,
-                      sevenly: 0,
-                      eightly: 0,
-                      ninely: 0,
-                      tenly: 0
-                    })), "rule2" === e.pricePlan && localStorage.setItem("localProRatio", JSON.stringify({
-                      monthly: 1,
-                      quarterly: 2.7,
-                      semiannually: 5.1,
-                      annually: 9.6,
-                      biennially: 18,
-                      triennially: 0,
-                      fourly: 0,
-                      fively: 0,
-                      sixly: 0,
-                      sevenly: 0,
-                      eightly: 0,
-                      ninely: 0,
-                      tenly: 0
-                    })), e.pricePlan = "close", localStorage.removeItem("priceTableData")), e.saveLoading = !1, t.next = 20;
-                    break;
-                  case 19:
-                    return t.abrupt("return", !1);
-                  case 20:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          }), this.editProductFormData.id = this.productId, this.$refs.editProductFormRef.validate(async function (valid) {
+            if (!valid) return false;
+            if (e.editProductFormData.pay_type === "free") e.editProductFormData.pay_ontrial_status = 0;
+            if (e.editProductFormData.pay_type === "recurring" && !(
+              e.tableData[0].checkedDay || e.tableData[0].checkedEight || e.tableData[0].checkedFive ||
+              e.tableData[0].checkedFour || e.tableData[0].checkedHafe || e.tableData[0].checkedHour ||
+              e.tableData[0].checkedMonth || e.tableData[0].checkedNine || e.tableData[0].checkedQuarter ||
+              e.tableData[0].checkedSeven || e.tableData[0].checkedSix || e.tableData[0].checkedTen ||
+              e.tableData[0].checkedThree || e.tableData[0].checkedTwo || e.tableData[0].checkedYear
+            )) {
+              e.$message.warning(e.$lang.please_enable_least_one_payment_method);
+              return;
+            }
+            if (e.editProductFormData.pay_type === "onetime" && !e.tableData[0].checkedOne) {
+              e.$message.warning(e.$lang.please_enable_least_one_payment_method);
+              return;
+            }
+            e.editProductFormData.groupid = "";
+            e.saveLoading = true;
+            const payload = Object(c["a"])({}, e.editProductFormData);
+            if (e.editProductFormData.api_type == "manual" || e.editProductFormData.api_type == "zjmf_api") {
+              const groups = e.server_groupOptions.filter(function (group) {
+                return group.id == e.editProductFormData.server_group;
+              });
+              payload.api_type = groups[0].type || e.editProductFormData.api_type;
+            }
+            const response = await Object(o["q"])(e.$qs.stringify(payload));
+            if (response.data.status !== 200) {
+              e.$message({message: response.data.msg, type: "error"});
+            } else {
+              e.$message({message: response.data.msg, type: "success"});
+              e.getData();
+              e.editProductFormData.addfieldname = undefined;
+              e.editProductFormData.addfieldtype = undefined;
+              e.editProductFormData.addcustomfielddesc = undefined;
+              e.editProductFormData.addregexpr = undefined;
+              e.editProductFormData.addfieldoptions = undefined;
+              e.editProductFormData.addsortorder = undefined;
+              e.editProductFormData.addshowdetail = 0;
+              e.editProductFormData.addadminonly = 0;
+              e.editProductFormData.addrequired = 0;
+              e.editProductFormData.addshoworder = 0;
+              e.editProductFormData.addshowinvoice = 0;
+              if (e.pricePlan === "nopromo") localStorage.setItem("localProRatio", JSON.stringify({
+                monthly: 1,
+                quarterly: 3,
+                semiannually: 6,
+                annually: 12,
+                biennially: 24,
+                triennially: 36,
+                fourly: 48,
+                fively: 60,
+                sixly: 72,
+                sevenly: 84,
+                eightly: 96,
+                ninely: 108,
+                tenly: 120
+              }));
+              if (e.pricePlan === "year") localStorage.setItem("localProRatio", JSON.stringify({
+                monthly: 1,
+                quarterly: 3,
+                semiannually: 6,
+                annually: 10,
+                biennially: 20,
+                triennially: 30,
+                fourly: 40,
+                fively: 50,
+                sixly: 60,
+                sevenly: 70,
+                eightly: 80,
+                ninely: 90,
+                tenly: 100
+              }));
+              if (e.pricePlan === "large") localStorage.setItem("localProRatio", JSON.stringify({
+                monthly: 1,
+                quarterly: 2.7,
+                semiannually: 5.1,
+                annually: 8.4,
+                biennially: 14.4,
+                triennially: 18,
+                fourly: 24,
+                fively: 30,
+                sixly: 36,
+                sevenly: 42,
+                eightly: 48,
+                ninely: 54,
+                tenly: 60
+              }));
+              if (e.pricePlan === "rule1") localStorage.setItem("localProRatio", JSON.stringify({
+                monthly: 1,
+                quarterly: 3,
+                semiannually: 4.8,
+                annually: 9,
+                biennially: 16.8,
+                triennially: 21.6,
+                fourly: 0,
+                fively: 0,
+                sixly: 0,
+                sevenly: 0,
+                eightly: 0,
+                ninely: 0,
+                tenly: 0
+              }));
+              if (e.pricePlan === "rule2") localStorage.setItem("localProRatio", JSON.stringify({
+                monthly: 1,
+                quarterly: 2.7,
+                semiannually: 5.1,
+                annually: 9.6,
+                biennially: 18,
+                triennially: 0,
+                fourly: 0,
+                fively: 0,
+                sixly: 0,
+                sevenly: 0,
+                eightly: 0,
+                ninely: 0,
+                tenly: 0
+              }));
+              e.pricePlan = "close";
+              localStorage.removeItem("priceTableData");
+            }
+            e.saveLoading = false;
+          });
         },

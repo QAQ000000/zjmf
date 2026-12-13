@@ -10,84 +10,70 @@
           })[0].type;
           "zjmf_api" === t && this.getUpstreamProducts();
         },
-        getUpstreamProducts: function () {
+        getUpstreamProducts: async function () {
           if (!Number.isSafeInteger(Number(this.editProductFormData.server_group)) || Number(this.editProductFormData.server_group) <= 0) {
             this.UpstreamProductsOptions = [], this.pullingFlag = false;
-            return Promise.resolve();
+            return;
           }
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, c;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.pullingFlag = !0, t.next = 3, Object(o["z"])({
-                    id: e.editProductFormData.server_group
-                  });
-                case 3:
-                  r = t.sent, c = r.data, 200 !== c.status ? e.$message.error(c.msg) : (e.UpstreamProductsOptions = c.data, e.product_type = c.product_type, e.upstreamProdcutInfo.currency = c.currency, e.upstreamProdcutInfo.rate = c.rate || "1", e.upstreamProdcutInfo.upstream_currency = c.upstream_currency), e.pullingFlag = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+          this.pullingFlag = true;
+          const {data} = await Object(o["z"])({id: this.editProductFormData.server_group});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.UpstreamProductsOptions = data.data;
+            this.product_type = data.product_type;
+            this.upstreamProdcutInfo.currency = data.currency;
+            this.upstreamProdcutInfo.rate = data.rate || "1";
+            this.upstreamProdcutInfo.upstream_currency = data.upstream_currency;
+          }
+          this.pullingFlag = false;
         },
         syncApiData: function () {
-          var e = this;
-          (this.UpstreamProductsOptions || []).forEach(function (t) {
-            (t.products || []).forEach(function () {
-              var t = Object(n["a"])(regeneratorRuntime.mark(function t(r) {
-                return regeneratorRuntime.wrap(function (t) {
-                  while (1) switch (t.prev = t.next) {
-                    case 0:
-                      r.id === e.editProductFormData.upstream_pid && e.editProductFormData.type !== r.type ? e.$confirm(e.$createElement("div", [
-                        e.$lang.your_product_type_is, e.$createElement("strong", [e.product_type[e.editProductFormData.type]]), e.$createElement("br"),
-                        e.$lang.upstream_product_type_you_selected_is, e.$createElement("strong", [e.product_type[r.type]]), e.$createElement("br"),
-                        e.$lang.product_type_inconsistent_force_the_product_changed, e.$createElement("strong", [e.product_type[r.type]])
-                      ]), e.$lang.hint, {
-                        confirmButtonText: e.$lang.confirm,
-                        cancelButtonText: e.$lang.cancel,
-                        type: ""
-                      }).then(function () {
-                        e.upstreamProdcutInfo.upstream_currency !== e.upstreamProdcutInfo.currency ? e.currencyDiff() : e.syncApiDataInterface();
-                      }).catch(function () {}) : e.upstreamProdcutInfo.upstream_currency !== e.upstreamProdcutInfo.currency ? e.currencyDiff() : e.syncApiDataInterface();
-                    case 1:
-                    case "end":
-                      return t.stop();
-                  }
-                }, t);
-              }));
-              return function (e) {
-                return t.apply(this, arguments);
-              };
-            }());
+          const sync = () => {
+            if (this.upstreamProdcutInfo.upstream_currency !== this.upstreamProdcutInfo.currency) {
+              this.currencyDiff();
+            } else {
+              this.syncApiDataInterface();
+            }
+          };
+          (this.UpstreamProductsOptions || []).forEach(group => {
+            (group.products || []).forEach(async product => {
+              if (product.id === this.editProductFormData.upstream_pid && this.editProductFormData.type !== product.type) {
+                this.$confirm(this.$createElement("div", [
+                  this.$lang.your_product_type_is, this.$createElement("strong", [this.product_type[this.editProductFormData.type]]), this.$createElement("br"),
+                  this.$lang.upstream_product_type_you_selected_is, this.$createElement("strong", [this.product_type[product.type]]), this.$createElement("br"),
+                  this.$lang.product_type_inconsistent_force_the_product_changed, this.$createElement("strong", [this.product_type[product.type]])
+                ]), this.$lang.hint, {
+                  confirmButtonText: this.$lang.confirm,
+                  cancelButtonText: this.$lang.cancel,
+                  type: ""
+                }).then(sync).catch(function () {});
+              } else {
+                sync();
+              }
+            });
           });
         },
-        syncApiDataInterface: function (e) {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function r() {
-            var c, a, n;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return c = {
-                    pid: t.productId,
-                    upstream_pid: t.editProductFormData.upstream_pid,
-                    zjmf_finance_api_id: t.editProductFormData.server_group,
-                    api_type: t.editProductFormData.api_type,
-                    rate: e,
-                    upstream_price_type: t.editProductFormData.upstream_price_type,
-                    upstream_price_value: t.editProductFormData.upstream_price_value
-                  }, t.syncLoading = !0, r.next = 4, Object(o["C"])(c);
-                case 4:
-                  a = r.sent, n = a.data, 200 !== n.status ? t.$message.error(n.msg) : (t.$message.success(n.msg), t.getData(), t.getUpstreamProducts()), t.syncLoading = !1;
-                case 8:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        syncApiDataInterface: async function (rate) {
+          const payload = {
+            pid: this.productId,
+            upstream_pid: this.editProductFormData.upstream_pid,
+            zjmf_finance_api_id: this.editProductFormData.server_group,
+            api_type: this.editProductFormData.api_type,
+            rate,
+            upstream_price_type: this.editProductFormData.upstream_price_type,
+            upstream_price_value: this.editProductFormData.upstream_price_value
+          };
+          this.syncLoading = true;
+          const {data} = await Object(o["C"])(payload);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+            this.getData();
+            this.getUpstreamProducts();
+          }
+          this.syncLoading = false;
         },
         currencyDiff: function () {
           var e = this;
@@ -121,54 +107,33 @@
             return "dcim" !== e.system_type && "dcimcloud" !== e.system_type;
           })), "zjmf_api" === this.zjmfApitypeShow && this.getUpstreamPrice(), this.optTypeChange();
         },
-        getUpstreamPrice: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, c;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["y"])({
-                    pid: e.productId
-                  });
-                case 2:
-                  r = t.sent, c = r.data, 200 !== c.status ? e.$message.error(c.msg) : ((e.tempTableData || []).forEach(function (e) {
-                    (c.data.product_pricing || []).forEach(function (t) {
-                      t.fourly = "-1.00" == t.fourly ? "0.00" : t.fourly, t.annually = "-1.00" == t.annually ? "0.00" : t.annually, t.biennially = "-1.00" == t.biennially ? "0.00" : t.biennially, t.day = "-1.00" == t.day ? "0.00" : t.day, t.eightly = "-1.00" == t.eightly ? "0.00" : t.eightly, t.fively = "-1.00" == t.fively ? "0.00" : t.fively, t.hour = "-1.00" == t.hour ? "0.00" : t.hour, t.ninely = "-1.00" == t.ninely ? "0.00" : t.ninely, t.onetime = "-1.00" == t.onetime ? "0.00" : t.onetime, t.ontrial = "-1.00" == t.ontrial ? "0.00" : t.ontrial, t.semiannually = "-1.00" == t.semiannually ? "0.00" : t.semiannually, t.sevenly = "-1.00" == t.sevenly ? "0.00" : t.sevenly, t.sixly = "-1.00" == t.sixly ? "0.00" : t.sixly, t.tenly = "-1.00" == t.tenly ? "0.00" : t.tenly, t.triennially = "-1.00" == t.triennially ? "0.00" : t.triennially, e.currencyCost = t;
-                    });
-                  }), e.tableData = e.tempTableData, e.flag = c.data.flag, e.defaultPlan());
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getUpstreamPrice: async function () {
+          const {data} = await Object(o["y"])({pid: this.productId});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          const cycles = ["fourly", "annually", "biennially", "day", "eightly", "fively", "hour", "ninely", "onetime",
+            "ontrial", "semiannually", "sevenly", "sixly", "tenly", "triennially"];
+          (this.tempTableData || []).forEach(row => {
+            (data.data.product_pricing || []).forEach(price => {
+              for (const cycle of cycles) price[cycle] = "-1.00" == price[cycle] ? "0.00" : price[cycle];
+              row.currencyCost = price;
+            });
+          });
+          this.tableData = this.tempTableData;
+          this.flag = data.data.flag;
+          this.defaultPlan();
         },
-        getModule: function (e, t) {
-          var r = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function c() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (c) {
-              while (1) switch (c.prev = c.next) {
-                case 0:
-                  return c.next = 2, Object(o["u"])(e);
-                case 2:
-                  if (a = c.sent, n = a.data, 200 === n.status) {
-                    c.next = 6;
-                    break;
-                  }
-                  return c.abrupt("return", !1);
-                case 6:
-                  r.modulesList = n.data, t || r.moduleData(r.product, r.modulesList), r.moduleMeta = {
-                    APIVersion: n.module_meta ? n.module_meta.APIVersion : "",
-                    HelpDoc: n.module_meta ? n.module_meta.HelpDoc : ""
-                  };
-                case 9:
-                case "end":
-                  return c.stop();
-              }
-            }, c);
-          }))();
+        getModule: async function (group, source) {
+          const {data} = await Object(o["u"])(group);
+          if (data.status !== 200) return false;
+          this.modulesList = data.data;
+          if (!source) this.moduleData(this.product, this.modulesList);
+          this.moduleMeta = {
+            APIVersion: data.module_meta ? data.module_meta.APIVersion : "",
+            HelpDoc: data.module_meta ? data.module_meta.HelpDoc : ""
+          };
         },
         priceData: function (e, t) {
           var r = this;
