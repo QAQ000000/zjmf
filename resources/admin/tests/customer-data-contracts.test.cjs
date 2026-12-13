@@ -21,7 +21,7 @@ function mount(name, services, props = {}) {
         assert.equal(state, this.state);
         this.href = href;
     }};
-    const factory = vm.runInNewContext('(' + source.replace('export default ', '') + ')', {
+    const globals = {
         __adminRender0() {}, __adminStaticRenderFns0: [], regeneratorRuntime,
         __adminRender1() {}, __adminStaticRenderFns1: [],
         document: {getElementsByTagName: () => [{style: {}}]},
@@ -29,13 +29,22 @@ function mount(name, services, props = {}) {
             getRandomValues: webcrypto.getRandomValues.bind(webcrypto),
         }},
         localStorage: {getItem: () => '10'}, location: {href: '/admin/#/fixture?id=7'}, history,
-    });
+    };
+    const loadFactory = script => vm.runInNewContext('(' + script.replace('export default ', '') + ')', globals);
+    const factory = loadFactory(source);
     const modules = {
         '1da1': {a: asyncToGenerator}, '2877': {a: options => ({exports: options})},
         ade3: {a: (object, key, value) => Object.assign(object, {[key]: value})},
         ...services,
     };
-    const imports = id => modules[id] || {};
+    const imports = id => {
+        if (!modules[id] && name === 'BillDetail' && ['bill-detail-queries', 'bill-detail-actions'].includes(id)) {
+            const module = {exports: {}};
+            loadFactory(readFileSync(path.join(__dirname, '../src/factories', id + '.js'), 'utf8'))(module, module.exports, imports);
+            modules[id] = module.exports;
+        }
+        return modules[id] || {};
+    };
     imports.r = () => {};
     imports.n = module => () => module;
     const exports = {};

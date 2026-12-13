@@ -15,6 +15,17 @@ declare(strict_types=1);
  */
 
 const APP_FILE_LINE_LIMIT = 600;
+const APP_FILE_SOURCE_ROOTS = ['app', 'resources/admin/src', 'resources/views'];
+
+function appFileIsSource(string $path): bool
+{
+    if (preg_match('~(?:^|/)(?:\.\.?|node_modules|vendor|third-party|dist)(?:/|$)|(?:^|/)vendors\~~', $path)
+        || preg_match('~\.min\.[^/]+$~', $path)) {
+        return false;
+    }
+
+    return (bool) preg_match('~^(?:app/.+\.php|resources/admin/src/.+\.(?:css|html|[cm]?js|json|jsx|scss|tsx?|vue)|resources/views/.+\.blade\.php)$~D', $path);
+}
 
 function appFilePhysicalLines(string $contents): int
 {
@@ -57,7 +68,7 @@ try {
     $limits = $baseline['files'];
     foreach ($limits as $path => $limit) {
         if (!is_string($path)
-            || !preg_match('~^app/(?!.*(?:^|/)\.\.(?:/|$)).+\.php$~D', $path)
+            || !appFileIsSource($path)
             || !is_int($limit)
             || $limit <= APP_FILE_LINE_LIMIT) {
             throw new RuntimeException('Invalid app file-size baseline entry.');
@@ -65,17 +76,17 @@ try {
     }
 
     $current = [];
-    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(
-        $root.'/app',
-        FilesystemIterator::SKIP_DOTS,
-    ));
-    foreach ($iterator as $file) {
-        if (!$file->isFile() || $file->getExtension() !== 'php') {
+    foreach (APP_FILE_SOURCE_ROOTS as $source) {
+        if (!is_dir($root.'/'.$source)) {
             continue;
         }
-
-        $path = str_replace(DIRECTORY_SEPARATOR, '/', substr($file->getPathname(), strlen($root) + 1));
-        $current[$path] = appFilePhysicalLines(appFileRead($file->getPathname()));
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$source, FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            $path = str_replace(DIRECTORY_SEPARATOR, '/', substr($file->getPathname(), strlen($root) + 1));
+            if ($file->isFile() && !$file->isLink() && appFileIsSource($path)) {
+                $current[$path] = appFilePhysicalLines(appFileRead($file->getPathname()));
+            }
+        }
     }
     ksort($current);
 
@@ -124,7 +135,7 @@ try {
         fwrite(STDOUT, 'Updated baseline: '.count($limits).' -> '.count($next)." oversized files.\n");
     }
 
-    fwrite(STDOUT, 'App file-size check passed: '.count($current).' PHP files; '.count($next)
+    fwrite(STDOUT, 'Source file-size check passed: '.count($current).' files; '.count($next)
         .' existing files over '.APP_FILE_LINE_LIMIT." lines, with no growth.\n");
 } catch (Throwable $error) {
     fwrite(STDERR, $error->getMessage()."\n");

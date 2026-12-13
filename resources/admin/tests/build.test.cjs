@@ -285,6 +285,12 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         [...new Set([...layoutDependencies.filter(id => id !== 'f6b0'), 'a27e'])].sort(),
         'Layout responsibilities preserve external dependencies while removing the unused search helper');
         baselineFactories['7abe'][0].require = ['18a3', '2877', '65e4', '6723', '750b', 'admin-layout-aside', 'admin-layout-top', 'b3ad', 'cd9f', 'fcc5'].sort();
+        const billDetail = baselineFactories['9e24'][0];
+        const billDetailParts = ['bill-detail-actions', 'bill-detail-queries'];
+        const billDetailDependencies = billDetail.require.filter(id => !['1da1', '5530', '96cf'].includes(id));
+        assert.deepEqual([...new Set(['9e24', ...billDetailParts].flatMap(id => candidateFactories[id][0].require))]
+            .filter(id => !billDetailParts.includes(id)).sort(), billDetailDependencies.sort());
+        billDetail.require = [...billDetailDependencies.filter(id => !['6a8e', '8879'].includes(id)), ...billDetailParts].sort();
         // Product detail owns a bounded host selector in its existing async chunk.
         baselineFactories['71bc'][0].require = [...baselineFactories['71bc'][0].require, 'admin-host-selector'].sort();
         // CustomerProduct initializes its popover state with plain objects.

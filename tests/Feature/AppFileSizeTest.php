@@ -69,6 +69,24 @@ class AppFileSizeTest extends TestCase
         $this->assertSame($before, file_get_contents($root.'/scripts/app-file-size-baseline.json'));
     }
 
+    public function test_gate_checks_admin_and_blade_source_and_ignores_bundled_assets(): void
+    {
+        $root = $this->fixture();
+        foreach (['resources/admin/src/styles/vendors~app~fixture.vue', 'resources/admin/src/third-party/Widget.js',
+            'resources/views/vendor/fixture.blade.php', 'public/admin/dist/app.js'] as $file) {
+            $this->writeSource($root, $file, 601);
+        }
+        $this->runGate($root, 0);
+
+        foreach (['resources/admin/src/views/Example.vue', 'resources/views/themes/cart/fixture.blade.php'] as $file) {
+            $this->writeSource($root, $file, 600);
+            $this->runGate($root, 0);
+            $this->writeSource($root, $file, 601);
+            $this->runGate($root, 1);
+            unlink($root.'/'.$file);
+        }
+    }
+
     public function test_reductions_tighten_the_baseline_and_compliant_files_leave_it(): void
     {
         $root = $this->fixture(['app/Existing.php' => 700]);
@@ -124,6 +142,15 @@ class AppFileSizeTest extends TestCase
     {
         $contents = implode($ending, ['<?php', ...array_fill(0, $lines - 1, '// Physical line, including comments.')]);
         file_put_contents($this->fixtureDirectory.'/app/'.$name, $contents.($trailing ? $ending : ''));
+    }
+
+    private function writeSource(string $root, string $file, int $lines): void
+    {
+        $directory = dirname($root.'/'.$file);
+        if (!is_dir($directory)) {
+            mkdir($directory, 0700, true);
+        }
+        file_put_contents($root.'/'.$file, str_repeat("source\n", $lines));
     }
 
     private function baseline(): array
