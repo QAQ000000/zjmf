@@ -407,6 +407,7 @@ class UpstreamHostListCompatibilityTest extends TestCase
         Schema::create('product_config_options_sub', function (Blueprint $table) {
             $table->integer('id')->primary();
             $table->integer('config_id');
+            $table->string('option_name')->default('');
             foreach (['qty_minimum', 'qty_maximum', 'hidden', 'sort_order', 'linkage_pid', 'linkage_top_pid'] as $field) {
                 $table->integer($field)->default(0);
             }
