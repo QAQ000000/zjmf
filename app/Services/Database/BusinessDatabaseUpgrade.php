@@ -8,6 +8,7 @@ use App\Services\Content\ArticleSeoSchema;
 use App\Services\Permissions\RuleNormalization;
 use App\Services\Settings\ConfigurationNormalization;
 use App\Services\System\RuntimeStatusMenu;
+use App\Support\InvoiceRefundRequestSchema;
 use App\Support\SiteDataCache;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
@@ -19,7 +20,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'legacy-contracts-20261212';
+    public const VERSION = 'invoice-refund-requests-20261213';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
@@ -64,6 +65,7 @@ final class BusinessDatabaseUpgrade
                 $run('configuration_structure', $schema->configuration(...));
                 $run('permissions_structure', $schema->permissions(...));
                 $run('credit_structure', $schema->credit(...));
+                $run('invoice_refund_requests', InvoiceRefundRequestSchema::ensure(...));
                 $run('business_constraints', $schema->lookups(...));
                 $run('catalog_publications', app(\App\Services\Catalog\CatalogPublicationSchema::class)->ensure(...));
                 $run('alternative_logins', app(\App\Services\Security\AlternativeLoginSchema::class)->ensure(...));

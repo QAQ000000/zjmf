@@ -169,13 +169,12 @@ final class InvoiceWalletApplications
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$amount = $params["amount"] ?? null;
-		if (!is_numeric($amount) || !is_finite((float) $amount) || $amount < 0.01) {
+		$amount = InvoiceRefundAmount::parse($params['amount'] ?? null);
+		if ($amount === null) {
 			return jsonrule(["status" => 400, "msg" => "需删除余额至少为0.01"]);
 		}
-		$amount = number_format((float) $amount, 2, ".", "");
 		try {
-			$uid = \App\Support\ThinkDbBridge::transaction(function () use ($id, $amount): int {
+			$uid = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $amount): int {
 				$current = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0);
 				$invoice = (clone $current)->lock()->find();
 				if (!$invoice || !(new \App\Services\Billing\Admin\InvoiceMutationSupport($this->context))->canEditInvoiceAccounting($invoice)) {
@@ -184,16 +183,18 @@ final class InvoiceWalletApplications
 				if (bccomp((string) $invoice["credit"], $amount, 2) < 0) {
 					throw new \DomainException(lang("账单余额不足"));
 				}
+				$remainingCredit = bcsub((string) $invoice["credit"], $amount, 2);
 				if ($current->where("credit", $invoice["credit"])->update([
-					"credit" => bcsub((string) $invoice["credit"], $amount, 2),
-					"total" => bcadd((string) $invoice["total"], $amount, 2), "status" => "Refunded",
+					"credit" => $remainingCredit,
+					"total" => bcadd((string) $invoice["total"], $amount, 2),
+					"status" => InvoiceRefunds::statusAfterRefund($invoice, $remainingCredit),
 				]) !== 1 || \App\Support\ThinkDbBridge::name("clients")->where("id", $invoice["uid"])->setInc("credit", $amount) !== 1) {
 					throw new \RuntimeException("Invoice credit could not be returned");
 				}
 				$this->context->credit_log(["uid" => $invoice["uid"], "desc" => "Credit Removed from Invoice #" . $id, "operation_type" => "invoice_remove", "invoice_id" => $id,
 					"amount" => bcsub("0", $amount, 2), "relid" => $id]);
 				return (int) $invoice["uid"];
-			});
+			}, 3);
 		} catch (\DomainException $e) {
 			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
 		} catch (\Throwable $e) {

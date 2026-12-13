@@ -492,7 +492,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $this->assertEquals(36.00, DB::table('clients')->where('id', 7)->value('credit'));
         $this->assertEquals(6.00, DB::table('accounts')->where('refund', 91)->sole()->amount_out);
         $this->assertEquals(6.00, DB::table('credit')->sole()->amount);
-        $this->assertSame('Refunded', DB::table('invoices')->where('id', 71)->value('status'));
+        $this->assertSame('Paid', DB::table('invoices')->where('id', 71)->value('status'));
     }
 
     public function test_refund_rolls_back_account_entries_if_customer_balance_cannot_be_updated(): void

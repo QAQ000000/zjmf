@@ -7,11 +7,14 @@ use App\Services\Bots\BotDelivery;
 use App\Services\Bots\BotReminders;
 use App\Services\Bots\BotTrafficNotifications;
 use App\Services\Logic\HostDriverDispatcher;
+use App\Services\Logic\PaidInvoiceDispatches;
 use App\Services\Logic\Upgrade;
+use App\Support\InvoiceRefundRequestSchema;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\BotBusinessFixture;
 use Tests\TestCase;
 
@@ -97,6 +100,112 @@ final class BotCommerceParityTest extends TestCase
         app(BotDelivery::class)->deliver($row->id);
         $this->assertDatabaseHas('bot_deliveries', ['id' => $row->id, 'status' => 'skipped']);
         Http::assertNothingSent();
+    }
+
+    public function test_refund_request_replays_after_full_refund_without_repeating_money_or_notifications(): void
+    {
+        InvoiceRefundRequestSchema::ensure();
+        InvoiceRefundRequestSchema::ensure();
+        $this->assertTrue(InvoiceRefundRequestSchema::isReady());
+        DB::table('invoices')->where('id', 4)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
+        DB::table('accounts')->insert(['id' => 50, 'uid' => 7, 'invoice_id' => 4, 'currency' => 1, 'amount_in' => '20.66']);
+        $credit = DB::table('clients')->where('id', 7)->value('credit');
+        $this->withSession(['ADMIN_ID' => 1]);
+        $first = ['id' => 50, 'amount' => '7.34', 'request_id' => 'fixture-abcd'];
+        $second = array_replace($first, ['request_id' => 'fixture-efab']);
+        $remainder = ['id' => 50, 'request_id' => 'fixture-remainder'];
+        $this->postJson('/admin/invoice/refund', $first)->assertJsonPath('status', 200);
+        $this->postJson('/admin/invoice/refund', array_replace($first, ['request_id' => 'FIXTURE-ABCD']))->assertJsonPath('status', 200);
+        $this->postJson('/admin/invoice/refund', array_replace($first, ['amount' => '7.35']))->assertJsonPath('status', 400);
+        $this->postJson('/admin/invoice/refund', $second)->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 4, 'status' => 'Paid']);
+        $this->postJson('/admin/invoice/refund', $remainder)->assertJsonPath('status', 200);
+        $this->postJson('/admin/invoice/refund', $remainder)->assertJsonPath('status', 200);
+        $this->assertEquals(bcadd((string) $credit, '20.66', 2), DB::table('clients')->where('id', 7)->value('credit'));
+        $this->assertSame(3, DB::table('accounts')->where('refund', 50)->count());
+        $this->assertDatabaseCount('bot_deliveries', 3);
+        $this->assertDatabaseHas('invoices', ['id' => 4, 'status' => 'Refunded', 'payment_status' => 'Paid']);
+    }
+
+    public static function mixedRefundOrder(): array
+    {
+        return [[true], [false]];
+    }
+
+    public function test_post_commit_audit_failure_does_not_report_a_booked_refund_as_failed(): void
+    {
+        $this->rejectDatabaseWrite('reject_refund_audit', 'INSERT', 'activity_log', 'synthetic audit failure');
+        DB::table('accounts')->insert(['id' => 50, 'uid' => 7, 'invoice_id' => 4, 'currency' => 1, 'amount_in' => '20.66']);
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/refund', [
+            'id' => 50, 'amount' => '7.34', 'type' => 'only',
+        ])->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('accounts', ['refund' => 50, 'amount_out' => '7.34']);
+        $this->assertDatabaseCount('bot_deliveries', 1);
+    }
+
+    public function test_refund_routes_reject_invalid_amounts_without_treating_them_as_full_refund(): void
+    {
+        DB::table('invoices')->where('id', 4)->update(['status' => 'Paid', 'payment_status' => 'Paid', 'credit' => '10.00']);
+        DB::table('accounts')->insert(['id' => 50, 'uid' => 7, 'invoice_id' => 4, 'currency' => 1, 'amount_in' => '10.66']);
+        $this->withSession(['ADMIN_ID' => 1]);
+        foreach (['0.0000000001', '1e-999', '-0.001', '99999999.995', ['1.00']] as $amount) {
+            $this->postJson('/admin/invoice/refund', ['id' => 50, 'amount' => $amount, 'type' => 'only'])->assertJsonPath('status', 400);
+            $this->postJson('/admin/invoice/delete_pay_invoice', ['id' => 4, 'amount' => $amount])->assertJsonPath('status', 400);
+        }
+        $this->call('POST', '/admin/invoice/refund', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
+            '{"id":50,"amount":1e-999,"type":"only"}')->assertJsonPath('status', 400);
+        $this->assertSame(0, DB::table('accounts')->where('refund', 50)->count());
+        $this->postJson('/admin/invoice/refund', ['id' => 50, 'amount' => '1.015', 'type' => 'only'])->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('accounts', ['refund' => 50, 'amount_out' => '1.02']);
+        $this->postJson('/admin/invoice/delete_pay_invoice', ['id' => 4, 'amount' => '1.015'])->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 4, 'credit' => '8.98']);
+        $this->postJson('/admin/invoice/refund', ['id' => 50, 'amount' => '0.00', 'type' => 'only'])->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('accounts', ['refund' => 50, 'amount_out' => '9.64']);
+    }
+
+    public function test_long_queued_diagnosis_filters_by_invoice_and_never_republishes(): void
+    {
+        (require database_path('migrations/2026_12_02_000004_create_paid_invoice_effects_table.php'))->up();
+        $now = now()->timestamp;
+        DB::table('paid_invoice_dispatches')->insert([
+            ['id' => 10, 'invoice_id' => 4, 'paid_time' => $now - 365, 'status' => 'queued', 'next_dispatch_at' => $now - 300],
+            ['id' => 11, 'invoice_id' => 4, 'paid_time' => $now - 1, 'status' => 'queued', 'next_dispatch_at' => $now + 60],
+            ['id' => 12, 'invoice_id' => 7, 'paid_time' => $now - 365, 'status' => 'queued', 'next_dispatch_at' => $now - 300],
+            ['id' => 13, 'invoice_id' => 8, 'paid_time' => $now - 365, 'status' => 'completed', 'next_dispatch_at' => $now - 300],
+        ]);
+        DB::table('paid_invoice_effects')->insert(['dispatch_id' => 10, 'action' => 'module_create', 'status' => 'unknown']);
+        $this->assertSame([10, 12], app(PaidInvoiceDispatches::class)->stalledQueued()->orderBy('id')->pluck('id')->all());
+        $this->artisan('zjmf:dispatch-paid-invoices', ['invoice' => '4', '--diagnose' => true])
+            ->expectsTable(['Dispatch', 'Invoice', 'Paid timestamp', 'Publication lease end', 'Recorded effects'],
+                [[10, 4, $now - 365, $now - 300, 1]])->assertSuccessful();
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['id' => 10, 'status' => 'queued', 'next_dispatch_at' => $now - 300]);
+        Queue::assertNothingPushed();
+    }
+
+    #[DataProvider('mixedRefundOrder')]
+    public function test_mixed_payment_stays_paid_until_both_receipts_and_applied_balance_are_refunded(bool $balanceFirst): void
+    {
+        DB::table('invoices')->where('id', 4)->update(['status' => 'Paid', 'payment_status' => 'Paid', 'credit' => '10.00']);
+        DB::table('accounts')->insert([
+            ['id' => 50, 'uid' => 7, 'invoice_id' => 4, 'currency' => 1, 'amount_in' => '7.34'],
+            ['id' => 51, 'uid' => 7, 'invoice_id' => 4, 'currency' => 1, 'amount_in' => '3.32'],
+        ]);
+        $credit = DB::table('clients')->where('id', 7)->value('credit');
+        $this->withSession(['ADMIN_ID' => 1]);
+        $steps = [
+            ['/admin/invoice/refund', ['id' => 50, 'type' => 'only']],
+            ['/admin/invoice/refund', ['id' => 51, 'type' => 'only']],
+            ['/admin/invoice/delete_pay_invoice', ['id' => 4, 'amount' => '10.00']],
+        ];
+        if ($balanceFirst) {
+            $steps = array_reverse($steps);
+        }
+        foreach ($steps as $index => [$url, $params]) {
+            $this->postJson($url, $params)->assertOk()->assertJsonPath('status', 200);
+            $this->assertDatabaseHas('invoices', ['id' => 4, 'status' => $index === 2 ? 'Refunded' : 'Paid', 'payment_status' => 'Paid']);
+        }
+        $this->assertEquals(bcadd((string) $credit, '10.00', 2), DB::table('clients')->where('id', 7)->value('credit'));
+        $this->assertDatabaseHas('invoices', ['id' => 4, 'credit' => '0.00']);
     }
 
     public function test_upgrade_notification_waits_for_real_fulfillment_and_honors_the_product_template_and_channel_switch(): void

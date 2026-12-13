@@ -366,15 +366,18 @@ class AffiliateCommissionSettlementTest extends TestCase
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/refund', ['id' => 1, 'amount' => 30, 'type' => 'only'])
             ->assertOk()->assertJsonPath('status', 200);
         $this->assertDatabaseHas('accounts', ['refund' => 1, 'amount_out' => 30, 'invoice_id' => 201, 'aff_refund' => 1]);
-        $this->assertDatabaseHas('invoices', ['id' => 201, 'status' => 'Refunded', 'aff_commission' => 7]);
-        $this->assertAffiliate(7, 57, 0, 67, 0);
+        $this->assertDatabaseHas('invoices', ['id' => 201, 'status' => 'Paid', 'aff_commission' => 7]);
+        $this->assertAffiliate(7, 57, 0, 67, 1);
         $this->assertAffiliate(17, 50, 0, 60, 0);
         $this->assertSame(0, DB::transactionLevel());
 
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/refund', ['id' => 1, 'amount' => 80, 'type' => 'only'])
             ->assertOk()->assertJsonPath('status', 400);
         $this->assertSame(1, DB::table('accounts')->where('refund', 1)->count());
-        $this->assertAffiliate(7, 57, 0, 67, 0);
+        $this->assertAffiliate(7, 57, 0, 67, 1);
+        $this->postJson('/admin/invoice/refund', ['id' => 1, 'amount' => 70, 'type' => 'only'])->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 201, 'status' => 'Refunded', 'aff_commission' => 0]);
+        $this->assertAffiliate(7, 50, 0, 60, 0);
     }
 
     public function test_combined_refunds_share_limits_across_receipts_and_reconcile_actual_allocations(): void

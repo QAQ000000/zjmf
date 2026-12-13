@@ -7,6 +7,7 @@ use App\Services\AgentIntegration\ManagementSchema;
 use App\Services\Content\ArticleSeoSchema;
 use App\Services\Permissions\RuleNormalization;
 use App\Services\Settings\ConfigurationNormalization;
+use App\Support\InvoiceRefundRequestSchema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
@@ -20,6 +21,7 @@ final class DatabaseUpgradeCheck
     private const PROTECTED = ['clients', 'host', 'orders', 'invoices', 'invoice_items', 'accounts', 'credit',
         'pricing', 'customfields', 'customfieldsvalues', 'host_config_options', 'ticket', 'ticket_reply',
         'servers', 'user', 'role_user', 'sessions', 'jobs', 'failed_jobs', 'migrations', 'catalog_publications', 'login_passkeys',
+        'laravel_jobs', 'paid_invoice_dispatches', 'paid_invoice_effects', 'bot_deliveries',
         'notify_log', 'admin_menu', 'certssl_product', 'certssl_orderinfo', 'certssl_download',
         'news_menu', 'news', ...IntegrationSchema::TABLES, ManagementSchema::OPERATIONS];
 
@@ -113,6 +115,9 @@ final class DatabaseUpgradeCheck
         }
         if (!Schema::hasColumns('credit', ['operation_type', 'invoice_id']) || !Schema::hasTable('auth_rule_aliases')) {
             throw new RuntimeException('Database upgrade structure is incomplete.');
+        }
+        if (!InvoiceRefundRequestSchema::isReady()) {
+            throw new RuntimeException('Invoice refund request structure is incomplete.');
         }
         if (!Schema::hasColumns('catalog_publications', ['subject_type', 'subject_id', ...\App\Services\Catalog\PublicationSettings::FIELDS, 'created_at', 'updated_at'])) {
             throw new RuntimeException('Catalog publication structure is incomplete.');

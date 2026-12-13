@@ -3,14 +3,17 @@
 namespace Tests\Feature;
 
 use App\Services\Database\BusinessDatabaseUpgrade;
+use App\Services\Database\DatabaseUpgradeCheck;
 use App\Services\System\RuntimeStatusMenu;
 use App\Support\AdminAccess;
+use App\Support\InvoiceRefundRequestSchema;
 use Illuminate\Contracts\Foundation\MaintenanceMode;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\ArrayMaintenanceMode;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 use Tests\Support\ProductEditDatabase;
@@ -156,6 +159,41 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertSame(array_replace($beforeKeywords, ['collation' => 'utf8mb4_general_ci']),
             collect(Schema::getColumns('news_menu'))->firstWhere('name', 'keywords'));
         $this->assertSame('already_current', $this->apply()['status']);
+    }
+
+    public function test_previous_upgrade_adds_refund_request_schema_preserving_existing_accounts(): void
+    {
+        $this->apply();
+        DB::table('database_upgrade_history')->update(['version' => 'legacy-contracts-20261212']);
+        InvoiceRefundRequestSchema::remove();
+        $existing = (array) DB::table('accounts')->sole();
+
+        $this->assertFalse(app(BusinessDatabaseUpgrade::class)->preview()['completed']);
+        $this->assertSame('completed', $this->apply()['status']);
+        $this->assertTrue(InvoiceRefundRequestSchema::isReady());
+        $this->assertDatabaseHas('accounts', $existing + ['refund_request_id' => null, 'refund_request_hash' => null]);
+        $this->assertSame('already_current', $this->apply()['status']);
+    }
+
+    #[TestWith(['laravel_jobs'])]
+    #[TestWith(['paid_invoice_dispatches'])]
+    #[TestWith(['paid_invoice_effects'])]
+    #[TestWith(['bot_deliveries'])]
+    public function test_background_processing_rows_are_protected_when_the_table_exists(string $table): void
+    {
+        $check = app(DatabaseUpgradeCheck::class);
+        $this->assertArrayNotHasKey($table, $check->capture()['tables']);
+        Schema::create($table, static function (Blueprint $blueprint): void {
+            $blueprint->id();
+            $blueprint->string('payload');
+        });
+        DB::table($table)->insert(['id' => 1, 'payload' => 'queued']);
+        $before = $check->capture();
+        $this->assertSame(1, $before['tables'][$table]['count']);
+        DB::table($table)->where('id', 1)->update(['payload' => 'changed']);
+
+        $this->expectExceptionMessage("Business data verification failed for $table");
+        $check->verifyData($before, beforeWrite: true);
     }
 
     public function test_apply_preserves_the_current_database_business_rows_external_tables_and_ids_without_migrations(): void
@@ -427,7 +465,10 @@ final class BusinessDatabaseUpgradeTest extends TestCase
             'host_config_options', 'orders', 'invoice_items', 'ticket_reply', 'role_user', 'user', 'cart_session'];
         $rows = [];
         foreach ($tables as $table) {
-            $rows[$table] = DB::table($table)->orderBy('id')->get()->map(static fn ($row): array => (array) $row)->all();
+            $columns = $table === 'accounts'
+                ? array_values(array_diff(Schema::getColumnListing($table), ['refund_request_id', 'refund_request_hash']))
+                : ['*'];
+            $rows[$table] = DB::table($table)->orderBy('id')->get($columns)->map(static fn ($row): array => (array) $row)->all();
         }
         $rows['credit'] = DB::table('credit')->orderBy('id')->get(['id', 'uid', 'description', 'amount', 'relid', 'balance', 'notes', 'create_time', 'aff_refund'])
             ->map(static fn ($row): array => (array) $row)->all();
