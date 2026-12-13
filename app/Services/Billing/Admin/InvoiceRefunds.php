@@ -3,6 +3,8 @@
 namespace App\Services\Billing\Admin;
 
 use App\Services\Logic\InvoiceBalance;
+use App\Services\Logic\InvoiceFulfillmentBusy;
+use App\Services\Logic\InvoiceFulfillmentLock;
 use Illuminate\Support\Facades\DB;
 
 final class InvoiceRefunds
@@ -75,9 +77,12 @@ final class InvoiceRefunds
 		}
 		$invoice_id = (int) $receipt->invoice_id;
 		$uid = (int) $receipt->uid;
+		if (!$this->context->mayAccessClientId($uid)) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$requestHash = hash('sha256', serialize([$requestedAmount, $type, $type === 'only' ? $transId : '', (bool) $email]));
 		try {
-			$result = DB::transaction(function () use ($id, $invoice_id, $uid, $type, $requestedAmount, $transId, $requestId, $requestHash) {
+			$refund = function () use ($id, $invoice_id, $uid, $type, $requestedAmount, $transId, $requestId, $requestHash) {
 				if ($type === "addascredit" && \Illuminate\Support\Facades\DB::table("clients")->where("id", $uid)->lockForUpdate()->first(["id"]) === null) {
 					throw new \RuntimeException("Refund customer not found");
 				}
@@ -152,7 +157,10 @@ final class InvoiceRefunds
 						$this->allocateCombinedRefund($ledger, $account["gateway"], $transId));
 				}
 				return ["status" => 200, "uid" => $uid, "amount" => $amount, "payment_id" => $res, "invoice_ids" => $refundedInvoiceIds];
-			}, 3);
+			};
+			$result = app(InvoiceFulfillmentLock::class)->refund($invoice_id, static fn () => DB::transaction($refund, 3), includeChildren: true);
+		} catch (InvoiceFulfillmentBusy) {
+			return jsonrule(InvoiceFulfillmentBusy::REFUND_RESPONSE);
 		} catch (\Throwable $e) {
 			report($e);
 			return jsonrule(["status" => 400, "msg" => lang("FAIL MESSAGE")]);

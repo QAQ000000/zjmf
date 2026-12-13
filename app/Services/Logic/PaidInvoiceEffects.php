@@ -96,6 +96,17 @@ final class PaidInvoiceEffects
     /** The legacy sender authenticates this batch before handing over its tasks. */
     public static function deliver(array $task): bool
     {
+        $invoiceId = DB::table('paid_invoice_dispatches')->where('id', $task['dispatch_id'])->value('invoice_id');
+        if ($invoiceId === null) {
+            return false;
+        }
+
+        return app(InvoiceFulfillmentLock::class)->effect((int) $invoiceId,
+            static fn () => self::deliverLocked($task));
+    }
+
+    private static function deliverLocked(array $task): bool
+    {
         $dispatch = DB::table('paid_invoice_dispatches as d')
             ->join('invoices as i', 'i.id', '=', 'd.invoice_id')
             ->join('invoice_items as item', 'item.invoice_id', '=', 'i.id')

@@ -24,6 +24,9 @@ try {
     $route = match ($input['operation']) {
         'combine' => ['POST', '/combine_invoices'],
         'recharge' => ['POST', '/recharge-concurrency-fixture'],
+        'fulfill' => ['POST', '/fulfill-concurrency-fixture'],
+        'refund' => ['POST', '/admin/invoice/refund'],
+        'return-credit' => ['POST', '/admin/invoice/delete_pay_invoice'],
         'gateway' => ['POST', '/gateway/fixture/index/notifyHandle'],
         'mark' => ['POST', '/admin/invoice/paid'],
         'post' => ['POST', '/admin/invoice/addpay'],
@@ -52,6 +55,32 @@ try {
     echo json_encode(['thread' => (int) DB::selectOne('SELECT CONNECTION_ID() AS id')->id,
         'provenance' => app(\App\Services\Billing\Core\CreditLedger::class)->hasProvenance()], JSON_THROW_ON_ERROR)."\n";
     flush();
+
+    if (isset($input['pause_before'])) {
+        DB::connection()->beforeExecuting(static function (string $sql) use ($input): void {
+            static $paused = false;
+            if ($paused || !str_starts_with(strtolower($sql), $input['pause_before'])) {
+                return;
+            }
+            $paused = true;
+            echo "paused\n";
+            flush();
+            if (trim((string) fgets(STDIN)) !== 'resume') {
+                throw new RuntimeException('Test did not release the billing worker.');
+            }
+        });
+    }
+
+    if ($input['operation'] === 'fulfill') {
+        try {
+            (new \App\Jobs\InvoicePaidJob(['invoiceid' => 71, 'email' => false]))->handle();
+            $status = 200;
+        } catch (\App\Services\Logic\InvoiceFulfillmentBusy) {
+            $status = 409;
+        }
+        echo json_encode(['http' => 200, 'status' => $status], JSON_THROW_ON_ERROR)."\n";
+        exit(0);
+    }
 
     if ($input['operation'] === 'recharge') {
         $context = new \App\Services\Billing\Core\InvoiceContext(new \App\Services\Logic\Invoices(),

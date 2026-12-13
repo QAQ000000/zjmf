@@ -173,8 +173,12 @@ final class InvoiceWalletApplications
 		if ($amount === null) {
 			return jsonrule(["status" => 400, "msg" => "需删除余额至少为0.01"]);
 		}
+		$owner = \Illuminate\Support\Facades\DB::table('invoices')->where('id', $id)->where('delete_time', 0)->value('uid');
+		if ($owner === null || !$this->context->mayAccessClientId((int) $owner)) {
+			return jsonrule(["status" => 400, "msg" => "账单不存在或不可修改"]);
+		}
 		try {
-			$uid = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $amount): int {
+			$refund = function () use ($id, $amount): int {
 				$current = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0);
 				$invoice = (clone $current)->lock()->find();
 				if (!$invoice || !(new \App\Services\Billing\Admin\InvoiceMutationSupport($this->context))->canEditInvoiceAccounting($invoice)) {
@@ -194,7 +198,11 @@ final class InvoiceWalletApplications
 				$this->context->credit_log(["uid" => $invoice["uid"], "desc" => "Credit Removed from Invoice #" . $id, "operation_type" => "invoice_remove", "invoice_id" => $id,
 					"amount" => bcsub("0", $amount, 2), "relid" => $id]);
 				return (int) $invoice["uid"];
-			}, 3);
+			};
+			$uid = app(\App\Services\Logic\InvoiceFulfillmentLock::class)->refund($id,
+				static fn () => \Illuminate\Support\Facades\DB::transaction($refund, 3));
+		} catch (\App\Services\Logic\InvoiceFulfillmentBusy) {
+			return jsonrule(\App\Services\Logic\InvoiceFulfillmentBusy::REFUND_RESPONSE);
 		} catch (\DomainException $e) {
 			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
 		} catch (\Throwable $e) {

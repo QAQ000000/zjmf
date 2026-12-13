@@ -129,6 +129,14 @@ final class PaidInvoiceDispatches
         $this->currentDispatch($id, $token)->where('status', $inline ? 'pending' : 'queued')->update(['status' => $status]);
     }
 
+    public function defer(int $id, string $token): void
+    {
+        // A worker can acknowledge this delivery after handing it back to the outbox.
+        $this->currentDispatch($id, $token)->where('status', 'queued')->update([
+            'status' => 'pending', 'dispatch_token' => '', 'next_dispatch_at' => now()->timestamp + 15,
+        ]);
+    }
+
     private function currentDispatch(int $id, string $token): Builder
     {
         return DB::table('paid_invoice_dispatches')->where('id', $id)->where('dispatch_token', $token);

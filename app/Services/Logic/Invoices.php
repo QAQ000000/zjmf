@@ -44,7 +44,8 @@ class Invoices
     /** @see \App\Services\Billing\Core\PaidInvoiceFulfillment::fulfillBalanceRenewal() */
     public function fulfillBalanceRenewal(int $invoiceId, int $paidTime, int $dispatchId): bool
     {
-        return (new \App\Services\Billing\Core\PaidInvoiceFulfillment($this->billingContext()))->fulfillBalanceRenewal($invoiceId, $paidTime, $dispatchId);
+        return app(InvoiceFulfillmentLock::class)->fulfillment($invoiceId,
+            fn () => (new \App\Services\Billing\Core\PaidInvoiceFulfillment($this->billingContext()))->fulfillBalanceRenewal($invoiceId, $paidTime, $dispatchId));
     }
 
     /** @see \App\Services\Billing\Core\PaidInvoicePublication::processPaidInvoice() */
@@ -62,7 +63,8 @@ class Invoices
     /** @see \App\Services\Billing\Core\PaidInvoiceFulfillment::processPaidInvoiceFinal() */
     public function processPaidInvoiceFinal($invoiceid, $email = true, ?int $expectedPaidTime = null, ?int $dispatchId = null)
     {
-        return (new \App\Services\Billing\Core\PaidInvoiceFulfillment($this->billingContext()))->processPaidInvoiceFinal($invoiceid, $email, $expectedPaidTime, $dispatchId);
+        return app(InvoiceFulfillmentLock::class)->fulfillment((int) $invoiceid,
+            fn () => (new \App\Services\Billing\Core\PaidInvoiceFulfillment($this->billingContext()))->processPaidInvoiceFinal($invoiceid, $email, $expectedPaidTime, $dispatchId));
     }
 
     /** @see \App\Services\Billing\Core\InvoiceRecords::cancelInvoices() */

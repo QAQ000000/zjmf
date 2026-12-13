@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Support\Facades\DB;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -292,9 +293,147 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
         $this->assertDatabaseCount('paid_invoice_dispatches', 1);
     }
 
-    private function startWorker(string $operation, array $payload): Process
+    public static function refundOperations(): iterable
     {
-        $input = json_encode(['connection' => $this->connection, 'operation' => $operation, 'payload' => $payload], JSON_THROW_ON_ERROR);
+        yield 'cash refund' => ['refund', 'only'];
+        yield 'cash refunded to wallet' => ['refund', 'addascredit'];
+        yield 'return applied wallet funds' => ['return-credit', null];
+    }
+
+    #[DataProvider('refundOperations')]
+    public function test_running_fulfillment_rejects_refund_until_it_finishes(string $operation, ?string $type): void
+    {
+        $payload = $this->prepareRefundRace($operation, $type);
+        $fulfillment = $this->pauseWorker('fulfill', [], 'update `shd_invoices`');
+
+        $this->assertSame(409, $this->finishWorker($this->startWorker($operation, $payload)));
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'invoice_num' => '']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '20.00']);
+        $this->assertDatabaseCount('credit', 0);
+        $this->assertDatabaseCount('accounts', (int) ($operation === 'refund'));
+
+        $this->resumeWorker($fulfillment);
+        $this->assertNotSame('', DB::table('invoices')->where('id', 71)->value('invoice_num'));
+        $this->assertSame(200, $this->finishWorker($this->startWorker($operation, $payload)));
+        $this->assertRefundBookedOnce($operation, $type, $payload);
+    }
+
+    #[DataProvider('refundOperations')]
+    public function test_full_refund_finishes_before_fulfillment_can_apply_effects(string $operation, ?string $type): void
+    {
+        $payload = $this->prepareRefundRace($operation, $type);
+        $write = $operation === 'refund' ? 'insert into `shd_accounts`' : 'update `shd_invoices`';
+        $refund = $this->pauseWorker($operation, $payload, $write);
+
+        $this->assertSame(409, $this->finishWorker($this->startWorker('fulfill', [])));
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'invoice_num' => '']);
+
+        $this->resumeWorker($refund);
+        $this->assertSame(200, $this->finishWorker($this->startWorker('fulfill', [])));
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Refunded', 'invoice_num' => '']);
+        $this->assertRefundBookedOnce($operation, $type, $payload);
+    }
+
+    public function test_worker_defers_during_a_refund_and_recovers_after_a_partial_refund(): void
+    {
+        foreach (['000001_create_failed_jobs_table', '000002_create_laravel_jobs_table'] as $migration) {
+            (require database_path("migrations/2026_11_28_{$migration}.php"))->up();
+        }
+        (require database_path('migrations/2026_12_02_000004_create_paid_invoice_effects_table.php'))->up();
+        config([
+            'queue.default' => 'database',
+            'queue.connections.database.connection' => DB::getDefaultConnection(),
+            'queue.failed.database' => DB::getDefaultConnection(),
+        ]);
+
+        $payload = array_replace($this->prepareRefundRace('refund', 'only'), ['amount' => '2.00']);
+        $dispatches = app(\App\Services\Logic\PaidInvoiceDispatches::class);
+        $dispatchId = $dispatches->record(71, false, false);
+        $this->assertTrue($dispatches->publish($dispatchId));
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['id' => $dispatchId, 'status' => 'queued']);
+
+        $work = fn () => $this->artisan('queue:work', [
+            'connection' => 'database', '--queue' => 'billing', '--once' => true, '--force' => true,
+        ])->assertSuccessful();
+        $refund = $this->pauseWorker('refund', $payload, 'insert into `shd_accounts`');
+        $work();
+        $this->assertDatabaseCount('laravel_jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['id' => $dispatchId, 'status' => 'pending', 'dispatch_token' => '']);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'invoice_num' => '']);
+        $this->resumeWorker($refund);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid']);
+        $this->assertDatabaseHas('accounts', ['invoice_id' => 71, 'refund' => 25, 'amount_out' => '2.00']);
+
+        $this->travel(16)->seconds();
+        $this->artisan('zjmf:dispatch-paid-invoices', ['invoice' => 71])->assertSuccessful();
+        $this->assertDatabaseCount('laravel_jobs', 1);
+        $work();
+        $this->assertDatabaseCount('laravel_jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['id' => $dispatchId, 'status' => 'completed']);
+        $this->assertNotSame('', DB::table('invoices')->where('id', 71)->value('invoice_num'));
+    }
+
+    private function prepareRefundRace(string $operation, ?string $type): array
+    {
+        $wallet = $operation === 'return-credit';
+        DB::table('invoices')->where('id', 71)->update([
+            'status' => 'Paid', 'payment_status' => 'Paid', 'subtotal' => '7.00',
+            'credit' => $wallet ? '7.00' : '0.00', 'total' => $wallet ? '0.00' : '7.00',
+        ]);
+        if ($wallet) {
+            return ['id' => 71, 'amount' => '7.00'];
+        }
+        DB::table('accounts')->insert([
+            'id' => 25, 'uid' => 7, 'invoice_id' => 71, 'amount_in' => '7.00',
+            'currency' => 'CNY', 'gateway' => 'fixture', 'trans_id' => 'refund-race-receipt',
+        ]);
+        return ['id' => 25, 'amount' => '7.00', 'type' => $type, 'request_id' => 'refund-race-retry'];
+    }
+
+    private function assertRefundBookedOnce(string $operation, ?string $type, array $payload): void
+    {
+        $cash = $operation === 'refund';
+        $wallet = $type !== 'only';
+        $this->assertSame($cash ? 200 : 400, $this->finishWorker($this->startWorker($operation, $payload)));
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Refunded', 'credit' => '0.00']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => $wallet ? '27.00' : '20.00']);
+        $this->assertDatabaseCount('credit', (int) $wallet);
+        $this->assertDatabaseCount('accounts', $cash ? ($wallet ? 3 : 2) : 0);
+        if ($cash) {
+            $this->assertDatabaseHas('accounts', ['invoice_id' => 71, 'refund' => 25, 'amount_out' => '7.00']);
+        }
+        if ($wallet) {
+            $this->assertDatabaseHas('credit', [
+                'invoice_id' => 71, 'operation_type' => $cash ? 'refund_to_credit' : 'invoice_remove',
+                'amount' => $cash ? '7.00' : '-7.00',
+            ]);
+        }
+    }
+
+    private function pauseWorker(string $operation, array $payload, string $before): array
+    {
+        $input = new InputStream();
+        $worker = $this->startWorker($operation, $payload, $input, $before);
+        $this->assertTrue($worker->waitUntil(static fn ($stream, $output): bool => str_contains($output, "paused\n")),
+            $worker->getErrorOutput().' '.$worker->getOutput());
+        return [$worker, $input];
+    }
+
+    private function resumeWorker(array $paused): void
+    {
+        [$worker, $input] = $paused;
+        $input->write("resume\n");
+        $input->close();
+        $this->assertSame(200, $this->finishWorker($worker));
+    }
+
+    private function startWorker(string $operation, array $payload, ?InputStream $stream = null, ?string $pauseBefore = null): Process
+    {
+        $input = json_encode(['connection' => $this->connection, 'operation' => $operation, 'payload' => $payload,
+            'pause_before' => $pauseBefore], JSON_THROW_ON_ERROR)."\n";
+        $stream?->write($input);
         $worker = new Process([PHP_BINARY, base_path('tests/Fixtures/admin_invoice_mysql_worker.php')], base_path(), [
             'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'DB_CONNECTION' => 'mysql',
             'DB_DATABASE' => $this->connection['database'], 'DB_HOST' => $this->connection['host'] ?? '127.0.0.1',
@@ -303,7 +442,7 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
             'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'SESSION_SERIALIZATION' => 'php',
             'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'ZJMF_ADMIN_PREFIX' => 'admin',
             'APP_KEY' => 'base64:'.base64_encode(str_repeat('i', 32)),
-        ], $input."\n", 25);
+        ], $stream ?? $input, 25);
 
         $this->workers[] = $worker;
         $worker->start();
@@ -354,7 +493,8 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
     private function workerResult(Process $worker): array
     {
         $this->assertSame(0, $worker->wait(), $worker->getErrorOutput());
-        $result = json_decode(explode("\n", $worker->getOutput())[1], true, flags: JSON_THROW_ON_ERROR);
+        $lines = explode("\n", trim($worker->getOutput()));
+        $result = json_decode(end($lines), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame(200, $result['http'], json_encode($result));
         return $result;
     }
@@ -363,7 +503,7 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
     {
         $schema = file_get_contents(database_path('legacy/mysql-schema.sql'));
         foreach (['accounts', 'activity_log', 'admin_log', 'clients', 'configuration', 'credit', 'currencies',
-            'invoice_items', 'invoices', 'option', 'plugin', 'role_user', 'user', 'user_token'] as $table) {
+            'dcim_buy_record', 'host', 'invoice_items', 'invoices', 'option', 'orders', 'plugin', 'role_user', 'user', 'user_token'] as $table) {
             $this->assertSame(1, preg_match('/^CREATE TABLE `shd_'.$table.'` \(.*?^\).*?;/ms', $schema, $definition), $table);
             DB::unprepared($definition[0]);
         }
@@ -379,10 +519,11 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
             }
         }
         foreach ([
-            '000009_create_paid_invoice_dispatches_table', '000011_add_gateway_receipt_currency_to_accounts',
+            '000006_track_dcim_add_on_delivery', '000009_create_paid_invoice_dispatches_table', '000011_add_gateway_receipt_currency_to_accounts',
             '000012_add_combined_into_to_invoices',
         ] as $migration) {
             (require database_path('migrations/2026_11_28_'.$migration.'.php'))->up();
         }
+        (require database_path('migrations/2026_12_13_000001_add_invoice_refund_requests.php'))->up();
     }
 }
