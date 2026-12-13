@@ -37,7 +37,6 @@ export default function (e, n, t) {
   t.r(n);
   var r = __adminRender0,
     a = __adminStaticRenderFns0,
-    o = (t("96cf"), t("1da1")),
     c = t("a494"),
     u = {
       data: function () {
@@ -51,45 +50,18 @@ export default function (e, n, t) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function n() {
-            var t, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(c["a"])();
-                case 2:
-                  if (t = n.sent, r = t.data, 200 === r.status) {
-                    n.next = 6;
-                    break;
-                  }
-                  return n.abrupt("return", !1);
-                case 6:
-                  e.formData = r.data;
-                case 7:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async getData() {
+          const response = await Object(c["a"])();
+          const {data} = response;
+          if (200 !== data.status) return !1;
+          this.formData = data.data;
         },
-        submitForm: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function n() {
-            var t, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return e.btnLoading = !0, n.next = 3, Object(c["b"])(e.formData);
-                case 3:
-                  t = n.sent, r = t.data, 200 !== r.status ? e.$message.error(r.msg) : (e.$message.success(r.msg), e.getData()), e.btnLoading = !1;
-                case 7:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async submitForm() {
+          this.btnLoading = !0;
+          const response = await Object(c["b"])(this.formData);
+          const {data} = response;
+          200 !== data.status ? this.$message.error(data.msg) : (this.$message.success(data.msg), this.getData());
+          this.btnLoading = !1;
         },
         resetForm: function () {
           this.getData();

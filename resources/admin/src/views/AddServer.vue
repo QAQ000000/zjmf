@@ -54,8 +54,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     s = __adminStaticRenderFns0,
-    n = (a("c975"), a("d3b7"), a("4d63"), a("ac1f"), a("25f0"), a("96cf"), a("1da1")),
-    i = a("bdf0"),
+    i = (a("c975"), a("d3b7"), a("4d63"), a("ac1f"), a("25f0"), a("bdf0")),
     o = {
       metaInfo: {
         title: window.zjmf_cw_lang.add_an_interface
@@ -142,44 +141,17 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        getDetail: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if ("" === e.id || void 0 === e.id) {
-                    t.next = 8;
-                    break;
-                  }
-                  return t.next = 3, Object(i["m"])(e.id);
-                case 3:
-                  a = t.sent, r = a.data, e.formData = r.server, e.formData.password = e.formData.password.toString(), e.imageUrl = r.server.noc;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getDetail() {
+          if ("" === this.id || void 0 === this.id) return;
+          const response = await Object(i["m"])(this.id);
+          const {data} = response;
+          this.formData = data.server;
+          this.formData.password = this.formData.password.toString();
+          this.imageUrl = data.server.noc;
         },
-        addServerInit: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["c"])();
-                case 2:
-                  a = t.sent;
-                  e.gidOptions = a.data.data?.groups || [];
-                case 4:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async addServerInit() {
+          const response = await Object(i["c"])();
+          this.gidOptions = response.data.data?.groups || [];
         },
         nocSuccess: function (e, t, a) {
           if (200 !== e.status) return this.$message.error(this.$lang.upload_avatar_fail), !1;
@@ -189,41 +161,18 @@ export default function (e, t, a) {
           this.formData.port = e ? 443 : 80;
         },
         submitForm: function () {
-          var e = this;
-          this.$refs.elForm.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, s, n, o;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 4;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 4:
-                    if ("" === e.id || void 0 === e.id) {
-                      t.next = 13;
-                      break;
-                    }
-                    return e.formData.id = e.id, t.next = 8, Object(i["h"])(e.formData);
-                  case 8:
-                    r = t.sent, s = r.data, 200 !== s.status ? e.$message.error(s.msg) : (e.$message.success(s.msg), e.$router.go(-1)), t.next = 18;
-                    break;
-                  case 13:
-                    return t.next = 15, Object(i["d"])(e.formData);
-                  case 15:
-                    n = t.sent, o = n.data, 200 !== o.status ? e.$message.error(o.msg) : (e.$message.success(o.msg), e.$router.go(-1));
-                  case 18:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return !1;
+            let response;
+            if ("" === this.id || void 0 === this.id) {
+              response = await Object(i["d"])(this.formData);
+            } else {
+              this.formData.id = this.id;
+              response = await Object(i["h"])(this.formData);
+            }
+            const {data} = response;
+            200 !== data.status ? this.$message.error(data.msg) : (this.$message.success(data.msg), this.$router.go(-1));
+          });
         },
         resetForm: function () {
           this.$refs.elForm.resetFields();

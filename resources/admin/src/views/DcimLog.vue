@@ -54,7 +54,7 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    s = (a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("96cf"), a("1da1")),
+    s = (a("a9e3"), a("ac1f"), a("841c"), a("1276")),
     l = a("a27e");
   function o(e, t, a, n, r) {
     return Object(l["a"])({
@@ -97,30 +97,16 @@ export default function (e, t, a) {
         openDoc: function () {
           open("https://www.idcsmart.com/wiki_list/654.html");
         },
-        getData: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.$urlUpdate({
-                    search: e.search
-                  }, location.href, e.$route.query), e.tableLoading = !0, t.next = 4, o(e.page, e.limit, e.orderby, e.sort, e.search);
-                case 4:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 8:
-                  e.tableData = n.data.list, e.total = n.data.sum, e.tableLoading = !1;
-                case 11:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          this.$urlUpdate({
+            search: this.search
+          }, location.href, this.$route.query);
+          this.tableLoading = !0;
+          var a = await o(this.page, this.limit, this.orderby, this.sort, this.search), n = a.data;
+          if (200 !== n.status) return !1;
+          this.tableData = n.data.list;
+          this.total = n.data.sum;
+          this.tableLoading = !1;
         },
         handleSizeChange: function (e) {
           this.limit = e, this.getData();
@@ -135,40 +121,28 @@ export default function (e, t, a) {
           this.page = 1, this.getData();
         },
         deleteLog: function (e) {
-          var t = this;
           this.$confirm(this.$lang.deletion_record_confirm, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, i(e);
-                case 2:
-                  if (n = a.sent, r = n.data, 200 === r.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return t.$message({
-                    type: "error",
-                    message: r.msg
-                  }), a.abrupt("return", !1);
-                case 7:
-                  t.$message({
-                    type: "success",
-                    message: t.$lang.successfully_delete
-                  }), t.getData();
-                case 9:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {
-            t.$message({
+          }).then(async () => {
+            var n = await i(e), r = n.data;
+            if (200 !== r.status) {
+              this.$message({
+                type: "error",
+                message: r.msg
+              });
+              return !1;
+            }
+            this.$message({
+              type: "success",
+              message: this.$lang.successfully_delete
+            });
+            this.getData();
+          }).catch(() => {
+            this.$message({
               type: "info",
-              message: t.$lang.cancel_operation
+              message: this.$lang.cancel_operation
             });
           });
         }

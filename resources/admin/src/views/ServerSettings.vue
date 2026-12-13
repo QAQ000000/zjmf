@@ -96,8 +96,7 @@ export default function (t, e, n) {
   n.r(e);
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    i = (n("4160"), n("b0c0"), n("ac1f"), n("841c"), n("1276"), n("159b"), n("96cf"), n("1da1")),
-    o = n("bdf0"),
+    o = (n("4160"), n("b0c0"), n("ac1f"), n("841c"), n("1276"), n("159b"), n("bdf0")),
     s = {
       metaInfo: {
         title: window.zjmf_cw_lang.common_interface
@@ -170,42 +169,17 @@ export default function (t, e, n) {
             }
           });
         },
-        deleteServerGroup: function (t) {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, e.$confirm(e.$lang.will_delete_interface_group, e.$lang.hint, {
-                    confirmButtonText: e.$lang.confirm,
-                    cancelButtonText: e.$lang.cancel,
-                    type: "warning"
-                  }).catch(function (t) {
-                    return t;
-                  });
-                case 2:
-                  if (a = n.sent, "confirm" === a) {
-                    n.next = 5;
-                    break;
-                  }
-                  return n.abrupt("return", e.$message.info(e.$lang.cancel_del_text));
-                case 5:
-                  return n.next = 7, Object(o["f"])(t.id);
-                case 7:
-                  if (r = n.sent, 200 === r.data.status) {
-                    n.next = 10;
-                    break;
-                  }
-                  return n.abrupt("return", e.$message.error(r.data.msg));
-                case 10:
-                  e.$message.success(r.data.msg), e.getInterfaceGroup();
-                case 12:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async deleteServerGroup(t) {
+          const confirmed = await this.$confirm(this.$lang.will_delete_interface_group, this.$lang.hint, {
+            confirmButtonText: this.$lang.confirm,
+            cancelButtonText: this.$lang.cancel,
+            type: "warning"
+          }).catch(error => error);
+          if ("confirm" !== confirmed) return this.$message.info(this.$lang.cancel_del_text);
+          const response = await Object(o["f"])(t.id);
+          if (200 !== response.data.status) return this.$message.error(response.data.msg);
+          this.$message.success(response.data.msg);
+          this.getInterfaceGroup();
         },
         handleClick: function () {
           switch (this.activeName) {
@@ -225,59 +199,26 @@ export default function (t, e, n) {
             t.getSingleStatus(e);
           });
         },
-        getSingleStatus: function (t) {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return t.statusLoading = !0, e.$forceUpdate(), n.next = 4, Object(o["a"])(t.id);
-                case 4:
-                  a = n.sent, r = a.data, 200 !== r.status ? t.msg = r.msg : (t.link_status = r.data.server_status, 0 === r.data.server_status ? t.msg = r.data.msg : t.msg = e.$lang.connection_succeed), t.statusLoading = !1, e.$forceUpdate();
-                case 9:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async getSingleStatus(t) {
+          t.statusLoading = !0;
+          this.$forceUpdate();
+          const response = await Object(o["a"])(t.id);
+          const {data} = response;
+          200 !== data.status ? t.msg = data.msg : (t.link_status = data.data.server_status, 0 === data.data.server_status ? t.msg = data.data.msg : t.msg = this.$lang.connection_succeed);
+          t.statusLoading = !1;
+          this.$forceUpdate();
         },
-        deleteServer: function (t) {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, e.$confirm(e.$lang.to_delete_operation, e.$lang.hint, {
-                    confirmButtonText: e.$lang.confirm,
-                    cancelButtonText: e.$lang.cancel,
-                    type: "warning"
-                  }).catch(function (t) {
-                    return t;
-                  });
-                case 2:
-                  if (a = n.sent, "confirm" === a) {
-                    n.next = 5;
-                    break;
-                  }
-                  return n.abrupt("return", e.$message.info(e.$lang.cancel_del_text));
-                case 5:
-                  return n.next = 7, Object(o["g"])(t.id);
-                case 7:
-                  if (r = n.sent, 200 === r.data.status) {
-                    n.next = 10;
-                    break;
-                  }
-                  return n.abrupt("return", e.$message.error(r.data.msg));
-                case 10:
-                  e.$message.success(r.data.msg), e.getInterface();
-                case 12:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async deleteServer(t) {
+          const confirmed = await this.$confirm(this.$lang.to_delete_operation, this.$lang.hint, {
+            confirmButtonText: this.$lang.confirm,
+            cancelButtonText: this.$lang.cancel,
+            type: "warning"
+          }).catch(error => error);
+          if ("confirm" !== confirmed) return this.$message.info(this.$lang.cancel_del_text);
+          const response = await Object(o["g"])(t.id);
+          if (200 !== response.data.status) return this.$message.error(response.data.msg);
+          this.$message.success(response.data.msg);
+          this.getInterface();
         },
         getInterface: function () {
           var t = this;

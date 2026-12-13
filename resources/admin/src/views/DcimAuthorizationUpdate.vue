@@ -118,7 +118,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    l = (a("99af"), a("4160"), a("a9e3"), a("b64b"), a("ac1f"), a("841c"), a("159b"), a("96cf"), a("1da1")),
+    l = (a("99af"), a("4160"), a("a9e3"), a("b64b"), a("ac1f"), a("841c"), a("159b")),
     s = a("abe8"),
     i = {
       components: {},
@@ -219,72 +219,25 @@ export default function (e, t, a) {
         this.getData();
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["c"])(e.search);
-                case 2:
-                  a = t.sent, r = a.data, r.data && (e.addition = r.data.addition, e.addons = r.data.addons, e.expansion = r.data.expansion, e.formData = r.data.detail, e.tableData1 = r.data.log.list, e.search.total1 = parseInt(r.data.log.sum), e.tableData2 = r.data.log2.list, e.search.total2 = parseInt(r.data.log2.sum), e.formData.addition = Object.keys(e.formData.addition), e.formData.addons = Object.keys(e.formData.addons), e.formData.expansion = Object.keys(e.formData.expansion));
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          var a = await Object(s["c"])(this.search), r = a.data;
+          r.data && (this.addition = r.data.addition, this.addons = r.data.addons, this.expansion = r.data.expansion, this.formData = r.data.detail, this.tableData1 = r.data.log.list, this.search.total1 = parseInt(r.data.log.sum), this.tableData2 = r.data.log2.list, this.search.total2 = parseInt(r.data.log2.sum), this.formData.addition = Object.keys(this.formData.addition), this.formData.addons = Object.keys(this.formData.addons), this.formData.expansion = Object.keys(this.formData.expansion));
         },
         submitForm: function () {
-          var e = this;
-          this.$refs.elForm.validate(function () {
-            var t = Object(l["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    return t.next = 4, Object(s["k"])(e.formData);
-                  case 4:
-                    r = t.sent, n = r.data, 200 === n.status ? (e.$message.success(n.msg), e.getData()) : e.$message.error(n.msg);
-                  case 7:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return !1;
+            var r = await Object(s["k"])(this.formData), n = r.data;
+            200 === n.status ? (this.$message.success(n.msg), this.getData()) : this.$message.error(n.msg);
+          });
         },
         resetForm: function () {
           this.$refs.elForm.resetFields(), this.getData();
         },
-        push: function (e) {
-          var t = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function a() {
-            var r, n, l;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return r = "pushHotRes" === e ? s["i"] : s["h"], a.next = 3, r({
-                    id: t.search.id
-                  });
-                case 3:
-                  n = a.sent, l = n.data, 200 === l.status ? t.$message.success(l.msg) : t.$message.error(l.msg);
-                case 6:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        push: async function (e) {
+          var r = "pushHotRes" === e ? s["i"] : s["h"], n = await r({
+            id: this.search.id
+          }), l = n.data;
+          200 === l.status ? this.$message.success(l.msg) : this.$message.error(l.msg);
         },
         detail: function (e) {
           if (e.detail) {

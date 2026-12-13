@@ -142,8 +142,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     s = __adminStaticRenderFns0,
-    n = (a("4160"), a("c975"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("159b"), a("96cf"), a("1da1")),
-    l = a("5446"),
+    l = (a("4160"), a("c975"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("159b"), a("5446")),
     i = {
       metaInfo: {
         title: window.zjmf_cw_lang.rubik_cube_dcim
@@ -197,32 +196,18 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.$urlUpdate({
-                    search: e.search
-                  }, location.href, e.$route.query), e.tableLoading = !0, t.next = 4, Object(l["d"])(e.page, e.limit, e.orderby, e.sort, e.search);
-                case 4:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 8:
-                  (r.data.list || []).forEach(function (e) {
-                    e.statusLoading = !1;
-                  }), e.tableData = r.data.list, e.total = r.data.sum, e.orderby = r.data.orderby, e.tableLoading = !1;
-                case 13:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          this.$urlUpdate({ search: this.search }, location.href, this.$route.query);
+          this.tableLoading = true;
+          const { data } = await Object(l["d"])(this.page, this.limit, this.orderby, this.sort, this.search);
+          if (data.status !== 200) return false;
+          (data.data.list || []).forEach(function (row) {
+            row.statusLoading = false;
+          });
+          this.tableData = data.data.list;
+          this.total = data.data.sum;
+          this.orderby = data.data.orderby;
+          this.tableLoading = false;
         },
         handleSizeChange: function (e) {
           this.limit = e, this.getData();
@@ -243,82 +228,33 @@ export default function (e, t, a) {
           this.addDialogVisible = !1, this.$refs.addServerForm.resetFields();
         },
         handelConfirm: function () {
-          var e = this;
-          this.$refs.addServerForm.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 13;
-                      break;
-                    }
-                    return t.next = 3, Object(l["a"])(e.addServerFormData);
-                  case 3:
-                    if (r = t.sent, s = r.data, 200 === s.status) {
-                      t.next = 8;
-                      break;
-                    }
-                    return e.$message({
-                      message: s.msg,
-                      type: "error"
-                    }), t.abrupt("return", !1);
-                  case 8:
-                    e.$message({
-                      message: s.msg,
-                      type: "success"
-                    }), e.addDialogVisible = !1, e.getData(), t.next = 14;
-                    break;
-                  case 13:
-                    return t.abrupt("return", !1);
-                  case 14:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.addServerForm.validate(async valid => {
+            if (!valid) return false;
+            const { data } = await Object(l["a"])(this.addServerFormData);
+            if (data.status !== 200) {
+              this.$message({ message: data.msg, type: "error" });
+              return false;
+            }
+            this.$message({ message: data.msg, type: "success" });
+            this.addDialogVisible = false;
+            this.getData();
+          });
         },
-        deleteServer: function (e) {
-          var t = this;
+        deleteServer: function (id) {
           this.$confirm(this.$lang.to_delete_operation, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(l["b"])(e);
-                case 2:
-                  if (r = a.sent, s = r.data, 200 === s.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return t.$message({
-                    type: "error",
-                    message: s.msg
-                  }), a.abrupt("return", !1);
-                case 7:
-                  t.$message({
-                    type: "success",
-                    message: t.$lang.successfully_delete
-                  }), t.getData();
-                case 9:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {
-            t.$message({
-              type: "info",
-              message: t.$lang.canceled
-            });
+          }).then(async () => {
+            const { data } = await Object(l["b"])(id);
+            if (data.status !== 200) {
+              this.$message({ type: "error", message: data.msg });
+              return false;
+            }
+            this.$message({ type: "success", message: this.$lang.successfully_delete });
+            this.getData();
+          }).catch(() => {
+            this.$message({ type: "info", message: this.$lang.canceled });
           });
         },
         goToView: function (e) {
@@ -335,40 +271,24 @@ export default function (e, t, a) {
             e.getSingleStatus(t);
           });
         },
-        getSingleStatus: function (e) {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return e.statusLoading = !0, a.next = 3, Object(l["e"])(e.id);
-                case 3:
-                  r = a.sent, s = r.data, 200 !== s.status ? e.msg = s.msg : (e.api_status = s.server_status, 0 === s.server_status ? e.msg = s.msg : e.msg = t.$lang.connection_succeed), e.statusLoading = !1;
-                case 7:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        getSingleStatus: async function (row) {
+          row.statusLoading = true;
+          const { data } = await Object(l["e"])(row.id);
+          if (data.status !== 200) {
+            row.msg = data.msg;
+          } else {
+            row.api_status = data.server_status;
+            row.msg = data.server_status === 0 ? data.msg : this.$lang.connection_succeed;
+          }
+          row.statusLoading = false;
         }
       },
-      created: function () {
-        var e = this;
-        return Object(n["a"])(regeneratorRuntime.mark(function t() {
-          var a;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return a = location.href.split("searchObj")[1] ? e.$arrangeUrl(encodeURI(location.href.split("searchObj")[1])) : void 0, a && (e.search = JSON.parse(a)["search"]), t.next = 4, e.getData();
-              case 4:
-                e.getAllStatus();
-              case 5:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      created: async function () {
+        const searchQuery = location.href.split("searchObj")[1];
+        const search = searchQuery ? this.$arrangeUrl(encodeURI(searchQuery)) : void 0;
+        if (search) this.search = JSON.parse(search)["search"];
+        await this.getData();
+        this.getAllStatus();
       },
       watch: {
         search: function (e) {

@@ -412,6 +412,25 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
             factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
         }
+        // These DCIM, server and API views no longer use the async helpers.
+        for (const [id, chunk] of [
+            ['2229', 'DcimServer~31ecd969'],
+            ['2370', 'dcim~31ecd969'],
+            ['1f7a', 'AddServer~31ecd969'],
+            ['fdc9', 'ApiLog~31ecd969'],
+            ['fdb8', 'ApiSetUp~f71cff67'],
+            ['71f4', 'DcimLog~31ecd969'],
+            ['5fbe', 'DcimServerView~f71cff67'],
+            ['8e8d', 'DcimTraffic~31ecd969'],
+            ['376e', 'ServerSettings~31ecd969'],
+            ['e485', 'SourceApi~f71cff67'],
+            ['4fa8', 'dcim~31ecd969'],
+            ['59d9', 'dcim~31ecd969'],
+            ['6aae', 'dcim~31ecd969'],
+        ]) {
+            const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
+            factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
+        }
         // SupplierRenewalOrder copies search parameters with native object spread.
         const supplierRenewalOrder = baselineFactories['035f'][0];
         supplierRenewalOrder.require = supplierRenewalOrder.require.filter(dependency => dependency !== '5530');

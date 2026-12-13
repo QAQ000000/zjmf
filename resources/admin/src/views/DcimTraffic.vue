@@ -172,8 +172,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     s = __adminStaticRenderFns0,
-    l = (a("4160"), a("a434"), a("b0c0"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("159b"), a("96cf"), a("1da1")),
-    i = a("a27e");
+    i = (a("4160"), a("a434"), a("b0c0"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("159b"), a("a27e"));
   function n(e, t, a, r, s) {
     return Object(i["a"])({
       url: "dcim/flowpacket",
@@ -273,30 +272,13 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.$urlUpdate({
-                    search: e.search
-                  }, location.href, e.$route.query), t.next = 3, n(e.page, e.limit, e.orderby, e.sort, e.search);
-                case 3:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 7:
-                  e.tableData = r.data.list, e.total = r.data.sum, e.orderby = r.data.orderby;
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          this.$urlUpdate({ search: this.search }, location.href, this.$route.query);
+          const { data } = await n(this.page, this.limit, this.orderby, this.sort, this.search);
+          if (data.status !== 200) return false;
+          this.tableData = data.data.list;
+          this.total = data.data.sum;
+          this.orderby = data.data.orderby;
         },
         handleSizeChange: function (e) {
           this.limit = e, this.getData();
@@ -310,60 +292,20 @@ export default function (e, t, a) {
         searchData: function () {
           this.getData();
         },
-        changeSataus: function (e, t) {
-          var a = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function r() {
-            var s, l, i;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return s = {
-                    id: t,
-                    status: e
-                  }, r.next = 3, d(s);
-                case 3:
-                  if (l = r.sent, i = l.data, 200 === i.status) {
-                    r.next = 8;
-                    break;
-                  }
-                  return a.$message({
-                    message: i.msg,
-                    type: "error"
-                  }), r.abrupt("return", !1);
-                case 8:
-                  a.$message({
-                    message: i.msg,
-                    type: "success"
-                  }), a.getData();
-                case 10:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        changeSataus: async function (status, id) {
+          const { data } = await d({ id, status });
+          if (data.status !== 200) {
+            this.$message({ message: data.msg, type: "error" });
+            return false;
+          }
+          this.$message({ message: data.msg, type: "success" });
+          this.getData();
         },
-        showDialog: function () {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, c();
-                case 2:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.options = r.data.products, e.addDialogVisible = !0;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        showDialog: async function () {
+          const { data } = await c();
+          if (data.status !== 200) return false;
+          this.options = data.data.products;
+          this.addDialogVisible = true;
         },
         addCancel: function () {
           this.$refs["addTrafficFormRef"].clearValidate(), this.addDialogVisible = !1;
@@ -372,111 +314,54 @@ export default function (e, t, a) {
           this.$refs["addTrafficFormRef"].clearValidate();
         },
         addTraffic: function () {
-          var e = this;
-          this.$refs.addTrafficFormRef.validate(function () {
-            var t = Object(l["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 13;
-                      break;
-                    }
-                    return t.next = 3, o(e.addTrafficFormData);
-                  case 3:
-                    if (r = t.sent, s = r.data, 200 === s.status) {
-                      t.next = 8;
-                      break;
-                    }
-                    return e.$message({
-                      message: s.msg,
-                      type: "error"
-                    }), t.abrupt("return", !1);
-                  case 8:
-                    e.addDialogVisible = !1, e.$message({
-                      message: s.msg,
-                      type: "success"
-                    }), e.getData(), t.next = 14;
-                    break;
-                  case 13:
-                    return t.abrupt("return", !1);
-                  case 14:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.addTrafficFormRef.validate(async valid => {
+            if (!valid) return false;
+            const { data } = await o(this.addTrafficFormData);
+            if (data.status !== 200) {
+              this.$message({ message: data.msg, type: "error" });
+              return false;
+            }
+            this.addDialogVisible = false;
+            this.$message({ message: data.msg, type: "success" });
+            this.getData();
+          });
         },
-        deleteTraffic: function (e) {
-          var t = this;
+        deleteTraffic: function (id) {
           this.$confirm(this.$lang.delete_data_package_hint, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(l["a"])(regeneratorRuntime.mark(function a() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, f(e);
-                case 2:
-                  if (r = a.sent, s = r.data, 200 === s.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return t.$message({
-                    type: "error",
-                    message: s.msg
-                  }), a.abrupt("return", !1);
-                case 7:
-                  t.$message({
-                    type: "success",
-                    message: t.$lang.successfully_delete
-                  }), t.getData();
-                case 9:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {
-            t.$message({
-              type: "info",
-              message: t.$lang.cancel_operation
-            });
+          }).then(async () => {
+            const { data } = await f(id);
+            if (data.status !== 200) {
+              this.$message({ type: "error", message: data.msg });
+              return false;
+            }
+            this.$message({ type: "success", message: this.$lang.successfully_delete });
+            this.getData();
+          }).catch(() => {
+            this.$message({ type: "info", message: this.$lang.cancel_operation });
           });
         },
-        showEditDialog: function (e) {
-          var t = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function a() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, u(e);
-                case 2:
-                  if (r = a.sent, s = r.data, 200 === s.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return t.$message({
-                    message: s.msg,
-                    type: "error"
-                  }), a.abrupt("return", !1);
-                case 7:
-                  t.editTrafficFormData.id = s.flowpacket.id, t.editTrafficFormData.name = s.flowpacket.name, t.editTrafficFormData.capacity = s.flowpacket.capacity, t.editTrafficFormData.price = s.flowpacket.price, t.editTrafficFormData.status = s.flowpacket.status, t.editTrafficFormData.stock = s.flowpacket.stock, (s.flowpacket.allow_products || []).forEach(function (e, t) {
-                    0 === e && s.flowpacket.allow_products.splice(t, 1);
-                  }), t.editTrafficFormData.allow_products = s.flowpacket.allow_products, t.editOptions = s.products, t.editDialogVisible = !0;
-                case 17:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        showEditDialog: async function (id) {
+          const { data } = await u(id);
+          if (data.status !== 200) {
+            this.$message({ type: "error", message: data.msg });
+            return false;
+          }
+          const { flowpacket } = data;
+          this.editTrafficFormData.id = flowpacket.id;
+          this.editTrafficFormData.name = flowpacket.name;
+          this.editTrafficFormData.capacity = flowpacket.capacity;
+          this.editTrafficFormData.price = flowpacket.price;
+          this.editTrafficFormData.status = flowpacket.status;
+          this.editTrafficFormData.stock = flowpacket.stock;
+          (flowpacket.allow_products || []).forEach(function (product, index) {
+            if (product === 0) flowpacket.allow_products.splice(index, 1);
+          });
+          this.editTrafficFormData.allow_products = flowpacket.allow_products;
+          this.editOptions = data.products;
+          this.editDialogVisible = true;
         },
         editCancel: function () {
           this.$refs.editTrafficFormRef.resetFields(), this.editDialogVisible = !1;
@@ -485,45 +370,17 @@ export default function (e, t, a) {
           this.$refs["editTrafficFormRef"].clearValidate();
         },
         editTraffic: function () {
-          var e = this;
-          this.$refs.editTrafficFormRef.validate(function () {
-            var t = Object(l["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 13;
-                      break;
-                    }
-                    return t.next = 3, d(e.editTrafficFormData);
-                  case 3:
-                    if (r = t.sent, s = r.data, 200 === s.status) {
-                      t.next = 8;
-                      break;
-                    }
-                    return e.$message({
-                      type: "error",
-                      message: s.msg
-                    }), t.abrupt("return", !1);
-                  case 8:
-                    e.$message({
-                      type: "success",
-                      message: s.msg
-                    }), e.editDialogVisible = !1, e.getData(), t.next = 14;
-                    break;
-                  case 13:
-                    return t.abrupt("return", !1);
-                  case 14:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.editTrafficFormRef.validate(async valid => {
+            if (!valid) return false;
+            const { data } = await d(this.editTrafficFormData);
+            if (data.status !== 200) {
+              this.$message({ type: "error", message: data.msg });
+              return false;
+            }
+            this.$message({ type: "success", message: data.msg });
+            this.editDialogVisible = false;
+            this.getData();
+          });
         }
       },
       created: function () {

@@ -9,8 +9,7 @@ export default {
   "0:2370": function (e, t, a) {
   "use strict";
 
-  a("a9e3"), a("ac1f"), a("841c"), a("96cf");
-  var r = a("1da1");
+  a("a9e3"), a("ac1f"), a("841c");
   t["a"] = {
     data: function () {
       return {
@@ -34,36 +33,20 @@ export default {
       this.getData();
     },
     methods: {
-      getData: function () {
-        var e = this;
-        return Object(r["a"])(regeneratorRuntime.mark(function t() {
-          var a, r;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return e.tableLoading = !0, t.next = 3, e.listFunction(e.search);
-              case 3:
-                a = t.sent, r = a.data, e.tableLoading = !1, 200 !== r.status ? e.$message.error(r.msg) : (e.tableData = r.data.list, e.total = parseInt(r.data.sum));
-              case 7:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      getData: async function () {
+        this.tableLoading = true;
+        const { data } = await this.listFunction(this.search);
+        this.tableLoading = false;
+        if (data.status !== 200) {
+          this.$message.error(data.msg);
+        } else {
+          this.tableData = data.data.list;
+          this.total = parseInt(data.data.sum);
+        }
       },
-      handleSizeChange: function () {
-        var e = this;
-        return Object(r["a"])(regeneratorRuntime.mark(function t() {
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                e.search.page = 1, e.getData();
-              case 2:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      handleSizeChange: async function () {
+        this.search.page = 1;
+        this.getData();
       },
       changeSort: function (e) {
         "descending" === e.order ? (this.search.orderby = e.prop, this.search.sort = "asc") : (this.search.orderby = e.prop, this.search.sort = "desc"), this.getData();

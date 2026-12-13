@@ -58,7 +58,6 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    l = (a("96cf"), a("1da1")),
     s = a("abe8"),
     i = a("2370"),
     o = {
@@ -89,33 +88,17 @@ export default function (e, t, a) {
           this.$refs.elForm && this.$refs.elForm.resetFields(), this.dialog.show = !0, this.dialog.title = this.$lang.reset_authorization;
         },
         handelConfirm: function () {
-          var e = this;
-          this.$refs.elForm.validate(function () {
-            var t = Object(l["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n, l;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 9;
-                      break;
-                    }
-                    return r = {
-                      data: e.formData.data,
-                      type: e.formData.type
-                    }, e.btnLoading = !0, t.next = 5, Object(s["a"])(r);
-                  case 5:
-                    n = t.sent, l = n.data, e.btnLoading = !1, 200 === l.status ? (e.formData.show = !0, e.formData.info = l.data, e.getData(), e.$message.success(l.msg)) : e.$message.error(l.msg);
-                  case 9:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return;
+            var r = {
+              data: this.formData.data,
+              type: this.formData.type
             };
-          }());
+            this.btnLoading = !0;
+            var n = await Object(s["a"])(r), l = n.data;
+            this.btnLoading = !1;
+            200 === l.status ? (this.formData.show = !0, this.formData.info = l.data, this.getData(), this.$message.success(l.msg)) : this.$message.error(l.msg);
+          });
         }
       }
     },

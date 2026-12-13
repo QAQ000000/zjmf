@@ -167,8 +167,7 @@ export default function (e, t, r) {
   r.r(t);
   var a = __adminRender0,
     i = __adminStaticRenderFns0,
-    s = (r("4160"), r("c975"), r("b0c0"), r("159b"), r("96cf"), r("1da1")),
-    l = r("5446"),
+    l = (r("4160"), r("c975"), r("b0c0"), r("159b"), r("5446")),
     o = {
       metaInfo: {
         title: window.zjmf_cw_lang.edit_interface
@@ -244,71 +243,31 @@ export default function (e, t, r) {
         getId: function () {
           this.id = this.$route.query.id;
         },
-        getData: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["f"])(e.id);
-                case 2:
-                  if (r = t.sent, a = r.data, 200 === a.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.editServerFormData = a.data, e.areaArr = a.data.area, (e.areaArr || []).forEach(function (e) {});
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          const { data } = await Object(l["f"])(this.id);
+          if (data.status !== 200) return false;
+          this.editServerFormData = data.data;
+          this.areaArr = data.data.area;
+          (this.areaArr || []).forEach(function (e) {});
         },
         editServer: function () {
-          var e = this;
-          this.$refs.editServerFormRef.validate(function () {
-            var t = Object(s["a"])(regeneratorRuntime.mark(function t(r) {
-              var a, i;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!r) {
-                      t.next = 17;
-                      break;
-                    }
-                    return 0 === e.editServerFormData.reinstall_times && (e.editServerFormData.buy_times = 0), e.editServerFormData.area = [], (e.areaArr || []).forEach(function (t) {
-                      e.editServerFormData.area[t.id] = t.name;
-                    }), e.btnLoading = !0, t.next = 7, Object(l["c"])(e.editServerFormData);
-                  case 7:
-                    if (a = t.sent, i = a.data, 200 === i.status) {
-                      t.next = 12;
-                      break;
-                    }
-                    return e.$message({
-                      type: "error",
-                      message: i.msg
-                    }), t.abrupt("return", !1);
-                  case 12:
-                    e.$message({
-                      type: "success",
-                      message: i.msg
-                    }), e.btnLoading = !1, e.$router.push("/dcim"), t.next = 18;
-                    break;
-                  case 17:
-                    return t.abrupt("return", !1);
-                  case 18:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.editServerFormRef.validate(async valid => {
+            if (!valid) return false;
+            if (this.editServerFormData.reinstall_times === 0) this.editServerFormData.buy_times = 0;
+            this.editServerFormData.area = [];
+            (this.areaArr || []).forEach(area => {
+              this.editServerFormData.area[area.id] = area.name;
+            });
+            this.btnLoading = true;
+            const { data } = await Object(l["c"])(this.editServerFormData);
+            if (data.status !== 200) {
+              this.$message({ type: "error", message: data.msg });
+              return false;
+            }
+            this.$message({ type: "success", message: data.msg });
+            this.btnLoading = false;
+            this.$router.push("/dcim");
+          });
         },
         editCancel: function () {
           this.$refs.editServerFormRef.resetFields();

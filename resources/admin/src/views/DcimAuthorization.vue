@@ -72,8 +72,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    l = (a("b0c0"), a("96cf"), a("1da1")),
-    s = a("abe8"),
+    s = (a("b0c0"), a("abe8")),
     i = a("2370"),
     o = {
       data: function () {
@@ -113,20 +112,10 @@ export default function (e, t, a) {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(l["a"])(regeneratorRuntime.mark(function e() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(s["b"])(a);
-                case 2:
-                  r = e.sent, n = r.data, 200 === n.status ? (t.getData(), t.$message.success(n.msg)) : t.$message.error(n.msg);
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          })));
+          }).then(async () => {
+            var r = await Object(s["b"])(a), n = r.data;
+            200 === n.status ? (t.getData(), t.$message.success(n.msg)) : t.$message.error(n.msg);
+          });
         },
         recoverRow: function (e) {
           var t = this,
@@ -138,49 +127,22 @@ export default function (e, t, a) {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(l["a"])(regeneratorRuntime.mark(function e() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(s["j"])(a);
-                case 2:
-                  r = e.sent, n = r.data, 200 === n.status ? (t.getData(), t.$message.success(n.msg)) : t.$message.error(n.msg);
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          })));
+          }).then(async () => {
+            var r = await Object(s["j"])(a), n = r.data;
+            200 === n.status ? (t.getData(), t.$message.success(n.msg)) : t.$message.error(n.msg);
+          });
         },
         resetRow: function (e) {
           this.$refs.elForm && this.$refs.elForm.resetFields(), Object.assign(this.formData, e), this.dialog.show = !0, this.dialog.title = this.$lang.reset_authorization;
         },
         handelConfirm: function () {
-          var e = this;
-          this.$refs.elForm.validate(function () {
-            var t = Object(l["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 8;
-                      break;
-                    }
-                    return e.btnLoading = !0, t.next = 4, Object(s["l"])(e.formData);
-                  case 4:
-                    r = t.sent, n = r.data, e.btnLoading = !1, 200 === n.status ? (e.getData(), e.dialog.show = !1, e.$message.success(n.msg)) : e.$message.error(n.msg);
-                  case 8:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return;
+            this.btnLoading = !0;
+            var r = await Object(s["l"])(this.formData), n = r.data;
+            this.btnLoading = !1;
+            200 === n.status ? (this.getData(), this.dialog.show = !1, this.$message.success(n.msg)) : this.$message.error(n.msg);
+          });
         }
       }
     },
