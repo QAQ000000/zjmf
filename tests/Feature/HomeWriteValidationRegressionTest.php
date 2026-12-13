@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use app\admin\command\Cron;
 use App\Support\ClientJwt;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ final class HomeWriteValidationRegressionTest extends TestCase
         $this->assertIsolatedTestDatabase();
         DB::connection()->setTablePrefix('shd_');
         $this->createProductEditTables([
-            'configuration', 'clients', 'currencies', 'plugin', 'invoices', 'invoice_items', 'accounts',
+            'configuration', 'clients', 'currencies', 'plugin', 'invoices', 'invoice_items', 'accounts', 'credit',
             'voucher_post', 'certifi_person', 'certifi_company', 'certifi_log', 'activity_log', 'user',
         ]);
         (require database_path('migrations/2026_11_28_000010_link_certification_attempts_to_invoices.php'))->up();
@@ -85,6 +86,56 @@ final class HomeWriteValidationRegressionTest extends TestCase
             ->assertOk()->assertJsonPath('status', 400);
         $this->assertDatabaseCount('invoices', 0);
         $this->assertDatabaseCount('invoice_items', 0);
+    }
+
+    public function test_replacing_and_cleaning_up_old_recharge_returns_wallet_credit_once(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['credit' => '10.00']);
+        DB::table('invoices')->insert(['id' => 91, 'uid' => 7, 'type' => 'recharge', 'status' => 'Unpaid',
+            'create_time' => time() - 86400, 'subtotal' => '10.00', 'total' => '6.75', 'credit' => '3.25']);
+        DB::table('invoice_items')->insert(['invoice_id' => 91, 'uid' => 7, 'type' => 'recharge']);
+
+        $this->postJson('/recharge', ['payment' => 'Dpayment', 'amount' => '5.00'])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 91, 'is_delete' => 1, 'credit' => '0.00']);
+
+        $cron = new Cron();
+        $config = ['cron_order_unpaid_time_high' => 0, 'cron_order_unpaid_time' => 0];
+        $cron->order($config);
+        $cron->order($config);
+
+        $this->assertDatabaseMissing('invoices', ['id' => 91]);
+        $this->assertDatabaseMissing('invoice_items', ['invoice_id' => 91]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '13.25']);
+        $this->assertDatabaseHas('credit', ['uid' => 7, 'relid' => 91, 'amount' => '-3.25']);
+        $this->assertDatabaseCount('credit', 1);
+    }
+
+    public static function previousRechargeProtection(): iterable
+    {
+        yield 'partial payment' => ['receipt'];
+        yield 'legacy combination' => ['combination'];
+    }
+
+    #[DataProvider('previousRechargeProtection')]
+    public function test_recharge_preserves_existing_funded_or_reserved_invoice(string $protection): void
+    {
+        DB::table('invoices')->insert(['id' => 91, 'uid' => 7, 'type' => 'recharge', 'status' => 'Unpaid',
+            'create_time' => time() - 86400, 'subtotal' => '10.00', 'total' => '10.00', 'credit' => 0]);
+        if ($protection === 'receipt') {
+            DB::table('accounts')->insert(['invoice_id' => 91, 'uid' => 7, 'amount_in' => '3.25']);
+        } else {
+            DB::table('invoices')->insert(['id' => 92, 'uid' => 7, 'type' => 'combine', 'status' => 'Unpaid']);
+            DB::table('invoice_items')->insert(['invoice_id' => 92, 'uid' => 7, 'type' => 'combine', 'rel_id' => 91]);
+        }
+
+        $this->postJson('/recharge', ['payment' => 'Dpayment', 'amount' => '5.00'])
+            ->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('invoices', ['id' => 91, 'status' => 'Unpaid', 'is_delete' => 0]);
+        $this->assertSame([91], DB::table('invoices')->where('type', 'recharge')->pluck('id')->all());
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '0.00']);
+        $this->assertDatabaseCount('credit', 0);
     }
 
     public static function incompletePersonalSubmissions(): iterable

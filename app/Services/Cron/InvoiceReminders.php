@@ -2,6 +2,7 @@
 
 namespace App\Services\Cron;
 
+use App\Services\Logic\InvoiceClosureGuard;
 use Illuminate\Support\Facades\DB;
 
 final class InvoiceReminders
@@ -81,17 +82,17 @@ final class InvoiceReminders
         foreach ((clone $unpaid)->select('id')->lazyById() as $candidate) {
             $deleted += DB::transaction(static function () use ($unpaid, $candidate): int {
                 $query = (clone $unpaid)->where('id', $candidate->id);
-                $invoice = $query->lockForUpdate()->first(['id', 'uid']);
+                $invoice = $query->lockForUpdate()->first();
                 if ($invoice === null) {
                     return 0;
                 }
 
-                // Manual payment locks the invoice before recording a receipt, even for partial payments.
-                $receipt = DB::table('accounts')->where('invoice_id', $invoice->id)->where('delete_time', 0)
-                    ->where('amount_in', '>', 0)->lockForUpdate()->first(['id']);
-                if ($receipt !== null || $query->delete() !== 1) {
+                if (InvoiceClosureGuard::protects((array) $invoice)) {
                     return 0;
                 }
+
+                DB::table('invoice_items')->where('invoice_id', $invoice->id)->delete();
+                $query->delete();
 
                 CronEffects::active_log_final("删除未付款充值账单成功 - User ID:{$invoice->uid} - Invoice ID:{$invoice->id}", $invoice->uid, 5);
                 return 1;

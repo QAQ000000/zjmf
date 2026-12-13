@@ -19,7 +19,7 @@ final class CronTaskTransactionCompatibilityTest extends TestCase
         $this->assertSame('sqlite', config('database.default'));
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
         $this->createProductEditTables([
-            'configuration', 'clients', 'invoices', 'invoice_items', 'orders', 'host',
+            'configuration', 'clients', 'accounts', 'invoices', 'invoice_items', 'orders', 'host',
             'products', 'credit', 'customfields', 'customfieldsvalues', 'host_config_options',
         ]);
         updateConfiguration('cookie_clientarea_nmae', 'cron-task-fixture');

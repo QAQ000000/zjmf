@@ -6,6 +6,8 @@ use App\Services\Logic\Host;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
 use App\Support\ThinkDbBridge;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 
 final class HostExpiry
 {
@@ -199,23 +201,32 @@ final class HostExpiry
 					if ($invoice["status"] === "Paid" || $invoice["payment_status"] === "Paid") {
 						$paidIds[] = $invoice["id"];
 					} elseif (in_array($invoice["status"], InvoiceBalance::PAYABLE_STATUSES, true)) {
-						if ($terminate && $combination->isReserved($invoice)) {
+						if ($terminate && ($combination->isReserved($invoice) || bccomp((string) $invoice["credit"], "0", 2) > 0)) {
 							return null;
 						}
 						$payableIds[] = $invoice["id"];
 					}
 				}
-				if ($paidIds && ThinkDbBridge::name("invoice_items")->alias("i")->join("renew_cycle r", "i.id = r.relid")
-					->whereIn("i.invoice_id", $paidIds)->where("i.uid", $uid)->where("i.type", "renew")->where("i.rel_id", $hostId)
-					->where("i.delete_time", 0)->where("r.delete_time", 0)->where("r.status", "Pending")
-					->where(function (\think\db\Query $query) use ($host) {
-						// Legacy automatic renewal advanced the term without updating the cycle record.
-						$query->where("r.paid", "Y")->whereOr("r.expire_time", ">=", $host["nextduedate"]);
-					})->value("i.id")) {
+				if ($paidIds && $this->hasPendingPaidRenewal($paidIds, $hostId, $uid, (int) $host["nextduedate"])) {
 					return null;
 				}
 				if (!$terminate || !$payableIds) {
 					return $terminate ? $module->terminate($hostId, "cron") : $module->suspend($hostId, "due", $reason, $send);
+				}
+
+				// Cancelling an invoice also affects every other item and any payment on it.
+				$otherItem = ThinkDbBridge::name("invoice_items")->whereIn("invoice_id", $payableIds)->where("delete_time", 0)
+					->where(function (\think\db\Query $query) use ($uid, $hostId) {
+						$query->where("uid", "<>", $uid)->whereOr("rel_id", "<>", $hostId)
+							->whereNotIn("type", ["renew", "discount"], "or");
+					})->value("id");
+				if ($otherItem) {
+					return null;
+				}
+				foreach (CronEffects::app(InvoiceBalance::class)->netReceiptsByInvoice($payableIds, lock: true) as $received) {
+					if (bccomp($received, "0", 2) > 0) {
+						return null;
+					}
 				}
 
 				// Failure to cancel a payable renewal must abort before the irreversible module call.
@@ -238,6 +249,23 @@ final class HostExpiry
 			CronEffects::report($e);
 			return ["status" => 406, "msg" => "产品到期操作结果待确认"];
 		}
+	}
+	private function hasPendingPaidRenewal(array $invoiceIds, int $hostId, int $uid, int $dueDate): bool
+	{
+		return DB::table("invoice_items as item")->join("renew_cycle as cycle", "item.id", "=", "cycle.relid")
+			->join("invoices as invoice", "item.invoice_id", "=", "invoice.id")
+			->whereIn("item.invoice_id", $invoiceIds)->where("item.uid", $uid)->where("item.type", "renew")
+			->where("item.rel_id", $hostId)->where("item.delete_time", 0)
+			->where("cycle.delete_time", 0)->where("cycle.status", "Pending")
+			->where(function (Builder $query) use ($dueDate) {
+				// Legacy automatic renewal advanced the term without updating the cycle record.
+				$query->where("cycle.paid", "Y")->orWhere("cycle.expire_time", ">=", $dueDate)
+					->orWhereExists(function (Builder $dispatch) {
+						$dispatch->selectRaw("1")->from("paid_invoice_dispatches as dispatch")
+							->whereColumn("dispatch.invoice_id", "invoice.id")->whereColumn("dispatch.paid_time", "invoice.paid_time")
+							->whereIn("dispatch.status", ["pending", "queued", "failed"]);
+					});
+			})->exists();
 	}
 	public function hostRenewalInvoiceIds(int $hostId, int $uid): array
 	{

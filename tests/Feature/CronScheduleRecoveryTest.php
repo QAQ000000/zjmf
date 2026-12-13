@@ -145,6 +145,41 @@ class CronScheduleRecoveryTest extends TestCase
         $this->assertSame([], $state->failedSteps());
     }
 
+    public function test_daily_cron_resumes_only_steps_that_never_started(): void
+    {
+        $date = '2026-11-28';
+        $started = $this->localTime($date.' 07:06')->timestamp;
+        $this->travelTo($this->localTime($date.' 08:07'));
+        $state = app(DailyCronStepState::class);
+        $state->start($date, $started);
+        $state->write($date, ['invoice' => 'succeeded', 'bot-reminders' => 'failed', 'ticket' => 'running']);
+        $cron = $this->scheduledProbe();
+        $cron->shouldNotReceive('invoice');
+        $cron->shouldNotReceive('ticket');
+        $cron->shouldReceive('dcimFlowCls')->once();
+
+        $this->artisan('zjmf:cron')->assertSuccessful();
+        $this->artisan('zjmf:cron')->assertSuccessful();
+
+        $this->assertSame($started, (int) configuration('last_dailycron_invocation_time'));
+        $this->assertSame('succeeded', $state->read($date)['invoice']);
+        $this->assertSame('running', $state->read($date)['ticket']);
+        $this->assertSame('succeeded', $state->read($date)['dcimFlowCls']);
+        $this->assertSame(['bot-reminders'], $state->failedSteps());
+    }
+
+    public function test_same_day_legacy_marker_without_step_state_prevents_duplicate_execution(): void
+    {
+        $this->travelTo($this->localTime('2026-11-28 08:07'));
+        $this->setting('last_dailycron_invocation_time', $this->localTime('2026-11-28 07:06')->timestamp);
+        $cron = $this->scheduledProbe();
+        $cron->shouldNotReceive('invoice');
+        $cron->shouldNotReceive('ticket');
+
+        $this->artisan('zjmf:cron')->assertSuccessful();
+        $this->assertNull(app(DailyCronStepState::class)->read('2026-11-28'));
+    }
+
     public function test_dcim_initialization_is_independent_of_the_hot_order_marker_and_retries_on_failure(): void
     {
         $this->setting('get_hot_order_only_once', '1');

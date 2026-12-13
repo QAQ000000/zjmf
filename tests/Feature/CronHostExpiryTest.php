@@ -96,6 +96,28 @@ class CronHostExpiryTest extends TestCase
         $this->assertDatabaseCount('run_croning', 0);
     }
 
+    #[DataProvider('unresolvedDispatchStatuses')]
+    public function test_current_paid_renewal_dispatch_protects_a_host_with_a_changed_due_date(string $status): void
+    {
+        $this->addRenewal(71, 'Paid', 'N', $this->due - 86400);
+        DB::table('invoices')->where('id', 71)->update(['paid_time' => $this->due]);
+        DB::table('paid_invoice_dispatches')->insert(['invoice_id' => 71, 'paid_time' => $this->due, 'status' => $status]);
+        $module = Mockery::mock(Host::class);
+        $module->shouldNotReceive('suspend');
+        $module->shouldNotReceive('terminate');
+        $this->app->instance(Host::class, $module);
+
+        (new Cron())->host($this->config(suspend: true, terminate: true));
+
+        $this->assertDatabaseHas('host', ['id' => 5, 'domainstatus' => 'Active']);
+        $this->assertDatabaseCount('run_croning', 0);
+    }
+
+    public static function unresolvedDispatchStatuses(): array
+    {
+        return [['pending'], ['queued'], ['failed']];
+    }
+
     public function test_termination_defers_until_the_combined_renewal_invoice_is_released(): void
     {
         $this->addRenewal(71, 'Overdue');
@@ -126,11 +148,54 @@ class CronHostExpiryTest extends TestCase
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Cancelled']);
     }
 
+    #[DataProvider('renewalCancellationConflicts')]
+    public function test_termination_defers_when_renewal_cancellation_would_affect_other_items_or_funds(string $conflict): void
+    {
+        $this->addRenewal(71, 'Overdue');
+        match ($conflict) {
+            'other host' => DB::table('invoice_items')->insert(['invoice_id' => 71, 'uid' => 7, 'rel_id' => 6, 'type' => 'renew']),
+            'other operation' => DB::table('invoice_items')->insert(['invoice_id' => 71, 'uid' => 7, 'rel_id' => 5, 'type' => 'upgrade']),
+            'partial receipt' => DB::table('accounts')->insert(['invoice_id' => 71, 'amount_in' => '3.00']),
+            'wallet credit' => DB::table('invoices')->where('id', 71)->update(['credit' => '3.00']),
+        };
+        $module = Mockery::mock(Host::class);
+        $module->shouldNotReceive('terminate');
+        $this->app->instance(Host::class, $module);
+
+        (new Cron())->host($this->config(terminate: true));
+
+        $this->assertDatabaseHas('host', ['id' => 5, 'domainstatus' => 'Active']);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Overdue']);
+        $this->assertDatabaseCount('run_croning', 0);
+    }
+
+    public static function renewalCancellationConflicts(): array
+    {
+        return [
+            'shared renewal' => ['other host'],
+            'mixed invoice' => ['other operation'],
+            'partial receipt' => ['partial receipt'],
+            'wallet credit' => ['wallet credit'],
+        ];
+    }
+
     #[DataProvider('terminationResults')]
     public function test_termination_commits_invoice_cancellation_only_on_module_success(?int $status, string $expectedInvoiceStatus): void
     {
         $this->addRenewal(71, 'Paid', 'N', $this->due - 86400);
+        DB::table('invoices')->where('id', 71)->update(['paid_time' => $this->due]);
+        DB::table('paid_invoice_dispatches')->insert([
+            ['invoice_id' => 71, 'paid_time' => $this->due - 1, 'status' => 'pending'],
+            ['invoice_id' => 71, 'paid_time' => $this->due, 'status' => 'completed'],
+            ['invoice_id' => 999, 'paid_time' => $this->due, 'status' => 'pending'],
+        ]);
         $this->addRenewal(72, 'Overdue');
+        DB::table('invoice_items')->insert(['invoice_id' => 72, 'uid' => 7, 'rel_id' => 5, 'type' => 'discount']);
+        DB::table('accounts')->insert([
+            ['invoice_id' => 72, 'amount_in' => '3.00', 'amount_out' => '0.00', 'delete_time' => 0],
+            ['invoice_id' => 72, 'amount_in' => '0.00', 'amount_out' => '3.00', 'delete_time' => 0],
+            ['invoice_id' => 72, 'amount_in' => '3.00', 'amount_out' => '0.00', 'delete_time' => 1],
+        ]);
         DB::table('cancel_requests')->insert(['relid' => 5]);
         $module = Mockery::mock(Host::class);
         $observedTransaction = null;
@@ -241,9 +306,25 @@ class CronHostExpiryTest extends TestCase
             $table->integer('is_delete')->default(0);
             $table->integer('delete_time')->default(0);
             $table->integer('update_time')->default(0);
+            $table->integer('paid_time')->default(0);
             $table->string('status');
             $table->string('payment_status')->default('Unpaid');
+            $table->decimal('credit', 10, 2)->default(0);
             $table->string('type')->default('renew');
+        });
+        Schema::create('paid_invoice_dispatches', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('invoice_id');
+            $table->integer('paid_time');
+            $table->string('status');
+            $table->unique(['invoice_id', 'paid_time']);
+        });
+        Schema::create('accounts', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('invoice_id');
+            $table->decimal('amount_in', 10, 2)->default(0);
+            $table->decimal('amount_out', 10, 2)->default(0);
+            $table->integer('delete_time')->default(0);
         });
         Schema::create('invoice_items', function (Blueprint $table): void {
             $table->id();

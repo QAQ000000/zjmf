@@ -2,7 +2,10 @@
 
 namespace App\Services\Billing\Home;
 
+use App\Services\Logic\InvoiceBalance;
+use App\Services\Logic\InvoiceClosureGuard;
 use App\Support\ThinkDbBridge;
+use RuntimeException;
 
 final class Recharge
 {
@@ -182,19 +185,12 @@ final class Recharge
 			$res = ThinkDbBridge::name("invoices")->where(["uid" => $uid, "status" => "Unpaid", "type" => "recharge", "delete_time" => 0, "is_delete" => 0])
 				->where("payment_status", "<>", "Paid")->lock()->find();
 			if (!empty($res)) {
-				if ($res["credit"] > 0) {
-					\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $res["credit"]);
+				if (InvoiceClosureGuard::protects($res)) {
+					ThinkDbBridge::rollback();
+					return jsons(["status" => 400, "msg" => "原充值账单已有付款记录或关联组合账单"]);
 				}
-				$accounts = ThinkDbBridge::name("accounts")->where("uid", $uid)->where("invoice_id", $res["id"])->where("delete_time", 0)->select()->toArray();
-				$amount_in = $amount_out = 0;
-				foreach ($accounts as $account) {
-					$amount_in += $account["amount_in"];
-					$amount_out += $account["amount_out"];
-				}
-				$credit = $amount_in - $amount_out;
-				if ($credit > 0) {
-					\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $credit);
-					ThinkDbBridge::name("invoices")->where("id", $res["id"])->update(["status" => "Paid", "payment_status" => "Paid"]);
+				if (bccomp((string) $res["credit"], "0", 2) > 0 && !(new InvoiceBalance())->remove($res)) {
+					throw new RuntimeException("无法返还原充值账单余额");
 				}
 				\App\Support\ThinkDbBridge::name("invoices")->where("id", $res["id"])->update(["is_delete" => 1]);
 			}

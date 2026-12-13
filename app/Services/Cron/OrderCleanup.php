@@ -2,7 +2,7 @@
 
 namespace App\Services\Cron;
 
-use App\Services\Logic\InvoiceCombination;
+use App\Services\Logic\InvoiceClosureGuard;
 
 final class OrderCleanup
 {
@@ -19,7 +19,7 @@ final class OrderCleanup
 				$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)
 					->where("type", "<>", "credit_limit")->where("status", "Unpaid")->where("payment_status", "<>", "Paid")
 					->where("is_delete", 1)->where("delete_time", 0)->where("create_time", "<", $staleBefore)->lock()->find();
-				if (!$invoice) {
+				if (!$invoice || InvoiceClosureGuard::protects($invoice)) {
 					return;
 				}
 				self::restoreUnpaidInvoiceBalance($invoice);
@@ -54,7 +54,7 @@ final class OrderCleanup
 		return \App\Support\ThinkDbBridge::transaction(static function () use ($invoiceId, $cutoff, $delete): array {
 			$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->where("delete_time", 0)
 				->where("type", "<>", "credit_limit")->where("status", "Unpaid")->where("payment_status", "<>", "Paid")->lock()->find();
-			if (!$invoice || CronEffects::app(InvoiceCombination::class)->isReserved($invoice)) {
+			if (!$invoice || InvoiceClosureGuard::protects($invoice)) {
 				return [];
 			}
 			$orders = \App\Support\ThinkDbBridge::name("orders")->where("invoiceid", $invoiceId)

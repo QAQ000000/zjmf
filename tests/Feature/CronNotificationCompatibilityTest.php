@@ -64,7 +64,7 @@ class CronNotificationCompatibilityTest extends TestCase
 
     public function test_cron_deletes_unpaid_recharges_and_logs_only_the_matching_customer(): void
     {
-        $this->createProductEditTables(['invoices', 'accounts', 'host', 'clients']);
+        $this->createProductEditTables(['invoices', 'invoice_items', 'accounts', 'host', 'clients']);
         foreach ([
             10 => [],
             11 => ['uid' => 102],
@@ -80,6 +80,10 @@ class CronNotificationCompatibilityTest extends TestCase
                 'id' => $id, 'uid' => 101, 'type' => 'recharge', 'status' => 'Unpaid', 'create_time' => time() - 8 * 86400,
             ]);
         }
+        DB::table('invoice_items')->insert([
+            ['invoice_id' => 10, 'uid' => 101, 'type' => 'recharge'],
+            ['invoice_id' => 15, 'uid' => 101, 'type' => 'recharge'],
+        ]);
         $scanned = false;
         DB::listen(static function (QueryExecuted $query) use (&$scanned): void {
             if (!$scanned && str_starts_with($query->sql, 'select `id` from `invoices`')) {
@@ -97,6 +101,7 @@ class CronNotificationCompatibilityTest extends TestCase
 
         $this->assertTrue($scanned);
         $this->assertSame([12, 13, 14, 15, 16, 17, 18], DB::table('invoices')->orderBy('id')->pluck('id')->all());
+        $this->assertSame([15], DB::table('invoice_items')->pluck('invoice_id')->all());
         $logs = DB::table('activity_log')->where('description', 'like', '%删除未付款充值账单成功%')->orderBy('id')->get();
         $this->assertSame([101, 102], $logs->pluck('uid')->all());
         $this->assertStringContainsString('User ID:101 - Invoice ID:10', $logs[0]->description);

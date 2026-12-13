@@ -114,16 +114,24 @@ class Cron extends \think\console\Command
 		if ($startHour < 0 || $startHour > 23) {
 			throw new \UnexpectedValueException("cron_day_start_time 必须介于 0 和 23 之间");
 		}
-		$lastRun = (int) ($config["last_dailycron_invocation_time"] ?? 0);
-		if ($now->hour < $startHour || ($lastRun > 0 && $now->isSameDay($now->copy()->setTimestamp($lastRun)))) {
+		if ($now->hour < $startHour) {
 			return null;
 		}
-		// Record the attempt before sending reminders or calling upstream modules.
-		updateConfiguration("last_dailycron_invocation_time", $now->timestamp);
 		$date = $now->toDateString();
-		$state = [];
+		$storage = app(DailyCronStepState::class);
+		$state = $storage->read($date);
+		if ($state === null) {
+			$lastRun = (int) ($config["last_dailycron_invocation_time"] ?? 0);
+			if ($lastRun > 0 && $now->isSameDay($now->copy()->setTimestamp($lastRun))) {
+				return null;
+			}
+			$storage->start($date, $now->timestamp);
+			$state = [];
+		}
 		foreach ($this->dailySteps($config) as $step => $operation) {
-			$this->runDailyStep($date, $state, $step, $operation);
+			if (!array_key_exists($step, $state)) {
+				$this->runDailyStep($date, $state, $step, $operation);
+			}
 		}
 	}
 

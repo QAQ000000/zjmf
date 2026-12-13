@@ -20,7 +20,8 @@ class CronBillingCleanupTest extends TestCase
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
 
         foreach ([
-            'CREATE TABLE invoices (id INTEGER PRIMARY KEY, type TEXT, status TEXT, payment_status TEXT DEFAULT \'\', is_delete INTEGER DEFAULT 0, create_time INTEGER, update_time INTEGER, delete_time INTEGER DEFAULT 0, due_time INTEGER, total NUMERIC, subtotal NUMERIC, credit NUMERIC DEFAULT 0, uid INTEGER)',
+            'CREATE TABLE invoices (id INTEGER PRIMARY KEY, type TEXT, status TEXT, payment_status TEXT DEFAULT \'\', is_delete INTEGER DEFAULT 0, create_time INTEGER, update_time INTEGER, delete_time INTEGER DEFAULT 0, due_time INTEGER, paid_time INTEGER DEFAULT 0, combined_into INTEGER DEFAULT 0, total NUMERIC, subtotal NUMERIC, credit NUMERIC DEFAULT 0, uid INTEGER)',
+            'CREATE TABLE accounts (id INTEGER PRIMARY KEY, invoice_id INTEGER, amount_in NUMERIC, delete_time INTEGER DEFAULT 0)',
             'CREATE TABLE orders (id INTEGER PRIMARY KEY, uid INTEGER, invoiceid INTEGER, create_time INTEGER, update_time INTEGER, delete_time INTEGER DEFAULT 0, status TEXT)',
             'CREATE TABLE host (id INTEGER PRIMARY KEY, productid INTEGER, orderid INTEGER, domainstatus TEXT)',
             'CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, uid INTEGER, type TEXT, rel_id INTEGER, description TEXT, amount NUMERIC, delete_time INTEGER DEFAULT 0)',
@@ -97,6 +98,62 @@ class CronBillingCleanupTest extends TestCase
         $this->assertSame('Pending', DB::table('orders')->find(11)->status);
         $this->assertSame(4, DB::table('host')->count());
         $this->assertSame(10, DB::table('products')->find(51)->qty);
+    }
+
+    #[DataProvider('cleanupActions')]
+    public function test_cleanup_preserves_partial_receipts_recorded_after_the_scan(string $action): void
+    {
+        $this->seedUnpaidOrder();
+        DB::table('clients')->insert(['id' => 7, 'credit' => 40]);
+        DB::table('invoices')->where('id', 1)->update(['credit' => 20, 'subtotal' => 110, 'total' => 90]);
+        $inserted = false;
+        DB::listen(static function (QueryExecuted $query) use (&$inserted): void {
+            if (!$inserted && str_contains($query->sql, 'from `orders` as `a`')) {
+                $inserted = true;
+                DB::table('accounts')->insert(['invoice_id' => 1, 'amount_in' => '10.25']);
+            }
+        });
+
+        (new Cron())->order($this->orderConfig($action));
+
+        $this->assertTrue($inserted);
+        $this->assertDatabaseHas('invoices', ['id' => 1, 'status' => 'Unpaid', 'credit' => 20, 'delete_time' => 0]);
+        $this->assertDatabaseHas('orders', ['id' => 11, 'status' => 'Pending', 'delete_time' => 0]);
+        $this->assertSame(4, DB::table('host')->count());
+        $this->assertSame(10, DB::table('products')->find(51)->qty);
+        $this->assertSame(40, DB::table('clients')->find(7)->credit);
+        $this->assertDatabaseCount('run_croning', 0);
+    }
+
+    public function test_abandoned_cleanup_preserves_receipts_combination_and_legacy_recharge_balance(): void
+    {
+        $created = time() - 86400;
+        foreach ([
+            1 => [],
+            2 => ['combined_into' => 10],
+            3 => ['type' => 'recharge', 'credit' => 20],
+            4 => ['paid_time' => $created],
+            5 => [],
+            6 => ['credit' => 5, 'subtotal' => 30, 'total' => 25],
+            10 => ['type' => 'combine', 'is_delete' => 0],
+        ] as $id => $changes) {
+            DB::table('invoices')->insert($changes + ['id' => $id, 'uid' => 7, 'type' => 'product',
+                'status' => 'Unpaid', 'create_time' => $created, 'is_delete' => 1]);
+            DB::table('invoice_items')->insert(['invoice_id' => $id, 'uid' => 7, 'type' => 'host']);
+        }
+        DB::table('accounts')->insert([
+            ['invoice_id' => 1, 'amount_in' => '10.25', 'delete_time' => 0],
+            ['invoice_id' => 5, 'amount_in' => '10.25', 'delete_time' => $created],
+        ]);
+        DB::table('clients')->insert(['id' => 7, 'credit' => 40]);
+
+        (new Cron())->order($this->orderConfig('Delete'));
+        (new Cron())->order($this->orderConfig('Delete'));
+
+        $this->assertSame([1, 2, 3, 4, 10], DB::table('invoices')->orderBy('id')->pluck('id')->all());
+        $this->assertSame([1, 2, 3, 4, 10], DB::table('invoice_items')->orderBy('invoice_id')->pluck('invoice_id')->all());
+        $this->assertSame(45, DB::table('clients')->find(7)->credit);
+        $this->assertSame(-5, DB::table('credit')->sole()->amount);
     }
 
     public function test_late_fee_applies_once_per_day_and_preserves_subtotal_and_total_difference(): void
