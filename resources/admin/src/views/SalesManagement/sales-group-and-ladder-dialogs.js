@@ -1,25 +1,14 @@
-        editRow: function (e) {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.isEdit = !0, t.isAdd = !1, t.dialogVis = !0, a.next = 5, o(e.id);
-                case 5:
-                  if (r = a.sent, s = r.data, 200 === s.status) {
-                    a.next = 10;
-                    break;
-                  }
-                  return t.$message.error(s.msg), a.abrupt("return", !1);
-                case 10:
-                  t.pidsOptions = s.data.group, t.formData = s.data.spg;
-                case 12:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async editRow(row) {
+          this.isEdit = true;
+          this.isAdd = false;
+          this.dialogVis = true;
+          const { data } = await o(row.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return false;
+          }
+          this.pidsOptions = data.data.group;
+          this.formData = data.data.spg;
         },
         deleteRow: function (e) {
           var t = this;
@@ -33,28 +22,16 @@
             });
           }).catch(function () {});
         },
-        editRow02: function (e) {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.isLadderEdit = !0, t.isAdd = !1, t.ladderVis = !0, a.next = 5, b(e.id);
-                case 5:
-                  if (r = a.sent, s = r.data, 200 === s.status) {
-                    a.next = 10;
-                    break;
-                  }
-                  return t.$message.error(s.msg), a.abrupt("return");
-                case 10:
-                  t.ladderFormData = s.data.ladder;
-                case 11:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async editRow02(row) {
+          this.isLadderEdit = true;
+          this.isAdd = false;
+          this.ladderVis = true;
+          const { data } = await b(row.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.ladderFormData = data.data.ladder;
         },
         deleteRow02: function (e) {
           var t = this;
@@ -84,144 +61,57 @@
         ladderclose: function () {
           this.$emit("update:visible", !1), this.ladderVis = !1, this.isLadderEdit = !1, this.isLadderAdd = !1;
         },
-        addGroup: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.isAdd = !0, e.pidsOptions = [], e.dialogVis = !0, t.next = 5, c();
-                case 5:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 10;
-                    break;
-                  }
-                  return e.$message.error(r.msg), t.abrupt("return");
-                case 10:
-                  e.pidsOptions = r.data.group;
-                case 11:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async addGroup() {
+          this.isAdd = true;
+          this.pidsOptions = [];
+          this.dialogVis = true;
+          const { data } = await c();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.pidsOptions = data.data.group;
         },
-        addLadder: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  e.isLadderAdd = !0, e.ladderVis = !0;
-                case 2:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async addLadder() {
+          this.isLadderAdd = true;
+          this.ladderVis = true;
         },
         handelConfirm: function () {
-          var e = this;
-          this.isEdit ? this.$refs.elForm.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return");
-                  case 2:
-                    return e.btnLoading = !0, e.formData.is_renew || (e.formData.renew_bates = ""), e.formData.updategrade || (e.formData.upgrade_bates = ""), t.next = 7, u(e.formData);
-                  case 7:
-                    r = t.sent, s = r.data, 200 !== s.status ? e.$message.error(s.msg) : (e.getData(), e.getLadder(), e.$message.success(s.msg), e.onClose()), e.btnLoading = !1;
-                  case 11:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }()) : this.isAdd && this.$refs.elForm.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return");
-                  case 2:
-                    return e.btnLoading = !0, t.next = 5, d(e.formData);
-                  case 5:
-                    r = t.sent, s = r.data, 200 !== s.status ? e.$message.error(s.msg) : (e.getData(), e.getLadder(), e.$message.success(s.msg), e.onClose()), e.btnLoading = !1;
-                  case 9:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          const isEdit = this.isEdit;
+          if (!isEdit && !this.isAdd) return;
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return;
+            this.btnLoading = true;
+            if (isEdit) {
+              if (!this.formData.is_renew) this.formData.renew_bates = "";
+              if (!this.formData.updategrade) this.formData.upgrade_bates = "";
+            }
+            const { data } = await (isEdit ? u : d)(this.formData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.getData();
+              this.getLadder();
+              this.$message.success(data.msg);
+              this.onClose();
+            }
+            this.btnLoading = false;
+          });
         },
         handelLadderConfirm: function () {
-          var e = this;
-          this.isLadderAdd ? this.$refs.elLadderForm.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return");
-                  case 2:
-                    return e.btnLoading = !0, t.next = 5, _(e.ladderFormData);
-                  case 5:
-                    r = t.sent, s = r.data, 200 !== s.status ? e.$message.error(s.msg) : (e.$message.success(s.msg), e.getLadder(), e.onLadderClose()), e.btnLoading = !1;
-                  case 9:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }()) : this.isLadderEdit && this.$refs.elLadderForm.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return");
-                  case 2:
-                    return e.btnLoading = !0, t.next = 5, f(e.ladderFormData);
-                  case 5:
-                    r = t.sent, s = r.data, 200 !== s.status ? e.$message.error(s.msg) : (e.$message.success(s.msg), e.getLadder(), e.onLadderClose()), e.btnLoading = !1;
-                  case 9:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          const isAdd = this.isLadderAdd;
+          if (!isAdd && !this.isLadderEdit) return;
+          this.$refs.elLadderForm.validate(async valid => {
+            if (!valid) return;
+            this.btnLoading = true;
+            const { data } = await (isAdd ? _ : f)(this.ladderFormData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.getLadder();
+              this.onLadderClose();
+            }
+            this.btnLoading = false;
+          });
         },

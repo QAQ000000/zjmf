@@ -16,9 +16,9 @@ export default function (e, t, a) {
 
   a.r(t);
   var r = __adminRender0,
-    n = __adminStaticRenderFns0,
-    s = (a("99af"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("96cf"), a("1da1")),
-    i = a("3d8d"),
+    n = __adminStaticRenderFns0;
+  a("99af"), a("a9e3"), a("ac1f"), a("841c"), a("1276");
+  var i = a("3d8d"),
     l = a("2fd6"),
     o = {
       metaInfo: {
@@ -243,79 +243,51 @@ export default function (e, t, a) {
         changeTab: function (e) {
           "ladder" === e.paneName ? this.getUserSettingList() : "record" === e.paneName ? this.getUserBuyRecordList() : "tixian" === e.paneName ? this.getUserGetMoneyRecordList() : "grouping" === e.paneName && this.getData();
         },
-        getUserGetMoneyRecordList: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading04 = !0, e.pageInfo4.id = e.id, t.next = 4, Object(l["f"])(e.pageInfo4);
-                case 4:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.tableData04 = r.data, e.total04 = r.total), e.tableLoading04 = !0;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getUserGetMoneyRecordList: async function () {
+          this.tableLoading04 = true;
+          this.pageInfo4.id = this.id;
+          const {data} = await (0, l.f)(this.pageInfo4);
+          if (data.status === 200) {
+            this.tableData04 = data.data;
+            this.total04 = data.total;
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.tableLoading04 = true;
         },
-        getUserSettingList: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.$urlUpdate(e.pageInfo2, location.href, e.$route.query), e.tableLoading02 = !0, e.pageInfo2.id = e.id, t.next = 5, Object(l["e"])(e.pageInfo2);
-                case 5:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.tableData02 = r.data, e.total02 = r.total), e.tableLoading02 = !1;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getUserSettingList: async function () {
+          this.$urlUpdate(this.pageInfo2, location.href, this.$route.query);
+          this.tableLoading02 = true;
+          this.pageInfo2.id = this.id;
+          const {data} = await (0, l.e)(this.pageInfo2);
+          if (data.status === 200) {
+            this.tableData02 = data.data;
+            this.total02 = data.total;
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.tableLoading02 = false;
         },
-        getUserBuyRecordList: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading03 = !0, e.pageInfo3.id = e.id, t.next = 4, Object(l["g"])(e.pageInfo3);
-                case 4:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.tableData03 = r.data, e.total03 = r.total), e.tableLoading03 = !1;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getUserBuyRecordList: async function () {
+          this.tableLoading03 = true;
+          this.pageInfo3.id = this.id;
+          const {data} = await (0, l.g)(this.pageInfo3);
+          if (data.status === 200) {
+            this.tableData03 = data.data;
+            this.total03 = data.total;
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.tableLoading03 = false;
         },
-        getLadder: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["e"])(e.pageInfo2);
-                case 2:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(r.msg), t.abrupt("return");
-                case 7:
-                  e.tableData02 = r.list, e.pageInfo2.total02 = r.total;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getLadder: async function () {
+          const {data} = await (0, i.e)(this.pageInfo2);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.tableData02 = data.list;
+          this.pageInfo2.total02 = data.total;
         },
         ReorderChecked: function (e) {
           this.isReorderChecked = e, e ? (this.isReorderCheckedOrder = !1, this.dataFormData.affiliate_reorder_type = 0) : (this.isReorderCheckedOrder = !0, this.dataFormData.affiliate_reorder_type = 1);
@@ -338,108 +310,55 @@ export default function (e, t, a) {
         isStratUse: function (e) {
           return 0 === parseInt(e);
         },
-        getData: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return a = {
-                    id: e.id
-                  }, t.next = 3, Object(l["d"])(a);
-                case 3:
-                  r = t.sent, n = r.data, 200 !== n.status ? e.$message.error(n.msg) : (null !== n.data && (e.dataFormData = n.data, e.initdataFormData = n.data, e.initdataUserFormData = n.datauser, e.isEnabledChecked = e.isStratUse(e.dataFormData.affiliate_enabled), e.isEnabledCheckedOrder = !e.isEnabledChecked, e.isAuthenticationChecked = e.isStratUse(e.dataFormData.affiliate_is_authentication), e.isReorderChecked = e.isStratUse(e.dataFormData.affiliate_is_reorder), e.isReorderCheckedOrder = !e.isStratUse(e.dataFormData.affiliate_is_reorder), e.isRenewChecked = e.isStratUse(e.dataFormData.affiliate_is_renew), e.isRenewCheckedOrder = !e.isRenewChecked, 0 === e.dataFormData.affiliate_type || "" === e.dataFormData.affiliate_type || void 0 === e.dataFormData.affiliate_type ? e.dataFormData.affiliate_type = void 0 : e.dataFormData.affiliate_type = parseInt(e.dataFormData.affiliate_type), 0 === e.dataFormData.affiliate_reorder_type || "" === e.dataFormData.affiliate_reorder_type || void 0 === e.dataFormData.affiliate_reorder_type ? e.dataFormData.affiliate_reorder_type = void 0 : e.dataFormData.affiliate_reorder_type = parseInt(e.dataFormData.affiliate_reorder_type), 0 === e.dataFormData.affiliate_renew_type || "" === e.dataFormData.affiliate_renew_type || void 0 === e.dataFormData.affiliate_renew_type ? e.dataFormData.affiliate_renew_type = void 0 : e.dataFormData.affiliate_renew_type = parseInt(e.dataFormData.affiliate_renew_type)), null !== n.datauser && (e.dataUserFormData = n.datauser));
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          const {data: result} = await (0, l.d)({id: this.id});
+          if (result.status !== 200) {
+            this.$message.error(result.msg);
+            return;
+          }
+          if (result.data !== null) {
+            this.dataFormData = result.data;
+            this.initdataFormData = result.data;
+            this.initdataUserFormData = result.datauser;
+            this.isEnabledChecked = this.isStratUse(this.dataFormData.affiliate_enabled);
+            this.isEnabledCheckedOrder = !this.isEnabledChecked;
+            this.isAuthenticationChecked = this.isStratUse(this.dataFormData.affiliate_is_authentication);
+            this.isReorderChecked = this.isStratUse(this.dataFormData.affiliate_is_reorder);
+            this.isReorderCheckedOrder = !this.isStratUse(this.dataFormData.affiliate_is_reorder);
+            this.isRenewChecked = this.isStratUse(this.dataFormData.affiliate_is_renew);
+            this.isRenewCheckedOrder = !this.isRenewChecked;
+            for (const field of ["affiliate_type", "affiliate_reorder_type", "affiliate_renew_type"]) {
+              const value = this.dataFormData[field];
+              this.dataFormData[field] = value === 0 || value === "" || value === undefined ? undefined : parseInt(value);
+            }
+          }
+          if (result.datauser !== null) {
+            this.dataUserFormData = result.datauser;
+          }
         },
-        handleSizeChange02: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.pageInfo2.limit = e, t.getUserSettingList();
-                case 2:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        handleSizeChange02: async function (limit) {
+          this.pageInfo2.limit = limit;
+          this.getUserSettingList();
         },
-        currentChange02: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.pageInfo4.page = e, t.getUserSettingList();
-                case 2:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        currentChange02: async function (page) {
+          this.pageInfo4.page = page;
+          this.getUserSettingList();
         },
-        handleSizeChange03: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.pageInfo3.limit = e, t.getUserBuyRecordList();
-                case 2:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        handleSizeChange03: async function (limit) {
+          this.pageInfo3.limit = limit;
+          this.getUserBuyRecordList();
         },
-        currentChange03: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.pageInfo3.page = e, t.getUserBuyRecordList();
-                case 2:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        currentChange03: async function (page) {
+          this.pageInfo3.page = page;
+          this.getUserBuyRecordList();
         },
-        handleSizeChange04: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.pageInfo4.limit = e, t.getUserGetMoneyRecordList();
-                case 2:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        handleSizeChange04: async function (limit) {
+          this.pageInfo4.limit = limit;
+          this.getUserGetMoneyRecordList();
         },
-        currentChange04: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.pageInfo4.page = e, t.getUserGetMoneyRecordList();
-                case 2:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        currentChange04: async function (page) {
+          this.pageInfo4.page = page;
+          this.getUserGetMoneyRecordList();
         },
         // @include ./Promotion_plan/customer-settings.js
         submitForm: function () {

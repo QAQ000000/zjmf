@@ -181,8 +181,7 @@ export default function (t, e, a) {
   a.r(e);
   var s = __adminRender0,
     r = __adminStaticRenderFns0,
-    n = (a("4160"), a("b0c0"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("159b"), a("96cf"), a("1da1")),
-    i = a("7ac2"),
+    i = (a("4160"), a("b0c0"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("159b"), a("7ac2")),
     l = a("a27e");
   function o(t, e, a, s) {
     return Object(l["a"])({
@@ -304,28 +303,13 @@ export default function (t, e, a) {
         topSearch: function () {
           this.last = {}, this.flag ? (this.getTopData(this.id, 1, this.timetype, this.start_time), this.getTableData(this.id), this.getCharts(this.id)) : (this.getTopData(), this.getTableData(), this.getCharts());
         },
-        getTimetype: function () {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function e() {
-            var a, s;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, u();
-                case 2:
-                  if (a = e.sent, s = a.data, 200 === s.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return t.$message.error(s.msg), e.abrupt("return");
-                case 7:
-                  t.timeTypeOptions = s.data.time_type;
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getTimetype() {
+          const { data } = await u();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.timeTypeOptions = data.data.time_type;
         },
         chartFunc: function (t, e, s, r) {
           var n = a("313e"),
@@ -406,111 +390,98 @@ export default function (t, e, a) {
         changeSelect: function () {
           this.last = {}, this.flag ? (this.getTopData(this.id), this.getTableData(this.id), this.getCharts(this.id)) : (this.getTopData(), this.getTableData(), this.getCharts());
         },
-        getTopData: function (t, e, a, s) {
-          var r = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function s() {
-            var n, i, l;
-            return regeneratorRuntime.wrap(function (s) {
-              while (1) switch (s.prev = s.next) {
-                case 0:
-                  return r.$urlUpdate({
-                    id: r.id,
-                    timetype: r.timetype,
-                    start_time: r.start_time
-                  }, location.href, r.$route.query), r.topDataReady = !1, n = [], r.start_time.forEach(function (t) {
-                    n.push(t);
-                  }), s.next = 6, o(t, e, a, n);
-                case 6:
-                  if (i = s.sent, l = i.data, 200 === l.status) {
-                    s.next = 11;
-                    break;
-                  }
-                  return r.$message.error(l.msg), s.abrupt("return");
-                case 11:
-                  r.today = l.today, r.week = l.week, r.month = l.month, r.last_month = l.last_month, r.topDataReady = !0, r.changeText();
-                case 17:
-                case "end":
-                  return s.stop();
-              }
-            }, s);
-          }))();
+        async getTopData(id, type, time, startTime) {
+          this.$urlUpdate({
+            id: this.id,
+            timetype: this.timetype,
+            start_time: this.start_time
+          }, location.href, this.$route.query);
+          this.topDataReady = false;
+          const dates = [];
+          this.start_time.forEach(date => {
+            dates.push(date);
+          });
+          const { data } = await o(id, type, time, dates);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.today = data.today;
+          this.week = data.week;
+          this.month = data.month;
+          this.last_month = data.last_month;
+          this.topDataReady = true;
+          this.changeText();
         },
-        getCharts: function (t) {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var s, r, n, i, l, c, m;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return s = [], e.start_time.forEach(function (t) {
-                    s.push(Number(e.$moment(t).format("X")));
-                  }), a.next = 4, o(t, 2, e.timetype, s);
-                case 4:
-                  if (r = a.sent, n = r.data, 200 === n.status) {
-                    a.next = 9;
-                    break;
-                  }
-                  return e.$message.error(n.msg), a.abrupt("return");
-                case 9:
-                  for (m in e.array = n.array, i = [], l = [], c = [], e.array) i.push(m), c.push(e.array[m].total), l.push(e.array[m].ordercount);
-                  e.chartFunc(1, i, l, c);
-                case 15:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getCharts(id) {
+          const dates = [];
+          this.start_time.forEach(date => {
+            dates.push(Number(this.$moment(date).format("X")));
+          });
+          const { data } = await o(id, 2, this.timetype, dates);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.array = data.array;
+          const labels = [];
+          const orders = [];
+          const totals = [];
+          for (const label in this.array) {
+            labels.push(label);
+            totals.push(this.array[label].total);
+            orders.push(this.array[label].ordercount);
+          }
+          this.chartFunc(1, labels, orders, totals);
         },
-        getTableData: function (t) {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var s, r, n, i;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return e.tableDataReady = !1, e.tableLoading = !0, s = {
-                    id: t,
-                    page: e.currentPage,
-                    limit: e.limit,
-                    name: e.obj.name,
-                    pname: e.obj.pname,
-                    type: e.obj.type,
-                    start_time: e.start_time,
-                    time: e.timetype
-                  }, r = [], e.start_time.forEach(function (t) {
-                    r.push(t);
-                  }), s.start_time = r, 0 != s.start_time.length && (s.start_time[0] = Number(e.$moment(s.start_time[0]).format("X")), s.start_time[1] = Number(e.$moment(s.start_time[1]).format("X"))), a.next = 9, c(s);
-                case 9:
-                  if (n = a.sent, i = n.data, 200 === i.status) {
-                    a.next = 15;
-                    break;
-                  }
-                  return e.$message.error(i.msg), e.tableLoading = !1, a.abrupt("return");
-                case 15:
-                  e.tableLoading = !1, e.month_commission_total = i.this_month_commission_total, e.month_sale_total = i.this_month_sale_total, e.last = i.last, e.ladder.turnover = i.now_ladder, e.tableData = i.record, e.total = i.total, e.typeOptions = i.type, e.tableDataReady = !0, e.changeText();
-                case 25:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getTableData(id) {
+          this.tableDataReady = false;
+          this.tableLoading = true;
+          const params = {
+            id,
+            page: this.currentPage,
+            limit: this.limit,
+            name: this.obj.name,
+            pname: this.obj.pname,
+            type: this.obj.type,
+            start_time: this.start_time,
+            time: this.timetype
+          };
+          const dates = [];
+          this.start_time.forEach(date => {
+            dates.push(date);
+          });
+          params.start_time = dates;
+          if (dates.length) {
+            dates[0] = Number(this.$moment(dates[0]).format("X"));
+            dates[1] = Number(this.$moment(dates[1]).format("X"));
+          }
+          const { data } = await c(params);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            this.tableLoading = false;
+            return;
+          }
+          this.tableLoading = false;
+          this.month_commission_total = data.this_month_commission_total;
+          this.month_sale_total = data.this_month_sale_total;
+          this.last = data.last;
+          this.ladder.turnover = data.now_ladder;
+          this.tableData = data.record;
+          this.total = data.total;
+          this.typeOptions = data.type;
+          this.tableDataReady = true;
+          this.changeText();
         },
-        getUser: function () {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function e() {
-            var a, s;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, m();
-                case 2:
-                  a = e.sent, s = a.data, 0 === s.is_sale || 1 === s.is_sale && 1 === s.all_sale ? t.flag = !0 : 1 === s.is_sale && 0 === s.all_sale && (t.flag = !1), t.userOptions = s.list, t.id = t.userOptions.length ? t.userOptions[0].id : 0;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getUser() {
+          const { data } = await m();
+          if (data.is_sale === 0 || (data.is_sale === 1 && data.all_sale === 1)) {
+            this.flag = true;
+          } else if (data.is_sale === 1 && data.all_sale === 0) {
+            this.flag = false;
+          }
+          this.userOptions = data.list;
+          this.id = this.userOptions.length ? this.userOptions[0].id : 0;
         },
         async handleSizeChange(limit) {
           this.limit = limit;
@@ -535,22 +506,26 @@ export default function (t, e, a) {
           this.tableDataReady && this.topDataReady && (1 !== this.timetype && this.timetype ? 2 === this.timetype ? this.cycleContent = this.$lang.three_months : 3 === this.timetype ? this.cycleContent = this.$lang.all : 4 === this.timetype && (this.cycleContent = this.$lang.custom) : this.cycleContent = this.$lang.this_month);
         }
       },
-      created: function () {
-        var t = this;
-        return Object(n["a"])(regeneratorRuntime.mark(function e() {
-          var a;
-          return regeneratorRuntime.wrap(function (e) {
-            while (1) switch (e.prev = e.next) {
-              case 0:
-                return e.next = 2, t.getUser();
-              case 2:
-                a = location.href.split("searchObj")[1] ? t.$arrangeUrl(encodeURI(location.href.split("searchObj")[1])) : void 0, a && (t.id = JSON.parse(a).id, t.timetype = JSON.parse(a).timetype, t.start_time = JSON.parse(a).start_time), t.flag ? (t.getTopData(t.id), t.getTableData(t.id), t.getCharts(t.id)) : (t.getTopData(), t.getTableData(), t.getCharts()), t.getTimetype();
-              case 6:
-              case "end":
-                return e.stop();
-            }
-          }, e);
-        }))();
+      async created() {
+        await this.getUser();
+        const search = location.href.split("searchObj")[1]
+          ? this.$arrangeUrl(encodeURI(location.href.split("searchObj")[1]))
+          : undefined;
+        if (search) {
+          this.id = JSON.parse(search).id;
+          this.timetype = JSON.parse(search).timetype;
+          this.start_time = JSON.parse(search).start_time;
+        }
+        if (this.flag) {
+          this.getTopData(this.id);
+          this.getTableData(this.id);
+          this.getCharts(this.id);
+        } else {
+          this.getTopData();
+          this.getTableData();
+          this.getCharts();
+        }
+        this.getTimetype();
       },
       mounted: function () {
         this.testFunc();

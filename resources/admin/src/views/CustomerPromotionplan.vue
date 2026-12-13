@@ -12,8 +12,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    s = (a("99af"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("96cf"), a("1da1")),
-    i = a("2fd6"),
+    i = (a("99af"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("2fd6")),
     o = {
       metaInfo: {
         title: window.zjmf_cw_lang.promotion_plan
@@ -166,22 +165,10 @@ export default function (e, t, a) {
         companyNameAndUserName: function (e) {
           return e.companyname ? "".concat(e.username, "(").concat(e.companyname, ")") : e.username;
         },
-        getpayType: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["b"])();
-                case 2:
-                  a = t.sent, r = a.data, 200 === r.status ? e.paymentOptions = r.gateway : e.$message.error(r.msg);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getpayType: async function () {
+          const {data} = await Object(i["b"])();
+          if (200 === data.status) this.paymentOptions = data.gateway;
+          else this.$message.error(data.msg);
         },
         changeTypeOption: function (e) {
           3 === e && (this.paymentOptions = [], this.getpayType());
@@ -221,101 +208,44 @@ export default function (e, t, a) {
             }
           });
         },
-        getData: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.$urlUpdate(e.search, location.href, e.$route.query), e.tableLoading = !0, t.next = 4, Object(i["c"])(e.search);
-                case 4:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.tableData = r.data, e.pageInfo.total = r.total), e.tableLoading = !1;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          this.tableLoading = !0;
+          const {data} = await Object(i["c"])(this.search);
+          if (200 !== data.status) this.$message.error(data.msg);
+          else {
+            this.tableData = data.data;
+            this.pageInfo.total = data.total;
+          }
+          this.tableLoading = !1;
         },
-        getLadder: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading02 = !0, t.next = 3, Object(i["a"])(e.search2);
-                case 3:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return r.msg && e.$message.error(r.msg), t.abrupt("return");
-                case 8:
-                  e.tableData02 = r.data, e.pageInfo2.total02 = r.total, e.tableLoading02 = !1;
-                case 11:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getLadder: async function () {
+          this.tableLoading02 = !0;
+          const {data} = await Object(i["a"])(this.search2);
+          if (200 !== data.status) {
+            if (data.msg) this.$message.error(data.msg);
+            return;
+          }
+          this.tableData02 = data.data;
+          this.pageInfo2.total02 = data.total;
+          this.tableLoading02 = !1;
         },
-        handleSizeChange: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.search.page = 1, t.search.limit = e, t.getData();
-                case 3:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        handleSizeChange: async function (limit) {
+          this.search.page = 1;
+          this.search.limit = limit;
+          this.getData();
         },
-        handleSizeChange02: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.search2.limit = e, t.getLadder();
-                case 2:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        handleSizeChange02: async function (limit) {
+          this.search2.limit = limit;
+          this.getLadder();
         },
-        currentChange: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.search.page = e, t.getData();
-                case 2:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        currentChange: async function (page) {
+          this.search.page = page;
+          this.getData();
         },
-        currentChange02: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.search2.page = e, t.getLadder();
-                case 2:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        currentChange02: async function (page) {
+          this.search2.page = page;
+          this.getLadder();
         },
         onOpen: function () {},
         onClose: function () {
@@ -339,35 +269,24 @@ export default function (e, t, a) {
           this.$emit("update:visible", !1), this.withdrawDepositVis = !1, this.isReject = !1, this.isPass = !1;
         },
         handelConfirm: function () {
-          var e = this;
-          this.$refs.elLadderForm.validate(function () {
-            var t = Object(s["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return");
-                  case 2:
-                    return e.btnLoading = !0, t.prev = 3, e.isPass ? e.withdrawDepositData.status = 2 : e.isReject && (e.withdrawDepositData.status = 3), t.next = 7, Object(i["h"])(e.withdrawDepositData);
-                  case 7:
-                    r = t.sent, n = r.data, e.btnLoading = !1, 200 !== n.status ? e.$message.error(n.msg) : (e.$message.success(n.msg), e.getLadder(), e.onLadderClose()), t.next = 16;
-                    break;
-                  case 13:
-                    t.prev = 13, t.t0 = t["catch"](3), e.btnLoading = !1;
-                  case 16:
-                  case "end":
-                    return t.stop();
-                }
-              }, t, null, [[3, 13]]);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.elLadderForm.validate(async valid => {
+            if (!valid) return;
+            this.btnLoading = !0;
+            try {
+              if (this.isPass) this.withdrawDepositData.status = 2;
+              else if (this.isReject) this.withdrawDepositData.status = 3;
+              const {data} = await Object(i["h"])(this.withdrawDepositData);
+              this.btnLoading = !1;
+              if (200 !== data.status) this.$message.error(data.msg);
+              else {
+                this.$message.success(data.msg);
+                this.getLadder();
+                this.onLadderClose();
+              }
+            } catch {
+              this.btnLoading = !1;
+            }
+          });
         },
         resetForm: function () {
           this.$refs.elForm.resetFields();

@@ -92,8 +92,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     s = __adminStaticRenderFns0,
-    n = (a("4de4"), a("4160"), a("caad"), a("c975"), a("d3b7"), a("ac1f"), a("25f0"), a("2532"), a("1276"), a("159b"), a("96cf"), a("1da1")),
-    o = a("0fe6"),
+    o = (a("4de4"), a("4160"), a("caad"), a("c975"), a("d3b7"), a("ac1f"), a("25f0"), a("2532"), a("1276"), a("159b"), a("0fe6")),
     l = a("ce3c"),
     i = a("7ded"),
     c = {
@@ -209,36 +208,34 @@ export default function (e, t, a) {
             t.customerFormData.interface_ids.push(e.id);
           });
         },
-        getData: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r, s, n, l, i, c;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["f"])();
-                case 2:
-                  if (a = t.sent, r = a.data, 200 !== r.status) e.$message.error(r.msg);else {
-                    for (n in e.pageData = r.data, e.pageData.clients.groups_user = r.data.clients.groups_user.filter(function (t) {
-                      return t.flag = "group", !e.$valIsNull(t.client);
-                    }), e.pageData.products = r.data.products.filter(function (t) {
-                      return t.flag = "group", !e.$valIsNull(t.product);
-                    }), e.pageData.api_type = r.data.api_type.filter(function (t) {
-                      return t.flag = "group", !e.$valIsNull(t.child);
-                    }), s = [], r.data.domainstatus) l = r.data.domainstatus[n], i = {
-                      label: l,
-                      value: n
-                    }, (s || []).push(i);
-                    e.pageData.domainstatus = s, c = [], r.data.client_status.forEach(function (e) {
-                      c.push(e.id);
-                    }), e.customerFormData.client_status = c;
-                  }
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          const {data} = await Object(o["f"])();
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          const pageData = data.data;
+          this.pageData = pageData;
+          this.pageData.clients.groups_user = pageData.clients.groups_user.filter(group => {
+            group.flag = "group";
+            return !this.$valIsNull(group.client);
+          });
+          this.pageData.products = pageData.products.filter(group => {
+            group.flag = "group";
+            return !this.$valIsNull(group.product);
+          });
+          this.pageData.api_type = pageData.api_type.filter(group => {
+            group.flag = "group";
+            return !this.$valIsNull(group.child);
+          });
+          const domainOptions = [];
+          for (const status in pageData.domainstatus) {
+            domainOptions.push({label: pageData.domainstatus[status], value: status});
+          }
+          this.pageData.domainstatus = domainOptions;
+          const clientStatuses = [];
+          pageData.client_status.forEach(status => clientStatuses.push(status.id));
+          this.customerFormData.client_status = clientStatuses;
         },
         tabChange: function () {
           this.customerFormData.send_type = this.activeName;
@@ -254,22 +251,9 @@ export default function (e, t, a) {
             });
           } else this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
         },
-        getCommon: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["b"])();
-                case 2:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : void 0;
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getCommon: async function () {
+          const {data} = await Object(i["b"])();
+          if (200 !== data.status) this.$message.error(data.msg);
         }
       },
       created: function () {

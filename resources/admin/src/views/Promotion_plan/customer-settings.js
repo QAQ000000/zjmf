@@ -1,19 +1,13 @@
-        editRow02: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.isLadderEdit = !0, t.isAdd = !1, t.ladderVis = !0, a.next = 5, Object(i["d"])(e.id);
-                case 5:
-                  r = a.sent, n = r.data, 200 !== n.status ? t.$message.error(n.msg) : t.ladderFormData = n.data.ladder;
-                case 8:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        editRow02: async function (row) {
+          this.isLadderEdit = true;
+          this.isAdd = false;
+          this.ladderVis = true;
+          const {data} = await (0, i.d)(row.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.ladderFormData = data.data.ladder;
         },
         deleteRow02: function (e) {
           var t = this;
@@ -28,58 +22,28 @@
           }).catch(function () {});
         },
         submitUseraffi: function () {
-          var e = this;
-          this.$refs.tab1elForm.validate(function () {
-            var t = Object(s["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return");
-                  case 2:
-                    return e.btnLoading = !0, t.next = 5, Object(l["j"])(e.dataFormData);
-                  case 5:
-                    r = t.sent, n = r.data, e.btnLoading = !1, 200 !== n.status ? e.$message.error(n.msg) : (e.$message.success(n.msg), e.getData());
-                  case 9:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.tab1elForm.validate(async valid => {
+            if (!valid) return;
+            this.btnLoading = true;
+            const {data} = await (0, l.j)(this.dataFormData);
+            this.btnLoading = false;
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              return;
+            }
+            this.$message.success(data.msg);
+            this.getData();
+          });
         },
         editMoney: function () {
-          var e = this;
-          this.$refs.tab1elForm2.validate(function () {
-            var t = Object(s["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return");
-                  case 2:
-                    return t.next = 4, Object(l["i"])(e.dataUserFormData);
-                  case 4:
-                    r = t.sent, n = r.data, 200 !== n.status ? e.$message.error(n.msg) : (e.$message.success(n.msg), e.getData());
-                  case 7:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.tab1elForm2.validate(async valid => {
+            if (!valid) return;
+            const {data} = await (0, l.i)(this.dataUserFormData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              return;
+            }
+            this.$message.success(data.msg);
+            this.getData();
+          });
         },
