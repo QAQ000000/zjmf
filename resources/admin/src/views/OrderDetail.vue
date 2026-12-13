@@ -117,9 +117,14 @@ export default function (e, t, r) {
   "use strict";
 
   r.r(t);
+  r("a623");
+  r("4160");
+  r("d81d");
+  r("13d5");
+  r("a9e3");
+  r("159b");
   var a = __adminRender0,
     n = __adminStaticRenderFns0,
-    s = (r("a623"), r("4160"), r("d81d"), r("13d5"), r("a9e3"), r("159b"), r("96cf"), r("1da1")),
     i = r("af9c"),
     o = {
       metaInfo: {
@@ -149,22 +154,16 @@ export default function (e, t, r) {
         };
       },
       methods: {
-        getOrderDetail: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["k"])(e.id);
-                case 2:
-                  r = t.sent, a = r.data, 200 !== a.status ? e.$message.error(a.msg) : (e.orderDetail = a.data, e.orderItemTableData = a.data.server, e.ordersActiveForm.status = e.orderDetail.status, e.orderStatus = a.order_status);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getOrderDetail() {
+          const { data } = await (0, i.k)(this.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.orderDetail = data.data;
+          this.orderItemTableData = data.data.server;
+          this.ordersActiveForm.status = this.orderDetail.status;
+          this.orderStatus = data.order_status;
         },
         toBillDetail: function (e, t) {
           this.$router.push({
@@ -183,25 +182,14 @@ export default function (e, t, r) {
             }
           });
         },
-        changeStatus: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function r() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return r.next = 2, Object(i["b"])({
-                    id: t.id,
-                    status: e
-                  });
-                case 2:
-                  a = r.sent, n = a.data, 200 !== n.status ? t.$message.error(n.msg) : (t.$message.success(n.msg), t.getOrderDetail());
-                case 5:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        async changeStatus(status) {
+          const { data } = await (0, i.b)({ id: this.id, status });
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          this.getOrderDetail();
         },
         toProductDetail: function (e) {
           this.$router.push({
@@ -233,34 +221,32 @@ export default function (e, t, r) {
             } else n[r] = t.$lang.total;
           }), n;
         },
-        examPassHandleClick: function () {
-          var e = this;
+        examPassHandleClick() {
           this.$confirm(this.$lang.audit_confirm, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.ordersActiveForm.host = [], (e.orderItemTableData || []).forEach(function (t, r) {
-                    e.ordersActiveForm.host.push({
-                      id: t.id,
-                      username: t.username,
-                      server: t.serverid,
-                      runcreate: t.runcreate ? 1 : 0,
-                      sendwolcome: t.sendwolcome ? 1 : 0
-                    });
-                  }), e.examLoading = !0, t.next = 5, Object(i["p"])(e.ordersActiveForm);
-                case 5:
-                  r = t.sent, a = r.data, 200 === a.status ? (e.getOrderDetail(), e.$message.success(a.msg)) : e.$message.warning(a.msg), e.examLoading = !1;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            this.ordersActiveForm.host = [];
+            (this.orderItemTableData || []).forEach(item => {
+              this.ordersActiveForm.host.push({
+                id: item.id,
+                username: item.username,
+                server: item.serverid,
+                runcreate: item.runcreate ? 1 : 0,
+                sendwolcome: item.sendwolcome ? 1 : 0
+              });
+            });
+            this.examLoading = true;
+            const { data } = await (0, i.p)(this.ordersActiveForm);
+            if (data.status === 200) {
+              this.getOrderDetail();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+            this.examLoading = false;
+          }).catch(() => {});
         },
         cancelOrderHandleClick: function () {
           var e = this;
@@ -279,28 +265,22 @@ export default function (e, t, r) {
         cancelAndRefundHandleClick: function () {},
         setCheatHandleClick: function () {},
         resetToPendingHandleClick: function () {},
-        deleteOrderHandleClick: function () {
-          var e = this;
+        deleteOrderHandleClick() {
           this.$confirm(this.$lang.will_delete_data, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.deleteLoading = !0, t.next = 3, Object(i["e"])({
-                    ids: e.id
-                  });
-                case 3:
-                  r = t.sent, a = r.data, 200 === a.status ? (e.$message.success(a.msg), e.$router.go(-1)) : e.$message.warning(a.msg), e.deleteLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            this.deleteLoading = true;
+            const { data } = await (0, i.e)({ ids: this.id });
+            if (data.status === 200) {
+              this.$message.success(data.msg);
+              this.$router.go(-1);
+            } else {
+              this.$message.warning(data.msg);
+            }
+            this.deleteLoading = false;
+          }).catch(() => {});
         }
       },
       created: function () {

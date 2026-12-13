@@ -1,10 +1,10 @@
+'use strict';
+
 const assert = require('node:assert/strict');
 const {readSource} = require('../tools/source-files.cjs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {test} = require('node:test');
-const asyncToGenerator = require('@babel/runtime/helpers/asyncToGenerator');
-const regeneratorRuntime = require('regenerator-runtime');
 
 const vue = readSource(path.join(__dirname, '../src/views/AddOrder.vue'));
 const factory = vue.match(/<script>([\s\S]*?)<\/script>/)[1].replace('export default function', '(function') + ')';
@@ -27,7 +27,8 @@ function mount(services = {}, context = {}) {
     const visits = [];
     const exports = {};
     const requireModule = id => ({
-        '1da1': {a: asyncToGenerator},
+        '6a8e': context.orderLists,
+        f235: context.promoTools,
         '2877': {a: component => ({exports: component})},
         '6e81': {a: context.linkage},
         af9c: {
@@ -42,7 +43,6 @@ function mount(services = {}, context = {}) {
     vm.runInNewContext(factory, {
         __adminRender0() {},
         __adminStaticRenderFns0: [],
-        regeneratorRuntime,
         window: {document: {body: {clientWidth: 1440}}, zjmf_cw_lang: {}, cancel() {}},
     })({}, exports, requireModule);
     const component = exports.default;
@@ -334,4 +334,130 @@ test('client changes discard older currency reads and quotes', async () => {
     assert.equal(row.name, '29');
     assert.equal(row.cycle, 'annually');
     assert.equal(app.instance.asyncOrderData.total, '29');
+});
+
+
+test('customer autocomplete preserves arguments, fallback results, and failures', async () => {
+    const clients = [{id: 27, username: 'Client'}];
+    const rejection = new Error('Search failed');
+    const app = mount({
+        f(query) {
+            assert.equal(this, undefined);
+            if (query === 'rejected') throw rejection;
+            if (query === 'unavailable') return failed('Search unavailable');
+            return {data: {status: 200, data: query === 'Client' ? clients : []}};
+        },
+    });
+    const {instance, messages} = app;
+    instance.$lang.no_relevant_data_could_be_found = 'No results';
+    const results = [];
+    const callback = result => results.push(result);
+    assert.equal(await instance.querySearchAsync('Client', callback), undefined);
+    assert.equal(await instance.querySearchAsync('', callback), undefined);
+    assert.equal(await instance.querySearchAsync('unavailable', callback), undefined);
+    await assert.rejects(instance.querySearchAsync('rejected', callback), error => error === rejection);
+    assert.equal(results[0], clients);
+    assert.deepEqual(plain(results), [clients, [{username: 'No results', type: 'notFound'}]]);
+    assert.deepEqual(messages, ['Search unavailable']);
+});
+
+test('order selectors preserve default payment, promotion ordering, and product list failure return', async () => {
+    let gateways = [{name: 'balance'}, {name: 'alipay'}];
+    let rejected = false;
+    const groups = [{id: 1}];
+    const {instance, messages} = mount({}, {orderLists: {
+        d: () => rejected ? failed('Gateways unavailable') : {data: {status: 200, gateway: gateways}},
+        g: () => rejected ? failed('Promotions unavailable') : {data: {status: 200, promo_code: {first: [1], second: [2]}}},
+        f: () => rejected ? failed('Products unavailable') : {data: {status: 200, client_groups: groups}},
+    }});
+    assert.equal(await instance.getGetways(), undefined);
+    assert.equal(instance.paymentOptions, gateways);
+    assert.equal(instance.formData.payment, 'balance');
+    gateways = [];
+    await instance.getGetways();
+    assert.equal(instance.formData.payment, undefined);
+    assert.equal(await instance.getPromoList(), undefined);
+    assert.deepEqual(plain(instance.promo_codeOptions), [
+        {promo_codeGroupName: 'second', child: [2]},
+        {promo_codeGroupName: 'first', child: [1]},
+    ]);
+    assert.equal(await instance.getProductList(), undefined);
+    assert.equal(instance.productGroupOptions, groups);
+
+    rejected = true;
+    const options = instance.promo_codeOptions;
+    assert.equal(await instance.getGetways(), undefined);
+    assert.equal(await instance.getPromoList(), undefined);
+    assert.equal(await instance.getProductList(), false);
+    assert.equal(instance.paymentOptions, gateways);
+    assert.equal(instance.promo_codeOptions, options);
+    assert.equal(instance.productGroupOptions, groups);
+    assert.deepEqual(messages, ['Gateways unavailable', 'Promotions unavailable']);
+});
+
+test('promotion editor preserves validation, request failure, and success side effects', async () => {
+    let request = deferred();
+    let submit;
+    const types = ['percent'];
+    const calls = [];
+    const {instance, messages} = mount({
+        r: () => ({data: {status: 200, type: types}}),
+        d(payload) {
+            assert.equal(this, undefined);
+            assert.equal(payload, instance.promo_codeFormData);
+            assert.equal(payload.recurring, true);
+            assert.equal(instance.promoLoading, true);
+            calls.push('save');
+            return request.promise;
+        },
+    }, {promoTools: {g: () => ({data: {rand: 'F42b'}})}});
+    instance.$refs.promo_codeForm = {validate(callback) { submit = callback; return 'validation'; }};
+    instance.getOrderCreatePageInfo = (...args) => {
+        assert.deepEqual(args, []);
+        assert.deepEqual(messages, ['Rejected', 'Saved']);
+        assert.equal(instance.promo_codeDialogVisiable, true);
+        calls.push('refresh');
+        return new Promise(() => {});
+    };
+    instance.orderGetTotal = (...args) => {
+        assert.deepEqual(args, []);
+        assert.equal(instance.promo_codeDialogVisiable, false);
+        assert.equal(instance.formData.promo_code, 'F42b');
+        assert.equal(instance.promoLoading, true);
+        calls.push('quote');
+        return new Promise(() => {});
+    };
+    assert.equal(await instance.promoCodePage(), undefined);
+    assert.equal(instance.typeOptions, types);
+    assert.equal(await instance.getPromo(), undefined);
+    assert.equal(instance.promo_codeFormData.code, 'F42b');
+    instance.promo_codeDialogVisiable = true;
+    instance.promo_codeFormData.recurring = 1;
+    assert.equal(instance.sureHandleClick(), undefined);
+    assert.equal(await submit(false), false);
+    assert.equal(instance.promo_codeFormData.recurring, 1);
+    assert.equal(instance.promoLoading, false);
+    assert.deepEqual(calls, []);
+
+    const failure = submit(true);
+    request.resolve(failed('Rejected'));
+    assert.equal(await failure, undefined);
+    assert.equal(instance.promoLoading, false);
+    assert.equal(instance.promo_codeDialogVisiable, true);
+    assert.equal(instance.formData.promo_code, undefined);
+
+    request = deferred();
+    const success = submit(true);
+    request.resolve({data: {status: 200, msg: 'Saved'}});
+    assert.equal(await success, undefined);
+    assert.equal(instance.promoLoading, false);
+    assert.deepEqual(calls, ['save', 'save', 'refresh', 'quote']);
+
+    request = deferred();
+    const rejection = new Error('Promotion request failed');
+    const rejected = submit(true);
+    request.reject(rejection);
+    await assert.rejects(rejected, error => error === rejection);
+    assert.equal(instance.promoLoading, true);
+    assert.deepEqual(messages, ['Rejected', 'Saved']);
 });

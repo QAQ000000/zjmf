@@ -295,6 +295,15 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
                 factory.require = [...factory.require, 'admin-order-actions', 'admin-order-hosts'].sort();
             }
         }
+        // These order components use native async functions.
+        for (const id of ['035f', '4707', '6012c', '6c3c', 'a673', 'd2a8', 'e979', 'fb63']) {
+            for (const factory of baselineFactories[id]) {
+                factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
+            }
+        }
+        // SupplierRenewalOrder copies search parameters with native object spread.
+        const supplierRenewalOrder = baselineFactories['035f'][0];
+        supplierRenewalOrder.require = supplierRenewalOrder.require.filter(dependency => dependency !== '5530');
         // ProductServer sends partial product updates through the existing admin client.
         baselineFactories['1cb9'][0].require = [...baselineFactories['1cb9'][0].require, 'a27e'].sort();
         const layoutDependencies = baselineFactories['7abe'][0].require;

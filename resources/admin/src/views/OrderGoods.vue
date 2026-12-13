@@ -28,9 +28,11 @@ export default function (t, e, n) {
   "use strict";
 
   n.r(e);
+  n("99af");
+  n("c740");
+  n("fb6a");
   var r = __adminRender0,
     a = __adminStaticRenderFns0,
-    o = (n("99af"), n("c740"), n("fb6a"), n("96cf"), n("1da1")),
     c = n("2909"),
     i = n("a494"),
     u = {
@@ -64,51 +66,22 @@ export default function (t, e, n) {
         saveClickPicSrc: function (t) {
           this.now = t;
         },
-        getData: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(i["c"])();
-                case 2:
-                  if (n = e.sent, r = n.data, 200 === r.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 6:
-                  t.formData = r.data, t.cart_themes = r.data.cart_themes;
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          const { data } = await (0, i.c)();
+          if (data.status !== 200) return false;
+          this.formData = data.data;
+          this.cart_themes = data.data.cart_themes;
         },
-        submitForm: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.btnLoading = !0, e.next = 3, Object(i["d"])(t.formData);
-                case 3:
-                  n = e.sent, r = n.data, 200 !== r.status ? t.$message({
-                    message: r.msg,
-                    type: "error"
-                  }) : (t.$message({
-                    message: r.msg,
-                    type: "success"
-                  }), t.getData()), t.btnLoading = !1;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async submitForm() {
+          this.btnLoading = true;
+          const { data } = await (0, i.d)(this.formData);
+          if (data.status === 200) {
+            this.$message({ message: data.msg, type: "success" });
+            this.getData();
+          } else {
+            this.$message({ message: data.msg, type: "error" });
+          }
+          this.btnLoading = false;
         },
         resetForm: function () {
           this.getData();

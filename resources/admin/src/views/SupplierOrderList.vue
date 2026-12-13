@@ -185,9 +185,17 @@ export default function (e, t, a) {
 
   a.r(t);
   var r = __adminRender0,
-    n = __adminStaticRenderFns0,
-    s = (a("4160"), a("b0c0"), a("a9e3"), a("b680"), a("ac1f"), a("5319"), a("841c"), a("1276"), a("159b"), a("96cf"), a("1da1")),
-    i = a("dd77"),
+    n = __adminStaticRenderFns0;
+  a("4160");
+  a("b0c0");
+  a("a9e3");
+  a("b680");
+  a("ac1f");
+  a("5319");
+  a("841c");
+  a("1276");
+  a("159b");
+  var i = a("dd77"),
     o = a("af9c"),
     l = a("0085"),
     orderHosts = a("admin-order-hosts"),
@@ -271,31 +279,16 @@ export default function (e, t, a) {
         handleSelect: function (e) {
           "notFound" !== e.type && (this.search.username = e.username, this.search.uid = e.id);
         },
-        querySearchAsync: function (e, t) {
-          var a = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function r() {
-            var n, s, i;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return r.next = 2, Object(o["f"])(e);
-                case 2:
-                  if (n = r.sent, s = n.data, 200 === s.status) {
-                    r.next = 7;
-                    break;
-                  }
-                  return a.$message.error(s.msg), r.abrupt("return");
-                case 7:
-                  s.data.length ? t(s.data) : (i = [{
-                    username: a.$lang.no_relevant_data_could_be_found,
-                    type: "notFound"
-                  }], t(i));
-                case 8:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        async querySearchAsync(query, callback) {
+          const { data } = await (0, o.f)(query);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          callback(data.data.length ? data.data : [{
+            username: this.$lang.no_relevant_data_could_be_found,
+            type: "notFound"
+          }]);
         },
         getSum(params, requestId) {
           return this.loadOrderCommission(l.e, { ...params }, requestId);
@@ -306,22 +299,15 @@ export default function (e, t, a) {
         creatOrderHandleClick: function () {
           this.$router.push("/add-order");
         },
-        orderSearchPage: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["n"])();
-                case 2:
-                  a = t.sent, r = a.data, 200 === r.status && (e.sale_idOptions = r.list, e.usernameOptions = r.user, e.pay_statusOptions = r.pay_status, e.statusOptions = r.type, e.paymentOptions = r.gateway);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async orderSearchPage() {
+          const { data } = await (0, o.n)();
+          if (data.status === 200) {
+            this.sale_idOptions = data.list;
+            this.usernameOptions = data.user;
+            this.pay_statusOptions = data.pay_status;
+            this.statusOptions = data.type;
+            this.paymentOptions = data.gateway;
+          }
         },
         dateSelectChange: function (e) {
           this.search.start_time = e[0] / 1e3, this.search.end_time = e[1] / 1e3;

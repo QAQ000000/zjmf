@@ -3,11 +3,16 @@ export default function (e, t, a) {
   "use strict";
 
   a.r(t);
+  a("c740");
+  a("b0c0");
+  a("a9e3");
+  a("ac1f");
+  a("841c");
+  a("4c53");
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
     o = __adminRender1,
     i = __adminStaticRenderFns1,
-    l = (a("c740"), a("b0c0"), a("a9e3"), a("ac1f"), a("841c"), a("4c53"), a("96cf"), a("1da1")),
     s = a("db75"),
     u = {
       data: function () {
@@ -132,28 +137,12 @@ export default function (e, t, a) {
         dateSelectChange: function (e) {
           e ? (this.search.start_time = e[0] / 1e3, this.search.end_time = e[1] / 1e3) : (this.search.start_time = void 0, this.search.end_time = void 0);
         },
-        getSearchStatus: function () {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["v"])();
-                case 2:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", e.$message.error(r.msg));
-                case 6:
-                  e.orderStatus = r.data.order_status, e.orderType = r.data.order_type, e.supplier = r.data.supplier;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getSearchStatus() {
+          const { data } = await (0, s.v)();
+          if (data.status !== 200) return this.$message.error(data.msg);
+          this.orderStatus = data.data.order_status;
+          this.orderType = data.data.order_type;
+          this.supplier = data.data.supplier;
         },
         revoke: function (e) {
           var t = this;
@@ -179,85 +168,44 @@ export default function (e, t, a) {
           if (200 !== e.status) return this.$message.error(e.msg);
           this.formData.agent_img.push(e.savename);
         },
-        submitFormTwo: function () {
-          var e = this,
-            t = {
-              orderid: this.formData.orderNum,
-              reason: this.formData.applyReason,
-              agent_img: this.formData.agent_img
-            };
-          this.$refs.interventionForm.validate(function () {
-            var a = Object(l["a"])(regeneratorRuntime.mark(function a(r) {
-              var n, o;
-              return regeneratorRuntime.wrap(function (a) {
-                while (1) switch (a.prev = a.next) {
-                  case 0:
-                    if (!r) {
-                      a.next = 15;
-                      break;
-                    }
-                    return e.btnloding = !0, a.next = 4, Object(s["b"])(t);
-                  case 4:
-                    if (n = a.sent, o = n.data, e.btnloding = !1, 200 != o.status) {
-                      a.next = 14;
-                      break;
-                    }
-                    e.$message.success(o.msg), e.$refs.afterUpload.clearFiles(), e.DialogVisiableTwo = !1, e.getData(), a.next = 15;
-                    break;
-                  case 14:
-                    return a.abrupt("return", e.$message.error(o.msg));
-                  case 15:
-                  case "end":
-                    return a.stop();
-                }
-              }, a);
-            }));
-            return function (e) {
-              return a.apply(this, arguments);
-            };
-          }());
+        submitFormTwo() {
+          const payload = {
+            orderid: this.formData.orderNum,
+            reason: this.formData.applyReason,
+            agent_img: this.formData.agent_img
+          };
+          this.$refs.interventionForm.validate(async valid => {
+            if (!valid) return;
+            this.btnloding = true;
+            const { data } = await (0, s.b)(payload);
+            this.btnloding = false;
+            if (data.status != 200) return this.$message.error(data.msg);
+            this.$message.success(data.msg);
+            this.$refs.afterUpload.clearFiles();
+            this.DialogVisiableTwo = false;
+            this.getData();
+          });
         },
         applyAftersale: function (e) {
           this.formData.orderNum = e.id, this.formData.name = e.name, this.DialogVisiableTwo = !0;
         },
-        submitForm: function () {
-          var e = this,
-            t = {
-              invoiceid: this.formData.invoiceid,
-              amount: this.formData.amount,
-              subtotal: this.formData.subtotal,
-              refund_reason: this.formData.refundReason
-            };
-          this.$refs.refundForm.validate(function () {
-            var a = Object(l["a"])(regeneratorRuntime.mark(function a(r) {
-              var n, o;
-              return regeneratorRuntime.wrap(function (a) {
-                while (1) switch (a.prev = a.next) {
-                  case 0:
-                    if (!r) {
-                      a.next = 14;
-                      break;
-                    }
-                    return e.btnloding = !0, a.next = 4, Object(s["o"])(t);
-                  case 4:
-                    if (n = a.sent, o = n.data, e.btnloding = !1, 200 != o.status) {
-                      a.next = 13;
-                      break;
-                    }
-                    e.$message.success(o.msg), e.DialogVisiable = !1, e.getData(), a.next = 14;
-                    break;
-                  case 13:
-                    return a.abrupt("return", e.$message.error(o.msg));
-                  case 14:
-                  case "end":
-                    return a.stop();
-                }
-              }, a);
-            }));
-            return function (e) {
-              return a.apply(this, arguments);
-            };
-          }());
+        submitForm() {
+          const payload = {
+            invoiceid: this.formData.invoiceid,
+            amount: this.formData.amount,
+            subtotal: this.formData.subtotal,
+            refund_reason: this.formData.refundReason
+          };
+          this.$refs.refundForm.validate(async valid => {
+            if (!valid) return;
+            this.btnloding = true;
+            const { data } = await (0, s.o)(payload);
+            this.btnloding = false;
+            if (data.status != 200) return this.$message.error(data.msg);
+            this.$message.success(data.msg);
+            this.DialogVisiable = false;
+            this.getData();
+          });
         },
         resetForm: function () {
           this.formData = {
@@ -273,27 +221,22 @@ export default function (e, t, a) {
         refund: function (e) {
           this.formData.invoiceid = e.invoiceid, this.formData.name = e.name, this.formData.amount = Number(e.sub), this.formData.subtotal = Number(e.sub), this.diff_amount = Number(e.sub), this.DialogVisiable = !0;
         },
-        getData: function (e) {
-          var t = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function a() {
-            var r, n, o;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.tableLoading = !0, a.next = 3, Object(s["e"])(t.search);
-                case 3:
-                  if (r = a.sent, n = r.data, 200 === n.status) {
-                    if (t.tableList = n.data.rows, t.total = n.data.count, t.tableLoading = !1, e) for (o in n.data.type) "all" != o && t.searchOptions.push({
-                      label: n.data.type[o],
-                      value: o
-                    });
-                  } else t.tableLoading = !1, t.$message.error(n.msg);
-                case 6:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getData(loadSearchOptions) {
+          this.tableLoading = true;
+          const { data } = await (0, s.e)(this.search);
+          if (data.status !== 200) {
+            this.tableLoading = false;
+            this.$message.error(data.msg);
+            return;
+          }
+          this.tableList = data.data.rows;
+          this.total = data.data.count;
+          this.tableLoading = false;
+          if (loadSearchOptions) {
+            for (const type in data.data.type) {
+              if (type !== "all") this.searchOptions.push({ label: data.data.type[type], value: type });
+            }
+          }
         },
         handleSizeChange: function () {
           this.search.page = 1, this.getData();
@@ -311,40 +254,17 @@ export default function (e, t, a) {
             return t == e.response.savename;
           }));
         },
-        handleEvaluation: function (e) {
-          var t = this;
-          this.$refs[e].validate(function () {
-            var e = Object(l["a"])(regeneratorRuntime.mark(function e(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (!a) {
-                      e.next = 14;
-                      break;
-                    }
-                    return delete t.evaluationForm.supplier_username, e.next = 4, Object(s["j"])(t.evaluationForm);
-                  case 4:
-                    if (r = e.sent, n = r.data, 200 === n.status) {
-                      e.next = 8;
-                      break;
-                    }
-                    return e.abrupt("return", t.$message.error(n.msg));
-                  case 8:
-                    t.$message.success(n.msg), t.getData(), t.$refs.evaluateUpload.clearFiles(), t.evaluationDialogVisible = !1, e.next = 15;
-                    break;
-                  case 14:
-                    return e.abrupt("return", !1);
-                  case 15:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+        handleEvaluation(formRef) {
+          this.$refs[formRef].validate(async valid => {
+            if (!valid) return false;
+            delete this.evaluationForm.supplier_username;
+            const { data } = await (0, s.j)(this.evaluationForm);
+            if (data.status !== 200) return this.$message.error(data.msg);
+            this.$message.success(data.msg);
+            this.getData();
+            this.$refs.evaluateUpload.clearFiles();
+            this.evaluationDialogVisible = false;
+          });
         },
         handleEvaluateDialogVisibleClosed: function (e) {
           this.evaluationForm.id = void 0, this.evaluationForm.supplier_username = void 0, this.evaluationForm.content = void 0, this.evaluationForm.type = void 0, this.evaluationForm.score = void 0, this.evaluationForm.netword_score = void 0, this.evaluationForm.hardware_score = void 0, this.evaluationForm.img = [], this.$refs.evaluateUpload.clearFiles(), this.$refs[e].resetFields();
@@ -431,51 +351,18 @@ export default function (e, t, a) {
       mounted: function () {},
       computed: {},
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, Object(s["q"])(e.formData);
-                case 3:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return t.abrupt("return", e.$message.error(r.msg));
-                case 7:
-                  e.tableData = r.data.rows, e.total = r.data.count, e.tableLoading = !1;
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          const { data } = await (0, s.q)(this.formData);
+          if (data.status !== 200) return this.$message.error(data.msg);
+          this.tableData = data.data.rows;
+          this.total = data.data.count;
+          this.tableLoading = false;
         },
-        getRenewSearchData: function () {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["r"])();
-                case 2:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", e.$message.error(r.msg));
-                case 6:
-                  e.supplier = r.data.supplier;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getRenewSearchData() {
+          const { data } = await (0, s.r)();
+          if (data.status !== 200) return this.$message.error(data.msg);
+          this.supplier = data.data.supplier;
         },
         handleCurrentChange: function (e) {
           this.formData.page = e, this.getData();
@@ -507,40 +394,17 @@ export default function (e, t, a) {
             return t == e.response.savename;
           }));
         },
-        handleEvaluation: function (e) {
-          var t = this;
-          this.$refs[e].validate(function () {
-            var e = Object(l["a"])(regeneratorRuntime.mark(function e(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (!a) {
-                      e.next = 14;
-                      break;
-                    }
-                    return delete t.evaluationForm.supplier_username, e.next = 4, Object(s["j"])(t.evaluationForm);
-                  case 4:
-                    if (r = e.sent, n = r.data, 200 === n.status) {
-                      e.next = 8;
-                      break;
-                    }
-                    return e.abrupt("return", t.$message.error(n.msg));
-                  case 8:
-                    t.$message.success(n.msg), t.getData(), t.$refs.evaluateUpload.clearFiles(), t.evaluationDialogVisible = !1, e.next = 15;
-                    break;
-                  case 14:
-                    return e.abrupt("return", !1);
-                  case 15:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+        handleEvaluation(formRef) {
+          this.$refs[formRef].validate(async valid => {
+            if (!valid) return false;
+            delete this.evaluationForm.supplier_username;
+            const { data } = await (0, s.j)(this.evaluationForm);
+            if (data.status !== 200) return this.$message.error(data.msg);
+            this.$message.success(data.msg);
+            this.getData();
+            this.$refs.evaluateUpload.clearFiles();
+            this.evaluationDialogVisible = false;
+          });
         },
         handleEvaluateDialogVisibleClosed: function (e) {
           this.evaluationForm.id = void 0, this.evaluationForm.supplier_username = void 0, this.evaluationForm.content = void 0, this.evaluationForm.type = void 0, this.evaluationForm.score = void 0, this.evaluationForm.netword_score = void 0, this.evaluationForm.hardware_score = void 0, this.evaluationForm.img = [], this.$refs.evaluateUpload.clearFiles(), this.$refs[e].resetFields();

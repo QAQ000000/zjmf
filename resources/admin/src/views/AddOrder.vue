@@ -212,9 +212,19 @@ export default function (e, t, r) {
 
   r.r(t);
   var o = __adminRender0,
-    n = __adminStaticRenderFns0,
-    a = (r("4160"), r("caad"), r("d81d"), r("a434"), r("b0c0"), r("a9e3"), r("4d63"), r("ac1f"), r("25f0"), r("2532"), r("159b"), r("96cf"), r("1da1")),
-    i = r("af9c");
+    n = __adminStaticRenderFns0;
+  r("4160");
+  r("caad");
+  r("d81d");
+  r("a434");
+  r("b0c0");
+  r("a9e3");
+  r("4d63");
+  r("ac1f");
+  r("25f0");
+  r("2532");
+  r("159b");
+  var i = r("af9c");
   function asList(value) {
     return value && typeof value === "object"
       ? Object.values(value).filter(item => item && typeof item === "object")
@@ -383,78 +393,34 @@ export default function (e, t, r) {
         // @include ./add-order/promotion-code.js
         // @include ./add-order/product-selection.js
         // @include ./add-order/quote-and-submit.js
-        getGetways: function () {
-          var e = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function t() {
-            var r, o;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["d"])();
-                case 2:
-                  if (r = t.sent, o = r.data, 200 === o.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(o.msg), t.abrupt("return");
-                case 7:
-                  e.paymentOptions = o.gateway, e.formData.payment = o.gateway.length ? o.gateway[0].name : void 0;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getGetways() {
+          const { data } = await (0, l.d)();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.paymentOptions = data.gateway;
+          this.formData.payment = data.gateway.length ? data.gateway[0].name : undefined;
         },
-        getPromoList: function () {
-          var e = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function t() {
-            var r, o, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["g"])();
-                case 2:
-                  if (r = t.sent, o = r.data, 200 === o.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(o.msg), t.abrupt("return");
-                case 7:
-                  for (n in e.promo_codeOptions = [], o.promo_code) e.promo_codeOptions.push({
-                    promo_codeGroupName: n,
-                    child: o.promo_code[n]
-                  });
-                  e.promo_codeOptions = e.promo_codeOptions.reverse();
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getPromoList() {
+          const { data } = await (0, l.g)();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.promo_codeOptions = [];
+          for (const name in data.promo_code) {
+            this.promo_codeOptions.push({
+              promo_codeGroupName: name,
+              child: data.promo_code[name]
+            });
+          }
+          this.promo_codeOptions = this.promo_codeOptions.reverse();
         },
-        getProductList: function () {
-          var e = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function t() {
-            var r, o;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["f"])();
-                case 2:
-                  if (r = t.sent, o = r.data, 200 === o.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.productGroupOptions = o.client_groups;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getProductList() {
+          const { data } = await (0, l.f)();
+          if (data.status !== 200) return false;
+          this.productGroupOptions = data.client_groups;
         }
       },
       created() {
