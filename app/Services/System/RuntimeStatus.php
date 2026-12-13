@@ -2,7 +2,11 @@
 
 namespace App\Services\System;
 
+use App\Services\Cron\DailyCronStepState;
+use App\Services\Logic\PaidInvoiceDispatches;
 use Illuminate\Redis\RedisManager;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 final class RuntimeStatus
@@ -19,6 +23,21 @@ final class RuntimeStatus
             'redis' => $this->redis($cache),
             'opcache' => $this->opcache(),
             'processes' => $this->processes->read(),
+            'operations' => $this->operations(),
+        ];
+    }
+
+    private function operations(): array
+    {
+        $table = 'paid_invoice_dispatches';
+        $hasStatus = Schema::hasColumn($table, 'status');
+
+        return [
+            'stalled_queued' => $hasStatus && Schema::hasColumn($table, 'next_dispatch_at')
+                ? app(PaidInvoiceDispatches::class)->stalledQueued()->count() : null,
+            'failed_fulfillment' => $hasStatus ? DB::table($table)->where('status', 'failed')->count() : null,
+            'failed_daily_steps' => Schema::hasColumns('configuration', ['setting', 'value'])
+                ? count(app(DailyCronStepState::class)->failedSteps()) : null,
         ];
     }
 

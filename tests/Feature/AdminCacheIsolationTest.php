@@ -178,6 +178,34 @@ final class AdminCacheIsolationTest extends TestCase
         $this->postJson('/admin/system/refresh-site-cache')->assertJsonPath('status', 200);
     }
 
+    public function test_runtime_status_counts_stalled_dispatches_and_todays_failed_steps(): void
+    {
+        $status = app(RuntimeStatus::class);
+        $this->assertSame([
+            'stalled_queued' => null, 'failed_fulfillment' => null, 'failed_daily_steps' => null,
+        ], $status->read()['operations']);
+
+        $this->createTables();
+        Schema::create('paid_invoice_dispatches', function (Blueprint $table): void {
+            $table->string('status');
+            $table->unsignedInteger('next_dispatch_at');
+        });
+        DB::table('paid_invoice_dispatches')->insert([
+            ['status' => 'queued', 'next_dispatch_at' => now()->subHour()->timestamp],
+            ['status' => 'queued', 'next_dispatch_at' => now()->addMinute()->timestamp],
+            ['status' => 'pending', 'next_dispatch_at' => now()->subHour()->timestamp],
+            ['status' => 'failed', 'next_dispatch_at' => now()->subHour()->timestamp],
+        ]);
+        DB::table('configuration')->insert(['setting' => 'cron_daily_step_state', 'value' => json_encode([
+            'date' => now(config('app.timezone'))->toDateString(),
+            'steps' => ['invoice' => 'failed', 'ticket' => 'succeeded', 'host' => 'failed'],
+        ], JSON_THROW_ON_ERROR)]);
+
+        $this->assertSame([
+            'stalled_queued' => 1, 'failed_fulfillment' => 1, 'failed_daily_steps' => 2,
+        ], $status->read()['operations']);
+    }
+
     protected function tearDown(): void
     {
         try {

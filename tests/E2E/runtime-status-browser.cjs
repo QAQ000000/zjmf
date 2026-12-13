@@ -69,6 +69,10 @@ async function run() {
         await page.waitForURL(url => url.hash === '#/runtime-status');
         await page.getByText('已连接', {exact: true}).waitFor();
         await page.getByText('OPcache（当前节点）', {exact: true}).waitFor();
+        const operations = page.locator('.el-card:has(> .el-card__header > strong:text-is("履约与每日任务"))');
+        await operations.getByText('今日失败步骤', {exact: true}).waitFor();
+        assert.deepEqual(await operations.locator('dt').allTextContents(), ['队列滞留', '履约失败', '今日失败步骤']);
+        assert.deepEqual(await operations.locator('dd').allTextContents(), ['0', '0', '0']);
 
         const processes = page.locator('.runtime-processes-card');
         await processes.getByText('进程守护（当前节点）', {exact: true}).waitFor();

@@ -57,6 +57,17 @@
       </el-table>
       <el-tag v-else size="small" :type="tag(processes.status)">{{ labels[processes.status] }}</el-tag>
     </el-card>
+    <el-card v-if="status" shadow="never" style="margin-top: 16px">
+      <strong slot="header">履约与每日任务</strong>
+      <dl>
+        <dt>队列滞留</dt>
+        <dd>{{ operations.stalled_queued == null ? '不可用' : operations.stalled_queued }}</dd>
+        <dt>履约失败</dt>
+        <dd>{{ operations.failed_fulfillment == null ? '不可用' : operations.failed_fulfillment }}</dd>
+        <dt>今日失败步骤</dt>
+        <dd>{{ operations.failed_daily_steps == null ? '不可用' : operations.failed_daily_steps }}</dd>
+      </dl>
+    </el-card>
   </section>
 </template>
 
@@ -103,7 +114,8 @@ export default function (module, exports, requireModule) {
   exports.default = {
     data() { return {status: null, labels, processLabels, error: '', loading: false, refreshing: false}; },
     computed: {
-      processes() { return this.status?.processes || {status: 'unavailable'}; }
+      processes() { return this.status?.processes || {status: 'unavailable'}; },
+      operations() { return this.status?.operations || {}; }
     },
     created() { this.load(); },
     methods: {
