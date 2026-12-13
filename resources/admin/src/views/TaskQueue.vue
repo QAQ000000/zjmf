@@ -60,7 +60,7 @@ export default function (t, e, a) {
   a.r(e);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    s = (a("d81d"), a("a9e3"), a("b64b"), a("ac1f"), a("841c"), a("1276"), a("96cf"), a("1da1")),
+    s = (a("d81d"), a("a9e3"), a("b64b"), a("ac1f"), a("841c"), a("1276")),
     i = a("4e25"),
     u = {
       metaInfo: {
@@ -159,68 +159,33 @@ export default function (t, e, a) {
         searchClick: function () {
           this.search.page = 1, this.getData();
         },
-        handleClick: function (t) {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.loading = !0, a.next = 3, Object(i["t"])({
-                    rm_id: t.id
-                  });
-                case 3:
-                  r = a.sent, 200 == r.data.status ? (e.$message({
-                    message: r.data.msg,
-                    type: "success"
-                  }), t.loading = !1, t.status = 1) : (t.loading = !1, e.$message.error(r.data.msg));
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async handleClick(t) {
+          t.loading = !0;
+          const response = await Object(i["t"])({rm_id: t.id});
+          200 == response.data.status ? (this.$message({
+            message: response.data.msg,
+            type: "success"
+          }), t.loading = !1, t.status = 1) : (t.loading = !1, this.$message.error(response.data.msg));
         },
         handleSizeChange: function () {
           this.search.page = 1, this.getData();
         },
-        getData: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, r, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.$urlUpdate({
-                    searchSelect: t.searchSelect,
-                    searchStr: t.searchStr,
-                    searchInput: t.searchInput
-                  }, location.href, t.$route.query), t.tableLoading = !0, a = {}, "" != t.searchSelect && (a = "active_type" == t.searchSelect ? {
-                    active_type: t.searchStr
-                  } : "from_type" == t.searchSelect ? {
-                    from_type: t.searchStr
-                  } : "status" == t.searchSelect ? {
-                    status: t.searchStr
-                  } : "user" == t.searchSelect ? {
-                    user: t.searchStr
-                  } : {
-                    description: t.searchStr
-                  }), r = {
-                    page: t.search.page,
-                    limit: t.search.limit,
-                    keywords: t.searchInput,
-                    "query[from_type]": 500
-                  }, e.next = 7, Object(i["u"])(r, Object.keys(a)[0], a[Object.keys(a)[0]]);
-                case 7:
-                  n = e.sent, t.tableLoading = !1, 200 == n.data.status ? (t.total = n.data.data.count, t.tableList = n.data.data.list.map(function (e) {
-                    return e.from_type = t.formType(e.from_type), e.active_type = t.activeType(e.active_type), e.loading = !1, e;
-                  })) : t.$message.error(n.data.msg);
-                case 10:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.$urlUpdate({
+                    searchSelect: this.searchSelect,
+                    searchStr: this.searchStr,
+                    searchInput: this.searchInput
+                  }, location.href, this.$route.query);
+          this.tableLoading = !0;
+          let filters = {};
+          "" != this.searchSelect && (filters = "active_type" == this.searchSelect ? {active_type: this.searchStr} : "from_type" == this.searchSelect ? {from_type: this.searchStr} : "status" == this.searchSelect ? {status: this.searchStr} : "user" == this.searchSelect ? {user: this.searchStr} : {description: this.searchStr});
+          const params = {page: this.search.page, limit: this.search.limit, keywords: this.searchInput, "query[from_type]": 500};
+          const response = await Object(i["u"])(params, Object.keys(filters)[0], filters[Object.keys(filters)[0]]);
+          this.tableLoading = !1;
+          200 == response.data.status ? (this.total = response.data.data.count, this.tableList = response.data.data.list.map(item => {
+            item.from_type = this.formType(item.from_type), item.active_type = this.activeType(item.active_type), item.loading = !1;
+            return item;
+          })) : this.$message.error(response.data.msg);
         },
         formType: function (t) {
           var e = "";

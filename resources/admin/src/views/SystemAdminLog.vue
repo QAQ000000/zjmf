@@ -51,7 +51,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("96cf"), a("1da1")),
+    o = (a("a9e3"), a("ac1f"), a("841c"), a("1276")),
     l = a("90ba"),
     i = {
       metaInfo: {
@@ -83,22 +83,10 @@ export default function (e, t, a) {
         handleCurrentChange: function (e) {
           this.getData();
         },
-        getData: function (e) {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return "loading" === e && (t.btnLoading = !0), t.tableLoading = !0, t.search.search_time = t.search.search_time ? t.search.search_time : void 0, t.$urlUpdate(t.search, location.href, t.$route.query), a.next = 6, Object(l["a"])(t.search);
-                case 6:
-                  r = a.sent, n = r.data, 200 === n.status ? (t.totalCount = n.count, t.tableData = n.data, t.userArray = n.user_list) : t.$message.error(n.msg), t.search.search_time = t.search.search_time ? t.search.search_time : void 0, t.btnLoading = !1, t.tableLoading = !1;
-                case 12:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getData(e) {
+          "loading" === e && (this.btnLoading = !0), this.tableLoading = !0, this.search.search_time = this.search.search_time ? this.search.search_time : void 0, this.$urlUpdate(this.search, location.href, this.$route.query);
+          const r = await Object(l["a"])(this.search), n = r.data;
+          200 === n.status ? (this.totalCount = n.count, this.tableData = n.data, this.userArray = n.user_list) : this.$message.error(n.msg), this.search.search_time = this.search.search_time ? this.search.search_time : void 0, this.btnLoading = !1, this.tableLoading = !1;
         },
         resetForm: function () {
           this.search.search_time = "", this.search.search_name = "", this.search.search_ip = "";

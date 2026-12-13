@@ -50,7 +50,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (a("a9e3"), a("ac1f"), a("841c"), a("96cf"), a("1da1")),
+    o = (a("a9e3"), a("ac1f"), a("841c")),
     s = a("90ba"),
     l = {
       metaInfo: {
@@ -75,22 +75,10 @@ export default function (e, t, a) {
         handleSizeChange: function (e) {
           this.search.page = 1, this.getData();
         },
-        getData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["i"])(e.search);
-                case 2:
-                  a = t.sent, r = a.data, 200 === r.status ? (e.totalCount = r.count, e.tableData = r.data) : e.$message.error(r.msg);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          var a = await Object(s["i"])(this.search),
+            r = a.data;
+          200 === r.status ? (this.totalCount = r.count, this.tableData = r.data) : this.$message.error(r.msg);
         },
         resetForm: function () {
           this.$refs.searchFrom.resetFields(), this.getData();

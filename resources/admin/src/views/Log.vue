@@ -68,7 +68,7 @@ export default function (e, t, r) {
   r.r(t);
   var a = __adminRender0,
     n = __adminStaticRenderFns0,
-    c = (r("a9e3"), r("ac1f"), r("841c"), r("1276"), r("96cf"), r("1da1")),
+    c = (r("a9e3"), r("ac1f"), r("841c"), r("1276")),
     i = r("f6b0"),
     s = {
       data: function () {
@@ -102,33 +102,18 @@ export default function (e, t, r) {
         handleCurrentChange: function (e) {
           this.getData();
         },
-        getData: function (e) {
-          var t = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function r() {
-            var a, n, c, s;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  if (t.$urlUpdate(t.search, location.href, t.$route.query), "loading" === e && (t.btnLoading = !0), t.tableLoading = !0, t.search.search_time = t.search.search_time ? t.search.search_time : void 0, "api" !== t.apiType) {
-                    r.next = 16;
-                    break;
-                  }
-                  return t.search.order = t.search.orderby, t.search.sort = t.search.sorting, delete t.search.orderby, delete t.search.sorting, r.next = 11, Object(i["d"])(t.search);
-                case 11:
-                  a = r.sent, n = a.data, 200 !== n.status ? t.$message.error(n.msg) : (t.tableData = n.data.logs, t.total = n.data.count), r.next = 21;
-                  break;
-                case 16:
-                  return r.next = 18, Object(i["f"])(t.search);
-                case 18:
-                  c = r.sent, s = c.data, 200 !== s.status ? t.$message.error(s.msg) : (t.tableData = s.data.log_list, t.total = s.data.count);
-                case 21:
-                  t.search.search_time = t.search.search_time ? t.search.search_time : void 0, t.btnLoading = !1, t.tableLoading = !1;
-                case 24:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        async getData(e) {
+          this.$urlUpdate(this.search, location.href, this.$route.query), "loading" === e && (this.btnLoading = !0), this.tableLoading = !0, this.search.search_time = this.search.search_time ? this.search.search_time : void 0;
+          let r, n;
+          if ("api" === this.apiType) {
+            this.search.order = this.search.orderby, this.search.sort = this.search.sorting, delete this.search.orderby, delete this.search.sorting;
+            const a = await Object(i["d"])(this.search);
+            r = a.data, n = r, 200 !== n.status ? this.$message.error(n.msg) : (this.tableData = n.data.logs, this.total = n.data.count);
+          } else {
+            const a = await Object(i["f"])(this.search);
+            r = a.data, n = r, 200 !== n.status ? this.$message.error(n.msg) : (this.tableData = n.data.log_list, this.total = n.data.count);
+          }
+          this.search.search_time = this.search.search_time ? this.search.search_time : void 0, this.btnLoading = !1, this.tableLoading = !1;
         },
         resetForm: function () {
           this.$refs.searchFrom.resetFields(), this.search.search_time = void 0, this.search.page = 1, this.getData();

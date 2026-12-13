@@ -74,7 +74,7 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    s = (a("4160"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("159b"), a("96cf"), a("1da1")),
+    s = (a("4160"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("159b")),
     o = a("f4bb"),
     l = {
       metaInfo: {
@@ -112,30 +112,16 @@ export default function (e, t, a) {
         downloadAnnex: function (e) {
           e.path ? open(e.path) : this.$message.error(this.$lang.download_link_is_incorrect);
         },
-        getSystemlog: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return "loading" === e && (t.btnLoading = !0), t.tableLoading = !0, n = [], t.search.search_timeShow.forEach(function (e) {
-                    n.push(e);
-                  }), t.search.search_time = n, t.$urlUpdate(t.search, location.href, t.$route.query), a.next = 8, Object(o["a"])(t.search);
-                case 8:
-                  if (r = a.sent, s = r.data, 200 === s.status) {
-                    a.next = 13;
-                    break;
-                  }
-                  return t.$message.error(s.msg), a.abrupt("return");
-                case 13:
-                  t.totalCount = s.data.count, t.tableData = s.data.list, t.tableLoading = !1, t.btnLoading = !1;
-                case 17:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        getSystemlog: async function (e) {
+          "loading" === e && (this.btnLoading = !0), this.tableLoading = !0;
+          var n = [];
+          this.search.search_timeShow.forEach(function (e) {
+            n.push(e);
+          }), this.search.search_time = n, this.$urlUpdate(this.search, location.href, this.$route.query);
+          var r = await Object(o["a"])(this.search),
+            s = r.data;
+          if (200 !== s.status) return this.$message.error(s.msg);
+          this.totalCount = s.data.count, this.tableData = s.data.list, this.tableLoading = !1, this.btnLoading = !1;
         },
         handleSizeChange: function (e) {
           this.search.page = 1, this.getSystemlog();

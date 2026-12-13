@@ -78,7 +78,7 @@ export default function (e, t, r) {
   r.r(t);
   var a = __adminRender0,
     n = __adminStaticRenderFns0,
-    c = (r("a9e3"), r("ac1f"), r("841c"), r("1276"), r("96cf"), r("1da1")),
+    c = (r("a9e3"), r("ac1f"), r("841c"), r("1276")),
     s = r("90ba"),
     i = r("f6b0"),
     o = {
@@ -124,33 +124,18 @@ export default function (e, t, r) {
         handleCurrentChange: function (e) {
           this.getData();
         },
-        getData: function (e) {
-          var t = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function r() {
-            var a, n, c, o;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  if ("loading" === e && (t.btnLoading = !0), t.tableLoading = !0, t.search.search_time = t.search.search_time ? t.search.search_time : void 0, t.$urlUpdate(t.search, location.href, t.$route.query), "api" !== t.apiType) {
-                    r.next = 17;
-                    break;
-                  }
-                  return t.search.order = t.search.orderby, t.search.sort = t.search.sorting, t.search.uid = t.search.search_name, delete t.search.orderby, delete t.search.sorting, r.next = 12, Object(i["d"])(t.search);
-                case 12:
-                  a = r.sent, n = a.data, 200 !== n.status ? t.$message.error(n.msg) : (t.userArray = n.data.user_list, t.tableData = n.data.logs, t.total = n.data.count), r.next = 22;
-                  break;
-                case 17:
-                  return r.next = 19, Object(s["k"])(t.search);
-                case 19:
-                  c = r.sent, o = c.data, 200 !== o.status ? t.$message.error(o.msg) : (t.userArray = o.data.user_list, t.tableData = o.data.log_list, t.total = o.data.count);
-                case 22:
-                  t.search.search_time = t.search.search_time ? t.search.search_time : void 0, t.btnLoading = !1, t.tableLoading = !1;
-                case 25:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        async getData(e) {
+          "loading" === e && (this.btnLoading = !0), this.tableLoading = !0, this.search.search_time = this.search.search_time ? this.search.search_time : void 0, this.$urlUpdate(this.search, location.href, this.$route.query);
+          let r, n;
+          if ("api" === this.apiType) {
+            this.search.order = this.search.orderby, this.search.sort = this.search.sorting, this.search.uid = this.search.search_name, delete this.search.orderby, delete this.search.sorting;
+            const a = await Object(i["d"])(this.search);
+            r = a.data, n = r, 200 !== n.status ? this.$message.error(n.msg) : (this.userArray = n.data.user_list, this.tableData = n.data.logs, this.total = n.data.count);
+          } else {
+            const a = await Object(s["k"])(this.search);
+            r = a.data, n = r, 200 !== n.status ? this.$message.error(n.msg) : (this.userArray = n.data.user_list, this.tableData = n.data.log_list, this.total = n.data.count);
+          }
+          this.search.search_time = this.search.search_time ? this.search.search_time : void 0, this.btnLoading = !1, this.tableLoading = !1;
         },
         resetForm: function () {
           this.search.search_time = "", this.search.search_name = "", this.search.search_desc = "", this.search.search_ip = "";

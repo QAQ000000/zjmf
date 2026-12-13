@@ -31,8 +31,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (a("96cf"), a("1da1")),
-    i = a("90ba"),
+    o = a("90ba"),
     l = {
       metaInfo: {
         title: window.zjmf_cw_lang.log_cleaning
@@ -98,72 +97,29 @@ export default function (e, t, a) {
       },
       mounted: function () {},
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["d"])(e.formData);
-                case 2:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(r.msg), t.abrupt("return");
-                case 7:
-                  e.pageData = r.data;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          const a = await Object(o["d"])(this.formData), r = a.data;
+          if (200 !== r.status) return this.$message.error(r.msg);
+          this.pageData = r.data;
         },
-        submitForm: function () {
-          var e = this;
-          this.$refs.elForm.validate(function () {
-            var t = Object(o["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    return e.subLoading = !0, e.formData.time = Math.floor(e.formData.time_show / 1e3), t.next = 6, Object(i["c"])(e.formData);
-                  case 6:
-                    if (r = t.sent, n = r.data, 200 === n.status) {
-                      t.next = 11;
-                      break;
-                    }
-                    return e.$message.error(n.msg), t.abrupt("return");
-                  case 11:
-                    e.subLoading = !1, e.$confirm(e.$lang.is_delete + "".concat(e.$moment(e.formData.time_show).format("YYYY-MM-DD")) + e.$lang.prevenient + "".concat(e.pageData.type[e.formData.type], ",") + e.$lang.owned_by_all + "".concat(n.data.count) + e.$lang.strip_data, e.$lang.hint, {
-                      confirmButtonText: e.$lang.confirm,
-                      cancelButtonText: e.$lang.cancel,
-                      type: "warning"
-                    }).then(function () {
-                      Object(i["e"])(e.formData).then(function (t) {
-                        200 !== t.data.status ? e.$message.error(t.data.msg) : (e.formData.time = null, e.formData.time_show = null, e.$nextTick(function () {
-                          e.$refs.elForm.clearValidate();
-                        }), e.$message.success(t.data.msg), e.getData());
-                      });
-                    }).catch(function () {});
-                  case 13:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+        submitForm() {
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return !1;
+            this.subLoading = !0, this.formData.time = Math.floor(this.formData.time_show / 1e3);
+            const response = await Object(o["c"])(this.formData), n = response.data;
+            if (200 !== n.status) return this.$message.error(n.msg);
+            this.subLoading = !1;
+            this.$confirm(this.$lang.is_delete + "".concat(this.$moment(this.formData.time_show).format("YYYY-MM-DD")) + this.$lang.prevenient + "".concat(this.pageData.type[this.formData.type], ",") + this.$lang.owned_by_all + "".concat(n.data.count) + this.$lang.strip_data, this.$lang.hint, {
+              confirmButtonText: this.$lang.confirm,
+              cancelButtonText: this.$lang.cancel,
+              type: "warning"
+            }).then(async () => {
+              const result = await Object(o["e"])(this.formData);
+              200 !== result.data.status ? this.$message.error(result.data.msg) : (this.formData.time = null, this.formData.time_show = null, this.$nextTick(() => {
+                this.$refs.elForm.clearValidate();
+              }), this.$message.success(result.data.msg), this.getData());
+            }).catch(function () {});
+          });
         },
         resetForm: function () {
           this.$refs.elForm.resetFields();

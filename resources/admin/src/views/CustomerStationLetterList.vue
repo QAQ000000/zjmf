@@ -64,7 +64,7 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    s = (a("4160"), a("a9e3"), a("ac1f"), a("841c"), a("159b"), a("96cf"), a("1da1")),
+    s = (a("4160"), a("a9e3"), a("ac1f"), a("841c"), a("159b")),
     o = a("f4bb"),
     l = {
       metaInfo: {
@@ -91,30 +91,16 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        getSystemlog: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return "loading" === e && (t.btnLoading = !0), t.tableLoading = !0, n = [], t.search.search_timeShow && t.search.search_timeShow.forEach(function (e) {
-                    n.push(Number(t.$moment(e).format("X")));
-                  }), t.search.search_time = n, a.next = 7, Object(o["a"])(t.search);
-                case 7:
-                  if (r = a.sent, s = r.data, 200 === s.status) {
-                    a.next = 12;
-                    break;
-                  }
-                  return t.$message.error(s.msg), a.abrupt("return");
-                case 12:
-                  t.totalCount = s.data.count, t.tableData = s.data.list, t.tableLoading = !1, t.btnLoading = !1;
-                case 16:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        getSystemlog: async function (e) {
+          "loading" === e && (this.btnLoading = !0), this.tableLoading = !0;
+          var n = [];
+          this.search.search_timeShow && this.search.search_timeShow.forEach(function (e) {
+            n.push(Number(this.$moment(e).format("X")));
+          }, this), this.search.search_time = n;
+          var r = await Object(o["a"])(this.search),
+            s = r.data;
+          if (200 !== s.status) return this.$message.error(s.msg);
+          this.totalCount = s.data.count, this.tableData = s.data.list, this.tableLoading = !1, this.btnLoading = !1;
         },
         handleSizeChange: function (e) {
           this.search.page = 1, this.getSystemlog();

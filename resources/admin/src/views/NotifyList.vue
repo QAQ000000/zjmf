@@ -55,7 +55,6 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    o = (a("96cf"), a("1da1")),
     s = a("26476"),
     i = {
       data: function () {
@@ -75,29 +74,15 @@ export default function (e, t, a) {
       },
       mounted: function () {},
       methods: {
-        getTableData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.prev = 0, t.next = 3, s["c"].getUserListReq(e.pageInfo);
-                case 3:
-                  a = t.sent, 200 === a.data.status ? (e.tableData = a.data.data.list, e.pageInfo.limit = parseInt(a.data.data.per_page_limit), e.pageInfo.total = a.data.data.total) : (e.tableData = [], e.pageInfo = {
-                    page: 1,
-                    limit: 20,
-                    total: 0
-                  }), t.next = 9;
-                  break;
-                case 7:
-                  t.prev = 7, t.t0 = t["catch"](0);
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t, null, [[0, 7]]);
-          }))();
+        getTableData: async function () {
+          try {
+            var a = await s["c"].getUserListReq(this.pageInfo);
+            200 === a.data.status ? (this.tableData = a.data.data.list, this.pageInfo.limit = parseInt(a.data.data.per_page_limit), this.pageInfo.total = a.data.data.total) : (this.tableData = [], this.pageInfo = {
+              page: 1,
+              limit: 20,
+              total: 0
+            });
+          } catch (e) {}
         }
       },
       computed: {},

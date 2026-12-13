@@ -84,7 +84,7 @@ export default function (t, e, a) {
   a.r(e);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    i = (a("d3b7"), a("ac1f"), a("25f0"), a("5319"), a("1276"), a("96cf"), a("1da1")),
+    i = (a("d3b7"), a("ac1f"), a("25f0"), a("5319"), a("1276")),
     A = a("b85c"),
     s = a("684a"),
     o = {
@@ -168,22 +168,10 @@ export default function (t, e, a) {
         this.autoTasksInit(), this.getList(), this.getListTwo(this.valueDate), window.addEventListener("resize", this.resize);
       },
       methods: {
-        autoTasksInit: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(s["b"])();
-                case 2:
-                  a = e.sent, n = a.data.data, n.cron_last_run_time_over && n.diff_run_time <= 300 && n.diff_run_time >= 0 ? t.status = "success" : t.status = "error";
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async autoTasksInit() {
+          const response = await Object(s["b"])();
+          const data = response.data.data;
+          data.cron_last_run_time_over && data.diff_run_time <= 300 && data.diff_run_time >= 0 ? this.status = "success" : this.status = "error";
         },
         pushTaskQueue: function (t) {
           var e = "";
@@ -306,66 +294,30 @@ export default function (t, e, a) {
           };
           this.myChart.setOption(a, !0);
         },
-        getList: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var a, n, r, i, o, c, l;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.loading = !0, a = [], n = [], t.$urlUpdate({
-                    time: t.time
-                  }, location.href, t.$route.query), e.next = 6, Object(s["d"])({
-                    time_type: t.time
-                  });
-                case 6:
-                  if (r = e.sent, t.loading = !1, 200 == r.data.status) {
-                    e.next = 10;
-                    break;
-                  }
-                  return e.abrupt("return", t.$message.error(r.data.msg));
-                case 10:
-                  i = Object(A["a"])(r.data.data);
-                  try {
-                    for (i.s(); !(o = i.n()).done;) c = o.value, l = c.datetime.toString().substr(0, 4) + "-" + c.datetime.toString().substr(4, 2) + "-" + c.datetime.toString().substr(6, 8), n.push(l), a.push(c.sum);
-                  } catch (u) {
-                    i.e(u);
-                  } finally {
-                    i.f();
-                  }
-                  t.chartFunc(a, n);
-                case 13:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getList() {
+          this.loading = !0;
+          const values = [], labels = [];
+          this.$urlUpdate({time: this.time}, location.href, this.$route.query);
+          const response = await Object(s["d"])({time_type: this.time});
+          this.loading = !1;
+          if (200 != response.data.status) return this.$message.error(response.data.msg);
+          for (const item of Object.values(response.data.data)) {
+            const date = item.datetime.toString();
+            labels.push(date.substr(0, 4) + "-" + date.substr(4, 2) + "-" + date.substr(6, 8));
+            values.push(item.sum);
+          }
+          this.chartFunc(values, labels);
         },
-        getListTwo: function (t) {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function a() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return e.resultLoadig = !0, e.resultList = [], a.next = 4, Object(s["c"])({
-                    datetime: e.$moment(new Date(t)).format("YYYY-MM-DD").replace(/-/g, "")
-                  });
-                case 4:
-                  if (n = a.sent, 200 == n.data.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return a.abrupt("return", e.$message.error(n.data.msg));
-                case 7:
-                  for (r in n.data.data) 1 == n.data.data[r].type ? n.data.data[r].img = e.autoPause : 2 == n.data.data[r].type ? n.data.data[r].img = e.Unnamed : 3 == n.data.data[r].type ? n.data.data[r].img = e.productSuspension : 4 == n.data.data[r].type ? n.data.data[r].img = e.autoDelete : 6 == n.data.data[r].type ? n.data.data[r].img = e.delete : 7 == n.data.data[r].type ? n.data.data[r].img = e.flow : 8 == n.data.data[r].type ? n.data.data[r].img = e.flowReset : 9 == n.data.data[r].type ? n.data.data[r].img = e.closethebill : 10 == n.data.data[r].type ? n.data.data[r].img = e.bill : 11 == n.data.data[r].type ? n.data.data[r].img = e.repaymentReminder : 12 == n.data.data[r].type ? n.data.data[r].img = e.billReminder : 13 == n.data.data[r].type && (n.data.data[r].img = e.generateBills), e.resultList.push(n.data.data[r]);
-                  e.resultLoadig = !1;
-                case 9:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getListTwo(t) {
+          this.resultLoadig = !0;
+          this.resultList = [];
+          const response = await Object(s["c"])({datetime: this.$moment(new Date(t)).format("YYYY-MM-DD").replace(/-/g, "")});
+          if (200 != response.data.status) return this.$message.error(response.data.msg);
+          for (const item of response.data.data) {
+            item.type == 1 ? item.img = this.autoPause : item.type == 2 ? item.img = this.Unnamed : item.type == 3 ? item.img = this.productSuspension : item.type == 4 ? item.img = this.autoDelete : item.type == 6 ? item.img = this.delete : item.type == 7 ? item.img = this.flow : item.type == 8 ? item.img = this.flowReset : item.type == 9 ? item.img = this.closethebill : item.type == 10 ? item.img = this.bill : item.type == 11 ? item.img = this.repaymentReminder : item.type == 12 ? item.img = this.billReminder : item.type == 13 && (item.img = this.generateBills);
+            this.resultList.push(item);
+          }
+          this.resultLoadig = !1;
         }
       }
     },

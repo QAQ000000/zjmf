@@ -445,6 +445,20 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             ['e2e3', 'AddCustomTemplateFields~f71cff67'],
             ['0f2a', 'CustomTemplateFields~f71cff67'],
             ['9094', 'CustomerCustom~f71cff67'],
+            // These log and notification views no longer use the async helpers.
+            ['f432', 'SystemAdminLog~31ecd969'],
+            ['6001', 'SystemLog~31ecd969'],
+            ['b8ce', 'CustomerLog~31ecd969'],
+            ['b4b7', 'LogCleanup~f71cff67'],
+            ['16be', 'InformLog~31ecd969'],
+            ['4ca5', 'StationLetterLog~31ecd969'],
+            ['099b', 'ResourceRool~31ecd969'],
+            ['8b1d', 'CustomerStationLetterList~31ecd969'],
+            // These task scheduling views no longer use the async helpers.
+            ['c95f', 'TaskQueue~31ecd969'],
+            ['0d1f', 'statisticstaskQueue~31ecd969'],
+            ['1185', 'TimingResults~31ecd969'],
+            ['5b02', 'automaticTaskLog~31ecd969'],
         ]) {
             const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
             factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
