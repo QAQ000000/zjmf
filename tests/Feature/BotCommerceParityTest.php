@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\InvoicePaidJob;
 use App\Services\Bots\BotCommerceNotifications;
 use App\Services\Bots\BotDelivery;
 use App\Services\Bots\BotReminders;
@@ -130,6 +131,24 @@ final class BotCommerceParityTest extends TestCase
     public static function mixedRefundOrder(): array
     {
         return [[true], [false]];
+    }
+
+    #[DataProvider('mixedRefundOrder')]
+    public function test_paid_worker_respects_refunds_committed_before_it_starts(bool $fullRefund): void
+    {
+        (require database_path('migrations/2026_12_02_000004_create_paid_invoice_effects_table.php'))->up();
+        DB::table('invoices')->where('id', 4)->update(['type' => 'product']);
+        DB::table('accounts')->insert(['id' => 50, 'uid' => 7, 'invoice_id' => 4, 'currency' => 1, 'amount_in' => '20.66']);
+        DB::table('invoice_items')->where('invoice_id', 4)->delete();
+        DB::table('invoice_items')->insert(['id' => 99, 'uid' => 7, 'invoice_id' => 4, 'type' => 'recharge', 'amount' => '5.00']);
+        DB::table('paid_invoice_dispatches')->insert(['id' => 10, 'invoice_id' => 4, 'paid_time' => 1700000000,
+            'status' => 'queued', 'dispatch_token' => 'fixture']);
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/refund', [
+            'id' => 50, 'amount' => $fullRefund ? '20.66' : '7.34', 'type' => 'only',
+        ])->assertJsonPath('status', 200);
+        (new InvoicePaidJob(['dispatch_id' => 10, 'dispatch_token' => 'fixture']))->handle();
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['id' => 10, 'status' => $fullRefund ? 'skipped' : 'completed']);
+        $this->assertDatabaseCount('credit', $fullRefund ? 0 : 1);
     }
 
     public function test_post_commit_audit_failure_does_not_report_a_booked_refund_as_failed(): void

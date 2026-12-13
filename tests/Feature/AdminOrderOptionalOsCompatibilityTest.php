@@ -1067,6 +1067,8 @@ namespace Tests\Feature {
             Schema::create('configuration', function (Blueprint $table) {
                 $table->string('setting');
                 $table->text('value');
+                $table->integer('create_time')->default(0);
+                $table->integer('update_time')->default(0);
             });
             Schema::create('clients', function (Blueprint $table) {
                 $table->integer('id')->primary();
