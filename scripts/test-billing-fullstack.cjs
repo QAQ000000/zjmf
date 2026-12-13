@@ -26,7 +26,7 @@ async function main() {
     fs.mkdirSync(path.join(scratch, 'cli-ini'));
     fs.writeFileSync(path.join(scratch, 'cli-ini/e2e.ini'), 'opcache.enable_cli=0\nopcache.jit=0\nopcache.jit_buffer_size=0\nmemory_limit=512M\n');
     env.PHP_INI_SCAN_DIR = (process.env.PHP_INI_SCAN_DIR || '') + ':' + path.join(scratch, 'cli-ini');
-    const stages = ['app-size', 'build', 'frontend', 'mysql-core', 'browser-guard', 'billing-browser'].map(name => ({name, required: true, status: 'Not Run'}));
+    const stages = ['source-regressions', 'app-size', 'build', 'frontend', 'mysql-core', 'browser-guard', 'billing-browser'].map(name => ({name, required: true, status: 'Not Run'}));
     if (phase2) stages.push(...['order-payment-browser', 'host-selector-browser'].map(name => ({name, required: true, status: 'Not Run'})));
     // The sweep walks the compiled admin router, including extensions; required from phase 2 because that
     // is the first phase whose fixture base seeds a realistic customer/product/order set.
@@ -49,6 +49,7 @@ async function main() {
         console.log(`${name}: ${row.status} (${row.seconds}s)`);
     }
     try {
+        await stage('source-regressions', process.execPath, ['scripts/check-source-regressions.cjs']);
         await stage('app-size', env.APP_PHP, ['-d', 'opcache.enable_cli=0', '-d', 'opcache.jit=0', 'scripts/check-app-file-size.php']);
         await stage('build', process.execPath, ['resources/admin/tools/build.cjs', '--output', candidate]);
         await stage('frontend', 'npm', ['--prefix', 'resources/admin', 'test'], text => {

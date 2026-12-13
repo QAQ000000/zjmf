@@ -203,8 +203,7 @@ final class InvoiceSummary
 			return $data["prefix"] . $value . $data["suffix"];
 		})->where("a.invoice_id", $id)->where("a.delete_time", 0)->select()->toArray();
 		$refund_accounts = $activeAccounts->filter(static fn ($row): bool => (bool) $row->refundable)->pluck("id")->all();
-        $refundTotals = $activeAccounts->isEmpty() ? [] : DB::table("accounts")->whereIn("refund", $activeAccounts->pluck("id"))
-            ->where("delete_time", 0)->groupBy("refund")->selectRaw("refund, SUM(amount_out) AS amount_out")->pluck("amount_out", "refund")->all();
+		$remaining = InvoiceRefundAmount::remainingByReceipt(array_column($accounts, "_amount_in", "id"));
 		$ledger = app(\App\Services\Billing\Core\CreditLedger::class);
         [$creditCondition, $creditBindings] = $ledger->displayCondition($id);
         $creditColumns = "id,create_time as pay_time,amount,amount as amount_in,description as gateway,relid";
@@ -236,12 +235,9 @@ final class InvoiceSummary
 		})->whereRaw($creditCondition, $creditBindings)->select()->toArray();
 		if ($accounts) {
 			$accounts = array_column($accounts, null, "id");
-			foreach ($accounts as $key => $val) {
+			foreach (array_keys($accounts) as $key) {
 				$accounts[$key]["type"] = "account";
-				$amount_out = (float) ($refundTotals[$val["id"]] ?? 0);
-				$amount_in = $val["_amount_in"];
-				$diff = bcsub($amount_in, $amount_out, 2);
-				$accounts[$key]["diff_amount"] = $diff;
+				$accounts[$key]["diff_amount"] = $remaining[$key];
 			}
 		}
 		foreach ($credit_log_uses as $k => $v) {

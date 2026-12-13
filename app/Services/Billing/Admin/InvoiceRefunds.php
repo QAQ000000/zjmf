@@ -107,14 +107,7 @@ final class InvoiceRefunds
 					}
 				}
 
-				$refunded = "0.00";
-				$refunds = \Illuminate\Support\Facades\DB::table("accounts")->where("invoice_id", $invoice_id)->where("refund", $id)
-					->where("delete_time", 0)->orderBy("id")->lockForUpdate()->pluck("amount_out");
-				foreach ($refunds as $refund) {
-					$refunded = bcadd($refunded, (string) $refund, 2);
-				}
-				$paid = (string) $account["amount_in"];
-				$available = bcsub($paid, $refunded, 2);
+				$available = InvoiceRefundAmount::remainingByReceipt([$id => $account["amount_in"]], lock: true)[$id];
 				$amount = bccomp($requestedAmount, "0", 2) === 0 ? $available : $requestedAmount;
 				if (bccomp($amount, "0", 2) <= 0 || bccomp($available, $amount, 2) < 0) {
 					return ["status" => 400, "msg" => lang("退款过多")];

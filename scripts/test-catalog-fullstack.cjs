@@ -13,7 +13,7 @@ async function main() {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'zjmf-catalog-acceptance-'));
     const candidate = path.join(scratch, 'admin');
     const env = {...process.env, APP_PHP: process.env.APP_PHP || '/www/server/php/84/bin/php'};
-    const names = ['app-size', 'build', 'frontend', 'mysql', 'browser-guard', 'catalog-browser'];
+    const names = ['source-regressions', 'app-size', 'build', 'frontend', 'mysql', 'browser-guard', 'catalog-browser'];
     const stages = names.map(name => ({name, status: 'Not Run', required: true}));
     const suites = ['CatalogPublicationSettingsTest', 'CatalogPublicationAdminTest', 'CatalogPublicationBatchEditTest', 'CatalogPublicationUpgradeTest',
         'AdminProductBatchEditTest',
@@ -37,6 +37,7 @@ async function main() {
         for (const key of ['fail', 'skipped', 'cancelled', 'todo']) assert.equal(row.counts[key], 0);
     };
     try {
+        await run('source-regressions', process.execPath, ['scripts/check-source-regressions.cjs']);
         await run('app-size', env.APP_PHP, ['-d', 'opcache.enable_cli=0', '-d', 'opcache.jit=0', 'scripts/check-app-file-size.php']);
         await run('build', process.execPath, ['resources/admin/tools/build.cjs', '--output', candidate]);
         await run('frontend', 'npm', ['--prefix', 'resources/admin', 'test'], nodeSummary);

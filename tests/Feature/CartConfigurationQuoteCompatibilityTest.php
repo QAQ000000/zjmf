@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Services\Cart\CheckoutCallbacks;
+use App\Services\Cart\CheckoutChannel;
+use App\Services\Cart\CheckoutProductItems;
 use App\Services\Cart\Home\HomeCartContext;
 use App\Services\Cart\Home\ProductConfiguration;
 use App\Http\Controllers\Home\CartController;
@@ -305,6 +308,43 @@ class CartConfigurationQuoteCompatibilityTest extends TestCase
         $this->assertSame('7.00', $quote['products']['setupfee_total']);
         $this->assertSame('14.75', $quote['products']['signal_price']);
         $this->assertSame('3.50', $quote['products']['signal_setupfee']);
+    }
+
+    public function test_quote_and_checkout_preserve_the_callers_decimal_scale(): void
+    {
+        Schema::table('products', function (Blueprint $table) {
+            $table->string('type')->default('');
+            $table->integer('p_uid')->default(0);
+        });
+        Schema::create('customfields', function (Blueprint $table) {
+            $table->integer('relid');
+            $table->string('type');
+            $table->integer('sortorder');
+        });
+        DB::table('clients')->insert(['id' => 7, 'groupid' => 5]);
+        DB::table('user_products')->insert(['gid' => 5, 'pid' => 11]);
+        DB::table('user_product_bates')->insert(['type' => 1, 'bates' => '80.00', 'products' => 5, 'user' => 5]);
+        $unused = static function (): never {
+            throw new \LogicException('Unexpected checkout callback');
+        };
+        $originalScale = bcscale(0);
+        try {
+            $quote = $this->quote(['qty' => 2]);
+            $this->assertSame('25.00', $quote['products']['total']);
+            $this->assertSame(0, bcscale());
+
+            $checkout = app(CheckoutProductItems::class)->prepare(
+                7, ['products' => [['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 2]]],
+                ['currency' => 1], 'balance', 0, false, CheckoutChannel::Home,
+                new CheckoutCallbacks($unused, $unused, $unused, $unused)
+            );
+            $this->assertSame('20.00', $checkout['total']);
+            $discount = array_column($checkout['product_items'][0]['invoices_items'], 'amount', 'type');
+            $this->assertSame('-2.50', $discount['discount']);
+            $this->assertSame(0, bcscale());
+        } finally {
+            bcscale($originalScale);
+        }
     }
 
     public static function suppliers(): iterable

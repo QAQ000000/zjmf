@@ -341,7 +341,7 @@ class ProductUpgradeCheckoutCompatibilityTest extends TestCase
             foreach (['subtotal', 'credit', 'total'] as $column) {
                 $table->decimal($column, 10, 2)->default(0);
             }
-            foreach (['type', 'status', 'payment', 'url'] as $column) {
+            foreach (['type', 'status', 'payment', 'payment_status', 'url'] as $column) {
                 $table->string($column)->default('');
             }
         });

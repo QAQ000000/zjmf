@@ -46,6 +46,7 @@ This repository is the Laravel 13 migration of **ZJMF (智简魔方) v3.5.8**, o
 - Run test suite: `php artisan test`
 - Check routes: `php artisan route:list --except-vendor`
 - Run scheduled cron logic: `php artisan zjmf:cron`
+- Check source regressions: `node scripts/check-source-regressions.cjs`. This checks that new BCMath calls pass an explicit scale, blocks writes to the default scale, and blocks additional `regeneratorRuntime` references in admin sources. After removing legacy uses, run with `--update-baseline` to remove their allowances.
 
 ## Retired interfaces
 

@@ -3,6 +3,7 @@
 namespace App\Services\Orders;
 
 use App\Services\Cart\CheckoutCartInput;
+use App\Services\Products\StockAvailability;
 
 final class AdminOrderCreation
 {
@@ -94,7 +95,7 @@ final class AdminOrderCreation
 				$result["msg"] = "产品" . $product["name"] . "已下架";
 				return jsonrule($result);
 			}
-			if ($reserveStock && !empty($product["stock_control"]) && $product["qty"] < $qty) {
+			if ($reserveStock && $qty > (StockAvailability::quantity($product) ?? PHP_INT_MAX)) {
 				$result["status"] = 400;
 				$result["msg"] = "产品" . $product["name"] . "库存不足";
 				return jsonrule($result);

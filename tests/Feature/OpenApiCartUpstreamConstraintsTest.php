@@ -130,6 +130,28 @@ final class OpenApiCartUpstreamConstraintsTest extends TestCase
         $this->assertDatabaseHas('pricing', ['relid' => 11, 'monthly' => '10.37', 'msetupfee' => '2.15']);
     }
 
+    public static function resourceStock(): iterable
+    {
+        yield 'insufficient' => [['stock_control' => 1, 'qty' => 1], 400];
+        yield 'exact quantity' => [['stock_control' => 1, 'qty' => 2], 200];
+        yield 'unlimited' => [['stock_control' => 0], 200];
+    }
+
+    #[DataProvider('resourceStock')]
+    public function test_both_add_routes_check_requested_quantity_against_resource_stock(array $stock, int $status): void
+    {
+        DB::table('products')->where('id', 11)->update(['api_type' => 'resource', 'allow_qty' => 1]);
+        $this->mockSupplier('cart/stock_control', ['status' => 200, 'data' => ['product' => $stock + ['hidden' => 0]]], 30, 2);
+
+        foreach (['products' => 'product_id', 'goods' => 'pid'] as $route => $key) {
+            $this->postJson('/openapi/cart/'.$route, [$key => 11, 'billingcycle' => 'monthly', 'qty' => 2], $this->authorization())
+                ->assertOk()->assertJsonPath('status', $status);
+        }
+
+        $cart = DB::table('cart_session')->where('uid', 7)->value('cart_data');
+        $this->assertSame($status === 200 ? [2, 2] : [], array_column(json_decode($cart ?? '{}', true)['products'] ?? [], 'qty'));
+    }
+
     public function test_sparse_legacy_cart_edit_page_uses_display_defaults(): void
     {
         DB::table('products')->where('id', 11)->update(['api_type' => '']);

@@ -308,6 +308,33 @@ class AdminManualInvoiceWorkflowTest extends TestCase
         $this->assertEquals(90, DB::table('accounts')->where('invoice_id', 71)->sum('amount_in'));
     }
 
+    public function test_receipt_refund_uses_the_same_remaining_amount_as_the_invoice_summary(): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['status' => 'Paid']);
+        DB::table('accounts')->insert(['id' => 101, 'uid' => 7, 'invoice_id' => 71, 'gateway' => 'fixture', 'amount_in' => '10.00']);
+        DB::table('accounts')->insert([
+            ['uid' => 7, 'invoice_id' => 71, 'refund' => 101, 'amount_out' => '2.31', 'delete_time' => 0],
+            ['uid' => 7, 'invoice_id' => 81, 'refund' => 101, 'amount_out' => '1.22', 'delete_time' => 0],
+            ['uid' => 7, 'invoice_id' => 71, 'refund' => 101, 'amount_out' => '9.00', 'delete_time' => 1],
+        ]);
+
+        $summary = $this->asAdmin(1)->getJson('/admin/invoice/summary/71')->assertOk()->assertJsonPath('status', 200);
+        $receipt = collect($summary->json('accounts'))->firstWhere('id', 101);
+        $this->assertSame('6.47', $receipt['diff_amount']);
+        $this->assertSame(1, $receipt['is_refund']);
+
+        $request = ['id' => 101, 'type' => 'only'];
+        $this->postJson('/admin/invoice/refund', $request + ['amount' => '6.48'])->assertJsonPath('status', 400);
+        $this->assertDatabaseCount('accounts', 4);
+        $this->postJson('/admin/invoice/refund', $request)->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('accounts', ['refund' => 101, 'invoice_id' => 71, 'amount_out' => '6.47']);
+
+        $summary = $this->getJson('/admin/invoice/summary/71')->assertOk()->assertJsonPath('status', 200);
+        $receipt = collect($summary->json('accounts'))->firstWhere('id', 101);
+        $this->assertSame('0.00', $receipt['diff_amount']);
+        $this->assertSame(0, $receipt['is_refund']);
+    }
+
     private function asAdmin(int $id): self
     {
         return $this->withSession(['ADMIN_ID' => $id, 'AUTH_ROLE_IDS_'.$id => [1]]);

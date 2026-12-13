@@ -66,7 +66,7 @@ final class ItemWriter
                 \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->update(["hidden" => 1]);
                 return json(["status" => 400, "msg" => "Product does not exist"]);
             }
-            if ($upstream_product["stock_control"] === 1 && $upstream_product["qty"] <= 0) {
+            if ($upstream_product["stock_control"] === 1 && $upstream_product["qty"] < $qty) {
                 return json(["status" => 400, "msg" => "Inventory shortage"]);
             }
         }
@@ -154,7 +154,7 @@ final class ItemWriter
                 \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->update(["hidden" => 1]);
                 return json(["status" => 400, "msg" => "商品不存在"]);
             }
-            if ($upstream_product["stock_control"] === 1 && $upstream_product["qty"] <= 0) {
+            if ($upstream_product["stock_control"] === 1 && $upstream_product["qty"] < $qty) {
                 return json(["status" => 400, "msg" => lang("CART_SETTLE_PRO_STOCK_CONTROL", [$product["name"]])]);
             }
         }

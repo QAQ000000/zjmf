@@ -161,6 +161,25 @@ class UpgradeQuoteCompatibilityTest extends TestCase
         $this->assertEquals(10, $quote['data']['alloption'][0]['upgrade_item']['recurring_change']);
     }
 
+    public function test_quantity_upgrade_prorates_fractional_prices_and_preserves_the_callers_decimal_scale(): void
+    {
+        DB::table('product_config_options')->where('id', 11)->update(['option_type' => 4, 'qty_maximum' => 8]);
+        DB::table('product_config_options_sub')->where('id', 101)->update(['qty_minimum' => 1, 'qty_maximum' => 8]);
+        DB::table('pricing')->where('type', 'configoptions')->where('relid', 101)->update(['day' => '2.38']);
+
+        $originalScale = bcscale(0);
+        try {
+            $quote = (new Upgrade())->upgradeConfigCommon(41, [11 => 3], 1);
+
+            $this->assertSame(200, $quote['status']);
+            $this->assertSame('4.76000000000000000000', $quote['data']['alloption'][0]['upgrade_item']['recurring_change']);
+            $this->assertEqualsWithDelta(2.38, (float) $quote['data']['total'], 0.01);
+            $this->assertSame(0, bcscale());
+        } finally {
+            bcscale($originalScale);
+        }
+    }
+
     #[DataProvider('upgradeLabels')]
     public function test_configuration_quote_preserves_legacy_label_fallbacks(string $name, string $label): void
     {

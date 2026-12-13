@@ -87,7 +87,6 @@ final class ConfigurationUpgrade
 		$diff_configoptions_yes = array_keys($base_configoptions);
 		$configoptions = $this->context->filterDelConfigOptions($base_configoptions, $configoptions, $hid);
 		$calculator = app(UpgradeQuoteCalculator::class);
-		bcscale(20);
 		$alloption = [];
 		$diff_pricing = 0;
 		$product_pricing = "0.00";
@@ -156,9 +155,9 @@ final class ConfigurationUpgrade
 								$new_sub_pricing_total = $sum[0];
 							} else {
 								if ($qty <= $v) {
-									$new_sub_pricing_total = bcmul($new_sub_pricing, $v - $qty) + $old_sub_pricing;
+									$new_sub_pricing_total = bcmul($new_sub_pricing, $v - $qty, 20) + $old_sub_pricing;
 								} else {
-									$new_sub_pricing_total = bcmul($old_pricing_base, $v - $qty) + $old_sub_pricing;
+									$new_sub_pricing_total = bcmul($old_pricing_base, $v - $qty, 20) + $old_sub_pricing;
 								}
 							}
 							if ($is_zjmf_api) {
@@ -288,7 +287,7 @@ final class ConfigurationUpgrade
 					if ($billingcycle == "onetime" || $billingcycle == "free") {
 						$diff_sub_surplustime = $diff_sub;
 					} else {
-						$diff_sub_surplustime = bcmul($diff_sub, $proration);
+						$diff_sub_surplustime = bcmul($diff_sub, $proration, 20);
 					}
 					$tmp = $options1;
 					$option_name = $tmp["option_name"];

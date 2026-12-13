@@ -67,7 +67,6 @@ final class ProductQuote
 			};
 			return jsons(["status" => 400, "msg" => lang($message)]);
 		}
-		bcscale(2);
 		$product = $calculator->productFields($quote, $quantity);
 		$payType = json_decode((string) $quote["product"]["pay_type"], true) ?? [];
 		$product["duration"] = 0;

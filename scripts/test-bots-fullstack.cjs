@@ -33,6 +33,7 @@ async function main() {
         }
     };
     try {
+        await stage('source-regressions', process.execPath, ['scripts/check-source-regressions.cjs']);
         await stage('frontend', 'npm', ['test'], path.join(repo, 'resources/admin'), () => {
             const log = fs.readFileSync(path.join(output, 'frontend.log'), 'utf8');
             const count = field => Number(log.match(new RegExp('(?:ℹ|#)\\s+' + field + '\\s+(\\d+)'))?.[1] ?? -1);

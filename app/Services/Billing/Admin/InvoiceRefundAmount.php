@@ -2,8 +2,29 @@
 
 namespace App\Services\Billing\Admin;
 
+use Illuminate\Support\Facades\DB;
+
 final class InvoiceRefundAmount
 {
+    public static function remainingByReceipt(array $amounts, bool $lock = false): array
+    {
+        if ($amounts === []) {
+            return [];
+        }
+
+        $remaining = array_map(static fn ($amount): string => bcadd((string) $amount, '0', 2), $amounts);
+        // The receipt ID links active refunds, including legacy entries on other invoices.
+        $refunds = DB::table('accounts')->whereIn('refund', array_keys($amounts))->where('delete_time', 0);
+        if ($lock) {
+            $refunds->orderBy('id')->lockForUpdate();
+        }
+        foreach ($refunds->get(['refund', 'amount_out']) as $refund) {
+            $remaining[$refund->refund] = bcsub($remaining[$refund->refund], (string) $refund->amount_out, 2);
+        }
+
+        return $remaining;
+    }
+
     public static function parse(mixed $amount, bool $allowFullRefund = false): ?string
     {
         if ($allowFullRefund && ($amount === null || $amount === '')) {

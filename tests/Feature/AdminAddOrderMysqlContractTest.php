@@ -62,6 +62,7 @@ final class AdminAddOrderMysqlContractTest extends TestCase
             Queue::fake();
             $this->seedOrderCatalogue();
             $this->bindOrderController();
+            $this->exerciseCachedSupplierStock();
             $this->exerciseAddOrder();
             $this->exerciseDiscountedInvoice();
             $this->exercisePromotionPrices();
@@ -129,6 +130,27 @@ final class AdminAddOrderMysqlContractTest extends TestCase
     {
         return ['type' => $type, 'relid' => $id, 'currency' => $currency]
             + array_replace($unavailable, ['foursetupfee' => 0], $price);
+    }
+
+    private function exerciseCachedSupplierStock(): void
+    {
+        $product = DB::table('products')->where('id', 11);
+        $stock = ['api_type' => 'zjmf_api', 'upstream_stock_control' => 1, 'upstream_qty' => 1, 'stock_control' => 1, 'qty' => 5];
+        $original = (array) $product->first(array_keys($stock));
+        $product->update($stock);
+
+        $line = ['pid' => 11, 'billingcycle' => 'fourly', 'qty' => 1];
+        $order = ['uid' => 7, 'payment' => 'FixturePay', 'status' => 'Pending', 'admingenerateinvoice' => 1];
+        foreach ([[array_replace($line, ['qty' => 2])], [$line, $line]] as $lines) {
+            $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/order/create', $order + ['ops' => $lines])
+                ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '产品Fixture four year product库存不足');
+        }
+
+        foreach (['orders', 'invoices', 'host'] as $table) {
+            $this->assertDatabaseEmpty($table);
+        }
+        $this->assertDatabaseHas('products', ['id' => 11] + $stock);
+        $product->update($original);
     }
 
     private function exerciseAddOrder(): void

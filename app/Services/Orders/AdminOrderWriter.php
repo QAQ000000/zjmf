@@ -5,6 +5,7 @@ namespace App\Services\Orders;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\Menu;
+use App\Services\Products\StockAvailability;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -45,6 +46,13 @@ final class AdminOrderWriter
             $hosts = [];
             $createAfterOrder = [];
             $createAfterPayment = [];
+            $unprocessedStock = [];
+            if ($reserveStock) {
+                foreach ($items as $item) {
+                    $productId = $item['productid'];
+                    $unprocessedStock[$productId] = ($unprocessedStock[$productId] ?? 0) + $item['qty'];
+                }
+            }
             foreach ($items as $item) {
                 $invoiceItems = $includeInvoiceItems ? ($item['invoices_items'] ?? []) : [];
                 $configOptions = $item['product_config'];
@@ -63,6 +71,12 @@ final class AdminOrderWriter
                     throw new RuntimeException('产品不存在');
                 }
                 $product = (array) $productRow;
+                if ($reserveStock) {
+                    if ($unprocessedStock[$productId] > (StockAvailability::quantity($product) ?? PHP_INT_MAX)) {
+                        throw new RuntimeException('产品'.$product['name'].'库存不足');
+                    }
+                    $unprocessedStock[$productId] -= $quantity;
+                }
                 $item = array_replace($item, HostUpstreamBinding::snapshot($product));
                 $item['serverid'] = HostUpstreamBinding::localServerId($product);
                 if ($reserveStock && !empty($product['stock_control'])) {

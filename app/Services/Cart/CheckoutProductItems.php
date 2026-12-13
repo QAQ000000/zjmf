@@ -27,7 +27,6 @@ final class CheckoutProductItems
         $products = [];
         $requestedStock = [];
         $price_type = config("price_type");
-        bcscale(2);
         foreach ($cart_data["products"] as $k => $v) {
             $qty = $v["qty"];
             if ($v["billingcycle"] == "free") {
