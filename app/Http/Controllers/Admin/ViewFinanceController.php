@@ -151,32 +151,20 @@ class ViewFinanceController extends ViewAdminBaseController
 	{
 		$result["titleList"] = ["ID", "姓名(公司名)", "金额", "类型", "操作人", "状态", "拒绝原因", "时间", "操作"];
 		$result["seachList"] = [["type" => "text", "label" => "用户名", "name" => "user_nickname", "content" => ""], ["type" => "select", "label" => "提现方式", "name" => "status", "content" => "", "list" => [["label" => "", "value" => ""], ["label" => "待审核", "value" => "1"], ["label" => "通过", "value" => "2"], ["label" => "拒绝", "value" => "3"]]]];
-		$page = 1;
-		$limit = 10;
-		$order = "id";
-		$sort = "desc";
-		if ($_GET) {
-			$result["seachList"] ??= [];
-			foreach ($result["seachList"] as &$sl) {
-				foreach ($_GET as $kk => $gg) {
-					if ($sl["name"] == $kk) {
-						$sl["content"] = $gg;
-					}
-				}
-			}
-			$page = ($_GET["page"] ?? "") ?: $page;
-			$limit = ($_GET["limit"] ?? "") ?: $limit;
-			$order = ($_GET["order"] ?? "") ?: $order;
-			$sort = ($_GET["sort"] ?? "") ?: $sort;
-			$request->user_nickname = ($_GET["user_nickname"] ?? "");
-			$request->status = ($_GET["status"] ?? "");
+		$query = $request->get();
+		$page = ($query["page"] ?? "") ?: 1;
+		$limit = ($query["limit"] ?? "") ?: 10;
+		$order = ($query["order"] ?? "") ?: "id";
+		$sort = ($query["sort"] ?? "") ?: "desc";
+		foreach ($result["seachList"] as &$field) {
+			$field["content"] = $query[$field["name"]] ?? "";
 		}
-		$request->page = $page;
-		$request->limit = $limit;
-		$request->order = $order;
-		$request->sort = $sort;
+		$filters = $request->withInput([
+			"page" => $page, "limit" => $limit, "order" => $order, "sort" => $sort,
+			"user_nickname" => $query["user_nickname"] ?? "", "status" => $query["status"] ?? "",
+		]);
 		$affiliate = controller("affiliate");
-		$res = $this->unwrap($affiliate->affiwithdrawrecord($request));
+		$res = $this->unwrap($affiliate->affiwithdrawrecord($filters));
 		$result["page"] = $page;
 		$result["total"] = $res["total"] ?? 0;
 		$result["pageSize"] = [];
@@ -199,32 +187,16 @@ class ViewFinanceController extends ViewAdminBaseController
 	{
 		$result["navTabs"] = [["label" => "全部", "name" => ""], ["label" => "待审核", "name" => "Pending"], ["label" => "已驳回", "name" => "Reject"], ["label" => "已发出", "name" => "Send"], ["label" => "待支付", "name" => "Unpaid"]];
 		$result["titleList"] = ["发票ID", "用户名", "发票抬头", "开具类型", "发票金额", "邮寄地址", "申请时间", "审核时间", "状态", "操作"];
-		$page = 1;
-		$limit = 10;
-		$order = "id";
-		$sort = "desc";
-		$result["type"] = ($_GET["type"] ?? "");
-		if ($_GET) {
-			$result["seachList"] ??= [];
-			foreach ($result["seachList"] as &$sl) {
-				foreach ($_GET as $kk => $gg) {
-					if ($sl["name"] == $kk) {
-						$sl["content"] = $gg;
-					}
-				}
-			}
-			$page = ($_GET["page"] ?? "") ?: $page;
-			$limit = ($_GET["limit"] ?? "") ?: $limit;
-			$order = ($_GET["order"] ?? "") ?: $order;
-			$sort = ($_GET["sort"] ?? "") ?: $sort;
-		}
-		$request->page = $page;
-		$request->limit = $limit;
-		$request->order = $order;
-		$request->sort = $sort;
-		$request->status = ($_GET["type"] ?? "") ?: 0;
+		$query = $request->get();
+		$page = ($query["page"] ?? "") ?: 1;
+		$result["type"] = $query["type"] ?? "";
+		$filters = $request->withInput([
+			"page" => $page, "limit" => ($query["limit"] ?? "") ?: 10,
+			"order" => ($query["order"] ?? "") ?: "id", "sort" => ($query["sort"] ?? "") ?: "desc",
+			"status" => $result["type"] ?: 0,
+		]);
 		$voucher = controller("voucher");
-		$res = $this->unwrap($voucher->getVoucherList());
+		$res = $this->unwrap($voucher->listForRequest($filters));
 		$result["page"] = $page;
 		$result["total"] = $res["data"]["total"] ?? 0;
 		$result["pageSize"] = [];
@@ -248,9 +220,8 @@ class ViewFinanceController extends ViewAdminBaseController
 	{
 		$result["titleList"] = ["ID", "插件名称", "标识", "描述", "作者", "版本", "状态", "操作"];
 		$result["tip"] = "选择支付网关点击安装，填写接口相关配置信息后，用户在前台可选择支付方式进行结算付款。<a href='#'>查看帮助文档</a>";
-		$request->moduleName = "gateways";
 		$plugin = controller("Plugin");
-		$res = $this->unwrap($plugin->plIndex($request));
+		$res = $this->unwrap($plugin->plIndex($request->withInput(["moduleName" => "gateways"])));
 		$result["data"] = $res["data"] ?? [];
 		return $this->display($result);
 	}
@@ -264,10 +235,10 @@ class ViewFinanceController extends ViewAdminBaseController
 		$result["tip"] = "添加优惠码可对不同商品进行对应折扣，并可设置优惠码到期时间及使用次数，便于管理。<a href='#'>帮助文档</a>";
 		$result["btnText"] = "添加优惠码";
 		$result["modalTitle"] = $result["btnText"];
-		$result["page"] = ($_GET["page"] ?? "") ?: 1;
-		$request->type = $result["type"] = ($_GET["type"] ?? "") ?: "active";
+		$result["page"] = $request->get("page") ?: 1;
+		$result["type"] = $request->get("type") ?: "active";
 		$promoCode = controller("promoCode");
-		$res = $this->unwrap($promoCode->getList());
+		$res = $this->unwrap($promoCode->getList($request->withInput(["type" => $result["type"]])));
 		$result["total"] = count($res["data"] ?? []);
 		$result["data"] = [];
 		$result["pageSize"] = [];
@@ -332,29 +303,14 @@ class ViewFinanceController extends ViewAdminBaseController
 	{
 		$result["navTabs"] = [["label" => "费率设置", "name" => "fl"], ["label" => "快递管理", "name" => "kd"]];
 		$result["modalList"] = [["type" => "checkbox", "label" => "发票管理", "name" => "voucher_manager", "content" => "", "tip" => "开启后启用发票管理功能"], ["type" => "text", "label" => "发票费率(%) ", "name" => "rate", "content" => "", "required" => true]];
-		$result["seleTab"] = ($_GET["seleTab"] ?? "") ?: "fl";
+		$result["seleTab"] = $request->get("seleTab") ?: "fl";
 		if ($result["seleTab"] == "kd") {
 			$result["modalList"] = [];
 			$result["tip"] = "可在此处添加多个快递，用户开具发票时选择邮寄的快递信息";
 			$result["titleList"] = ["ID", "快递名称", "快递价格", "操作"];
 			$result["btnText"] = "添加快递";
 			$result["modalTitle"] = $result["btnText"];
-			$page = 1;
-			$limit = 10;
-			$order = "id";
-			$sort = "desc";
-			if ($_GET) {
-				$page = ($_GET["page"] ?? "") ?: $page;
-				$limit = ($_GET["limit"] ?? "") ?: $limit;
-				$order = ($_GET["order"] ?? "") ?: $order;
-				$sort = ($_GET["sort"] ?? "") ?: $sort;
-				$request->user_nickname = ($_GET["user_nickname"] ?? "");
-				$request->status = ($_GET["status"] ?? "");
-			}
-			$request->page = $page;
-			$request->limit = $limit;
-			$request->order = $order;
-			$request->sort = $sort;
+			$page = $request->get("page") ?: 1;
 			$voucher = controller("voucher");
 			$res = $this->unwrap($voucher->getExpressList());
 			$result["page"] = $page;

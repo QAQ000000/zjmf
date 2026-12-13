@@ -58,7 +58,7 @@ final class AdminInvoiceSearchControllerBeforeAggregate extends \App\Http\Contro
 			$data = $this->searchProducts_left($value, [$key], $type, $page, $limit);
 			return jsonrule(["data" => $data["data"], "status" => 200]);
 		} elseif ($table == "Invoice") {
-			$data = (new AdminInvoiceSearchBeforeAggregate(new \App\Services\Admin\Search\SearchContext($this->getUserCtol)))->searchInvoice_left($value, [$key], $type, $page, $limit);
+			$data = (new AdminInvoiceSearchBeforeAggregate(new \App\Services\Admin\Search\SearchContext($this->searchScope)))->searchInvoice_left($value, [$key], $type, $page, $limit);
 			return jsonrule(["data" => $data["data"], "status" => 200, "price" => $data["price"], "totalprice" => $data["totalprice"], "count" => $data["count"]]);
 		} elseif ($table == "Orders") {
 			if ($flag == 0) {

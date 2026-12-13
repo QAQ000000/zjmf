@@ -19,25 +19,25 @@ final class GlobalSearchControllerBeforeBatch extends \App\Http\Controllers\Admi
 	private function getClients($value, $type = "client")
 	{
 		$datac = [];
-		$datac = array_merge_recursive($datac, (new GlobalSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->getUserCtol)))->searchClients($value, "", 0, $type));
+		$datac = array_merge_recursive($datac, (new GlobalSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->searchScope)))->searchClients($value, "", 0, $type));
 		return second_array_unique_bykey($datac, "id");
 	}
 	private function getProducts($value)
 	{
 		$datac = [];
-		$datac = array_merge_recursive($datac, (new GlobalSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->getUserCtol)))->searchProducts($value, ""));
+		$datac = array_merge_recursive($datac, (new GlobalSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->searchScope)))->searchProducts($value, ""));
 		return second_array_unique_bykey($datac, "url");
 	}
 	private function getInvoice($value)
 	{
 		$datac = [];
-		$datac = array_merge_recursive($datac, (new GlobalSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->getUserCtol)))->searchInvoice($value, ""));
+		$datac = array_merge_recursive($datac, (new GlobalSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->searchScope)))->searchInvoice($value, ""));
 		return second_array_unique_bykey($datac, "url");
 	}
 	private function getTickets($value)
 	{
 		$datac = [];
-		$datac = array_merge_recursive($datac, (new GlobalSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->getUserCtol)))->searchTickets($value, ""));
+		$datac = array_merge_recursive($datac, (new GlobalSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->searchScope)))->searchTickets($value, ""));
 		return second_array_unique_bykey($datac, "url");
 	}
 }

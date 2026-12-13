@@ -42,7 +42,7 @@ class RemainingDynamicSqlRegressionTest extends TestCase
         string $method, string $field, int $occurrence
     ): void {
         $controller = (new \ReflectionClass(IndexController::class))->newInstanceWithoutConstructor();
-        $controller->getUserCtol = (object) ['user' => ['id' => 1]];
+        $controller->searchScope = (object) ['user' => ['id' => 1]];
         $value = "O'Reilly'); SELECT 1; --";
         $seen = 0;
         $query = $this->captureQuery(
@@ -61,7 +61,7 @@ class RemainingDynamicSqlRegressionTest extends TestCase
     public function test_advanced_order_total_binds_the_same_search_value_as_the_page(): void
     {
         $controller = (new \ReflectionClass(IndexController::class))->newInstanceWithoutConstructor();
-        $controller->getUserCtol = (object) ['user' => ['id' => 1]];
+        $controller->searchScope = (object) ['user' => ['id' => 1]];
         DB::statement('CREATE TABLE orders (id INTEGER, uid INTEGER, invoiceid INTEGER, amount NUMERIC, delete_time INTEGER, create_time INTEGER)');
         DB::statement('CREATE TABLE clients (id INTEGER, username TEXT, currency INTEGER, sale_id INTEGER)');
         foreach (['currencies', 'user', 'invoices'] as $table) {
@@ -94,7 +94,7 @@ class RemainingDynamicSqlRegressionTest extends TestCase
     public function test_product_multiselect_search_keeps_its_in_filter_and_binds_a_scalar_ranking_value(): void
     {
         $controller = (new \ReflectionClass(IndexController::class))->newInstanceWithoutConstructor();
-        $controller->getUserCtol = (object) ['user' => ['id' => 1]];
+        $controller->searchScope = (object) ['user' => ['id' => 1]];
         $query = $this->captureQuery(
             fn () => (new \ReflectionMethod($controller, 'searchProducts_left'))
                 ->invoke($controller, ['monthly', 'annually'], ['h.billingcycle'], 2, 1, 10),

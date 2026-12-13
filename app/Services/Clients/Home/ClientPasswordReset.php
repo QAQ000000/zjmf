@@ -1,12 +1,14 @@
 <?php
 
-namespace App\Http\Controllers\Home;
+namespace App\Services\Clients\Home;
 
 use App\Services\Captcha\CaptchaManager;
 use App\Services\Security\PasswordResetChallenges;
 
-trait PasswordResetActions
+final class ClientPasswordReset
 {
+	public function __construct(private readonly \think\Request $request) {}
+
 	/**
 	 * @title 短信密码重置发送验证码
 	 * @description 接口说明:阿里大鱼发送短信验证码或PHPMailer发送邮件验证码--密码重置(username)
@@ -47,7 +49,7 @@ trait PasswordResetActions
 			if (is_array($rangeTypeCheck) && $rangeTypeCheck["status"] == 400) {
 				return jsonrule($rangeTypeCheck);
 			}
-			if (!$this->checkRegister($mobile, $phone_code)) {
+			if (!ClientRegistration::phoneExists($mobile, $phone_code)) {
 				return json(["status" => 400, "msg" => lang("账号未注册，请先注册")]);
 			}
 			if ($phone_code == "+86" || $phone_code == "86" || empty($phone_code)) {
@@ -139,7 +141,7 @@ trait PasswordResetActions
 				return json(["status" => 200, "msg" => "发送中，请稍等"]);
 			}
 			\think\facade\Cache::set($key, 1, 5);
-			if (!$this->checkEmailRegister($email)) {
+			if (!ClientRegistration::emailExists($email)) {
 				return json(["status" => 400, "msg" => lang("账号未注册，请先注册")]);
 			}
 			if (\think\facade\Validate::isEmail(trim($data["email"]))) {
@@ -189,7 +191,7 @@ trait PasswordResetActions
 			}
 			$phone_code = ltrim(trim((string) ($data["phone_code"] ?? "86")), "+") ?: "86";
 			$mobile = trim((string) $data["phone"]);
-			if (!$this->checkRegister($mobile, $phone_code)) {
+			if (!ClientRegistration::phoneExists($mobile, $phone_code)) {
 				return json(["status" => 400, "msg" => lang("账号未注册，请先注册")]);
 			}
 			if ($phone_code == "+86" || $phone_code == "86" || empty($phone_code)) {
@@ -239,7 +241,7 @@ trait PasswordResetActions
 			$clientsModel = new \app\home\model\ClientsModel();
 			$user["password"] = trim($data["password"]);
 			$user["email"] = $email = trim($data["email"]);
-			if (!$this->checkEmailRegister($email)) {
+			if (!ClientRegistration::emailExists($email)) {
 				return json(["status" => 400, "msg" => lang("账号未注册，请先注册")]);
 			}
 			if (\think\facade\Validate::isEmail($email)) {

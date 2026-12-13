@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Home\CartController;
+use App\Services\Cart\Home\HomeCartContext;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use App\Services\Cart\Home\CartContents;
+use App\Services\Cart\Home\CartConfigurationDetails;
 use App\Http\Controllers\Home\RegisterController;
 use App\Http\Controllers\Home\ViewCartController;
 use App\Http\Controllers\Home\ViewClientsController;
@@ -214,10 +217,12 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         $this->app->instance(ViewCartController::class, new class extends ViewCartController {
             public function __construct() {}
             public function view($template, $data = [], $config = []) { return ['error' => $data['ErrorMsg']]; }
-            public function cartGroupTpl($order_frm_tpl = '', $tpl_type = '') {}
+            public function cartGroupTpl(\think\Request $request, $order_frm_tpl = '', $tpl_type = '') {}
         });
-        $this->app->bind(CartController::class, fn () => new class extends CartController {
-            public function getShopDataPage(ThinkRequest $request) { return ['status' => 200, 'data' => []]; }
+        $this->app->bind(CartContents::class, fn () => new class {
+            public function getShopDataPage(\think\Request $request) { return ['status' => 200, 'data' => []]; }
+        });
+        $this->app->bind(CartConfigurationDetails::class, fn () => new class {
             public function setConfToShopData($data, $req) { return $data; }
         });
 
@@ -438,26 +443,16 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         $request = Request::create('/cart?action=configureproduct&pid=11', 'POST', ['pid' => 11, 'billingcycle' => 'monthly', 'currencyid' => 1, 'qty' => 1]);
         $request->attributes->set('uid', 7);
         $this->app->instance('request', $request);
-        // Keep the production addToShop write; intercept only its successful return
-        // before the legacy view controller exits PHP to redirect the browser.
-        $cart = new class extends CartController {
-            public function addToShop(ThinkRequest $request)
-            {
-                $result = parent::addToShop($request);
-                if ($result['status'] === 200) {
-                    throw new WebCartAddedForTest();
-                }
-                throw new \RuntimeException(json_encode($result));
-            }
-        };
         $page = new class extends ViewCartController {
-            public function __construct() {}
+            public function __construct() { $this->ViewModel = (object) ["domain" => "http://localhost"]; }
             public function submit($request, $cart) { return $this->confProductFun($request, $cart, $request->param()); }
         };
         try {
-            $page->submit(new ThinkRequest($request), $cart);
+            $input = new ThinkRequest($request);
+            $page->submit($input, HomeCartContext::forRequest($input));
             $this->fail('The successful add must reach the redirect boundary.');
-        } catch (WebCartAddedForTest) {
+        } catch (HttpResponseException $exception) {
+            $this->assertSame("http://localhost/cart?action=viewcart", $exception->getResponse()->headers->get("Location"));
             $stored = json_decode(DB::table('cart_session')->where('uid', 7)->value('cart_data'), true, flags: JSON_THROW_ON_ERROR);
             $this->assertSame(11, $stored['products'][0]['pid']);
             $this->assertSame([], $stored['products'][0]['configoptions']);
@@ -470,5 +465,3 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         return ['Authorization' => 'JWT '.createJwt(['id' => 7, 'username' => 'Acceptance client'])];
     }
 }
-
-final class WebCartAddedForTest extends \RuntimeException {}

@@ -72,7 +72,7 @@ final class AdminSearchScopeWorkflowTest extends TestCase
     {
         $controller = (new \ReflectionClass(IndexController::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(\think\Controller::class, 'request'))->setValue($controller, new \think\Request());
-        $controller->getUserCtol = (object) ['user' => $user, 'str' => $allowed];
+        $controller->searchScope = (object) ['user' => $user, 'str' => $allowed];
         $controller->data = ['Client' => [['ab_name' => 'username', 'name' => 'cli.username', 'type' => 1]]];
         $this->app->instance(IndexController::class, $controller);
     }

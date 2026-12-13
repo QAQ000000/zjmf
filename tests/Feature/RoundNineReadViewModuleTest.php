@@ -192,11 +192,15 @@ final class RoundNineReadViewModuleTest extends TestCase
         });
         $mock = Mockery::mock();
         $mock->shouldReceive('configMobile')->once()->andReturn(['status' => 200, 'msg_config' => $config]);
-        $mock->shouldReceive('templateList')->once()->andReturn(['status' => 200]);
-        $mock->shouldReceive('updateTemStatus')->once();
+        $mock->shouldReceive('templateList')->once()->with([
+            'page' => 1, 'order' => 'id', 'order_method' => 'asc', 'limit' => 10, 'sms_operator' => $expected,
+        ])->andReturn(['status' => 200]);
+        $mock->shouldReceive('updateTemStatus')->once()->with(['sms_operator' => $expected]);
         $this->app->instance('App\\Http\\Controllers\\Admin\\ConfigMessageController', $mock);
-        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/smstemplateindex')->assertOk()->assertJsonPath('sms_operator', $expected)
+        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/smstemplateindex?page=4')->assertOk()->assertJsonPath('sms_operator', $expected)
             ->assertJsonPath('total', 0)->assertJsonPath('selectedOptions', [])->assertJsonPath('datalist', []);
+        $this->assertSame('4', request()->input('page'));
+        $this->assertNull(request()->input('sms_operator'));
     }
 
     public static function smsDenials(): array
@@ -251,6 +255,15 @@ final class RoundNineReadViewModuleTest extends TestCase
         // Feed the production cron an isolated host selection; exercise its real DB updates and stub outbound transport.
         $selection = Mockery::mock();
         $selection->shouldReceive('alias', 'field', 'leftJoin', 'whereIn', 'where', 'select')->andReturnSelf();
+        $earliestSelectionTime = time();
+        $selection->shouldReceive('whereRaw')->once()->with(
+            '(a.nextduedate=0 OR a.nextduedate>?)',
+            Mockery::on(static fn ($bindings) => is_array($bindings)
+                && array_keys($bindings) === [0]
+                && is_int($bindings[0])
+                && $bindings[0] >= $earliestSelectionTime
+                && $bindings[0] <= time()),
+        )->andReturnSelf();
         $selection->shouldReceive('toArray')->once()->andReturn([array_merge((array) DB::table('host')->where('id', 71)->first(), [
             'server_password' => 'fixture', 'server_ip' => '192.0.2.1', 'server_host' => '', 'server_username' => '',
             'secure' => 0, 'port' => 0, 'accesshash' => '', 'vserverid' => 100,

@@ -2,7 +2,7 @@
 
 namespace App\Services\Products\Home;
 
-use App\Http\Controllers\Home\UpgradeController;
+use App\Services\Upgrades\Home\ConfigurationWorkflow;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\ClientHostModuleDetails;
 use App\Services\Logic\ConfigOptions;
@@ -164,8 +164,7 @@ final class HostHeader
 		$currency = getUserCurrency($uid);
 		$upgrade_products_data = \App\Support\ThinkDbBridge::name("product_upgrade_products")->where("product_id", $host_data["productid"])->select()->toArray();
 		if ($host_data["domainstatus"] === "Active" && $host_data["config_options_upgrade"]) {
-			$this->request->hid = $host_id;
-			$upgradeConfig = (new UpgradeController())->index();
+			$upgradeConfig = (new ConfigurationWorkflow($request->withInput(["hid" => $host_id])))->index();
 			if ($upgradeConfig instanceof \Illuminate\Http\JsonResponse) {
 				$upgradeConfig = $upgradeConfig->getData(true);
 			} elseif (is_string($upgradeConfig)) {

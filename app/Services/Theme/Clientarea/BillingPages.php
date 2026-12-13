@@ -2,19 +2,25 @@
 
 namespace App\Services\Theme\Clientarea;
 
+use App\Services\Billing\Home as BillingHome;
+use App\Services\Billing\Home\AccountHistory;
+use App\Services\Billing\Home\CombinedInvoices;
+use App\Services\Billing\Home\CreditStatements;
+use App\Services\Billing\Home\InvoiceDetails;
+use App\Services\Billing\Home\InvoiceLists;
+
 final class BillingPages
 {
     public function __construct(
         private readonly \Closure $view,
         private readonly \Closure $ajaxPages,
         private readonly mixed $ViewModel,
-        private readonly \Closure $controllerRequest,
     ) {}
 
     public function addfunds(\think\Request $request)
     {
-        $Pay = controller("home/Pay");
-        $rechargePage = $Pay->rechargePage();
+        $paymentContext = new BillingHome\HomePaymentContext($request);
+        $rechargePage = app(BillingHome\Recharge::class, ["context" => $paymentContext])->rechargePage();
         $dataAddfunds["addfunds"] = $rechargePage["data"] ?? [];
         $data["Addfunds"] = $dataAddfunds;
         $data["Title"] = get_title_lang("title_addfunds");
@@ -32,9 +38,8 @@ final class BillingPages
         $request->limit = $limit;
         $request->order = $orderby;
         $request->sort = $sort;
-        $UserInvoice = controller("home/UserInvoice");
-        $getInvoices = $UserInvoice->getInvoices();
-        $getCombineInvoices = $UserInvoice->getCombineInvoices();
+        $getInvoices = (new InvoiceLists($request))->getInvoices();
+        $getCombineInvoices = (new CombinedInvoices($request))->getCombineInvoices();
         $dataBilling = $getInvoices["data"]["invoices"];
         foreach ($dataBilling as &$value) {
             $value = ["id" => $value["id"], "subtotal" => $value["subtotal"], "paid_time" => $value["paid_time"], "due_time" => $value["due_time"], "status" => $value["status"], "status_zh" => $value["status_zh"], "type" => $value["type"], "type_zh" => $value["type_zh"], "payment_zh" => $value["payment_zh"]];
@@ -53,16 +58,15 @@ final class BillingPages
 
     public function combinebilling(\think\Request $request)
     {
-        $UserInvoice = controller("home/UserInvoice");
         if ($request->isGet()) {
-            $getCombineInvoices = $UserInvoice->getCombineInvoices();
+            $getCombineInvoices = (new CombinedInvoices($request))->getCombineInvoices();
             $data["Combine_billing"] = $getCombineInvoices["data"]["invoices"];
             $data["Count"] = $getCombineInvoices["data"]["count"];
             $data["Title"] = get_title_lang("title_combinebilling");
             $data["Total"] = round($getCombineInvoices["data"]["total"], 2);
         }
         if ($request->isPost()) {
-            $combine = $UserInvoice->combineInvoices();
+            $combine = (new CombinedInvoices($request))->combineInvoices();
             if ($combine["status"] == 1001 || $combine["status"] == 200) {
                 $query = http_build_query(["id" => $combine["data"]["invoice_id"], "payment" => $combine["data"]["payment"] ?? ""]);
                 return redirect($this->ViewModel->domain . "/viewbilling?" . $query);
@@ -75,8 +79,7 @@ final class BillingPages
 
     public function viewbilling(\think\Request $request)
     {
-        $UserInvoice = controller("home/UserInvoice");
-        $getInvoicesDetail = $UserInvoice->getInvoicesDetail();
+        $getInvoicesDetail = app(InvoiceDetails::class, ["request" => $request])->getInvoicesDetail();
         $data["ViewBilling"] = $getInvoicesDetail["data"] ?? [];
         $prefix = $getInvoicesDetail["data"]["currency"]["prefix"] ?? "";
         $suffix = $getInvoicesDetail["data"]["currency"]["suffix"] ?? "";
@@ -93,13 +96,13 @@ final class BillingPages
             $data["Pay"]["total"] = $invoice["subtotal"];
             $data["Pay"]["invoiceid"] = $invoiceid;
         } else {
-            $Pay = controller("home/Pay");
+            $paymentContext = new BillingHome\HomePaymentContext($request);
             $request->invoiceid = $invoiceid;
             $request->flag = true;
             if ($invoice["type"] == "recharge") {
                 $data["Action"] = "recharge";
                 $request->flag = false;
-                $pay_data = $Pay->startPay($request);
+                $pay_data = app(BillingHome\GatewayPayment::class, ["context" => $paymentContext])->startPay($request);
                 $data["Pay"] = $pay_data["data"] ?? [];
                 if ($pay_data["status"] != 200) {
                     $data["ErrorMsg"] = $pay_data["msg"];
@@ -121,7 +124,7 @@ final class BillingPages
                     if (isset($param["use_credit_limit"])) {
                         if ($param["use_credit_limit"] == 1) {
                             $data["Pay"]["use_credit_limit"] = 1;
-                            $apply_limit_credit = $Pay->applyCreditLimit($request);
+                            $apply_limit_credit = (new BillingHome\CreditPayment($paymentContext))->applyCreditLimit($request);
                             if ($apply_limit_credit["status"] == 1001) {
                                 $data["Pay"]["PayStatus"] = "Paid";
                             } else {
@@ -145,7 +148,7 @@ final class BillingPages
                 }
                 if ($credit <= 0) {
                     $request->flag = false;
-                    $pay_data = $Pay->startPay($request);
+                    $pay_data = app(BillingHome\GatewayPayment::class, ["context" => $paymentContext])->startPay($request);
                     if ($pay_data["status"] == 200) {
                         $data["Pay"] = $pay_data["data"] ?? [];
                     } else {
@@ -154,7 +157,7 @@ final class BillingPages
                     }
                 } else {
                     $subtotal = $invoice["subtotal"];
-                    $credit_page = $Pay->useCreditPage();
+                    $credit_page = app(BillingHome\PaymentInvoiceAccess::class, ["context" => $paymentContext])->useCreditPage();
                     if (($credit_page["status"] ?? 400) != 200 || !is_array($credit_page["data"] ?? null)) {
                         $data["ErrorMsg"] = $credit_page["msg"] ?? lang("ERROR MESSAGE");
                         $data["Pay"]["total"] = $subtotal;
@@ -170,7 +173,7 @@ final class BillingPages
                     $data["Pay"]["credit"] = $credit_data["credit"];
                     $data["Pay"]["invoiceid"] = $credit_data["invoiceid"];
                     $data["Pay"]["deduction"] = $credit_data["deduction"];
-                    $pay_data = $Pay->startPay($request);
+                    $pay_data = app(BillingHome\GatewayPayment::class, ["context" => $paymentContext])->startPay($request);
                     if ($pay_data["status"] == 200) {
                         $data["Pay"] = $pay_data["data"] ?? [];
                         $data["Pay"]["pay"] = true;
@@ -210,26 +213,21 @@ final class BillingPages
         $request->limit = $limit;
         $request->orderby = $orderby;
         $request->sorting = $sort;
-        $UserInvoice = controller("home/UserInvoice");
         if ($action == "accounts_record") {
             if (!in_array($orderby, ["id", "invoice_id", "amount_in", "pay_time", "gateway", "description", "type", "trans_id"])) {
                 $orderby = "id";
             }
-            ($this->controllerRequest)($UserInvoice)->order = $orderby;
-            $records = $UserInvoice->accountsRecord();
+            $records = app(AccountHistory::class, ["request" => $request->withInput(["order" => $orderby])])->accountsRecord();
         } elseif ($action == "credit_record") {
             if (!in_array($orderby, ["id", "amount", "description", "type", "create_time"])) {
                 $orderby = "id";
             }
-            ($this->controllerRequest)($UserInvoice)->order = $orderby;
-            $records = $UserInvoice->creditRecord();
+            $records = app(AccountHistory::class, ["request" => $request->withInput(["order" => $orderby])])->creditRecord();
         } elseif ($action == "credit_limit") {
             if (!in_array($orderby, ["id", "create_time", "due_time", "paid_time", "subtotal", "payment", "status"])) {
                 $orderby = "id";
             }
-            $CreditLimt = controller("home/CreditLimit");
-            ($this->controllerRequest)($CreditLimt)->order = $orderby;
-            $index = $CreditLimt->list();
+            $index = app(CreditStatements::class, ["request" => $request->withInput(["order" => $orderby])])->list();
             $records["data"]["accounts"] = $index["invoices"];
             $records["data"]["total"] = $index["count"];
             $records["data"]["currency"] = getUserCurrency((int) $request->uid);
@@ -238,20 +236,17 @@ final class BillingPages
             if (!in_array($orderby, ["id", "invoice_id", "amount_in", "pay_time", "gateway", "description", "type", "trans_id"])) {
                 $orderby = "id";
             }
-            ($this->controllerRequest)($UserInvoice)->order = $orderby;
-            $records = $UserInvoice->rechargeRecord();
+            $records = app(AccountHistory::class, ["request" => $request->withInput(["order" => $orderby])])->rechargeRecord();
         } elseif ($action == "refund_record") {
             if (!in_array($orderby, ["id", "invoice_id", "amount_out", "pay_time", "description", "create_time"])) {
                 $orderby = "id";
             }
-            ($this->controllerRequest)($UserInvoice)->order = $orderby;
-            $records = $UserInvoice->refundRecord();
+            $records = app(AccountHistory::class, ["request" => $request->withInput(["order" => $orderby])])->refundRecord();
         } elseif ($action == "withdraw_record") {
             if (!in_array($orderby, ["id", "num", "reason", "des", "status", "create_time"])) {
                 $orderby = "id";
             }
-            ($this->controllerRequest)($UserInvoice)->order = $orderby;
-            $records = $UserInvoice->withdrawRecord();
+            $records = app(AccountHistory::class, ["request" => $request->withInput(["order" => $orderby])])->withdrawRecord();
             $records["data"]["accounts"] = $records["data"]["rows"];
         }
         $dataTransaction = $records["data"]["accounts"];
@@ -267,13 +262,13 @@ final class BillingPages
     public function pay(\think\Request $request)
     {
         $action = $request->param("action");
-        $pay = controller("home/Pay");
+        $paymentContext = new BillingHome\HomePaymentContext($request);
         if ($action === "recharge") {
-            $result = $pay->recharge();
+            $result = app(BillingHome\Recharge::class, ["context" => $paymentContext])->recharge();
             if ($result["status"] == 200) {
                 $request->invoiceid = $result["data"]["invoice_id"];
                 $request->flag = false;
-                $payment = $pay->startPay($request);
+                $payment = app(BillingHome\GatewayPayment::class, ["context" => $paymentContext])->startPay($request);
                 if ($payment["status"] == 200) {
                     return $this->renderPaymentFragment(["Action" => "recharge", "SuccessMsg" => $result["msg"], "Pay" => $payment["data"]]);
                 }
@@ -282,12 +277,12 @@ final class BillingPages
             return $request->param("beforeCheck") ? jsons($result) : $this->renderPaymentFragment(["ErrorMsg" => $result["msg"]]);
         }
 
-        if ($action !== "billing" || !$pay->canUseTemplateInvoice($request)) {
+        if ($action !== "billing" || !app(BillingHome\PaymentInvoiceAccess::class, ["context" => $paymentContext])->canUseTemplateInvoice($request)) {
             return $this->renderPaymentFragment(["ErrorMsg" => "账单未找到或不可支付"]);
         }
 
         $uid = (int) $request->uid;
-        $invoice = $pay->templateInvoice($uid, $request->param("invoiceid"));
+        $invoice = app(BillingHome\PaymentInvoiceAccess::class, ["context" => $paymentContext])->templateInvoice($uid, $request->param("invoiceid"));
         if (!$invoice) {
             return $this->renderPaymentFragment(["ErrorMsg" => "账单ID不存在!"]);
         }
@@ -295,7 +290,7 @@ final class BillingPages
         $invoiceId = (int) $invoice["id"];
         $request->invoiceid = $invoiceId;
         $request->id = $invoiceId;
-        $billing = controller("home/UserInvoice")->getInvoicesDetail();
+        $billing = app(InvoiceDetails::class, ["request" => $request])->getInvoicesDetail();
         if (($billing["status"] ?? 0) != 200) {
             return $this->renderPaymentFragment(["ErrorMsg" => $billing["msg"] ?? "账单不存在"]);
         }
@@ -304,12 +299,12 @@ final class BillingPages
             $data["Pay"] = ["PayStatus" => "Paid", "invoiceid" => $invoiceId];
             return $this->renderPaymentFragment($data);
         }
-        if (!$pay->isTemplateInvoicePayable($invoice)) {
+        if (!app(BillingHome\PaymentInvoiceAccess::class, ["context" => $paymentContext])->isTemplateInvoicePayable($invoice)) {
             $data["ErrorMsg"] = "账单未找到或不可支付";
             return $this->renderPaymentFragment($data);
         }
 
-        $choices = $pay->creditPageData($invoice, $uid);
+        $choices = app(BillingHome\PaymentInvoiceAccess::class, ["context" => $paymentContext])->creditPageData($invoice, $uid);
         $currency = $choices["currency"];
         $recharge = $invoice["type"] === "recharge";
         $data["Action"] = $recharge ? "recharge" : "billing";
@@ -317,7 +312,7 @@ final class BillingPages
         $confirmed = in_array($request->param("pay"), [true, 1, "1", "true"], true);
         $canUseLimit = false;
         if (!in_array($invoice["type"], ["credit_limit", "recharge"], true)) {
-            $data["paymt"] = $pay->creditLimitPageData($invoice, $uid);
+            $data["paymt"] = app(BillingHome\PaymentInvoiceAccess::class, ["context" => $paymentContext])->creditLimitPageData($invoice, $uid);
             $canUseLimit = $invoice["use_credit_limit"] == 1 && $data["paymt"]["is_open_credit_limit"]
                 && $invoice["subtotal"] <= $data["paymt"]["credit_limit_balance"];
         }
@@ -330,7 +325,7 @@ final class BillingPages
                 "deduction" => $invoice["subtotal"],
             ];
             if ($confirmed && $requestedLimit == 1) {
-                $this->applyTemplatePaymentResult($data, $pay->applyCreditLimit($request, true));
+                $this->applyTemplatePaymentResult($data, (new BillingHome\CreditPayment($paymentContext))->applyCreditLimit($request, true));
             }
             return $this->renderPaymentFragment($data);
         }
@@ -341,7 +336,7 @@ final class BillingPages
 
         $requestedBalance = $request->param("use_credit");
         $useBalance = !$recharge && $choices["credit"] > 0 && ($requestedBalance === null || $requestedBalance == 1);
-        $amounts = $pay->templatePaymentAmounts($invoice, (string) $choices["credit"], $useBalance);
+        $amounts = app(BillingHome\PaymentInvoiceAccess::class, ["context" => $paymentContext])->templatePaymentAmounts($invoice, (string) $choices["credit"], $useBalance);
         $creditEnough = $useBalance && bccomp($amounts["cash"], "0.00", 2) === 0;
         $displayTotal = $creditEnough ? $invoice["subtotal"] : $amounts["cash"];
         $gatewayNames = array_column($choices["gateway_list"], "name");
@@ -366,10 +361,10 @@ final class BillingPages
         }
         if ($confirmed || $gatewaySelected) {
             $request->payment = $displayGateway;
-            $this->applyTemplatePaymentResult($data, $pay->confirmTemplatePayment($request, $invoiceId, $useBalance));
+            $this->applyTemplatePaymentResult($data, app(BillingHome\GatewayPayment::class, ["context" => $paymentContext])->confirmTemplatePayment($request, $invoiceId, $useBalance));
             if ($request->invoiceid !== $invoiceId) {
                 $request->id = $request->invoiceid;
-                $currentBilling = controller("home/UserInvoice")->getInvoicesDetail();
+                $currentBilling = app(InvoiceDetails::class, ["request" => $request])->getInvoicesDetail();
                 if (($currentBilling["status"] ?? 0) == 200) {
                     $data["ViewBilling"] = $currentBilling["data"] ?? [];
                 }

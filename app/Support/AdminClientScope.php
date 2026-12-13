@@ -26,6 +26,25 @@ final class AdminClientScope
         return $clients;
     }
 
+    /** The legacy detail screens permit viewing unassigned clients. */
+    public static function allowsLegacyDetail(array $admin, mixed $clientId): bool
+    {
+        if (!self::restricts($admin) || empty($admin['only_mine'])) {
+            return true;
+        }
+
+        $owner = ThinkDbBridge::name('clients')->where('id', $clientId)->value('sale_id');
+
+        return empty($owner) || (int) $owner === (int) $admin['id'];
+    }
+
+    public static function restrictedClientIds(array $admin): ?array
+    {
+        return self::restricts($admin)
+            ? self::apply(ThinkDbBridge::name('clients'), $admin)->column('id')
+            : null;
+    }
+
     public static function allows(array $admin, array $client): bool
     {
         if (!self::restricts($admin)) {

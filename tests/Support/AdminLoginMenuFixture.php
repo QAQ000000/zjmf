@@ -74,6 +74,19 @@ trait AdminLoginMenuFixture
         }
     }
 
+    private function prepareMigrationDependencies(): void
+    {
+        DB::table('auth_rule')->insert([
+            ['id' => 30, 'pid' => 0, 'name' => 'config', 'title' => '系统设置', 'url' => null, 'is_display' => 1],
+            ['id' => 31, 'pid' => 30, 'name' => 'app\\admin\\controller\\SystemController::getInfo',
+                'title' => '系统信息', 'url' => '/system-message', 'is_display' => 1],
+        ]);
+        Schema::create('accounts', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->integer('refund')->default(0);
+        });
+    }
+
     private function seedOldAdmins(): void
     {
         DB::table('role')->insert([

@@ -237,7 +237,7 @@ class FrozenAdminClientSearchController extends IndexController
     public function searchfornameList()
     {
         $params = $this->request->param();
-        $search = new AdminClientSearchBeforeBatch(new SearchContext($this->getUserCtol));
+        $search = new AdminClientSearchBeforeBatch(new SearchContext($this->searchScope));
         $result = isset($params['customfields'])
             ? $search->searchClients_left_custom($params['page'] ?? 1, $params['limit'] ?? 10, $params['customfields'])
             : $search->searchClients_left($params['value'], [($params['key'] ?? '') === 'ID' ? 'cli.id' : 'cli.username'], ($params['key'] ?? '') === 'ID' ? 0 : 1, $params['page'] ?? 1, $params['limit'] ?? 10);
@@ -246,6 +246,6 @@ class FrozenAdminClientSearchController extends IndexController
 
     public function tableList()
     {
-        return (new AdminSearchMetadataBeforeBatch(new SearchContext($this->getUserCtol, $this->data, $this->data2)))->tableList();
+        return (new AdminSearchMetadataBeforeBatch(new SearchContext($this->searchScope, $this->data, $this->data2)))->tableList();
     }
 }

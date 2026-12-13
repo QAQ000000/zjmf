@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Home\CartController;
+use App\Services\Cart\Home\ProductCatalogue;
 use App\Http\Controllers\Home\ViewCartController;
 use App\Http\Controllers\Home\WechatController;
 use Illuminate\Support\Facades\Cache;
@@ -43,7 +43,7 @@ final class HomeLoginCartFinalDefaultsTest extends TestCase
         }
         DB::table('clients')->insert([
             'id' => 7, 'email' => self::EMAIL, 'phonenumber' => '13800138000', 'phone_code' => '86',
-            'password' => password_hash(self::PASSWORD, PASSWORD_BCRYPT),
+            'password' => password_hash(self::PASSWORD, PASSWORD_BCRYPT), 'status' => 1,
         ]);
         $this->withoutExceptionHandling();
     }
@@ -109,7 +109,7 @@ final class HomeLoginCartFinalDefaultsTest extends TestCase
     public function test_second_verification_send_has_a_uniform_failure_for_incomplete_credentials(array $payload): void
     {
         $this->postJson('/login/second_verify_send', $payload)->assertOk()
-            ->assertJsonPath('status', 400)->assertJsonPath('msg', '发送失败');
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', '账号或密码错误');
         $this->assertSame([], $this->deliveries);
     }
 
@@ -156,7 +156,7 @@ final class HomeLoginCartFinalDefaultsTest extends TestCase
     public function test_cart_entry_keeps_all_optional_defaults_when_action_and_keywords_are_absent(array $query): void
     {
         $this->cartPage();
-        $this->app->instance(CartController::class, Mockery::mock()->shouldNotReceive('globalSearch')->getMock());
+        $this->app->bind(ProductCatalogue::class, fn () => Mockery::mock()->shouldNotReceive('globalSearch')->getMock());
         $response = $this->getJson('/cart?'.http_build_query($query))->assertOk()->assertJsonPath('template', 'product');
         foreach (['action', 'keywords', 'pid', 'fid', 'gid', 'carttheme'] as $name) {
             $this->assertSame('', $response->json('data.params.'.$name));
@@ -168,7 +168,7 @@ final class HomeLoginCartFinalDefaultsTest extends TestCase
         $this->cartPage();
         $cart = Mockery::mock();
         $cart->shouldReceive('globalSearch')->once()->andReturn(['products' => [['id' => 11, 'amount' => '13.55']]]);
-        $this->app->instance(CartController::class, $cart);
+        $this->app->bind(ProductCatalogue::class, fn () => $cart);
         $this->getJson('/cart?keywords=fixture')->assertOk()->assertJsonPath('template', 'product')
             ->assertJsonPath('data.params.keywords', 'fixture')->assertJsonPath('data.products.0.amount', '13.55');
     }

@@ -71,6 +71,7 @@ class AdminLoginMenuCompatibilityTest extends TestCase
     {
         $this->createSchema('options', withMenuMetadata: false);
         $this->seedMenuRules(withMenuMetadata: false);
+        $this->prepareMigrationDependencies();
         DB::table('auth_rule')->insert([
             ['id' => 2110, 'pid' => 0, 'name' => 'upstream', 'title' => '上游资源', 'is_display' => 1],
             ['id' => 2112, 'pid' => 2110, 'name' => 'upstream-products', 'title' => '产品管理', 'is_display' => 1],
@@ -93,21 +94,24 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         $allRules = DB::table('auth_rule')->orderBy('id')->pluck('id')->all();
         $this->assertDatabaseHas('role', ['id' => 1, 'auth_role' => implode(',', $allRules)]);
 
+        $newSystemRules = DB::table('auth_rule')->whereIn('url', ['/runtime-status', '/agent-integration'])->orderBy('id')->pluck('id')->all();
+        $this->assertCount(2, $newSystemRules);
         $login = $this->login('fresh-admin');
-        $this->assertSame([10, 11, 20, 21, 2110, 2112, $newRules[0]], $this->ruleIds($login->json('data.rule')));
+        $this->assertSame([10, 11, 20, 21, 30, 31, ...$newSystemRules, 2110, 2112, $newRules[0]], $this->ruleIds($login->json('data.rule')));
         $login->assertJsonPath('data.rule.0.url', '/customer-list')
             ->assertJsonPath('data.rule.0.list.0.title', '客户列表');
 
         $navigation = $this->getJson('/admin/system/systemauthrulelanguage?languagesys=EN');
         $navigation->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.0.list.0.title', '客户列表');
-        $this->assertSame([10, 11, 20, 21, 2110, 2112, $newRules[0]], $this->ruleIds($navigation->json('data')));
+        $this->assertSame([10, 11, 20, 21, 30, 31, ...$newSystemRules, 2110, 2112, $newRules[0]], $this->ruleIds($navigation->json('data')));
     }
 
     public function test_migrated_database_keeps_assigned_menus_and_button_permissions(): void
     {
         $this->createSchema('option');
         $this->seedMenuRules();
+        $this->prepareMigrationDependencies();
         $this->seedOldAdmins();
         DB::table('auth_rule')->where('id', 10)->update(['order' => 5]);
         $this->assertSame(0, Artisan::call('migrate', ['--force' => true]), Artisan::output());
@@ -119,17 +123,20 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         $restricted->assertJsonPath('data.rule.0.list.0.title', 'Customers');
 
         $this->app['session.store']->flush();
+        $newSystemRules = DB::table('auth_rule')->whereIn('url', ['/runtime-status', '/agent-integration'])->orderBy('id')->pluck('id')->all();
+        $this->assertCount(2, $newSystemRules);
+        $runtimeRefresh = DB::table('auth_rule')->where('pid', $newSystemRules[0])->value('id');
         $super = $this->login('old-admin');
-        $this->assertSame([20, 21, 10, 11], $this->ruleIds($super->json('data.rule')));
+        $this->assertSame([20, 21, 30, 31, ...$newSystemRules, 10, 11], $this->ruleIds($super->json('data.rule')));
         $this->getJson('/admin/system/systemauthrulelanguage?languagesys=CN')
-            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.1.list.0.title', '客户列表');
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.2.list.0.title', '客户列表');
 
         $permissions = $this->getJson('/admin/rbac/3')
             ->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('user.0.user_login', 'old-support');
 
         $this->assertEqualsCanonicalizing([10, 11, 12], $permissions->json('auth_select'));
-        $this->assertEqualsCanonicalizing([10, 11, 12, 13, 20, 21], $this->ruleIds($permissions->json('auths'), 'sublevel'));
+        $this->assertEqualsCanonicalizing([10, 11, 12, 13, 20, 21, 30, 31, ...$newSystemRules, $runtimeRefresh], $this->ruleIds($permissions->json('auths'), 'sublevel'));
         $this->assertDatabaseHas('role', ['id' => 3, 'auth_role' => '10,11,12']);
         $this->assertSame([10, 11, 12], DB::table('auth_access')->where('role_id', 3)
             ->orderBy('rule_id')->pluck('rule_id')->all());

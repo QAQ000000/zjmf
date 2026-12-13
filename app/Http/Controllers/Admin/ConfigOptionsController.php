@@ -36,9 +36,9 @@ class ConfigOptionsController extends AdminBaseController
 	* @return .list.name:可配置选项组名称
 	* @return .list.description:可配置选项组描述
 	*/
-	public function groupsList()
+	public function groupsList(?\think\Request $request = null)
 	{
-		return jsonrule(app(GroupCatalogue::class)->groupsList($this->request->param()));
+		return jsonrule(app(GroupCatalogue::class)->groupsList(($request ?? $this->request)->param()));
 	}
 	public function searchPage()
 	{

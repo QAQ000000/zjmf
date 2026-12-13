@@ -45,9 +45,9 @@ class TicketController extends GetUserController
 		return (new AdminTickets\TicketCreation($this->ticketContext()))->add($request);
 	}
 	/** @see AdminTickets\TicketListing::getList() */
-	public function getList()
+	public function getList(?\think\Request $request = null)
 	{
-		return (new AdminTickets\TicketListing($this->ticketContext()))->getList();
+		return (new AdminTickets\TicketListing($this->ticketContext()))->getList($request ?? $this->request);
 	}
 	/** @see AdminTickets\TicketListing::getClientTicketPage() */
 	public function getClientTicketPage()
@@ -175,9 +175,9 @@ class TicketController extends GetUserController
 		return $res;
 	}
 	/** @see AdminTickets\TicketStatistics::ticketStatistics() */
-	public function ticketStatistics()
+	public function ticketStatistics(?\think\Request $request = null)
 	{
-		return (new AdminTickets\TicketStatistics())->ticketStatistics();
+		return (new AdminTickets\TicketStatistics())->ticketStatistics($request ?? $this->request);
 	}
 	/** @see AdminTickets\TicketAssignments::ticketReceive() */
 	public function ticketReceive()

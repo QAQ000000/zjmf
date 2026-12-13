@@ -12,6 +12,8 @@ class Request
 {
     protected LaravelRequest $laravelRequest;
 
+    private bool $usesCurrentRequest = true;
+
     public function __construct(?LaravelRequest $request = null)
     {
         $this->laravelRequest = $request ?? request();
@@ -19,7 +21,29 @@ class Request
 
     protected function req(): LaravelRequest
     {
-        return app()->bound('request') ? request() : $this->laravelRequest;
+        return $this->usesCurrentRequest && app()->bound('request') ? request() : $this->laravelRequest;
+    }
+
+    /** Keep workflow input local while retaining the trusted request attributes. */
+    public function withInput(array $input): self
+    {
+        $wrapper = clone $this;
+        $wrapper->usesCurrentRequest = false;
+        $wrapper->laravelRequest = $this->req()->duplicate();
+        if ($wrapper->laravelRequest->isJson()) {
+            $wrapper->laravelRequest->setJson(clone $wrapper->laravelRequest->json());
+        }
+        if ($wrapper->laravelRequest->isMethod('GET') || $wrapper->laravelRequest->isMethod('HEAD')) {
+            $wrapper->laravelRequest->query->add($input);
+        }
+        $wrapper->laravelRequest->merge($input);
+
+        return $wrapper;
+    }
+
+    public function laravelRequest(): LaravelRequest
+    {
+        return $this->req();
     }
 
     protected function extractKeyAndCast(string $name): array

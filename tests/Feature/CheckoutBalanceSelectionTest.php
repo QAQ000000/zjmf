@@ -2,10 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Home\CartController;
-use App\Http\Controllers\Home\LoginController;
-use App\Http\Controllers\Home\PayController;
-use App\Http\Controllers\Home\UserController;
+use App\Services\Cart\Home\HomeCheckout;
 use App\Http\Controllers\Home\ViewCartController;
 use App\Jobs\InvoicePaidJob;
 use Firebase\JWT\JWT;
@@ -48,12 +45,7 @@ final class CheckoutBalanceSelectionTest extends TestCase
                 $this->ViewModel = (object) ['domain' => 'http://localhost'];
             }
         });
-        $pay = (new \ReflectionClass(PayController::class))->newInstanceWithoutConstructor();
-        (new \ReflectionProperty(\think\Controller::class, 'request'))->setValue($pay, new \think\Request());
-        $this->app->instance(PayController::class, $pay);
-        $this->app->instance(LoginController::class, Mockery::mock()->shouldNotReceive('emailLogin')->getMock());
-        $this->app->instance(UserController::class, Mockery::mock()->shouldReceive('setSaler')->once()->getMock());
-        $this->app->instance(CartController::class, Mockery::mock()->shouldReceive('settle')->once()
+        $this->app->bind(HomeCheckout::class, fn () => Mockery::mock()->shouldReceive('settle')->once()
             ->andReturn(['status' => 200, 'data' => ['invoiceid' => 71]])->getMock());
 
         $key = 'synthetic-checkout-balance-signing-key';

@@ -51,33 +51,23 @@ class ViewGoodController extends ViewAdminBaseController
 	 */
 	public function configtraffic(\think\Request $request)
 	{
-		$page = 1;
-		$limit = 10;
-		$orderby = "id";
-		$sort = "desc";
+		$query = $request->get();
 		$result["tip"] = "创建流量包，所有关联流量包并限制流量的产品均可以订购流量包";
-		$result["page"] = ($_GET["page"] ?? "") ?: 1;
+		$result["page"] = ($query["page"] ?? "") ?: 1;
 		$result["titleList"] = ["ID", "流量包名称", "流量(GB)", "价格", "启用", "已售/库存", "创建时间", "管理"];
 		$result["btnText"] = "新增流量包";
-		if ($_GET) {
+		if ($query) {
 			$result["seachList"] ??= [];
 			foreach ($result["seachList"] as &$sl) {
-				foreach ($_GET as $kk => $gg) {
+				foreach ($query as $kk => $gg) {
 					if ($sl["name"] == $kk) {
 						$sl["content"] = $gg;
 					}
 				}
 			}
-			$page = ($_GET["page"] ?? "") ?: $page;
-			$limit = ($_GET["limit"] ?? "") ?: $limit;
-			$orderby = ($_GET["orderby"] ?? "") ?: $orderby;
-			$sort = ($_GET["sort"] ?? "") ?: $sort;
-			$request->search = ($_GET["search"] ?? "");
 		}
 		$DcimManage = controller("dcim");
-		$_GET["sort"] = ($_GET["sort"] ?? "") ?: "desc";
-		$_GET["orderby"] = ($_GET["orderby"] ?? "") ?: "id";
-		$res = $this->unwrap($DcimManage->listFlowPacket());
+		$res = $this->unwrap($DcimManage->listFlowPacket($query));
 		$res["data"]["list"] ??= [];
 		$result["total"] = $res["data"]["sum"] ?? 0;
 		$pageSize = \intval(($res["data"]["sum"] ?? 0) / 10) + (($res["data"]["sum"] ?? 0) % 10 == 0 ? 0 : 1);
@@ -92,7 +82,7 @@ class ViewGoodController extends ViewAdminBaseController
 			}
 		}
 		$result["datalist"] = $res["data"]["list"] ?? [];
-		$result["search"] = ($_GET["search"] ?? "") ?: "";
+		$result["search"] = ($query["search"] ?? "") ?: "";
 		return $this->display($result);
 	}
 	/**
@@ -117,33 +107,23 @@ class ViewGoodController extends ViewAdminBaseController
 	 */
 	public function configdcimmoodule(\think\Request $request)
 	{
-		$page = 1;
-		$limit = 10;
-		$orderby = "id";
-		$sort = "desc";
+		$query = $request->get();
 		$result["tip"] = "查看取消的订单，添加客户端取消原因。<a href='https://www.idcsmart.com/wiki_list/338.html' target='_blank'>帮助文档</a>";
-		$result["page"] = ($_GET["page"] ?? "") ?: 1;
+		$result["page"] = ($query["page"] ?? "") ?: 1;
 		$result["titleList"] = ["ID", "刷新", "名称", "IP", "服务器数量", "区域", "操作"];
 		$result["btnText"] = "新增接口";
-		if ($_GET) {
+		if ($query) {
 			$result["seachList"] ??= [];
 			foreach ($result["seachList"] as &$sl) {
-				foreach ($_GET as $kk => $gg) {
+				foreach ($query as $kk => $gg) {
 					if ($sl["name"] == $kk) {
 						$sl["content"] = $gg;
 					}
 				}
 			}
-			$page = ($_GET["page"] ?? "") ?: $page;
-			$limit = ($_GET["limit"] ?? "") ?: $limit;
-			$orderby = ($_GET["orderby"] ?? "") ?: $orderby;
-			$sort = ($_GET["sort"] ?? "") ?: $sort;
-			$request->search = ($_GET["search"] ?? "");
 		}
 		$DcimManage = controller("dcim");
-		$_GET["sort"] = ($_GET["sort"] ?? "") ?: "desc";
-		$_GET["orderby"] = ($_GET["orderby"] ?? "") ?: "id";
-		$res = $this->unwrap($DcimManage->serverList());
+		$res = $this->unwrap($DcimManage->serverList($query));
 		$result["total"] = $res["data"]["sum"] ?? 0;
 		$pageSize = \intval(($res["data"]["sum"] ?? 0) / 10) + (($res["data"]["sum"] ?? 0) % 10 == 0 ? 0 : 1);
 		for ($i = 1; $i <= $pageSize; $i++) {
@@ -151,7 +131,7 @@ class ViewGoodController extends ViewAdminBaseController
 		}
 		$result["datalist"] = $res["data"]["list"] ?? [];
 		$result["datalistJSON"] = json_encode($res["data"]["list"] ?? []);
-		$result["search"] = ($_GET["search"] ?? "") ?: "";
+		$result["search"] = ($query["search"] ?? "") ?: "";
 		return $this->display($result);
 	}
 	/**
@@ -167,14 +147,15 @@ class ViewGoodController extends ViewAdminBaseController
 	 */
 	public function configzjmfcloud(\think\Request $request)
 	{
+		$query = $request->get();
 		$result["tip"] = "查看取消的订单，添加客户端取消原因。<a href='https://www.idcsmart.com/wiki_list/358.html' target='_blank'>帮助文档</a>";
-		$result["page"] = ($_GET["page"] ?? "") ?: 1;
+		$result["page"] = ($query["page"] ?? "") ?: 1;
 		$result["titleList"] = ["ID", "刷新", "名称", "IP", "服务器数量", "区域", "操作"];
 		$result["btnText"] = "新增接口";
-		if ($_GET) {
+		if ($query) {
 			$result["seachList"] ??= [];
 			foreach ($result["seachList"] as &$sl) {
-				foreach ($_GET as $kk => $gg) {
+				foreach ($query as $kk => $gg) {
 					if ($sl["name"] == $kk) {
 						$sl["content"] = $gg;
 					}
@@ -182,11 +163,9 @@ class ViewGoodController extends ViewAdminBaseController
 			}
 		}
 		$DcimManage = controller("dcimCloud");
-		$_GET["sort"] = ($_GET["sort"] ?? "") ?: "desc";
-		$_GET["orderby"] = ($_GET["orderby"] ?? "") ?: "id";
-		$result["page"] = ($_GET["page"] ?? "") ?: 1;
-		$result["limit"] = ($_GET["limit"] ?? "") ?: 50;
-		$res = $this->unwrap($DcimManage->serverList());
+		$result["page"] = ($query["page"] ?? "") ?: 1;
+		$result["limit"] = ($query["limit"] ?? "") ?: 50;
+		$res = $this->unwrap($DcimManage->serverList($query));
 		$result["total"] = $res["data"]["sum"] ?? 0;
 		$pageSize = \intval(($res["data"]["sum"] ?? 0) / 10) + (($res["data"]["sum"] ?? 0) % 10 == 0 ? 0 : 1);
 		for ($i = 1; $i <= $pageSize; $i++) {
@@ -194,7 +173,7 @@ class ViewGoodController extends ViewAdminBaseController
 		}
 		$result["datalist"] = $res["data"]["list"] ?? [];
 		$result["datalistJSON"] = json_encode($res["data"]["list"] ?? []);
-		$result["search"] = ($_GET["search"] ?? "") ?: "";
+		$result["search"] = ($query["search"] ?? "") ?: "";
 		return $this->display($result);
 	}
 	/**
@@ -202,27 +181,26 @@ class ViewGoodController extends ViewAdminBaseController
 	 */
 	public function configproductoptions(\think\Request $request)
 	{
+		$query = $request->get();
 		$result["tip"] = "可配置选项允许您在产品中提供附加组件和自定义选项。将选项分配给组，然后可以将组应用于产品。";
-		$result["page"] = ($_GET["page"] ?? "") ?: 1;
+		$result["page"] = ($query["page"] ?? "") ?: 1;
 		$result["titleList"] = ["ID", "组名", "描述", "产品", "操作"];
 		$result["btnText"] = "创建组";
-		if ($_GET) {
+		if ($query) {
 			$result["seachList"] ??= [];
 			foreach ($result["seachList"] as &$sl) {
-				foreach ($_GET as $kk => $gg) {
+				foreach ($query as $kk => $gg) {
 					if ($sl["name"] == $kk) {
 						$sl["content"] = $gg;
 					}
 				}
 			}
 		}
-		$request->keywords = ($_GET["keywords"] ?? "");
-		$_GET["keywords"] = ($_GET["keywords"] ?? "") ?: "";
 		$ConfigOptionsManage = controller("ConfigOptions");
-		$res = $this->unwrap($ConfigOptionsManage->groupsList());
+		$res = $this->unwrap($ConfigOptionsManage->groupsList($request->withInput(["keywords" => $query["keywords"] ?? ""])));
 		$result["datalist"] = $res["list"] ?? [];
 		$result["datalistJSON"] = json_encode($res["list"] ?? []);
-		$result["keywords"] = ($_GET["keywords"] ?? "") ?: "";
+		$result["keywords"] = ($query["keywords"] ?? "") ?: "";
 		return $this->display($result);
 	}
 	/**

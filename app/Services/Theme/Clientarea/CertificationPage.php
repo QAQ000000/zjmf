@@ -2,6 +2,8 @@
 
 namespace App\Services\Theme\Clientarea;
 
+use App\Services\Clients\Home\CertificationApplications;
+use App\Services\Clients\Home\CertificationStatus;
 use App\Services\Logic\CertificationSubmission;
 use App\Services\Logic\InvoiceBalance;
 
@@ -24,8 +26,7 @@ final class CertificationPage
         $step = $param["step"] ?? "";
         $plugin = $param["plugin"] ?? "";
         $uid = (int) $request->uid;
-        $Certification = controller("home/Certification");
-        $certifi = $Certification->certifi();
+        $certifi = app(CertificationStatus::class)->read($request);
         $data = [
             "Verified" => $certifi["data"] ?? [],
             "Url" => false,
@@ -70,6 +71,8 @@ final class CertificationPage
             $data["Verified"]["disabled"] = "readonly";
         }
         if ($request->isPost() && empty($error)) {
+            $type = 1;
+            $applications = new CertificationApplications($request, home_system_lang(), $type);
             if ($action == "personal") {
                 if ($step == "info") {
                     $uploadImage = ($this->verifiedUploadImage)();
@@ -79,7 +82,7 @@ final class CertificationPage
                         if ($uploadImage["idimage"]) {
                             $request->idimage = $uploadImage["idimage"];
                         }
-                        $result = $Certification->personCertifiPost($request);
+                        $result = $applications->personCertifiPost();
                         if ($result["status"] == 200) {
                             $certifi_type = $param["certifi_type"];
                             header("location:{$this->ViewModel->domain}/verified?action={$action}&step=authstart&plugin={$certifi_type}");
@@ -98,7 +101,7 @@ final class CertificationPage
                         if ($uploadImage["idimage"]) {
                             $request->idimage = $uploadImage["idimage"];
                         }
-                        $result = $Certification->companyCertifiPost($request);
+                        $result = $applications->companyCertifiPost();
                         if ($result["status"] == 200) {
                             $certifi_type = $param["certifi_type"];
                             header("location:{$this->ViewModel->domain}/verified?action={$action}&step=authstart&plugin={$certifi_type}");

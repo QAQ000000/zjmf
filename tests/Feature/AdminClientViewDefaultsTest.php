@@ -156,10 +156,17 @@ final class AdminClientViewDefaultsTest extends TestCase
 
     public function test_client_product_currency_and_limit_defaults_do_not_change_explicit_values(): void
     {
-        $this->service('UserManage')->shouldReceive('hostByUid')->twice()->andReturn(['hosts' => []]);
+        $users = $this->service('UserManage');
+        $users->shouldReceive('hostByUid')->once()->withArgs(
+            fn ($hosts) => $hosts->input('currency') === 1 && $hosts->input('limit') === 10,
+        )->andReturn(['hosts' => []]);
+        $users->shouldReceive('hostByUid')->once()->withArgs(
+            fn ($hosts) => $hosts->input('currency') === '2' && $hosts->input('limit') === '25',
+        )->andReturn(['hosts' => []]);
+
         $this->getJson('/admin/clientsservices?uid=7')->assertOk()->assertJsonPath('page', 1);
-        $this->assertSame(1, request()->currency);
-        $this->assertSame(10, request()->limit);
+        $this->assertNull(request()->input('currency'));
+        $this->assertNull(request()->input('limit'));
 
         $this->getJson('/admin/clientsservices?uid=7&currency=2&limit=25&page=3')->assertOk()->assertJsonPath('page', '3');
         $this->assertSame('2', request()->currency);
@@ -190,15 +197,19 @@ final class AdminClientViewDefaultsTest extends TestCase
         $sale = $this->service('Sale');
         $sale->shouldReceive('saleUsers')->once()->andReturn(['list' => []]);
         $sale->shouldReceive('getTimetype')->once()->andReturn($payload);
-        $sale->shouldReceive('saleStatistics')->twice()->andReturn([
-            'last_month' => ['total' => '13.55'], 'month' => [], 'today' => [], 'week' => [], 'array' => [],
+        $sale->shouldReceive('statisticsFor')->once()->with(['type' => '1'])->andReturn([
+            'last_month' => ['total' => '13.55'], 'month' => [], 'today' => [], 'week' => [],
         ]);
+        $sale->shouldReceive('statisticsFor')->once()->with(['type' => 2])->andReturnUsing(function () {
+            $this->assertSame('1', request()->input('type'));
+            return ['array' => []];
+        });
         $sale->shouldReceive('saleRecordsNew')->once()->andReturn([
             'last' => [], 'now_ladder' => [], 'record' => [], 'type' => '',
             'this_month_sale_total' => '13.55', 'this_month_commission_total' => '1.35', 'total' => 0,
         ]);
 
-        $this->getJson('/admin/salesstatistics')->assertOk()->assertJsonPath('page', 1)
+        $this->getJson('/admin/salesstatistics?type=1')->assertOk()->assertJsonPath('page', 1)
             ->assertJsonPath('timetype', $expected)->assertJsonPath('month_sale_total', '13.55')
             ->assertJsonPath('month_commission_total', '1.35')->assertJsonPath('last_month.total', '13.55');
     }

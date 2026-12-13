@@ -39,7 +39,7 @@ final class AccountHistory
 	 */
 	public function accountsRecord()
 	{
-		$uid = request()->uid;
+		$uid = $this->request->uid;
 		$params = $this->request->param();
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
@@ -93,7 +93,7 @@ final class AccountHistory
 	 */
 	public function creditRecord()
 	{
-		$uid = request()->uid;
+		$uid = $this->request->uid;
 		$params = $this->request->param();
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
@@ -166,7 +166,7 @@ final class AccountHistory
 	 */
 	public function creditLimitRecord()
 	{
-		$uid = request()->uid;
+		$uid = $this->request->uid;
 		$params = $this->request->only(["limit", "page", "order", "sort", "status"]);
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
@@ -227,7 +227,7 @@ final class AccountHistory
 	 */
 	public function rechargeRecord()
 	{
-		$uid = request()->uid;
+		$uid = $this->request->uid;
 		$params = $this->request->param();
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
@@ -277,7 +277,7 @@ final class AccountHistory
 	 */
 	public function refundRecord()
 	{
-		$uid = request()->uid;
+		$uid = $this->request->uid;
 		$params = $this->request->param();
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
@@ -322,7 +322,7 @@ final class AccountHistory
 	 */
 	public function withdrawRecord()
 	{
-		$uid = request()->uid;
+		$uid = $this->request->uid;
 		$page = input("page") ?? config("page");
 		$limit = input("limit") ?? config("limit");
 		$order = input("order") ?: "id";

@@ -62,10 +62,10 @@ final class AdminOrderSearchControllerBeforeBatch extends \App\Http\Controllers\
 			return jsonrule(["data" => $data["data"], "status" => 200, "price" => $data["price"], "totalprice" => $data["totalprice"], "count" => $data["count"]]);
 		} elseif ($table == "Orders") {
 			if ($flag == 0) {
-				$data = (new AdminOrderSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->getUserCtol)))->searchOrders_left($value, [$key], $type, $page, $limit);
+				$data = (new AdminOrderSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->searchScope)))->searchOrders_left($value, [$key], $type, $page, $limit);
 				return jsonrule(["list" => $data["data"], "status" => 200, "count" => $data["count"], "price_total" => $data["price_total"], "price_total_page" => $data["price_total_page"]]);
 			} else {
-				$data = (new AdminOrderSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->getUserCtol)))->searchOrderspost_left($value, [$key], $type, $page, $limit);
+				$data = (new AdminOrderSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->searchScope)))->searchOrderspost_left($value, [$key], $type, $page, $limit);
 				return jsonrule(["list" => $data["data"], "status" => 200, "price" => $data["price"], "totalprice" => $data["totalprice"]]);
 			}
 		} elseif ($table == "Tickets") {

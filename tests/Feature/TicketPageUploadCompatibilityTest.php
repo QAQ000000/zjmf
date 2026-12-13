@@ -2,7 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Home\TicketController;
+use App\Services\Tickets\Home\TicketMutations;
+use App\Services\Tickets\Home\TicketQueries;
 use App\Http\Controllers\Home\ViewBaseController;
 use App\Http\Controllers\Home\ViewClientsController;
 use App\Http\Middleware\UserCheck;
@@ -170,7 +171,7 @@ class TicketPageUploadCompatibilityTest extends TestCase
     ): void {
         $this->withoutMiddleware(UserCheck::class);
         $this->app->instance(ViewClientsController::class, $this->pageWithoutLayout());
-        $ticket = Mockery::mock(TicketController::class);
+        $ticket = Mockery::mock(new TicketMutations([]));
         $ticket->shouldReceive($action)->once()->with(Mockery::on(function ($request) {
             $this->assertInstanceOf(ThinkRequest::class, $request);
             $attachments = $request->attachment;
@@ -184,7 +185,7 @@ class TicketPageUploadCompatibilityTest extends TestCase
             $this->assertIsArray($result, 'page controllers retain VIEW_TEMPLATE_RETURN_ARRAY semantics');
             return $result;
         });
-        $this->app->instance(TicketController::class, $ticket);
+        $this->app->bind(TicketMutations::class, static fn () => $ticket);
 
         $this->withHeader('Origin', url('/'))->post($uri, [
             'title' => 'Synthetic ticket', 'content' => 'Synthetic content',
@@ -212,15 +213,17 @@ class TicketPageUploadCompatibilityTest extends TestCase
         $upload = Mockery::mock(Upload::class);
         $upload->shouldReceive('uploadHandle')->once()->andReturn($expected);
         $this->app->instance(Upload::class, $upload);
-        $ticket = Mockery::mock(TicketController::class);
+        $ticket = Mockery::mock(new TicketMutations([]));
         $ticket->shouldNotReceive($action);
+        $queries = Mockery::mock(new TicketQueries());
+        $this->app->instance(TicketQueries::class, $queries);
         if ($action === 'createTicket') {
-            $ticket->shouldReceive('getOpenTicketPage')->once()->andReturn(['data' => []]);
-            $ticket->shouldReceive('getDepartmentList')->once()->andReturn(['data' => []]);
+            $queries->shouldReceive('getOpenTicketPage')->once()->andReturn(['data' => []]);
+            $queries->shouldReceive('getDepartmentList')->once()->andReturn(['data' => []]);
         } else {
-            $ticket->shouldReceive('ticketDetail')->once()->andReturn(['data' => []]);
+            $queries->shouldReceive('ticketDetail')->once()->andReturn(['data' => []]);
         }
-        $this->app->instance(TicketController::class, $ticket);
+        $this->app->bind(TicketMutations::class, static fn () => $ticket);
 
         $this->post($uri, ['content' => 'Synthetic content', 'attachments' => [$this->png('failed.png')]])
             ->assertOk()->assertJsonPath('data.ErrorMsg', $expected['msg']);

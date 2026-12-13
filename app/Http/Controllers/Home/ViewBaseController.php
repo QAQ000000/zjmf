@@ -153,7 +153,7 @@ class ViewBaseController extends CommonController
 			$data["Userinfo"]["sale_name"] = $sale_info["user_nickname"] ?? "无";
 		}
 		if (!empty($data["Userinfo"]["second_verify_action_home"]) && count($data["Userinfo"]["second_verify_action_home"]) > 0) {
-			$getSecondVerifyPage = controller("User")->getSecondVerifyPage();
+			$getSecondVerifyPage = (new \App\Services\Clients\Home\SecondaryVerification(new \think\Request(request())))->getSecondVerifyPage();
 			$data["AllowType"] = $getSecondVerifyPage["data"]["allow_type"];
 		} else {
 			$data["AllowType"] = [];

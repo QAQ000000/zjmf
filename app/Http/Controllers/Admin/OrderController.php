@@ -94,14 +94,14 @@ class OrderController extends GetUserController
 	 * @url admin/order/search
 	 * @method get
 	 */
-	public function index()
+	public function index(?\think\Request $request = null)
 	{
 		session_write_close();
-		$page = input("page") ?? config("page");
-		$limit = input("limit") ?? config("limit");
-		$order = input("order") ?? "id";
-		$sort = input("sort") ?? "desc";
-		$params = $this->request->param();
+		$params = ($request ?? $this->request)->param();
+		$page = $params["page"] ?? config("page");
+		$limit = $params["limit"] ?? config("limit");
+		$order = $params["order"] ?? "id";
+		$sort = $params["sort"] ?? "desc";
 		$params["end_time"] ??= time();
 		$result = $this->validate(["page" => $page, "limit" => $limit, "order" => $order, "sort" => $sort], "app\\admin\\validate\\OrderValidate");
 		if ($result !== true) {
@@ -144,14 +144,14 @@ class OrderController extends GetUserController
 	 * @url admin/order/order_commission
 	 * @method post
 	 */
-	public function indexPost()
+	public function indexPost(?\think\Request $request = null)
 	{
 		session_write_close();
-		$page = input("page") ?? config("page");
-		$limit = input("limit") ?? config("limit");
-		$order = input("order") ?? "id";
-		$sort = input("sort") ?? "desc";
-		$params = $this->request->param();
+		$params = ($request ?? $this->request)->param();
+		$page = $params["page"] ?? config("page");
+		$limit = $params["limit"] ?? config("limit");
+		$order = $params["order"] ?? "id";
+		$sort = $params["sort"] ?? "desc";
 		$params["end_time"] ??= time();
 		$result = $this->validate(["page" => $page, "limit" => $limit, "order" => $order, "sort" => $sort], "app\\admin\\validate\\OrderValidate");
 		if ($result !== true) {
@@ -253,7 +253,7 @@ class OrderController extends GetUserController
 	 */
 	public function setConfig()
 	{
-		return app(AdminOrderQuote::class)->setConfig($this->request->param(), $this->mayAccessClientId(...));
+		return app(AdminOrderQuote::class)->setConfig($this->request->param(), $this->mayAccessClientId(...), $this->request);
 	}
 
 	/**

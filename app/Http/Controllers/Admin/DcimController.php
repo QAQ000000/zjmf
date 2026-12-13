@@ -6,6 +6,7 @@ use App\Services\Dcim\Admin\PhysicalHostOperations;
 use App\Services\Dcim\Admin\BandwidthPackages;
 use App\Services\Dcim\Admin\ServerConnections;
 use App\Services\Logic\HostUpstreamBinding;
+use App\Support\AdminClientScope;
 
 /**
  * @title 后台对接DCIM管理
@@ -54,9 +55,9 @@ class DcimController extends AdminBaseController
 	 * @url /admin/dcim/server
 	 * @method  GET
 	 */
-	public function serverList()
+	public function serverList(?array $query = null)
 	{
-		return app(ServerConnections::class)->serverList();
+		return app(ServerConnections::class)->serverList($query ?? $this->request->get());
 	}
 	/**
 	 * @title 获取服务器状态
@@ -81,9 +82,9 @@ class DcimController extends AdminBaseController
 	 * @url /admin/dcim/buy_record
 	 * @method  GET
 	 */
-	public function listBuyRecord()
+	public function listBuyRecord(?array $query = null)
 	{
-		return app(BandwidthPackages::class)->listBuyRecord();
+		return app(BandwidthPackages::class)->listBuyRecord(AdminClientScope::restrictedClientIds($this->authenticatedAdmin), $query ?? $this->request->get());
 	}
 	/**
 	 * @title 删除购买记录
@@ -92,7 +93,7 @@ class DcimController extends AdminBaseController
 	 */
 	public function delRecord()
 	{
-		return app(BandwidthPackages::class)->delRecord($this->lang);
+		return app(BandwidthPackages::class)->delRecord($this->lang, AdminClientScope::restrictedClientIds($this->authenticatedAdmin));
 	}
 
 	/**
@@ -100,9 +101,9 @@ class DcimController extends AdminBaseController
 	 * @url /admin/dcim/flowpacket
 	 * @method  GET
 	 */
-	public function listFlowPacket()
+	public function listFlowPacket(?array $query = null)
 	{
-		return app(BandwidthPackages::class)->listFlowPacket();
+		return app(BandwidthPackages::class)->listFlowPacket($query ?? $this->request->get());
 	}
 	/**
 	 * @title 添加流量包页面
@@ -220,7 +221,7 @@ class DcimController extends AdminBaseController
 	 */
 	public function reinstall()
 	{
-		return app(PhysicalHostOperations::class)->reinstall();
+		return app(PhysicalHostOperations::class)->reinstall($this->authenticatedAdmin);
 	}
 	/**
 	 * @title 获取重装,救援系统,重置密码进度
@@ -229,7 +230,7 @@ class DcimController extends AdminBaseController
 	 */
 	public function getReinstallStatus()
 	{
-		return app(PhysicalHostOperations::class)->getReinstallStatus();
+		return app(PhysicalHostOperations::class)->getReinstallStatus($this->authenticatedAdmin);
 	}
 	/**
 	 * @title 救援系统
@@ -256,7 +257,7 @@ class DcimController extends AdminBaseController
 	 */
 	public function getTrafficUsage()
 	{
-		return app(PhysicalHostOperations::class)->getTrafficUsage();
+		return app(PhysicalHostOperations::class)->getTrafficUsage($this->authenticatedAdmin);
 	}
 	/**
 	 * @title 取消重装,救援,重置密码
@@ -283,7 +284,7 @@ class DcimController extends AdminBaseController
 	 */
 	public function traffic()
 	{
-		return app(PhysicalHostOperations::class)->traffic();
+		return app(PhysicalHostOperations::class)->traffic($this->authenticatedAdmin);
 	}
 	/**
 	 * @title 获取novnc
@@ -292,7 +293,7 @@ class DcimController extends AdminBaseController
 	 */
 	public function novnc()
 	{
-		return app(PhysicalHostOperations::class)->novnc();
+		return app(PhysicalHostOperations::class)->novnc($this->authenticatedAdmin);
 	}
 	/**
 	 * @title novnc页面
@@ -310,7 +311,7 @@ class DcimController extends AdminBaseController
 	 */
 	public function detail()
 	{
-		return app(PhysicalHostOperations::class)->detail();
+		return app(PhysicalHostOperations::class)->detail($this->authenticatedAdmin);
 	}
 
 	/**
@@ -442,6 +443,6 @@ class DcimController extends AdminBaseController
 	 */
 	public function refreshPowerStatus()
 	{
-		return app(PhysicalHostOperations::class)->refreshPowerStatus();
+		return app(PhysicalHostOperations::class)->refreshPowerStatus($this->authenticatedAdmin);
 	}
 }

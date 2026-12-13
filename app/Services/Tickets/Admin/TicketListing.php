@@ -41,12 +41,12 @@ final class TicketListing
      * @method      GET
      * @time        2019-11-27
      */
-    public function getList()
+    public function getList(?\think\Request $request = null)
     {
-        $request = request();
+        $request ??= new \think\Request();
         $params = $request->all();
-        $limit = $request->query("limit", 50);
-        $page = $request->query("page", 1);
+        $limit = $request->get("limit", 50);
+        $page = $request->get("page", 1);
         $order = isset($params["order"][0]) ? trim($params["order"]) : "a.last_reply_time";
         $sort = isset($params["sort"][0]) ? trim($params["sort"]) : "DESC";
         $where[] = ["merged_ticket_id", "=", "0"];

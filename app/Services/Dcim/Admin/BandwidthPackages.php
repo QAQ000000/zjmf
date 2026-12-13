@@ -2,7 +2,7 @@
 
 namespace App\Services\Dcim\Admin;
 
-use App\Http\Controllers\Admin\GetUserController;
+use App\Http\HostOperationRequest;
 use App\Services\Logic\DcimAddOnCancellation;
 
 final class BandwidthPackages
@@ -30,14 +30,13 @@ final class BandwidthPackages
 	 * @list  username:用户名
 	 * @list  removable:是否可以删除
 	 */
-	public function listBuyRecord()
+	public function listBuyRecord(?array $customerIds, array $query)
 	{
-		$page = input("get.page", 1, "intval");
-		$limit = input("get.limit", 10, "intval");
-		$orderby = input("get.orderby", "id");
-		$sort = input("get.sort", "asc");
-		$search = input("get.search", "");
-		$getUserCtol = new GetUserController();
+		$page = (int) ($query["page"] ?? 1);
+		$limit = (int) ($query["limit"] ?? 10);
+		$orderby = $query["orderby"] ?? "id";
+		$sort = $query["sort"] ?? "asc";
+		$search = $query["search"] ?? "";
 		$page = $page > 0 ? $page : 1;
 		$limit = $limit > 0 ? $limit : 10;
 		if ($orderby === "a.create_time") {
@@ -50,8 +49,8 @@ final class BandwidthPackages
 			$sort = "asc";
 		}
 		$count = \App\Support\ThinkDbBridge::name("dcim_buy_record")->alias("a")->leftJoin("clients b", "a.uid=b.id")->whereLike("a.name|b.username|b.phonenumber|b.email", "%{$search}%");
-		if ($getUserCtol->user["id"] != 1 && $getUserCtol->user["is_sale"]) {
-			$count->whereIn("b.id", $getUserCtol->str);
+		if ($customerIds !== null) {
+			$count->whereIn("b.id", $customerIds);
 		}
 		$count = $count->count();
 		$data = \App\Support\ThinkDbBridge::name("dcim_buy_record")->alias("a")->field("a.id,a.uid,a.name,a.price,a.status,a.delivery_status,a.create_time,a.pay_time,b.username,c.status as invoice_status,c.payment_status,c.paid_time as invoice_paid_time,c.delete_time as invoice_delete_time,c.credit as invoice_credit,c.payment")->leftJoin("clients b", "a.uid=b.id")->leftJoin("invoices c", "a.invoiceid = c.id")->whereLike("a.name|b.username|b.phonenumber|b.email", "%{$search}%")->withAttr("payment", function ($value) {
@@ -62,8 +61,8 @@ final class BandwidthPackages
 				}
 			}
 		});
-		if ($getUserCtol->user["id"] != 1 && $getUserCtol->user["is_sale"]) {
-			$data->whereIn("b.id", $getUserCtol->str);
+		if ($customerIds !== null) {
+			$data->whereIn("b.id", $customerIds);
 		}
 		$data->order("a." . $orderby, $sort);
 		if ($orderby !== "id") {
@@ -99,11 +98,9 @@ final class BandwidthPackages
 	 * @version v1
 	 * @param   .name:id type:int require:1 desc:记录ID
 	 */
-	public function delRecord($messages)
+	public function delRecord($messages, ?array $customerIds)
 	{
 		$id = HostOperationRequest::id(input("post.id"));
-		$scope = new GetUserController();
-		$customerIds = $scope->user["id"] != 1 && $scope->user["is_sale"] ? $scope->str : null;
 		try {
 			$result = app(DcimAddOnCancellation::class)->delete($id, $customerIds);
 		} catch (\Throwable $e) {
@@ -145,13 +142,13 @@ final class BandwidthPackages
 	 * @return orderby:排序字段
 	 * @return sort:排序方向
 	 */
-	public function listFlowPacket()
+	public function listFlowPacket(array $query)
 	{
-		$page = input("get.page", 1, "intval");
-		$limit = input("get.limit", 10, "intval");
-		$orderby = input("get.orderby", "id");
-		$sort = input("get.sort", "asc");
-		$search = input("get.search", "");
+		$page = (int) ($query["page"] ?? 1);
+		$limit = (int) ($query["limit"] ?? 10);
+		$orderby = $query["orderby"] ?? "id";
+		$sort = $query["sort"] ?? "asc";
+		$search = $query["search"] ?? "";
 		$page = $page > 0 ? $page : 1;
 		$limit = $limit > 0 ? $limit : 10;
 		if (!in_array($orderby, ["id", "capacity", "price", "status", "sale_times"])) {

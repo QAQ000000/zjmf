@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Home;
 
-use App\Services\Logic\InvoiceCombination;
 use App\Services\Billing\Home as BillingHome;
 
 /**
@@ -94,10 +93,7 @@ class UserInvoiceController extends CommonController
 	 */
 	public function getCombineInvoices()
 	{
-        $uid = (int) request()->uid;
-        $data = app(InvoiceCombination::class)->preview($uid, $this->request->param("ids"));
-
-        return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+		return (new BillingHome\CombinedInvoices($this->request))->getCombineInvoices();
 	}
 	/**
 	 * @title 合并账单
@@ -111,24 +107,6 @@ class UserInvoiceController extends CommonController
 	 */
 	public function combineInvoices()
 	{
-        $uid = (int) request()->uid;
-        try {
-            $result = app(InvoiceCombination::class)->create($uid, $this->request->param("ids"));
-        } catch (\Throwable $e) {
-            report($e);
-            $result = null;
-        }
-        if (!$result) {
-            return jsons(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
-        }
-        $data = ["invoice_id" => $result["id"], "payment" => $result["payment"] ?? ""];
-        if ($result["paid"]) {
-            $invoice = new \App\Services\Logic\Invoices();
-            $invoice->processPaidInvoice($result["id"]);
-
-            return jsons(["status" => 1001, "msg" => lang("BUY_SUCCESS"), "data" => $data]);
-        }
-
-        return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+		return (new BillingHome\CombinedInvoices($this->request))->combineInvoices();
 	}
 }

@@ -34,7 +34,7 @@ final class InvoiceLists
 	 */
 	public function index()
 	{
-		$uid = request()->uid;
+		$uid = $this->request->uid;
 		$params = $this->request->only(["limit", "page", "order", "sort", "status", "keywords"]);
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
@@ -315,7 +315,7 @@ final class InvoiceLists
 	 */
 	public function getInvoices()
 	{
-		$uid = request()->uid;
+		$uid = $this->request->uid;
 		$params = $this->request->only(["limit", "page", "order", "sort", "status"]);
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");

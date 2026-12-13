@@ -2,12 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Home\CartController;
-use App\Http\Controllers\Home\LoginController;
-use App\Http\Controllers\Home\PayController;
-use App\Http\Controllers\Home\UserController;
+use App\Services\Cart\Home\CartContents;
+use App\Services\Cart\Home\CartConfigurationDetails;
 use App\Http\Controllers\Home\ViewCartController;
 use App\Jobs\InvoicePaidJob;
+use App\Services\Logic\InvoiceBalance;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -74,23 +73,15 @@ final class CheckoutRetryRedirectTest extends TestCase
                     return response()->json(['template' => $tplName, 'error' => (string) ($data['ErrorMsg'] ?? '')]);
                 }
 
-                public function cartGroupTpl($order_frm_tpl = '', $tpl_type = '') {}
+                public function cartGroupTpl(\think\Request $request, $order_frm_tpl = '', $tpl_type = '') {}
             };
         });
-        $this->app->bind(CartController::class, fn () => new class extends CartController {
-            public function getShopDataPage(\think\Request $request)
-            {
-                return ['status' => 200, 'data' => []];
-            }
-
-            public function setConfToShopData($data, $req)
-            {
-                return $data;
-            }
+        $this->app->bind(CartContents::class, fn () => new class {
+            public function getShopDataPage(\think\Request $request) { return ['status' => 200, 'data' => []]; }
         });
-        $this->app->instance(LoginController::class, Mockery::mock()->shouldReceive('LoginRegisterIndex')
-            ->andReturn(['status' => 200, 'data' => ['saler' => [], 'setsaler' => 0]])->getMock());
-        $this->app->instance(UserController::class, Mockery::mock()->shouldReceive('setSaler')->andReturnNull()->getMock());
+        $this->app->bind(CartConfigurationDetails::class, fn () => new class {
+            public function setConfToShopData($data, $req) { return $data; }
+        });
         $key = str_repeat('checkout-retry-key', 2);
         config(['zjmf.jwt_key' => $key]);
         $token = JWT::encode(['userinfo' => ['id' => 7, 'username' => 'Retry buyer']], $key, 'HS256');
@@ -191,7 +182,7 @@ final class CheckoutRetryRedirectTest extends TestCase
 
     public function test_an_exception_after_order_creation_can_be_retried_without_another_order_or_payment(): void
     {
-        $this->app->instance(PayController::class, Mockery::mock(PayController::class)->shouldReceive('applyCredit')
+        $this->app->instance(InvoiceBalance::class, Mockery::mock(InvoiceBalance::class)->shouldReceive('unpaidAmount')
             ->once()->andThrow(new \RuntimeException('Synthetic payment interruption'))->getMock());
 
         $this->checkout()->assertInternalServerError();

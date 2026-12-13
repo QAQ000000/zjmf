@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Clients\Home\OAuthProviders;
+
 /**
  * @title 绑定、解绑三方登录
  * @description 三方登录绑定账户、解绑账户
  */
 class OauthBindController extends CommonController
 {
-	private $modules = "oauth";
 	private $domain;
 	private \app\home\model\OauthModel $OauthModel;
 
@@ -33,41 +34,7 @@ class OauthBindController extends CommonController
 	 */
 	public function listing(\think\Request $request)
 	{
-		$plugins = [];
-		$list = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => "oauth", "status" => 1])->order("order", "asc")->select();
-		$clients_oauth = \App\Support\ThinkDbBridge::name("clients_oauth")->where(["uid" => $request->uid])->select()->toArray();
-		$clients_oauth = array_column($clients_oauth, "oauth", "type");
-		$oauth = array_map("basename", glob(plugin_root() . "{$this->modules}/*", GLOB_ONLYDIR));
-		$oauth2 = array_map("basename", glob(WEB_ROOT . "plugins/{$this->modules}/*", GLOB_ONLYDIR));
-		foreach ($list as $k => $plugin) {
-			if (!$plugin["config"]) {
-				continue;
-			}
-			$file = plugin_root() . "oauth/{$plugin["name"]}/{$plugin["url"]}";
-			$plugins[$k]["name"] = $plugin["title"];
-			$plugins[$k]["dirName"] = $plugin["name"];
-			$class = "{$this->modules}\\{$plugin["name"]}\\{$plugin["name"]}";
-			$obj = new $class();
-			$meta = $obj->meta();
-			$oauth_img = null;
-			if (in_array($plugin["name"], $oauth)) {
-				$oauth_img = plugin_root() . "oauth/{$plugin["name"]}/{$meta["logo_url"]}";
-			}
-			if (in_array($plugin["name"], $oauth2)) {
-				$oauth_img = WEB_ROOT . "plugins/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
-			}
-			$plugins[$k]["img"] = \App\Services\Theme\ThemeOutput::oauthImage(base64EncodeImage($oauth_img), 30);
-			if (!empty($clients_oauth[$plugin["name"]])) {
-				$binding = json_decode($clients_oauth[$plugin["name"]], true);
-				$plugins[$k]["username"] = $binding["username"];
-				$plugins[$k]["oauth"] = "bind";
-			} else {
-				$plugins[$k]["url"] = $this->domain . "/oauth/url/" . $plugin["name"];
-				$plugins[$k]["oauth"] = "unbind";
-			}
-		}
-		$plugins = array_merge($plugins);
-		return json(["data" => $plugins, "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+		return json(["data" => app(OAuthProviders::class)->bindings($this->domain, (int) $request->uid), "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
 	/**
 	 * @title 解绑三方账号

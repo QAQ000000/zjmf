@@ -55,7 +55,7 @@ final class AdminProductSearchControllerBeforeCatalogueReuse extends \App\Http\C
 			}
 			return jsonrule(["status" => 200, "total" => $data["total"], "list" => $data["data"]]);
 		} elseif ($table == "Products") {
-			$data = (new AdminProductSearchBeforeCatalogueReuse(new \App\Services\Admin\Search\SearchContext($this->getUserCtol)))->searchProducts_left($value, [$key], $type, $page, $limit);
+			$data = (new AdminProductSearchBeforeCatalogueReuse(new \App\Services\Admin\Search\SearchContext($this->searchScope)))->searchProducts_left($value, [$key], $type, $page, $limit);
 			return jsonrule(["data" => $data["data"], "status" => 200]);
 		} elseif ($table == "Invoice") {
 			$data = $this->searchInvoice_left($value, [$key], $type, $page, $limit);

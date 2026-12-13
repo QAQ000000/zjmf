@@ -4,7 +4,14 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Home\ViewClientsController;
 use App\Http\Middleware\UserCheck;
+use App\Services\Billing\Home\AccountHistory;
+use App\Services\Billing\Home\VoucherApplications;
+use App\Services\Billing\Home\VoucherProfiles;
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Clients\Home\AccountActivity;
+use App\Services\Clients\Home\AffiliateHistory;
+use App\Services\Clients\Home\SystemMessageList;
+use App\Services\Downloads\Home\ProductDownloads;
 use Illuminate\Database\Schema\Blueprint;
 use App\Http\LegacyRequest as Request;
 use Illuminate\Support\Facades\DB;
@@ -44,14 +51,8 @@ class HomeOptionalPageDefaultsTest extends TestCase
 
     public function test_register_route_accepts_a_visitor_without_referral_fields(): void
     {
-        $login = $this->service('Login');
-        $login->shouldReceive('mobileLoginVerifyPage')->once()->andReturn(['data' => []]);
-        $login->shouldReceive('LoginRegisterIndex')->once()->andReturn(['data' => [
-            'saler' => [], 'setsaler' => 0, 'allow_login_register_sms_global' => 0,
-            'allow_register_email' => 1, 'allow_register_phone' => 1, 'allow_email_register_code' => 0,
-            'fields' => [], 'login_register_custom_require' => [],
-        ]]);
-        $this->service('Register');
+        $this->createProductEditTables(['user', 'customfields']);
+        DB::table('configuration')->insert(['setting' => 'allow_register_email', 'value' => '1']);
         $this->mock(CaptchaManager::class)->shouldReceive('flags')->once()->andReturn(['is_captcha' => 0]);
         $this->page();
 
@@ -63,31 +64,30 @@ class HomeOptionalPageDefaultsTest extends TestCase
     {
         $row = ['id' => 11];
         return [
-            'messages' => ['message', 'SystemMessage', [
-                'getMessageList' => ['data' => ['list' => [$row], 'count' => 31]],
-                'getUnreadList' => ['data' => []],
+            'messages' => ['message', SystemMessageList::class, [
+                'read' => ['data' => ['list' => [$row], 'count' => 31]],
+                'unread' => ['data' => []],
             ], 'Message'],
-            'transactions' => ['transaction', 'UserInvoice', [
+            'transactions' => ['transaction', AccountHistory::class, [
                 'accountsRecord' => ['data' => ['accounts' => [$row], 'currency' => [], 'total' => 31]],
             ], 'Transaction'],
-            'login logs' => ['loginlog', 'User', [
+            'login logs' => ['loginlog', AccountActivity::class, [
                 'user_action_log' => ['data' => ['list' => [['id' => 11, 'create_time' => 1, 'description' => 'login', 'user' => 'client', 'ipaddr' => '127.0.0.1']], 'sum' => 31]],
             ], 'LoginLog'],
-            'invoices' => ['invoicelist', 'Voucher', [
+            'invoices' => ['invoicelist', VoucherApplications::class, [
                 'getCurrency' => ['data' => ['currency' => []]],
                 'getVoucherList' => ['data' => ['voucher' => [$row], 'total' => 31]],
             ], 'Invoicelist'],
-            'invoice applications' => ['invoicelist?action=invoiceapply', 'Voucher', [
+            'invoice applications' => ['invoicelist?action=invoiceapply', VoucherApplications::class, [
                 'getCurrency' => ['data' => ['currency' => []]],
                 'getVoucherRequest' => ['data' => ['invoices' => [$row], 'total' => 31]],
                 'getIssueVoucher' => ['data' => []],
             ], 'Invoiceapply'],
-            'invoice companies' => ['invoicecompany', 'Voucher', [
+            'invoice companies' => ['invoicecompany', VoucherProfiles::class, [
                 'getVoucherInfoList' => ['data' => ['voucher_type' => [$row], 'total' => 31]],
             ], 'Invoicecompany'],
-            'invoice addresses' => ['invoiceaddress', 'Voucher', [
+            'invoice addresses' => ['invoiceaddress', VoucherProfiles::class, [
                 'getVoucherPostList' => ['data' => ['voucher_post' => [$row], 'total' => 31]],
-                'getAreaList' => ['data' => ['areas' => []]],
             ], 'Invoiceaddress'],
             // The application store and developer marketplace were retired in b208657;
             // apps/apptransaction/applog now answer 404 and have no controller to exercise.
@@ -99,6 +99,9 @@ class HomeOptionalPageDefaultsTest extends TestCase
         string $uri, string $service, array $returns, string $listKey,
     ): void {
         $mock = $this->service($service);
+        if ($uri === 'invoiceaddress') {
+            $this->service(VoucherApplications::class)->shouldReceive('getAreaList')->once()->andReturn(['data' => ['areas' => []]]);
+        }
         foreach ($returns as $method => $result) {
             $mock->shouldReceive($method)->once()->andReturn($result);
         }
@@ -114,11 +117,12 @@ class HomeOptionalPageDefaultsTest extends TestCase
 
     public function test_explicit_page_size_and_sort_are_preserved(): void
     {
-        $service = $this->service('UserInvoice');
+        $service = $this->service(AccountHistory::class);
         $service->shouldReceive('accountsRecord')->once()->andReturnUsing(function () use ($service) {
             $this->assertSame(3, request()->input('page'));
             $this->assertSame(7, request()->input('limit'));
             $this->assertSame('amount_in', $service->request->order);
+            $this->assertNull(request()->input('order'));
             $this->assertSame('ASC', request()->input('sorting'));
             return ['data' => ['accounts' => [], 'currency' => [], 'total' => 31]];
         });
@@ -130,7 +134,7 @@ class HomeOptionalPageDefaultsTest extends TestCase
 
     public function test_affiliates_defaults_the_optional_search_without_warning(): void
     {
-        $service = $this->service('UserAffiliate');
+        $service = $this->service(AffiliateHistory::class);
         $service->shouldReceive('affpage')->once()->andReturn(['aff' => []]);
         $service->shouldReceive('affindex')->once()->with(Mockery::on(fn ($request) =>
             $request->page === 1 && $request->limit === 20 && $request->username === ''
@@ -142,7 +146,7 @@ class HomeOptionalPageDefaultsTest extends TestCase
 
     public function test_downloads_without_an_action_shows_the_catalogue(): void
     {
-        $this->service('Down')->shouldReceive('cates')->once()->andReturn(['data' => []]);
+        $this->service(ProductDownloads::class)->shouldReceive('cates')->once()->andReturn(['data' => []]);
         $this->page();
         $this->getJson('/downloads')->assertOk()->assertJsonPath('template', 'downloads')
             ->assertJsonPath('data.Downloads.downloads', []);
@@ -201,12 +205,13 @@ class HomeOptionalPageDefaultsTest extends TestCase
         $this->assertSame(11, $result['data']['list'][0]['id']);
     }
 
-    private function service(string $name): object
+    private function service(string $class): object
     {
-        $class = 'App\\Http\\Controllers\\Home\\'.$name.'Controller';
         $mock = Mockery::mock();
-        $mock->request = new ThinkRequest(request());
-        $this->app->instance($class, $mock);
+        $this->app->bind($class, static function ($app, $parameters) use ($mock) {
+            $mock->request = $parameters['request'] ?? null;
+            return $mock;
+        });
         return $mock;
     }
 

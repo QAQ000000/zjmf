@@ -2,11 +2,11 @@
 
 namespace App\Services\Dcim\Admin;
 
-use App\Http\Controllers\Admin\GetUserController;
 use App\Http\HostOperationRequest;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\HostUpstreamBinding;
+use App\Support\AdminClientScope;
 
 final class PhysicalHostOperations
 {
@@ -167,7 +167,7 @@ final class PhysicalHostOperations
 	 * @param   .name:check_disk_size type:int require:0 desc:是否验证磁盘 default:0
 	 * @return   confirm:失败时可能会返回,true弹出确认框取消或者继续安装,继续安装把参数check_disk_size=0和其他原有参数重新发起重装即可
 	 */
-	public function reinstall()
+	public function reinstall(array $admin)
 	{
 		$params = input("post.");
 		$id = HostOperationRequest::id($params["id"] ?? null);
@@ -180,7 +180,7 @@ final class PhysicalHostOperations
 		if (!$id || $data === null) {
 			return jsonrule(["status" => 406, "msg" => "重装参数错误"]);
 		}
-		$host = $this->authorizedPhysicalHost($id);
+		$host = $this->authorizedPhysicalHost($id, $admin);
 		if ($host === null) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
@@ -224,10 +224,10 @@ final class PhysicalHostOperations
 	 * @last_result  status:1成功
 	 * @last_result  msg:描述
 	 */
-	public function getReinstallStatus()
+	public function getReinstallStatus(array $admin)
 	{
 		$id = HostOperationRequest::id(input("get.id"));
-		$host = $this->authorizedPhysicalHost($id);
+		$host = $this->authorizedPhysicalHost($id, $admin);
 		if ($host === null) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
@@ -304,10 +304,10 @@ final class PhysicalHostOperations
 	 * @0  time:横坐标值
 	 * @0  value:纵坐标值(单位Mbps)
 	 */
-	public function getTrafficUsage()
+	public function getTrafficUsage(array $admin)
 	{
 		$id = HostOperationRequest::id(input("get.id"));
-		$host = $this->authorizedPhysicalHost($id);
+		$host = $this->authorizedPhysicalHost($id, $admin);
 		if ($host === null) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
@@ -379,10 +379,10 @@ final class PhysicalHostOperations
 	 * @traffic  value:值
 	 * @traffic  type:类型(in进流量,out出流量)
 	 */
-	public function traffic()
+	public function traffic(array $admin)
 	{
 		$id = HostOperationRequest::id(input("post.id"));
-		$host = $this->authorizedPhysicalHost($id);
+		$host = $this->authorizedPhysicalHost($id, $admin);
 		if ($host === null) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
@@ -410,10 +410,10 @@ final class PhysicalHostOperations
 	 * @return  password:vnc密码
 	 * @return  url:vnc地址
 	 */
-	public function novnc()
+	public function novnc(array $admin)
 	{
 		$id = HostOperationRequest::id(input("post.id"));
-		$host = $this->authorizedPhysicalHost($id);
+		$host = $this->authorizedPhysicalHost($id, $admin);
 		if ($host === null) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
@@ -467,10 +467,10 @@ final class PhysicalHostOperations
 	 * @return  os_osname:当前操作系统真实名称
 	 * @return  disk_num:服务器磁盘数量
 	 */
-	public function detail()
+	public function detail(array $admin)
 	{
 		$id = HostOperationRequest::id(input("post.id", input("get.id")));
-		$host = $this->authorizedPhysicalHost($id);
+		$host = $this->authorizedPhysicalHost($id, $admin);
 		if ($host === null) {
 			return json(["status" => 400, "msg" => "获取失败"]);
 		}
@@ -483,10 +483,10 @@ final class PhysicalHostOperations
 		return json(["status" => 200, "data" => $detail["data"]]);
 	}
 
-	private function authorizedPhysicalHost(int $id): ?array
+	private function authorizedPhysicalHost(int $id, array $admin): ?array
 	{
 		$host = $id > 0 ? HostUpstreamBinding::forHost($id) : null;
-		if (($host["type"] ?? null) !== "dcim" || !(new GetUserController())->check1((int) $host["uid"])) {
+		if (($host["type"] ?? null) !== "dcim" || !AdminClientScope::allowsLegacyDetail($admin, (int) $host["uid"])) {
 			return null;
 		}
 		return $host;
@@ -504,10 +504,10 @@ final class PhysicalHostOperations
 	 * @return  power:电源状态(on开机off关机error无法连接not_support不支持电源控制)
 	 * @return  msg:状态信息描述
 	 */
-	public function refreshPowerStatus()
+	public function refreshPowerStatus(array $admin)
 	{
 		$id = HostOperationRequest::id(input("post.id"));
-		$host = $this->authorizedPhysicalHost($id);
+		$host = $this->authorizedPhysicalHost($id, $admin);
 		if ($host === null) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}

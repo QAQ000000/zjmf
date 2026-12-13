@@ -190,20 +190,15 @@ final class BusinessTableNullCompatibilityTest extends TestCase
         $this->getJson('/product_divert/pushserver?id=11', $headers)->assertOk()
             ->assertJsonPath('data.system.validity_period', 0)->assertJsonPath('data.system.push_cost', 0)
             ->assertJsonPath('data.system.pull_cost', 0);
-        $this->mock(ProductDivertController::class)->shouldReceive('divertInvoice')->once()
-            ->andReturnUsing(function (array $parameters, array $transfer): never {
-                $this->assertSame(0, $transfer['push_cost']);
-                $this->assertSame(0, $transfer['pull_cost']);
-                $this->assertSame(7, $parameters['uid']);
-                $this->assertSame(1, DB::table('product_divert')->count());
-                $this->assertLessThanOrEqual(time(), DB::table('product_divert')->value('due_time'));
-                throw new \RuntimeException('Stop fixture before redirect');
-            });
-
         $this->postJson('/product_divert/pushserver', [
             'id' => 11, 'userid' => 8, 'token' => substr(md5(config('auth_token') . 11), 16),
-        ], $headers)->assertStatus(400)->assertJsonPath('msg', 'Stop fixture before redirect');
-        $this->assertSame(0, DB::table('product_divert')->count());
+        ], $headers)->assertRedirect('/product_divert/pushpulllist');
+        $transfer = DB::table('product_divert')->sole();
+        $this->assertEquals(0, $transfer->push_cost);
+        $this->assertEquals(0, $transfer->pull_cost);
+        $this->assertLessThanOrEqual(time(), $transfer->due_time);
+        $this->assertDatabaseHas('invoices', ['id' => $transfer->push_invoice_id, 'uid' => 7, 'total' => 0, 'type' => 'transfer_fee']);
+        $this->assertDatabaseHas('invoice_items', ['invoice_id' => $transfer->push_invoice_id, 'uid' => 7, 'rel_id' => 11]);
         $this->assertSame(0, DB::transactionLevel());
     }
 

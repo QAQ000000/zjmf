@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Home\CreditLimitController;
+use App\Services\Billing\Home\CreditStatements;
 use App\Http\Controllers\Home\ViewBaseController;
 use App\Http\Controllers\Home\ViewClientsController;
 use App\Http\Middleware\UserCheck;
@@ -66,12 +66,12 @@ class LegacyPageCompatibilityTest extends TestCase
         $route = Route::getRoutes()->match($request);
         $this->assertSame('credit', $route->getActionMethod());
 
-        $credit = Mockery::mock(CreditLimitController::class);
+        $credit = Mockery::mock((new \ReflectionClass(CreditStatements::class))->newInstanceWithoutConstructor());
         $credit->shouldReceive('index')->once()->andReturn(['user' => ['credit_limit' => 100]]);
         $credit->shouldReceive('userInvoice')->once()->andReturn([
             'invoices' => [], 'invoice_status' => [], 'count' => 0,
         ]);
-        $this->app->instance(CreditLimitController::class, $credit);
+        $this->app->bind(CreditStatements::class, static fn () => $credit);
 
         $result = $this->pageWithoutLayout()->credit(new ThinkRequest($request));
         $this->assertSame('credit', $result['template']);

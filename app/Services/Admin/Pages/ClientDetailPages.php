@@ -4,7 +4,10 @@ namespace App\Services\Admin\Pages;
 
 use Closure;
 
-/** Assemble legacy client page data while the controller retains rendering and pagination. */
+/**
+ * The legacy data controllers still enforce the current SSR route's admin rules
+ * during initialization. Pass page-specific filters without modifying the live request.
+ */
 final class ClientDetailPages
 {
     public function __construct(
@@ -24,9 +27,8 @@ final class ClientDetailPages
             $result["errorMsg"] = "缺少必须参数";
             return $result;
         }
-        $request->client_id = $param["uid"];
         $UserManage = controller("admin/UserManage");
-        $res = ($this->unwrapResponse)($UserManage->profile(request()));
+        $res = ($this->unwrapResponse)($UserManage->profile($request->withInput(["client_id" => $param["uid"]])->laravelRequest()));
         return $res;
     }
 
@@ -42,16 +44,8 @@ final class ClientDetailPages
             $result["errorMsg"] = "缺少必须参数";
             return $result;
         }
-        $request->client_id = $param["uid"];
-        $common = controller("admin/common");
-        $getwaysRes = $common->getGetways();
-        $result["getways"] = $getwaysRes["gateway"];
-        $clientGroupsRes = $common->getClientGroups();
-        $result["client_groups"] = $clientGroupsRes["client_groups"];
-        $smsCountryRes = $common->getSmsCountry();
-        $result["sms_country"] = $smsCountryRes["sms_country"];
         $UserManage = controller("admin/UserManage");
-        $res = ($this->unwrapResponse)($UserManage->profile(request()));
+        $res = ($this->unwrapResponse)($UserManage->profile($request->withInput(["client_id" => $param["uid"]])->laravelRequest()));
         $custom = $res["custom"] ?? [];
         $custom_value = $res["custom_value"] ?? [];
         foreach ((array) $custom as &$item) {
@@ -81,13 +75,15 @@ final class ClientDetailPages
             $result["errorMsg"] = "缺少必须参数";
             return $result;
         }
-        $request->currency = ($param["currency"] ?? null) ?: 1;
-        $request->limit = ($param["limit"] ?? null) ?: 10;
+        $hostRequest = $request->withInput([
+            "currency" => ($param["currency"] ?? null) ?: 1,
+            "limit" => ($param["limit"] ?? null) ?: 10,
+        ]);
         $result["titleList"] = ["id", "产品/服务", "IP", "金额", "产品类型", "付款周期", "订购时间", "到期时间", "状态", "操作"];
         $result["page"] = ($param["page"] ?? null) ?: 1;
         $result["total"] = 0;
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->hostByUid(request());
+        $res = $UserManage->hostByUid($hostRequest->laravelRequest());
         $result["pageSize"] = ($this->pagination)($res["hosts"], 10, $result["page"], $result["total"]);
         foreach ($res["hosts"] as &$item) {
             $item["regdate"] = date("Y-m-d H:i:s", $item["regdate"]);
@@ -127,7 +123,7 @@ final class ClientDetailPages
         $result["page"] = ($param["page"] ?? null) ?: 1;
         $result["total"] = 0;
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->userInvoice(request());
+        $res = $UserManage->userInvoice($request->laravelRequest());
         $result["pageSize"] = ($this->pagination)($res["invocies"], 10, $result["page"], $result["total"]);
         foreach ($res["invocies"] as &$item) {
             $item["create_time"] = date("Y-m-d H:i:s", $item["create_time"]);
@@ -185,9 +181,8 @@ final class ClientDetailPages
             $result["errorMsg"] = "缺少必须参数";
             return $result;
         }
-        $request->client_id = $param["uid"];
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->profile(request());
+        $res = $UserManage->profile($request->withInput(["client_id" => $param["uid"]])->laravelRequest());
         return $res;
     }
 
@@ -236,7 +231,7 @@ final class ClientDetailPages
         $result["titleList"] = ["ID", "时间", "描述", "用户名", "IP地址"];
         $result["page"] = ($param["page"] ?? null) ?: 1;
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->logRecord(request());
+        $res = $UserManage->logRecord($request->laravelRequest());
         if (($res["status"] ?? 200) !== 200) {
             return $res;
         }
@@ -331,9 +326,8 @@ final class ClientDetailPages
             $result["errorMsg"] = "缺少必须参数";
             return $result;
         }
-        $request->client_id = $param["uid"];
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->profile(request());
+        $res = $UserManage->profile($request->withInput(["client_id" => $param["uid"]])->laravelRequest());
         return $res;
     }
 
@@ -349,9 +343,8 @@ final class ClientDetailPages
             $result["errorMsg"] = "缺少必须参数";
             return $result;
         }
-        $request->client_id = $param["uid"];
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->profile(request());
+        $res = $UserManage->profile($request->withInput(["client_id" => $param["uid"]])->laravelRequest());
         return $res;
     }
 
@@ -367,12 +360,6 @@ final class ClientDetailPages
             $result["errorMsg"] = "缺少必须参数";
             return $result;
         }
-        $request->client_id = $param["uid"];
-        $common = controller("admin/common");
-        $client_groups = $common->getProductList();
-        $promo_code = $common->getPromoCode();
-        $gateway = $common->getGetways();
-        $host_list = $common->getHostList();
         $ClientsServices = controller("admin/ClientsServices");
         $res = $ClientsServices->index($request);
         return $res;
@@ -390,9 +377,8 @@ final class ClientDetailPages
             $result["errorMsg"] = "缺少必须参数";
             return $result;
         }
-        $request->client_id = $param["uid"];
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->profile(request());
+        $res = $UserManage->profile($request->withInput(["client_id" => $param["uid"]])->laravelRequest());
         return $res;
     }
 
@@ -408,9 +394,8 @@ final class ClientDetailPages
             $result["errorMsg"] = "缺少必须参数";
             return $result;
         }
-        $request->client_id = $param["uid"];
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->profile(request());
+        $res = $UserManage->profile($request->withInput(["client_id" => $param["uid"]])->laravelRequest());
         return $res;
     }
 
@@ -438,7 +423,7 @@ final class ClientDetailPages
         $clients = $order->getClients();
         $result["clients"] = $clients["data"];
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->profile(request());
+        $res = $UserManage->profile($request->withInput(["client_id" => $param["uid"]])->laravelRequest());
         return $res;
     }
 
@@ -454,7 +439,6 @@ final class ClientDetailPages
             $result["errorMsg"] = "缺少必须参数";
             return $result;
         }
-        $request->client_id = $param["uid"];
         $ticket = controller("admin/ticket");
         $res = $ticket->createPage();
         $result["department"] = $res["data"]["department"];
@@ -477,9 +461,8 @@ final class ClientDetailPages
             $result["errorMsg"] = "缺少必须参数";
             return $result;
         }
-        $request->client_id = $param["uid"];
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->profile(request());
+        $res = $UserManage->profile($request->withInput(["client_id" => $param["uid"]])->laravelRequest());
         return $res;
     }
 }

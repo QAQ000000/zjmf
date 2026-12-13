@@ -26,7 +26,7 @@ final class AdminAuxiliaryViewDefaultsTest extends TestCase
         parent::setUp();
         $this->originalGet = $_GET;
         $_GET = [];
-        $this->createProductEditTables(['user', 'configuration']);
+        $this->createProductEditTables(['user', 'configuration', 'ticket_department', 'ticket_department_admin']);
         DB::table('user')->insert(['id' => 1, 'user_status' => 1]);
         $this->withSession(['ADMIN_ID' => 1]);
         $this->withoutExceptionHandling();
@@ -43,19 +43,44 @@ final class AdminAuxiliaryViewDefaultsTest extends TestCase
         return ['no query' => [[]], 'unrelated query' => [['unrelated' => '1']], 'explicit page' => [['page' => '3']]];
     }
 
+    public function test_orders_reuse_isolated_filters_for_listing_and_commission(): void
+    {
+        $this->business();
+        $orders = $this->service('Order');
+        $orders->shouldReceive('searchPage')->once()->andReturn(['status' => 400]);
+        $filtered = function ($listingRequest): bool {
+            $this->assertSame('id', $listingRequest->param('order'));
+            $this->assertSame('desc', $listingRequest->param('sort'));
+            $this->assertSame('2026-12-01', $listingRequest->param('start_time'));
+            $this->assertSame(0, $listingRequest->param('pay_status'));
+            $this->assertNull(request()->query('start_time'));
+            $this->assertSame('ling', request()->query('pay_status'));
+            return true;
+        };
+        $orders->shouldReceive('index')->once()->withArgs($filtered)->andReturn([
+            'count' => 0, 'list' => [], 'price_total' => 0, 'price_total_page' => 0,
+        ]);
+        $orders->shouldReceive('indexPost')->once()->withArgs($filtered)->andReturn(['status' => 200, 'list' => []]);
+
+        $this->getJson('/admin/orders?startTime=2026-12-01&pay_status=ling')->assertOk()->assertJsonPath('total', 0);
+    }
+
     #[DataProvider('optionalQueries')]
     public function test_traffic_order_view_handles_missing_query_fields_and_keeps_rows(array $query): void
     {
         $this->business();
-        $this->service('Dcim')->shouldReceive('listBuyRecord')->once()->andReturn([
+        $this->service('Dcim')->shouldReceive('listBuyRecord')->once()->withArgs(function ($listingRequest): bool {
+            $this->assertSame('id', $listingRequest['orderby']);
+            $this->assertNull(request()->query('orderby'));
+            return true;
+        })->andReturn([
             'data' => ['sum' => 1, 'list' => [['id' => 4, 'create_time' => 1700000000]]],
         ]);
         $_GET = $query;
         $this->getJson($this->uri('trafficorder', $query))->assertOk()->assertJsonPath('page', $query['page'] ?? 1)
             ->assertJsonPath('search', '')->assertJsonPath('total', 1)
             ->assertJsonPath('datalist.0.create_time_format', date('Y-m-d H:i:s', 1700000000));
-        $this->assertSame('desc', $_GET['sort']);
-        $this->assertSame('id', $_GET['orderby']);
+        $this->assertSame($query, $_GET);
     }
 
     #[DataProvider('optionalQueries')]
@@ -105,7 +130,6 @@ final class AdminAuxiliaryViewDefaultsTest extends TestCase
     public function test_ticket_list_defaults_page_and_status(array $query): void
     {
         $this->workorder();
-        $this->service('Public')->shouldReceive('getTicketDepartment')->once()->andReturn(['data' => []]);
         $this->service('Ticket')->shouldReceive('getList')->once()->andReturn([
             'data' => ['ticket_status' => [], 'sum' => 0, 'list' => []],
         ]);
@@ -118,10 +142,15 @@ final class AdminAuxiliaryViewDefaultsTest extends TestCase
     public function test_ticket_statistics_defaults_page(array $query): void
     {
         $this->workorder();
-        $this->service('Ticket')->shouldReceive('ticketStatistics')->once()->andReturn(['data' => ['sum' => 0, 'list' => []]]);
+        $this->service('Ticket')->shouldReceive('ticketStatistics')->once()->andReturnUsing(function (\think\Request $filters) {
+            $this->assertSame(10, $filters->get('limit'));
+            $this->assertSame('99', request()->query('limit'));
+            return ['data' => ['sum' => 0, 'list' => []]];
+        });
         $_GET = $query;
-        $this->getJson($this->uri('supportstatistics', $query))->assertOk()->assertJsonPath('page', $query['page'] ?? 1)
-            ->assertJsonPath('data', []);
+        $this->getJson($this->uri('supportstatistics', $query + ['limit' => 99]))->assertOk()
+            ->assertJsonPath('page', $query['page'] ?? 1)->assertJsonPath('data', []);
+        $this->assertSame($query, $_GET);
     }
 
     public function test_department_add_without_id_does_not_load_an_arbitrary_department(): void
@@ -180,12 +209,15 @@ final class AdminAuxiliaryViewDefaultsTest extends TestCase
     public function test_explicit_ticket_status_keeps_its_existing_view_selection(): void
     {
         $this->workorder();
-        $this->service('Public')->shouldReceive('getTicketDepartment')->once()->andReturn(['data' => []]);
-        $this->service('Ticket')->shouldReceive('getList')->once()->andReturn([
-            'data' => ['ticket_status' => [], 'sum' => 0, 'list' => []],
-        ]);
-        $_GET = ['status' => '2'];
-        $this->getJson('/admin/supportticket?status=2')->assertOk()->assertJsonPath('status', '2');
+        $this->service('Ticket')->shouldReceive('getList')->once()->andReturnUsing(function (\think\Request $filters) {
+            $this->assertSame('2', $filters->get('status'));
+            $this->assertSame(10, $filters->get('limit'));
+            $this->assertSame('99', request()->query('limit'));
+            return response()->json(['data' => ['ticket_status' => [], 'sum' => 0, 'list' => []]]);
+        });
+        $_GET = ['unrelated' => 'original'];
+        $this->getJson('/admin/supportticket?status=2&limit=99')->assertOk()->assertJsonPath('status', '2');
+        $this->assertSame(['unrelated' => 'original'], $_GET);
     }
 
     public function test_product_filters_and_sorting_are_preserved(): void
@@ -199,6 +231,7 @@ final class AdminAuxiliaryViewDefaultsTest extends TestCase
             $this->assertSame('Active', $request->domainstatus);
             $this->assertSame('4', $request->page);
             $this->assertSame('20', $request->pagecount);
+            $this->assertNull(request()->query('domainstatus'));
             return true;
         })->andReturn(['data' => ['pagination' => ['count' => 0], 'list' => [], 'page_total' => '0.00', 'total' => '0.00']]);
         $_GET = ['order' => 'regdate', 'sort' => 'asc', 'type' => 'Active', 'page' => '4', 'pagecount' => '20'];

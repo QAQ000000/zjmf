@@ -15,7 +15,7 @@ final class InvoiceDetails
 	 */
 	public function create()
 	{
-		$uid = intval(request()->uid);
+		$uid = intval($this->request->uid);
 		$size = input("size/d") ?? config("page_size");
 		$page = input("page/d") ?? config("page_num");
 		$field = input("page", "", "htmlspecialchars");
@@ -58,7 +58,7 @@ final class InvoiceDetails
 	 */
 	public function read($id)
 	{
-		$uid = intval(request()->uid);
+		$uid = intval($this->request->uid);
 		$where = ["i.uid" => $uid, "i.id" => $id];
 		$row = db("invoices")->alias("i")->join("clients c", "c.id=i.uid")->field("i.id,i.uid,c.username,i.create_time,i.due_time,i.payment,i.credit,i.subtotal,i.status,i.payment,c.username,c.country,c.province,c.city")->where($where)->find();
 		if (empty($row)) {
@@ -103,7 +103,7 @@ final class InvoiceDetails
 	public function getInvoicesDetail()
 	{
 		$items = config("invoice_type");
-		$uid = request()->uid;
+		$uid = $this->request->uid;
 		$params = $this->request->param();
 		$id = intval($params["id"] ?? 0);
 		if ($id <= 0) {

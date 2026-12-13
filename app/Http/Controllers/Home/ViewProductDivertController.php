@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Products\Home\ProductDivertBilling;
+
 defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "clientarea");
 defined("VIEW_TEMPLATE_WEBSITE") || define("VIEW_TEMPLATE_WEBSITE", true);
 defined("VIEW_TEMPLATE_RETURN_ARRAY") || define("VIEW_TEMPLATE_RETURN_ARRAY", true);
@@ -66,10 +68,7 @@ class ViewProductDivertController extends ViewBaseController
 			try {
 				$pd_id = \App\Support\ThinkDbBridge::name("product_divert")->insertGetId($dataArr);
 				if ($pd_id) {
-					$ProductDivert = controller("ProductDivert");
-					$param["product_divert_id"] = $pd_id;
-					$param["type"] = "PUSH";
-					$res = $ProductDivert->divertInvoice($param, $dataArr);
+					$res = app(ProductDivertBilling::class)->createInvoice($param["uid"], $pd_id, "PUSH", $dataArr);
 					if ($res["status"] == 200) {
 						\App\Support\ThinkDbBridge::commit();
 					}
@@ -79,8 +78,7 @@ class ViewProductDivertController extends ViewBaseController
 				$this->error($e->getMessage());
 			}
 			if ($res) {
-				header("location:/product_divert/pushpulllist");
-				exit;
+				return redirect("/product_divert/pushpulllist");
 			}
 		}
 		$data["product"] = $product;
@@ -140,13 +138,9 @@ class ViewProductDivertController extends ViewBaseController
 			$this->error("转让方还未付款，接收方不能进行操作");
 		}
 		if ($request->isPost()) {
-			$ProductDivert = controller("ProductDivert");
-			$param["product_divert_id"] = $param["id"];
-			$param["type"] = "PULL";
-			$res = $ProductDivert->divertInvoice($param, $product_divert);
+			$res = app(ProductDivertBilling::class)->createInvoice($param["uid"], (int) $param["id"], "PULL", $product_divert);
 			if ($res) {
-				header("location:/product_divert/pushpulllist");
-				exit;
+				return redirect("/product_divert/pushpulllist");
 			}
 		}
 		$data["product"] = $product_divert;
@@ -178,8 +172,7 @@ class ViewProductDivertController extends ViewBaseController
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();
 		}
-		header("location:/product_divert/pushpulllist");
-		exit;
+		return redirect("/product_divert/pushpulllist");
 	}
 	public function pushrefuse(\think\Request $request)
 	{
@@ -198,14 +191,11 @@ class ViewProductDivertController extends ViewBaseController
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();
 		}
-		header("location:/product_divert/pushpulllist");
-		exit;
+		return redirect("/product_divert/pushpulllist");
 	}
 	public function verificationResult(\think\Request $request)
 	{
-		$ProductDivert = controller("ProductDivert");
-		$ProductDivert->checkPayStatus($request);
-		header("location:/product_divert/pushpulllist");
-		exit;
+		app(ProductDivertBilling::class)->completePaidTransfer((int) $request->uid, $request->param("id/d", 0));
+		return redirect("/product_divert/pushpulllist");
 	}
 }

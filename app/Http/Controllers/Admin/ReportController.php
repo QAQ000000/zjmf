@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Admin\SalesRevenue;
 use App\Support\AdminLogDescription;
 
 /**
@@ -140,10 +141,8 @@ class ReportController extends AdminBaseController
 	private function get_staff_sales_ranking()
 	{
 		$sale_list = \App\Support\ThinkDbBridge::name("user")->field("id,user_nickname as sale_username")->where("is_sale", 1)->select()->toArray();
-		$rank = [];
-		$SaleController = new SaleController();
 		foreach ($sale_list as &$item) {
-			$item["total_amount"] = $SaleController->getLaddersaleStatisticsOnlyTotalAccount("month", $item["id"]);
+			$item["total_amount"] = SalesRevenue::total("month", $item["id"]);
 		}
 		unset($item);
 		$list_total = array_column($sale_list, "total_amount");

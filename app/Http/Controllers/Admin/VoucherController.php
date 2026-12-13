@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Billing\Admin\VoucherDirectory;
 use App\Services\Billing\Home\VoucherInvoiceReads;
 
 /**
@@ -178,39 +179,13 @@ class VoucherController extends GetUserController
 	 */
 	public function getVoucherList()
 	{
-		$params = $this->request->param();
-		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
-		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
-		$order = !empty($params["order"]) ? trim($params["order"]) : "id";
-		$sort = !empty($params["sort"]) ? trim($params["sort"]) : "DESC";
-		$status = isset($params["status"]) ? $params["status"] : "";
-		$voucher_status = config("voucher_status");
-		$where = function (\think\db\Query $query) use($status) {
-			if (!empty($status)) {
-				$query->where("a.status", $status);
-			}
-		};
-		$voucher = \App\Support\ThinkDbBridge::name("voucher")->alias("a")->field("a.id,e.username,a.create_time,b.title,b.issue_type,b.issue_type as issue_type_zh,a.amount,a.status,a.status as status_zh,c.province,c.city,c.region,c.detail,d.name,a.notes,a.check_time,f.prefix,f.suffix")->leftJoin("voucher_type b", "a.type_id = b.id")->leftJoin("voucher_post c", "a.post_id = c.id")->leftJoin("express d", "a.express_id = d.id")->leftJoin("clients e", "a.uid = e.id")->leftJoin("currencies f", "f.id = e.currency")->where($where)->withAttr("issue_type_zh", function ($value, $data) {
-			return $this->type[$value] ?? "";
-		})->withAttr("status_zh", function ($value, $data) use($voucher_status) {
-			return $voucher_status[$value];
-		});
-		if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-			$voucher->whereIn("e.id", $this->str);
-		}
-		$voucher = $voucher->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
-		$total = \App\Support\ThinkDbBridge::name("voucher")->alias("a")->leftJoin("voucher_type b", "a.type_id = b.id")->leftJoin("voucher_post c", "a.post_id = c.id")->leftJoin("express d", "a.express_id = d.id")->leftJoin("clients e", "a.uid = e.id")->leftJoin("currencies f", "f.id = e.currency")->where($where);
-		if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-			$total->whereIn("e.id", $this->str);
-		}
-		$total = $total->count();
-		$subtotals = VoucherInvoiceReads::subtotals($voucher);
-		foreach ($voucher as &$v) {
-			$v["voucher_amount"] = $v["amount"];
-			$v["amount"] = bcadd($subtotals[$v["id"]] ?? 0, 0, 2);
-		}
-		$data = ["voucher" => $voucher, "total" => $total];
-		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+		return $this->listForRequest($this->request);
+	}
+
+	public function listForRequest(\think\Request $request)
+	{
+		$clientIds = $this->restrictsClientScope() ? $this->str : null;
+		return app(VoucherDirectory::class)->getList($request, $clientIds);
 	}
 	/**
 	 * @title 发票详情

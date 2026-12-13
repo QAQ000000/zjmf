@@ -2,13 +2,18 @@
 
 namespace App\Services\Theme\Clientarea;
 
+use App\Services\Billing\Home as BillingHome;
+use App\Services\Billing\Home\CreditStatements;
+use App\Services\Billing\Home\VoucherApplications;
+use App\Services\Billing\Home\VoucherProfiles;
+use App\Services\Clients\Home\ContractDirectory;
+
 final class DocumentPages
 {
     public function __construct(
         private readonly \Closure $view,
         private readonly \Closure $ajaxPages,
         private readonly mixed $ViewModel,
-        private readonly \Closure $controllerRequest,
     ) {}
 
     public function invoicelist(\think\Request $request)
@@ -20,7 +25,7 @@ final class DocumentPages
         $sort = $param["sort"] ?? "DESC";
         $id = isset($param["id"]) ? intval($param["id"]) : 0;
         $action = isset($param["action"]) ? $param["action"] : "";
-        $Voucher = controller("home/Voucher");
+        $Voucher = app(VoucherApplications::class, ["request" => $request]);
         $request->page = $page;
         $request->limit = $limit;
         $request->orderby = $orderby;
@@ -59,7 +64,7 @@ final class DocumentPages
                 if (!in_array($orderby, ["id", "create_time", "title", "amount", "status", "name"])) {
                     $orderby = "id";
                 }
-                ($this->controllerRequest)($Voucher)->order = $orderby;
+                $Voucher = app(VoucherApplications::class, ["request" => $request->withInput(["order" => $orderby])]);
                 $getCurrency = $Voucher->getCurrency();
                 $getVoucherList = $Voucher->getVoucherList();
                 $data["Currency"] = $getCurrency["data"]["currency"] ?? [];
@@ -87,7 +92,7 @@ final class DocumentPages
         $request->limit = $limit;
         $request->orderby = $orderby;
         $request->sort = $sort;
-        $Voucher = controller("home/Voucher");
+        $Voucher = app(VoucherProfiles::class, ["request" => $request]);
         if ($request->isPost()) {
             if (!empty($id) && $action == "del") {
                 $result = $Voucher->deleteVoucherInfo();
@@ -110,7 +115,7 @@ final class DocumentPages
             if (!in_array($orderby, ["id", "title", "issue_type", "voucher_type", "tax_id"])) {
                 $orderby = "id";
             }
-            ($this->controllerRequest)($Voucher)->order = $orderby;
+            $Voucher = app(VoucherProfiles::class, ["request" => $request->withInput(["order" => $orderby])]);
             $getVoucherInfoList = $Voucher->getVoucherInfoList();
             $dataVoucherinfolist = $getVoucherInfoList["data"]["voucher_type"];
             $data["Invoicecompany"] = $dataVoucherinfolist;
@@ -135,7 +140,7 @@ final class DocumentPages
         $request->limit = $limit;
         $request->orderby = $orderby;
         $request->sort = $sort;
-        $Voucher = controller("home/Voucher");
+        $Voucher = app(VoucherProfiles::class, ["request" => $request]);
         if ($request->isPost()) {
             if (!empty($id) && $action == "del") {
                 $result = $Voucher->deleteVoucherPost();
@@ -152,7 +157,7 @@ final class DocumentPages
         }
         if (!empty($id) && $action == "edit") {
             $getVoucherPost = $Voucher->getVoucherPost();
-            $getAreaList = $Voucher->getAreaList();
+            $getAreaList = app(VoucherApplications::class, ["request" => $request])->getAreaList();
             $data["Areas"] = $getAreaList["data"]["areas"];
             $data["Invoiceaddress"] = $getVoucherPost["data"]["voucher_post"];
             $data["Title"] = get_title_lang("title_invoiceaddress_edit");
@@ -160,9 +165,9 @@ final class DocumentPages
             if (!in_array($orderby, ["id", "phone"])) {
                 $orderby = "id";
             }
-            ($this->controllerRequest)($Voucher)->order = $orderby;
+            $Voucher = app(VoucherProfiles::class, ["request" => $request->withInput(["order" => $orderby])]);
             $getVoucherPostList = $Voucher->getVoucherPostList();
-            $getAreaList = $Voucher->getAreaList();
+            $getAreaList = app(VoucherApplications::class, ["request" => $request])->getAreaList();
             $dataVoucherpostlist = $getVoucherPostList["data"]["voucher_post"];
             $data["Areas"] = $getAreaList["data"]["areas"];
             $data["Invoiceaddress"] = $dataVoucherpostlist;
@@ -186,7 +191,7 @@ final class DocumentPages
         $request->limit = $limit;
         $request->orderby = $orderby;
         $request->sort = $sorting;
-        $CreditLimt = controller("home/CreditLimit");
+        $CreditLimt = app(CreditStatements::class, ["request" => $request]);
         $index = $CreditLimt->index();
         $userInvoice = $CreditLimt->userInvoice();
         $data["Credit"] = $index["user"];
@@ -203,7 +208,7 @@ final class DocumentPages
     {
         $param = $request->param();
         $action = isset($param["action"]) ? $param["action"] : "";
-        $CreditLimt = controller("home/CreditLimit");
+        $CreditLimt = app(CreditStatements::class, ["request" => $request]);
         if ($action == "used") {
             $index = $CreditLimt->creditLimitUsed();
             $data["CreditUsedDetail"] = $index["data"] ?? [];
@@ -222,14 +227,14 @@ final class DocumentPages
             if ($status == "Paid") {
                 $data["Pay"]["PayStatus"] = "Paid";
             } else {
-                $Pay = controller("home/Pay");
+                $paymentContext = new BillingHome\HomePaymentContext($request);
                 $uid = $request->uid;
                 $request->invoiceid = $invoiceid;
                 $request->flag = true;
                 if ($invoice["type"] == "recharge") {
                     $data["Action"] = "recharge";
                     $request->flag = false;
-                    $pay_data = $Pay->startPay($request);
+                    $pay_data = app(BillingHome\GatewayPayment::class, ["context" => $paymentContext])->startPay($request);
                     if ($pay_data["status"] == 200) {
                         $data["Pay"] = $pay_data["data"] ?? [];
                     } else {
@@ -242,7 +247,7 @@ final class DocumentPages
                     $subtotal = $invoice["subtotal"];
                     if ($credit <= 0) {
                         $request->flag = false;
-                        $pay_data = $Pay->startPay($request);
+                        $pay_data = app(BillingHome\GatewayPayment::class, ["context" => $paymentContext])->startPay($request);
                         if ($pay_data["status"] == 200) {
                             $data["Pay"] = $pay_data["data"] ?? [];
                         } else {
@@ -250,7 +255,7 @@ final class DocumentPages
                         }
                     } else {
                         $subtotal = $invoice["subtotal"];
-                        $credit_page = $Pay->useCreditPage();
+                        $credit_page = app(BillingHome\PaymentInvoiceAccess::class, ["context" => $paymentContext])->useCreditPage();
                         if (($credit_page["status"] ?? 400) != 200 || !is_array($credit_page["data"] ?? null)) {
                             $data["ErrorMsg"] = $credit_page["msg"] ?? lang("ERROR MESSAGE");
                             $data["Pay"]["total"] = $subtotal;
@@ -266,7 +271,7 @@ final class DocumentPages
                         $data["Pay"]["credit"] = $credit_data["credit"];
                         $data["Pay"]["invoiceid"] = $credit_data["invoiceid"];
                         $data["Pay"]["deduction"] = $credit_data["deduction"];
-                        $pay_data = $Pay->startPay($request);
+                        $pay_data = app(BillingHome\GatewayPayment::class, ["context" => $paymentContext])->startPay($request);
                         if ($pay_data["status"] == 200) {
                             $data["Pay"] = $pay_data["data"] ?? [];
                             $data["Pay"]["pay"] = true;
@@ -303,7 +308,8 @@ final class DocumentPages
         $page = !empty($param["page"]) ? intval($param["page"]) : 1;
         $limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
         $data = [];
-        $res = Controller("Contract")->host($request);
+        ContractDirectory::requireEnabled();
+        $res = (new ContractDirectory($request))->host();
         $contract_host = ($res["data"] ?? []) ?: [];
         $ClientsModel = new \app\home\model\ClientsModel();
         $client_data = $ClientsModel->getClientByField("id", $request->uid, "companyname,address1,phonenumber,email");
@@ -320,7 +326,8 @@ final class DocumentPages
         if (!configuration("contract_open")) {
             return redirect("/clientarea");
         }
-        $contract = Controller("Contract");
+        ContractDirectory::requireEnabled();
+        $contract = new ContractDirectory($request);
         $this->page_data_register($request);
         $data = $contract->contractList();
         $_data = $data["data"]["lists"];

@@ -432,13 +432,13 @@ final class ServerConnections
 	 * @list  api_status:连接状态
 	 * @list  removable:是否可以删除
 	 */
-	public function serverList()
+	public function serverList(array $query)
 	{
-		$page = input("get.page", 1, "intval");
-		$limit = input("get.limit", 10, "intval");
-		$orderby = input("get.orderby", "id");
-		$sort = input("get.sort", "asc");
-		$search = input("get.search", "");
+		$page = (int) ($query["page"] ?? 1);
+		$limit = (int) ($query["limit"] ?? 10);
+		$orderby = $query["orderby"] ?? "id";
+		$sort = $query["sort"] ?? "asc";
+		$search = $query["search"] ?? "";
 		$page = $page > 0 ? $page : 1;
 		$limit = $limit > 0 ? $limit : 10;
 		if (!in_array($orderby, ["id", "name", "hostname", "server_num", "api_status"])) {

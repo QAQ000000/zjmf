@@ -2,6 +2,11 @@
 
 namespace App\Services\Theme\Clientarea;
 
+use App\Services\Clients\Home\AffiliateHistory;
+use App\Services\Downloads\Home\ProductDownloads;
+use App\Services\Tickets\Home\TicketMutations;
+use App\Services\Tickets\Home\TicketQueries;
+
 final class SupportPages
 {
     public function __construct(
@@ -127,7 +132,7 @@ final class SupportPages
         $request->limit = $limit;
         $request->orderby = $orderby;
         $request->sort = $sort;
-        $Ticket = controller("home/Ticket");
+        $Ticket = app(TicketQueries::class);
         $getList = $Ticket->getList($request);
         $dataSupporttickets = $getList["data"]["list"] ?? [];
         $data["SupportTickets"] = $dataSupporttickets;
@@ -140,7 +145,7 @@ final class SupportPages
 
     public function viewticket(\think\Request $request)
     {
-        $Ticket = controller("home/Ticket");
+        $Ticket = app(TicketQueries::class);
         if ($request->isPost()) {
             $uploadImage = ($this->ticketUploadImage)();
             if ($uploadImage["status"] !== 200) {
@@ -149,7 +154,7 @@ final class SupportPages
                 if ($uploadImage["attachment"]) {
                     $request->attachment = $uploadImage["attachment"];
                 }
-                $result = $Ticket->replyTicket($request);
+                $result = app(TicketMutations::class, ["lang" => home_system_lang()])->replyTicket($request);
                 if ($result["status"] == 200) {
                     $data["SuccessMsg"] = $result["msg"];
                     return redirect("{$this->ViewModel->domain}/supporttickets");
@@ -166,7 +171,7 @@ final class SupportPages
 
     public function submitticket(\think\Request $request)
     {
-        $Ticket = controller("home/Ticket");
+        $Ticket = app(TicketQueries::class);
         if ($request->isPost()) {
             $uploadImage = ($this->ticketUploadImage)();
             if ($uploadImage["status"] !== 200) {
@@ -175,7 +180,7 @@ final class SupportPages
                 if ($uploadImage["attachment"]) {
                     $request->attachment = $uploadImage["attachment"];
                 }
-                $result = $Ticket->createTicket($request);
+                $result = app(TicketMutations::class, ["lang" => home_system_lang()])->createTicket($request);
                 if ($result["status"] == 200) {
                     $data["SuccessMsg"] = $result["msg"];
                     return redirect("{$this->ViewModel->domain}/supporttickets");
@@ -217,7 +222,7 @@ final class SupportPages
         $request->limit = $limit;
         $request->order = $orderby;
         $request->username = $param["keywords"] ?? "";
-        $UserAffiliate = controller("home/UserAffiliate");
+        $UserAffiliate = app(AffiliateHistory::class);
         $affpage = $UserAffiliate->affpage($request);
         $affindex = $UserAffiliate->affindex($request);
         $dataAffiliates["aff"] = $affpage["aff"] ?? 0;
@@ -267,7 +272,7 @@ final class SupportPages
     {
         $param = $request->param();
         $action = $param["action"] ?? "";
-        $Down = controller("home/Down");
+        $Down = app(ProductDownloads::class);
         if ($action == "download") {
             $request->type = $request->type ?? 1;
             $download = $Down->productFile($request);

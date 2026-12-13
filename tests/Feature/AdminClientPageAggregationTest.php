@@ -45,17 +45,18 @@ final class AdminClientPageAggregationTest extends TestCase
         $this->assertSame(0, $page->unwrapCalls);
     }
 
-    public function test_summary_keeps_response_unwrap_override_and_request_context_before_rendering(): void
+    public function test_summary_passes_explicit_client_without_overwriting_request_input(): void
     {
         $page = $this->page();
         $service = Mockery::mock();
-        $service->shouldReceive('profile')->once()->andReturnUsing(function ($request) {
-            $this->assertSame('7', $request->client_id);
+        $service->shouldReceive('profile')->once()->andReturnUsing(function ($profileRequest) {
+            $this->assertSame('7', $profileRequest->input('client_id'));
+            $this->assertSame('99', request()->input('client_id'));
             return response()->json(['client' => ['id' => 7], 'status' => 200]);
         });
         $this->app->instance('App\\Http\\Controllers\\Admin\\UserManageController', $service);
 
-        $this->getJson('/admin/clientssummary?uid=7')->assertOk()
+        $this->getJson('/admin/clientssummary?uid=7&client_id=99')->assertOk()
             ->assertJsonPath('client.id', 7)->assertJsonPath('unwrappedByController', true);
 
         $this->assertSame(1, $page->unwrapCalls);

@@ -26,7 +26,7 @@ final class ClientDirectoryPages
         $result["modalTitle"] = $result["btnText"];
         $result["page"] = ($param["page"] ?? null) ?: 1;
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->clientList(request());
+        $res = $UserManage->clientList($request->laravelRequest());
         $result["search"] = $res["search"];
         $result["pageSize"] = ($this->pagination)($res["list"], 10, $result["page"], $res["total"]);
         foreach ($res["list"] as &$item) {
@@ -49,7 +49,7 @@ final class ClientDirectoryPages
         $result["page"] = ($param["page"] ?? null) ?: 1;
         $result["search"] = config("client_certifi_status");
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->cerifyLogList(request());
+        $res = $UserManage->cerifyLogList($request->laravelRequest());
         $result["pageSize"] = ($this->pagination)($res["data"]["list"], 10, $result["page"], $res["data"]["total"]);
         foreach ($res["data"]["list"] as &$item) {
             $item["create_time"] = date("Y-m-d H:i:s", $item["create_time"]);
@@ -73,7 +73,7 @@ final class ClientDirectoryPages
         $saleList = $common->saleList();
         $result["saleList"] = $saleList["data"];
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->clientListRe(request());
+        $res = $UserManage->clientListRe($request->laravelRequest());
         $result["pageSize"] = ($this->pagination)($res["list"], 10, $result["page"], $res["total"]);
         foreach ($res["list"] as &$item) {
             $item["create_time"] = date("Y-m-d H:i:s", $item["create_time"]);
@@ -97,7 +97,7 @@ final class ClientDirectoryPages
         $result["modalTitle"] = $result["btnText"];
         $result["page"] = ($param["page"] ?? null) ?: 1;
         $UserManage = controller("admin/UserManage");
-        $res = $UserManage->clientList(request());
+        $res = $UserManage->clientList($request->laravelRequest());
         $list = $res["list"] ?? [];
         $result["search"] = $res["search"] ?? [];
         $result["pageSize"] = ($this->pagination)($list, 10, $result["page"], $res["total"] ?? 0);
@@ -124,7 +124,7 @@ final class ClientDirectoryPages
         $result["saleUsers"] = $saleUsers["list"];
         $timetype = $sale->getTimetype($request);
         $result["timetype"] = $timetype["data"]["time_type"] ?? [];
-        $saleStatistics = $sale->saleStatistics();
+        $saleStatistics = $sale->statisticsFor($param);
         $result["last_month"] = $saleStatistics["last_month"];
         $result["month"] = $saleStatistics["month"];
         $result["today"] = $saleStatistics["today"];
@@ -138,8 +138,7 @@ final class ClientDirectoryPages
         $result["month_commission_total"] = $saleRecordsNew["this_month_commission_total"];
         $result["total"] = $saleRecordsNew["total"];
         $result["pageSize"] = ($this->pagination)($result["data"], 10, $result["page"], $result["total"]);
-        $request->type = 2;
-        $saleStatistics2 = $sale->saleStatistics();
+        $saleStatistics2 = $sale->statisticsFor(array_replace($param, ["type" => 2]));
         $result["saleStatistics2"] = $saleStatistics2["array"];
         return $result;
     }

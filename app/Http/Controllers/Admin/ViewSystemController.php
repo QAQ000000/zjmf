@@ -70,12 +70,10 @@ class ViewSystemController extends ViewAdminBaseController
 		}
 		if (($configMobileRes["status"] ?? 0) === 200) {
 			$sms_operator = $configMobileRes["msg_config"]["sms_operator"] ?? $configMobileRes["msg_config"]["smg_operator"] ?? "";
-			$request->order = "id";
-			$request->order_method = "asc";
-			$request->page = 1;
-			$request->limit = 10;
-			$request->sms_operator = $sms_operator;
-			$res = $ConfigMessageManage->templateList();
+			$filters = array_replace($request->param(), [
+				"order" => "id", "order_method" => "asc", "page" => 1, "limit" => 10, "sms_operator" => $sms_operator,
+			]);
+			$res = $ConfigMessageManage->templateList($filters);
 			if (($res["status"] ?? 400) !== 200) {
 				return $this->display($res);
 			}
@@ -85,8 +83,7 @@ class ViewSystemController extends ViewAdminBaseController
 			for ($i = 1; $i <= $pageSize; $i++) {
 				$res["pageSize"][$i - 1] = $i;
 			}
-			$request->sms_operator = $sms_operator;
-			$ConfigMessageManage->updateTemStatus();
+			$ConfigMessageManage->updateTemStatus(["sms_operator" => $sms_operator]);
 			$result["selectedOptions"] = $res["data"] ?? [];
 			$result["selectedOptionsJSON"] = json_encode($result["selectedOptions"]);
 			$result["datalist"] = $res["templates"] ?? [];

@@ -154,20 +154,7 @@ class CartController extends CommonController
 	 */
 	public function settle(\think\Request $request)
 	{
-        $result = app(\App\Services\Cart\CheckoutOrchestrator::class)->checkout(
-            $request, $this->request, \App\Services\Cart\CheckoutChannel::Home,
-            fn () => [
-                'order' => $this->lang['Cart_home_settle_success1'],
-                'invoice' => $this->lang['Cart_home_settle_success'],
-            ],
-            new \App\Services\Cart\CheckoutCallbacks(
-                upstream: static fn (...$arguments) => zjmfCurl(...$arguments),
-                certified: static fn (...$arguments) => checkCertify(...$arguments),
-                trialAllowed: static fn (...$arguments) => judgeOntrialNum(...$arguments),
-                forgetGuestCart: static fn () => think_cookie('shop_cookie', null),
-            ),
-        );
-        return jsons($result);
+		return jsons(app(HomeCart\HomeCheckout::class)->settle($request, $this->request, $this->lang));
 	}
 	/** @see HomeCart\CartItems::addToShop() */
 	public function addToShop(\think\Request $request)

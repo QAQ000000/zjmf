@@ -69,7 +69,7 @@ final class AdminTicketSearchControllerBeforeBatch extends \App\Http\Controllers
 				return jsonrule(["list" => $data["data"], "status" => 200, "price" => $data["price"], "totalprice" => $data["totalprice"]]);
 			}
 		} elseif ($table == "Tickets") {
-			$data = (new AdminTicketSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->getUserCtol)))->searchTickets_left($value, [$key], $type, $page, $limit);
+			$data = (new AdminTicketSearchBeforeBatch(new \App\Services\Admin\Search\SearchContext($this->searchScope)))->searchTickets_left($value, [$key], $type, $page, $limit);
 			return jsonrule(["data" => $data["data"], "status" => 200, "ticket_status" => $data["ticket_status"], "sum" => $data["sum"], "max_page" => $data["max_page"], "page" => $data["page"]]);
 		}
 		return jsons(["status" => 200, "data" => $data]);

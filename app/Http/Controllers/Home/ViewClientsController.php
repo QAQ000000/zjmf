@@ -2,13 +2,25 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Captcha\CaptchaManager;
+use App\Services\Clients\Home\AccountActivity;
+use App\Services\Clients\Home\ApiResourceHistory;
+use App\Services\Clients\Home\ClientAuthentication;
+use App\Services\Clients\Home\ClientDashboard;
+use App\Services\Clients\Home\ClientPasswordReset;
+use App\Services\Clients\Home\ClientRecordHistory;
+use App\Services\Clients\Home\ClientRegistration;
+use App\Services\Clients\Home\LoginPageData;
+use App\Services\Clients\Home\OAuthLoginBinding;
+use App\Services\Clients\Home\OAuthProviders;
+use App\Services\Clients\Home\ProfileUpdates;
+use App\Services\Clients\Home\SystemMessageList;
+use App\Services\Products\Home\HostList;
 use App\Services\Theme\Clientarea\BillingPages;
+use App\Services\Theme\Clientarea\CertificationPage;
 use App\Services\Theme\Clientarea\DocumentPages;
 use App\Services\Theme\Clientarea\HostPages;
 use App\Services\Theme\Clientarea\SupportPages;
-use App\Services\Theme\Clientarea\CertificationPage;
-use App\Services\Captcha\CaptchaManager;
-
 use App\Services\Theme\ThemeOutput;
 use App\Support\ClientRequestRecord;
 use Illuminate\Support\Facades\Cache;
@@ -28,15 +40,8 @@ class ViewClientsController extends ViewBaseController
 	{
 		$param = $request->param();
 		$action = isset($param["action"]) ? $param["action"] : "";
-		$Login = controller("Login");
 		if ($request->isPost()) {
-			if ($action == "phone_code") {
-				$result = $Login->mobileLoginVerify();
-			} elseif ($action == "phone") {
-				$result = $Login->phonePassLogin();
-			} else {
-				$result = $Login->emailLogin();
-			}
+			$result = (new ClientAuthentication($request))->loginPageAttempt($action);
 			if ($result["status"] == 200) {
 				userSetCookie($result["jwt"]);
 
@@ -46,8 +51,9 @@ class ViewClientsController extends ViewBaseController
 				$data["ErrorMsg"] = $result["msg"];
 			}
 		}
-		$mobileLoginVerifyPage = $Login->mobileLoginVerifyPage();
-		$LoginRegisterIndex = $Login->LoginRegisterIndex();
+		$loginPage = app(LoginPageData::class);
+		$mobileLoginVerifyPage = $loginPage->countriesResult();
+		$LoginRegisterIndex = $loginPage->settingsResult();
 		$dataLogin["allow_login_register_sms_global"] = $LoginRegisterIndex["data"]["allow_login_register_sms_global"];
 		$dataLogin["allow_login_email"] = $LoginRegisterIndex["data"]["allow_login_email"];
 		$dataLogin["allow_login_phone"] = $LoginRegisterIndex["data"]["allow_login_phone"];
@@ -61,9 +67,7 @@ class ViewClientsController extends ViewBaseController
 		}
 		$data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
 		if ($this->zjmf_authorize()) {
-			$Oauth = controller("Oauth");
-			$OauthListing = $Oauth->listing();
-			$data["Oauth"] = $OauthListing["data"] ?? [];
+			$data["Oauth"] = app(OAuthProviders::class)->listing(configuration("domain"));
 		}
 		$data["Login"] = $dataLogin;
 		$data["Title"] = get_title_lang("title_login");
@@ -75,14 +79,9 @@ class ViewClientsController extends ViewBaseController
 		$param = $request->param();
 		$action = isset($param["action"]) ? $param["action"] : "";
 		$data = [];
-		$Login = controller("Login");
-		$Register = controller("Register");
 		if ($request->isPost()) {
-			if ($action == "phone") {
-				$result = $Register->registerPhone();
-			} else {
-				$result = $Register->registerEmail();
-			}
+			$registration = new ClientRegistration($request);
+			$result = $action == "phone" ? $registration->registerPhone() : $registration->registerEmail();
 			if ($result["status"] == 200) {
 				userSetCookie($result["jwt"]);
 				header("location:/clientarea");
@@ -92,8 +91,9 @@ class ViewClientsController extends ViewBaseController
 			}
 		}
 		$data = $this->setCurousParam($param, $data);
-		$mobileLoginVerifyPage = $Login->mobileLoginVerifyPage();
-		$LoginRegisterIndex = $Login->LoginRegisterIndex();
+		$loginPage = app(LoginPageData::class);
+		$mobileLoginVerifyPage = $loginPage->countriesResult();
+		$LoginRegisterIndex = $loginPage->settingsResult();
 		$data["saler"] = $LoginRegisterIndex["data"]["saler"];
 		$data["setsaler"] = $LoginRegisterIndex["data"]["setsaler"];
 		$dataRegister["allow_login_register_sms_global"] = $LoginRegisterIndex["data"]["allow_login_register_sms_global"];
@@ -124,22 +124,18 @@ class ViewClientsController extends ViewBaseController
 	{
 		$param = $request->param();
 		$action = isset($param["action"]) ? $param["action"] : "";
-		$Login = controller("Login");
-		$Register = controller("Register");
 		if ($request->isPost()) {
-			if ($action == "phone") {
-				$result = $Register->passPhoneReset();
-			} else {
-				$result = $Register->passEmailReset();
-			}
+			$reset = new ClientPasswordReset($request);
+			$result = $action == "phone" ? $reset->passPhoneReset() : $reset->passEmailReset();
 			if ($result["status"] == 200) {
 				$data["SuccessMsg"] = $result["msg"];
 			} else {
 				$data["ErrorMsg"] = $result["msg"];
 			}
 		}
-		$mobileLoginVerifyPage = $Login->mobileLoginVerifyPage();
-		$LoginRegisterIndex = $Login->LoginRegisterIndex();
+		$loginPage = app(LoginPageData::class);
+		$mobileLoginVerifyPage = $loginPage->countriesResult();
+		$LoginRegisterIndex = $loginPage->settingsResult();
 		$dataLogin["allow_login_register_sms_global"] = $LoginRegisterIndex["data"]["allow_login_register_sms_global"];
 		$dataLogin["allow_login_email"] = $LoginRegisterIndex["data"]["allow_login_email"];
 		$dataLogin["allow_login_phone"] = $LoginRegisterIndex["data"]["allow_login_phone"];
@@ -156,14 +152,17 @@ class ViewClientsController extends ViewBaseController
 			header("location:/clientarea");
 			exit;
 		}
-		$Oauth = controller("Oauth");
+		if (session_status() !== PHP_SESSION_ACTIVE) {
+			session_start();
+		}
+		$binding = app(OAuthLoginBinding::class);
 		if ($request->isPost()) {
 			$param = $request->param();
 			$action = isset($param["action"]) ? $param["action"] : "";
 			if ($action == "phone") {
-				$result = $Oauth->bindLoginPhone($request);
+				$result = $binding->bindLoginPhone($request);
 			} elseif ($action == "email") {
-				$result = $Oauth->bindLoginEmail($request);
+				$result = $binding->bindLoginEmail($request);
 			}
 			if ($result["status"] == 200) {
 				userSetCookie($result["jwt"]);
@@ -173,13 +172,12 @@ class ViewClientsController extends ViewBaseController
 				$data["ErrorMsg"] = $result["msg"];
 			}
 		}
-		$Login = controller("Login");
-		$mobileLoginVerifyPage = $Login->mobileLoginVerifyPage();
-		$LoginRegisterIndex = $Login->LoginRegisterIndex();
+		$loginPage = app(LoginPageData::class);
+		$mobileLoginVerifyPage = $loginPage->countriesResult();
+		$LoginRegisterIndex = $loginPage->settingsResult();
 		$data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
 		$data["Bind"]["allow_login_register_sms_global"] = $LoginRegisterIndex["data"]["allow_login_register_sms_global"];
-		$CallbackInfo = $Oauth->callbackInfo();
-		$data["CallbackInfo"] = $CallbackInfo["data"]["callbackBind"];
+		$data["CallbackInfo"] = $binding->callbackInfo()["callbackBind"];
 		$data["Title"] = get_title_lang("title_bind");
 		return $this->view("bind", $data);
 	}
@@ -210,11 +208,9 @@ class ViewClientsController extends ViewBaseController
 		$request->orderby = $orderby;
 		$request->sort = $sort;
 		$param_msg = $this->pushParam($request);
-		$Index = controller("Index");
-		$index = $Index->index($request);
-		$Host = controller("Host");
+		$index = app(ClientDashboard::class)->read($request);
 		$request->type = "index";
-		$getList = $Host->getList($request);
+		$getList = (new HostList($this->lang))->getList($request);
 		$dataClientarea["index"] = $index["data"] ?? [];
 		$dataClientarea["hostlist"] = $getList["data"]["list"] ?? [];
 		$dataClientarea["Total"] = $getList["data"]["sum"] ?? 0;
@@ -239,9 +235,8 @@ class ViewClientsController extends ViewBaseController
 	}
 	public function details(\think\Request $request)
 	{
-		$User = controller("User");
 		if ($request->isPost()) {
-			$result = $User->update($request);
+			$result = (new ProfileUpdates($request, $this->lang))->update($request);
 			if ($result["status"] == 200) {
 				$data["SuccessMsg"] = $result["msg"];
 			} else {
@@ -273,15 +268,12 @@ class ViewClientsController extends ViewBaseController
 	public function security(\think\Request $request)
 	{
 		if ($this->zjmf_authorize()) {
-			$OauthBind = controller("OauthBind");
-			$listing = $OauthBind->listing($request);
-			$dataSecurity["oauthBind"] = $listing["data"] ?? [];
+			$dataSecurity["oauthBind"] = app(OAuthProviders::class)->bindings(configuration("domain"), (int) $request->uid);
 			$data["Security"] = $dataSecurity;
 		}
-		$Login = controller("Login");
-		$mobileLoginVerifyPage = $Login->mobileLoginVerifyPage();
-		$model = ClientRequestRecord::read((int) request()->uid);
-		$p_model = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", request()->uid)->find();
+		$mobileLoginVerifyPage = app(LoginPageData::class)->countriesResult();
+		$model = ClientRequestRecord::read((int) $request->uid);
+		$p_model = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $request->uid)->find();
 		$arr = [$model["password"] ? 1 : 0, $model["phonenumber"] ? 1 : 0, $model["email"] ? 1 : 0, $p_model && $p_model["status"] == 1 ? 1 : 0, empty($model["seond_verify"]) ? 0 : 1, $model["is_login_sms_reminder"] ? 1 : 0, $model["email_remind"] ? 1 : 0];
 		$count = count($arr);
 		$number = 0;
@@ -316,9 +308,9 @@ class ViewClientsController extends ViewBaseController
 		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
 		$request->page = $page;
 		$request->limit = $limit;
-		$SystemMessage = controller("SystemMessage");
-		$getMessageList = $SystemMessage->getMessageList($request);
-		$getUnreadList = $SystemMessage->getUnreadList();
+		$messages = app(SystemMessageList::class);
+		$getMessageList = $messages->read($request);
+		$getUnreadList = $messages->unread($request);
 		$dataMessage = $getMessageList["data"]["list"] ?? [];
 		$data["Sys_messgage_unread"] = $getUnreadList["data"] ?? [];
 		$data["Message"] = $dataMessage;
@@ -398,8 +390,7 @@ class ViewClientsController extends ViewBaseController
 		$request->limit = $limit;
 		$request->orderby = $orderby;
 		$request->sorting = $sort;
-		$RecordLog = controller("RecordLog");
-		$getUserLogs = $RecordLog->getUserLogs($request);
+		$getUserLogs = app(ClientRecordHistory::class)->getUserLogs($request);
 		$dataSystemlog = $getUserLogs["data"]["log_list"];
 		$data["SystemLog"] = $this->recordLogViewRows($dataSystemlog);
 		$data["Title"] = get_title_lang("title_systemlog");
@@ -422,8 +413,7 @@ class ViewClientsController extends ViewBaseController
 		$request->limit = $limit;
 		$request->orderby = $orderby;
 		$request->sort = $sort;
-		$User = controller("User");
-		$user_action_log = $User->user_action_log($request);
+		$user_action_log = app(AccountActivity::class)->user_action_log($request);
 		$dataLoginlog = $user_action_log["data"]["list"];
 		foreach ($dataLoginlog as &$value) {
 			$value = ["create_time" => $value["create_time"], "description" => $value["description"], "user" => $value["user"], "ipaddr" => $value["ipaddr"]];
@@ -449,8 +439,7 @@ class ViewClientsController extends ViewBaseController
 		$request->limit = $limit;
 		$request->order = $orderby === "user" ? "b.username" : "a." . $orderby;
 		$request->sort = $sort;
-		$User = controller("ZjmfFinanceApi");
-		$user_action_log = $User->apiLog($request);
+		$user_action_log = (new ApiResourceHistory($request))->apiLog();
 		$dataLoginlog = $user_action_log["data"]["logs"];
 		foreach ($dataLoginlog as &$value) {
 			$value = ["create_time" => $value["create_time"], "description" => $value["description"], "description_parts" => $value["description_parts"] ?? [], "user" => $value["username"], "ipaddr" => $value["ip"]];
@@ -505,10 +494,9 @@ class ViewClientsController extends ViewBaseController
 			return $row;
 		}, $rows);
 	}
-	public function verify()
+	public function verify(\think\Request $request)
 	{
-		$login = controller("Login");
-		$res = $login->verify();
+		$res = app(CaptchaManager::class)->challengeResponse($request->laravelRequest());
 		if (is_array($res) && $res["status"] == 400) {
 			$data["ErrorMsg"] = $res["msg"];
 			echo $this->view("includes/verify", $data);
@@ -516,10 +504,9 @@ class ViewClientsController extends ViewBaseController
 		}
 		return $res;
 	}
-	public function apiManage()
+	public function apiManage(\think\Request $request)
 	{
-		$api = controller("ZjmfFinanceApi");
-		$result = $api->summary();
+		$result = app(ApiResourceHistory::class, ["request" => $request])->summary();
 		if ($result["status"] == 200) {
 			$data["API"] = $result["data"] ?? [];
 			$data["api_open"] = $result["data"]["client"]["api_open"] ?? 0;
@@ -527,7 +514,7 @@ class ViewClientsController extends ViewBaseController
 			$data["api_open"] = 0;
 			$data["server_clause_url"] = configuration("server_clause_url") ?: "";
 		}
-		$uid = request()->uid;
+		$uid = $request->uid;
 		$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		if (configuration("allow_resource_api_phone") && empty($client["phonenumber"])) {
 			$data["need_bind_phone"] = 1;
@@ -559,7 +546,6 @@ class ViewClientsController extends ViewBaseController
 			$this->view(...),
 			$this->ajaxPages(...),
 			$this->ViewModel,
-			$this->controllerRequest(...),
 		);
 	}
 	private function documentPages(): DocumentPages
@@ -568,7 +554,6 @@ class ViewClientsController extends ViewBaseController
 			$this->view(...),
 			$this->ajaxPages(...),
 			$this->ViewModel,
-			$this->controllerRequest(...),
 		);
 	}
 	private function hostPages(): HostPages
@@ -577,9 +562,8 @@ class ViewClientsController extends ViewBaseController
 			$this->view(...),
 			$this->ajaxPages(...),
 			$this->ViewModel,
-			$this->request,
+			$this->lang,
 			$this->recordLogViewRows(...),
-			$this->controllerRequest(...),
 		);
 	}
 	private function supportPages(): SupportPages
@@ -591,9 +575,5 @@ class ViewClientsController extends ViewBaseController
 			$this->ticketUploadImage(...),
 			$this->redirect(...),
 		);
-	}
-	private function controllerRequest(object $controller)
-	{
-		return $controller->request;
 	}
 }

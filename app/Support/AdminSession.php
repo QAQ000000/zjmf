@@ -26,6 +26,24 @@ final class AdminSession
             ->update(['token' => bin2hex(random_bytes(32)), 'expire_time' => 0]);
     }
 
+    public static function logout(Request $request): bool
+    {
+        $adminId = (int) $request->session()->get('ADMIN_ID', 0);
+        if (!$adminId) {
+            return false;
+        }
+
+        try {
+            admin_log1();
+        } catch (\Throwable $error) {
+            report($error);
+        } finally {
+            self::clear($request, $adminId);
+        }
+
+        return true;
+    }
+
     public static function clear(Request $request, int $adminId): void
     {
         $session = $request->session();

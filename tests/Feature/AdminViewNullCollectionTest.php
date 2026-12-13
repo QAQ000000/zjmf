@@ -145,18 +145,23 @@ final class AdminViewNullCollectionTest extends TestCase
     public function test_traffic_rows_keep_the_formatted_creation_time(): void
     {
         $this->productView();
-        $this->service('Dcim')->shouldReceive('listFlowPacket')->once()->andReturn([
+        $this->service('Dcim')->shouldReceive('listFlowPacket')->once()->withArgs(function ($listingRequest): bool {
+            $this->assertSame('needle', $listingRequest['search']);
+            $this->assertSame('price', $listingRequest['orderby']);
+            $this->assertSame('desc', $listingRequest['sort']);
+            return true;
+        })->andReturn([
             'data' => ['sum' => 1, 'list' => [['id' => 11, 'create_time' => 1700000000]]],
         ]);
 
-        $this->getJson('/admin/configtraffic')->assertOk()->assertJsonPath('total', 1)
+        $this->getJson('/admin/configtraffic?search=needle&orderby=price&sort=desc')->assertOk()->assertJsonPath('total', 1)
             ->assertJsonPath('datalist.0.create_time_format', date('Y-m-d H:i:s', 1700000000));
     }
 
     public static function financePages(): array
     {
         return [
-            ['receipt', 'Voucher', 'getVoucherList', ['data' => ['total' => 0, 'voucher' => null]]],
+            ['receipt', 'Voucher', 'listForRequest', ['data' => ['total' => 0, 'voucher' => null]]],
             ['withdrawdeposits', 'Affiliate', 'affiwithdrawrecord', ['total' => 0, 'data' => null]],
             ['configpromotions', 'PromoCode', 'getList', ['data' => null]],
             ['configgateways', 'Plugin', 'plIndex', []],
@@ -173,6 +178,32 @@ final class AdminViewNullCollectionTest extends TestCase
         $_GET = $action === 'configreceipt' ? ['seleTab' => 'kd'] : ['unrelated' => '1'];
 
         $this->getJson('/admin/'.$action.'?'.http_build_query($_GET))->assertOk()->assertJsonPath('data', []);
+    }
+
+    public static function financeFilters(): array
+    {
+        return [
+            'voucher status' => ['receipt?type=Pending&page=2', 'Voucher', 'listForRequest', 'status', null, 'Pending'],
+            'withdrawal sorting' => ['withdrawdeposits?user_nickname=Client', 'Affiliate', 'affiwithdrawrecord', 'sort', null, 'desc'],
+            'payment gateway module' => ['configgateways?moduleName=sms', 'Plugin', 'plIndex', 'moduleName', 'sms', 'gateways'],
+            'promotion default' => ['configpromotions', 'PromoCode', 'getList', 'type', null, 'active'],
+        ];
+    }
+
+    #[DataProvider('financeFilters')]
+    public function test_finance_views_pass_local_filters_without_modifying_the_http_request(
+        string $uri, string $service, string $method, string $key, ?string $original, string $expected,
+    ): void {
+        $this->financeView();
+        $this->service($service)->shouldReceive($method)->once()->andReturnUsing(function (Request $filters) use ($key, $original, $expected) {
+            $this->assertSame($expected, $filters->get($key));
+            $this->assertSame($original, request()->query($key));
+            return ['data' => []];
+        });
+        $_GET = [$key => 'outside HTTP request'];
+
+        $this->getJson('/admin/'.$uri)->assertOk();
+        $this->assertSame([$key => 'outside HTTP request'], $_GET);
     }
 
     public function test_empty_transactions_keep_search_controls_and_nested_currency_choices(): void

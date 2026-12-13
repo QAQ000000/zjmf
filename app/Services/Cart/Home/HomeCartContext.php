@@ -2,9 +2,11 @@
 
 namespace App\Services\Cart\Home;
 
+use App\Services\Logic\Currencies;
 use Closure;
+use think\Request;
 
-/** Retains controller overrides, shared request mutations and legacy effect resolution. */
+/** Share one request and catalogue settings between home cart operations. */
 final class HomeCartContext
 {
     public function __construct(
@@ -14,53 +16,58 @@ final class HomeCartContext
         public readonly mixed $system,
         public readonly mixed $osIco,
         public readonly mixed $ext,
-        private readonly Closure $currency,
-        private readonly Closure $linkage,
-        private readonly Closure $linkageLevels,
-        private readonly Closure $tree,
-        private readonly Closure $productDetails,
-        private readonly Closure $upstream,
-        private readonly Closure $resourceLog,
-        private readonly Closure $formatDate,
+        private readonly ?Closure $currency = null,
+        private readonly ?Closure $linkage = null,
+        private readonly ?Closure $linkageLevels = null,
+        private readonly ?Closure $tree = null,
+        private readonly ?Closure $productDetails = null,
+        private readonly ?Closure $upstream = null,
+        private readonly ?Closure $resourceLog = null,
+        private readonly ?Closure $formatDate = null,
     ) {}
+
+    public static function forRequest(Request $request): self
+    {
+        return new self($request, config('servers'), config('allow_system'), config('system_list'), config('system'), 'svg');
+    }
 
     public function currencyPriority(...$arguments)
     {
-        return ($this->currency)(...$arguments);
+        return ($this->currency ?? app(Currencies::class)->catalogueCurrency(...))(...$arguments);
     }
 
     public function getLinkAgeList(...$arguments)
     {
-        return ($this->linkage)(...$arguments);
+        return ($this->linkage ?? (new ProductConfiguration($this))->getLinkAgeList(...))(...$arguments);
     }
 
     public function handleLinkAgeLevel(...$arguments)
     {
-        return ($this->linkageLevels)(...$arguments);
+        return ($this->linkageLevels ?? (new ProductConfiguration($this))->handleLinkAgeLevel(...))(...$arguments);
     }
 
     public function handleTreeArr(...$arguments)
     {
-        return ($this->tree)(...$arguments);
+        return ($this->tree ?? (new ProductConfiguration($this))->handleTreeArr(...))(...$arguments);
     }
 
     public function getProductDetail(...$arguments)
     {
-        return ($this->productDetails)(...$arguments);
+        return ($this->productDetails ?? (new CartConfigurationDetails($this))->getProductDetail(...))(...$arguments);
     }
 
     public function zjmfCurl(...$arguments)
     {
-        return ($this->upstream)(...$arguments);
+        return ($this->upstream ?? zjmfCurl(...))(...$arguments);
     }
 
     public function apiResourceLog(...$arguments)
     {
-        return ($this->resourceLog)(...$arguments);
+        return ($this->resourceLog ?? apiResourceLog(...))(...$arguments);
     }
 
     public function date(...$arguments)
     {
-        return ($this->formatDate)(...$arguments);
+        return ($this->formatDate ?? date(...))(...$arguments);
     }
 }

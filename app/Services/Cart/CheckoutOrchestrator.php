@@ -19,7 +19,7 @@ final class CheckoutOrchestrator
         $downstream = null;
         if ($request->is_api == 1) {
             try {
-                $downstream = app(DownstreamBinding::class)->fromInput(input('post.'));
+                $downstream = app(DownstreamBinding::class)->fromInput($inputRequest->post());
             } catch (\InvalidArgumentException $error) {
                 return ['status' => $channel->errorStatus(), 'msg' => $error->getMessage()];
             }
@@ -28,8 +28,8 @@ final class CheckoutOrchestrator
             }
         }
         $isDownstream = $downstream !== null;
-        $payment = input('post.payment', '');
-        $checkout = input('post.checkout', 0);
+        $payment = $inputRequest->post('payment', '');
+        $checkout = $inputRequest->post('checkout', 0);
         $user = ThinkDbBridge::name('clients')->where('id', $uid)->find();
         if (!$user) {
             return $channel->error('client_missing');

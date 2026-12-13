@@ -249,7 +249,11 @@ class SaleController extends GetUserController
 	 */
 	public function saleStatistics()
 	{
-		$params = $data = $this->request->param();
+		return $this->statisticsFor($this->request->param());
+	}
+
+	public function statisticsFor(array $params)
+	{
 		$id = !empty($params["id"]) ? intval($params["id"]) : session("ADMIN_ID");
 		$start_time = $params["start_time"] ?? 0;
 		$type = $params["type"] ?? 1;

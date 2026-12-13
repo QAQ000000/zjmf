@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Admin\SalesRevenue;
 use App\Support\AdminClientScope;
-use App\Support\ThinkDbBridge;
 
 /**
  * @title 获取指定用户
@@ -20,9 +20,7 @@ class GetUserController extends AdminBaseController
 			"id", "is_sale", "sale_is_use", "only_mine", "cat_ownerless",
 		]));
 
-		if ($this->restrictsClientScope()) {
-			$this->str = AdminClientScope::apply(ThinkDbBridge::name("clients"), $this->user)->column("id");
-		}
+		$this->str = AdminClientScope::restrictedClientIds($this->user) ?? [];
 	}
 
 	protected function restrictsClientScope(): bool
@@ -100,34 +98,9 @@ class GetUserController extends AdminBaseController
 			$uid = $host["uid"] ?? 0;
 		}
 
-		// 超级管理员（id=1）不受销售员归属限制。
-		// initialize() 里显式跳过了 id=1 的 $this->str 填充（保持空数组），
-		// 但本方法原先没有对应的超管豁免，导致超管查看任意客户都被判为
-		// 「此销售员没有这个客户」(409)，前端收到 409 会跳回首页。
-		$sessionAdminId = session("ADMIN_ID");
-		if ((int) $sessionAdminId === 1) {
-			return true;
-		}
-
-		$cli = \App\Support\ThinkDbBridge::name("clients")->field("sale_id")->where("id", $uid)->find();
-		if (empty($cli) || empty($cli["sale_id"])) {
-			return true;
-		}
-		$user = \App\Support\ThinkDbBridge::name("user")->field("is_sale,sale_is_use,only_mine,cat_ownerless")->where("id", $sessionAdminId)->find();
-		if ($user["is_sale"] == 1 && $user["cat_ownerless"] == 1) {
-			if (in_array($uid, $this->str)) {
-				return true;
-			}
-		}
-		if ($user["is_sale"] == 1 && $user["only_mine"] == 1) {
-			if (in_array($uid, $this->str)) {
-				return true;
-			}
-			return false;
-		} else {
-			return true;
-		}
+		return AdminClientScope::allowsLegacyDetail($this->user ?? [], $uid);
 	}
+
 	/**
 	 * @title 获取当前销售员的阶级统计
 	 * @description 接口说明:
@@ -195,18 +168,18 @@ class GetUserController extends AdminBaseController
 	 */
 	public function getLaddersaleStatistics($time, $uid, $start_time = 1)
 	{
-		$wheres = $this->getTimes($time, "paid_time", $start_time);
+		$wheres = SalesRevenue::paidTimeFilters($time, "paid_time", $start_time);
 		if (empty($wheres[0]) || empty($start_time)) {
 			$wheres = [];
 		}
 		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("orders o", "i.id=o.invoiceid")->join("clients c", "i.uid=c.id")->field("i.id as invoiceid")->where("i.status", "=", "Paid")->where("o.delete_time", 0)->where($wheres)->where("c.sale_id", $uid)->whereRaw("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->select()->toArray();
-		$wheres1 = $this->getTimes($time, "paid_time", $start_time);
+		$wheres1 = SalesRevenue::paidTimeFilters($time, "paid_time", $start_time);
 		if (empty($wheres1[0]) || empty($start_time)) {
 			$wheres1 = [];
 		}
 		$rowsun = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("orders o", "i.id=o.invoiceid")->join("clients c", "i.uid=c.id")->field("i.id as invoiceid")->where("i.status", "=", "Unpaid")->where("o.delete_time", 0)->where($wheres1)->where("c.sale_id", $uid)->whereRaw("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->select()->toArray();
 		$rowsm = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("orders o", "i.id=o.invoiceid")->join("clients c", "i.uid=c.id")->field("i.id as invoiceid")->where("o.delete_time", 0)->where($wheres1)->where("c.sale_id", $uid)->whereRaw("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->select()->toArray();
-		$wheres2 = $this->getTimes($time, "paid_time", $start_time);
+		$wheres2 = SalesRevenue::paidTimeFilters($time, "paid_time", $start_time);
 		if (empty($wheres2[0]) || empty($start_time)) {
 			$wheres2 = [];
 		}
@@ -233,69 +206,9 @@ class GetUserController extends AdminBaseController
 	 */
 	public function getLaddersaleStatisticsOnlyTotalAccount($time, $uid)
 	{
-		$paidTime = $this->getTimes($time === "month" ? "this_month" : $time, "paid_time");
-		$paidInvoices = static fn () => ThinkDbBridge::name("invoices")->alias("i")
-			->join("clients c", "i.uid=c.id")->where("i.status", "Paid")->where($paidTime)
-			->where("i.delete_time", 0)->where("c.sale_id", $uid)
-			->whereRaw("(i.use_credit_limit = 0 OR (i.use_credit_limit = 1 AND i.invoice_id > 0))");
+		return SalesRevenue::total($time, $uid);
+	}
 
-		$items = $paidInvoices()->join("invoice_items ii", "ii.invoice_id=i.id")
-			->join("host h", "h.id=ii.rel_id")->field("ii.amount")->select();
-		$sum = 0;
-		foreach ($items as $item) {
-			$sum = bcadd($sum, $item["amount"], 2);
-		}
-		$refunds = $paidInvoices()->join("accounts a", "a.invoice_id=i.id")
-			->fieldRaw("sum(a.amount_out) as amount_out")->where("a.refund", ">", 0)
-			->group("i.id")->select();
-		foreach ($refunds as $refund) {
-			$sum = bcsub($sum, $refund["amount_out"], 2);
-		}
-		return floatval($sum);
-	}
-	private function getTimes($time, $str = "paid_time", $start_time = "")
-	{
-		if (is_array($start_time) && isset($start_time[0], $start_time[1])) {
-			$start_time[0] = intval($start_time[0]) / 1000;
-			$start_time[1] = intval($start_time[1]) / 1000;
-		}
-		if ($time == "last_month") {
-			$lastmonth_end = \think\helper\Time::lastMonth();
-			$wheres[] = ["i." . $str, ">=", $lastmonth_end[0]];
-			$wheres[] = ["i." . $str, "<", $lastmonth_end[1]];
-		} elseif ($time == "this_month") {
-			$wheres[] = ["i." . $str, ">=", strtotime(date("Y-m-01", time()))];
-			$wheres[] = ["i." . $str, "<", strtotime(date("Y-m", time()) . "+1 month")];
-		} elseif ($time == "last_three_month") {
-			$wheres[] = ["i." . $str, ">=", strtotime(date("Y-m-01", strtotime("-0 year -2 month -0 day")))];
-			$wheres[] = ["i." . $str, "<", time()];
-		} elseif ($time == "last_six_month") {
-			$wheres[] = ["i." . $str, ">=", strtotime(date("Y-m-01", strtotime("-0 year -5 month -0 day")))];
-			$wheres[] = ["i." . $str, "<", strtotime(date("Y-m-01", strtotime("-0 year -2 month -0 day")))];
-		} elseif ($time == "diy_time") {
-			$wheres[] = ["i." . $str, ">=", $start_time[0]];
-			$wheres[] = ["i." . $str, "<", $start_time[1]];
-		} elseif ($time == "last_diy_time") {
-			$time = $start_time[1] - $start_time[0];
-			$wheres[] = ["i." . $str, ">=", $start_time[0] - $time];
-			$wheres[] = ["i." . $str, "<", $start_time[0]];
-		} elseif ($time == "allmonth") {
-			$wheres[] = ["i." . $str, ">=", strtotime($start_time)];
-			$wheres[] = ["i." . $str, "<", strtotime($start_time . "+1 month")];
-		} elseif ($time == "alltime") {
-			$wheres[] = [];
-		} elseif ($time == "today") {
-			$wheres[] = ["i." . $str, ">=", strtotime(date("Y-m-d", time()))];
-			$wheres[] = ["i." . $str, "<", strtotime(date("Y-m-d", time()) . "+1 day")];
-		} elseif ($time == "week") {
-			$wheres[] = ["i." . $str, ">=", strtotime(date("Y-m-d", strtotime("this week Monday", time())))];
-			$wheres[] = ["i." . $str, "<", strtotime(date("Y-m-d", strtotime("this week Sunday", time())))];
-		} else {
-			$wheres[] = ["i." . $str, ">=", strtotime($time)];
-			$wheres[] = ["i." . $str, "<", strtotime($time . "+1 day")];
-		}
-		return $wheres;
-	}
 	/**
 	 * @title 获取提成总额
 	 * @description 接口说明:

@@ -43,7 +43,7 @@ final class ProductConfiguration
 				$serversfilter[$key]["noc"] = "";
 			}
 		}
-		$uid = request()->uid;
+		$uid = $this->context->request->uid;
 		$currencyid = priorityCurrency($uid);
 		$currency = get_currency();
 		$customfields = new \app\common\logic\Customfields();
@@ -190,7 +190,7 @@ final class ProductConfiguration
 		if ($i === false) {
 			return jsons(["status" => 400, "msg" => lang("CART_EDIT_TOSHOPPAGE_I_ISNUM")]);
 		}
-		$uid = \request()->uid;
+		$uid = $this->context->request->uid;
 		$shop = new \app\common\logic\Shop($uid);
 		$cart_data = $shop->getProductSession($i);
 		$pid = $cart_data["pid"] ?? 0;

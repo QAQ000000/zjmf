@@ -54,7 +54,7 @@ final class ProductCatalogue
 			}, $currencie);
 		}
 		$currency = isset($params["currencyid"]) ? intval($params["currencyid"]) : "";
-		$uid = !empty(request()->uid) ? request()->uid : "";
+		$uid = !empty($this->context->request->uid) ? $this->context->request->uid : "";
 		$currency = $this->context->currencyPriority($currency, $uid);
 		$currencyid = $currency["id"] ?? 0;
 		if (!$currencyid) {
@@ -252,7 +252,7 @@ final class ProductCatalogue
 			}, $currencie);
 		}
 		$currency = isset($params["currencyid"]) ? intval($params["currencyid"]) : "";
-		$uid = !empty(request()->uid) ? request()->uid : "";
+		$uid = !empty($this->context->request->uid) ? $this->context->request->uid : "";
 		$currency = $this->context->currencyPriority($currency, $uid);
 		$currencyid = $currency["id"] ?? 0;
 		if (!$currencyid) {
@@ -453,7 +453,7 @@ final class ProductCatalogue
 	 */
 	public function proList()
 	{
-		$uid = request()->uid;
+		$uid = $this->context->request->uid;
 		$logic = new \app\common\logic\Product();
 		$lists = $logic->getListCache();
 		if (empty($lists)) {

@@ -2,9 +2,18 @@
 
 namespace App\Services\Theme\Clientarea;
 
+use App\Services\Clients\Home\ClientRecordHistory;
+use App\Services\Clients\Home\SecondaryVerification;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\HostHeaderUpstream;
+use App\Services\Products\Home\HostCancellation;
+use App\Services\Products\Home\HostDetails;
+use App\Services\Products\Home\HostHeader;
+use App\Services\Products\Home\HostList;
+use App\Services\Renewals\Home\HostRenewal;
 use App\Services\Theme\ThemeSelection;
+use App\Services\Upgrades\Home\ConfigurationWorkflow;
+use App\Services\Upgrades\Home\ProductWorkflow;
 
 final class HostPages
 {
@@ -12,9 +21,8 @@ final class HostPages
         private readonly \Closure $view,
         private readonly \Closure $ajaxPages,
         private readonly mixed $ViewModel,
-        private readonly ?\think\Request $request,
+        private readonly mixed $lang,
         private readonly \Closure $recordLogViewRows,
-        private readonly \Closure $controllerRequest,
     ) {}
 
     public function service(\think\Request $request)
@@ -40,7 +48,6 @@ final class HostPages
             $nav_info["templatePage"] = "service";
         }
         $request->navRelid = array_values(array_filter(array_map("trim", explode(",", (string) ($nav_info["relid"] ?? ""))), static fn ($id) => $id !== "")); // explode(',', '') is [''], truthy; a list filtering on "p.id in ('')" stayed empty.
-        $Host = controller("home/Host");
         $domain_status_empty = 0;
         if (!$request->param("domain_status")) {
             $domain_status_empty = 1;
@@ -52,7 +59,7 @@ final class HostPages
             }
         }
         $request->templatePage = $nav_info["templatePage"];
-        $getList = $Host->getList($request);
+        $getList = (new HostList($this->lang))->getList($request);
         foreach (($getList["data"]["list"] ?? []) as $k => $v) {
             if (!empty($v["assignedips"])) {
                 $dedicatedip = [];
@@ -67,7 +74,7 @@ final class HostPages
             unset($getList["data"]["domainstatus"]["Overdue_Active"]);
             unset($getList["data"]["domainstatus"]["Deleted"]);
             $data["isSslPage"] = 1;
-            $data["certifi_log"] = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $this->request->uid)->where("type", 1)->find();
+            $data["certifi_log"] = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $request->uid)->where("type", 1)->find();
             if ($data["certifi_log"]) {
                 $data["certifi_log"]["lastname"] = mb_substr($data["certifi_log"]["certifi_name"], 0, 1);
                 $data["certifi_log"]["firstname"] = mb_substr($data["certifi_log"]["certifi_name"], 1);
@@ -102,8 +109,7 @@ final class HostPages
         if ($isNat) {
             $request->nat = true;
         }
-        $Host = controller("home/Host");
-        $getHeader = $Host->getHeader($request);
+        $getHeader = (new HostHeader($request))->getHeader($request);
         if ($getHeader instanceof \Illuminate\Http\JsonResponse) {
             $getHeader = $getHeader->getData(true);
         }
@@ -111,8 +117,11 @@ final class HostPages
             return redirect("/service");
         }
         $data = ["ForceContract" => []];
-        $Upgrade = controller("home/Upgrade");
-        $RecordLog = controller("home/RecordLog");
+        $upgradeRequest = $request->withInput(["hid" => $hostId]);
+        $productUpgrade = new ProductWorkflow($upgradeRequest);
+        $configUpgrade = new ConfigurationWorkflow($upgradeRequest);
+        $renewal = app(HostRenewal::class, ["request" => $request]);
+        $cancellation = new HostCancellation($request);
         $regdate = $getHeader["data"]["host_data"]["regdate"];
         $tpl = (new \app\common\logic\Contract())->getHostContract($hostId);
         if (!empty($tpl) && configuration("contract_open") == 1) {
@@ -136,14 +145,13 @@ final class HostPages
         }
         if ($request->isPost()) {
             if ($action == "cancel") {
-                $result = $Host->postCancel($request);
+                $result = $cancellation->postCancel($request);
             } elseif ($action == "delete_cancel") {
-                $result = $Host->deleteCancel();
+                $result = $cancellation->deleteCancel();
             } elseif ($action == "upgrade") {
-                ($this->controllerRequest)($Upgrade)->hid = $request->id;
-                $result = $Upgrade->upgradeProductPost();
+                $result = $productUpgrade->upgradeProductPost();
                 if ($result["status"] == 200) {
-                    $getUpgradeProductPage = $Upgrade->getUpgradeProductPage();
+                    $getUpgradeProductPage = $productUpgrade->getUpgradeProductPage();
                     $data["Upgrade"] = $getUpgradeProductPage["data"] ?? [];
                 }
                 if ($result["status"] == 200) {
@@ -155,10 +163,9 @@ final class HostPages
                 echo ($this->view)("includes/upgrade", $data, ["autoinclude" => false]);
                 exit;
             } elseif ($action == "upgrade_use_promo_code") {
-                ($this->controllerRequest)($Upgrade)->hid = $request->id;
-                $result = $Upgrade->addPromoToProduct();
+                $result = $productUpgrade->addPromoToProduct();
                 if ($result["status"] == 200) {
-                    $getUpgradeProductPage = $Upgrade->getUpgradeProductPage();
+                    $getUpgradeProductPage = $productUpgrade->getUpgradeProductPage();
                     $data["Upgrade"] = $getUpgradeProductPage["data"] ?? [];
                 }
                 if ($result["status"] == 200) {
@@ -170,10 +177,9 @@ final class HostPages
                 echo ($this->view)("includes/upgrade", $data, ["autoinclude" => false]);
                 exit;
             } elseif ($action == "upgrade_remove_promo_code") {
-                ($this->controllerRequest)($Upgrade)->hid = $request->id;
-                $result = $Upgrade->RemovePromoFromProduct();
+                $result = $productUpgrade->RemovePromoFromProduct();
                 if ($result["status"] == 200) {
-                    $getUpgradeProductPage = $Upgrade->getUpgradeProductPage();
+                    $getUpgradeProductPage = $productUpgrade->getUpgradeProductPage();
                     $data["Upgrade"] = $getUpgradeProductPage["data"] ?? [];
                 }
                 if ($result["status"] == 200) {
@@ -185,8 +191,7 @@ final class HostPages
                 echo ($this->view)("includes/upgrade", $data, ["autoinclude" => false]);
                 exit;
             } elseif ($action == "renew") {
-                $Host = controller("home/Host");
-                $result = $Host->postRenew($request);
+                $result = $renewal->postRenew();
                 if ($result["status"] == 200) {
                     $invoiceid = $result["data"]["invoiceid"];
                     if (!empty($invoiceid)) {
@@ -199,10 +204,9 @@ final class HostPages
                 }
                 $data["Action"] = $action;
             } elseif ($action == "upgrade_config") {
-                ($this->controllerRequest)($Upgrade)->hid = $request->id;
-                $result = $Upgrade->upgradeConfigPost();
+                $result = $configUpgrade->upgradeConfigPost();
                 if ($result["status"] == 200) {
-                    $getUpgradeProductPage = $Upgrade->getUpgradeConfigPage();
+                    $getUpgradeProductPage = $configUpgrade->getUpgradeConfigPage();
                     $data["UpgradeConfig"] = $getUpgradeProductPage["data"] ?? [];
                 }
                 if ($result["status"] == 200) {
@@ -214,10 +218,9 @@ final class HostPages
                 echo ($this->view)("includes/upgradeoption", $data, ["autoinclude" => false]);
                 exit;
             } elseif ($action == "upgrade_config_use_promo_code") {
-                ($this->controllerRequest)($Upgrade)->hid = $request->id;
-                $result = $Upgrade->addPromoCodeToConfig();
+                $result = $configUpgrade->addPromoCodeToConfig();
                 if ($result["status"] == 200) {
-                    $getUpgradeProductPage = $Upgrade->getUpgradeConfigPage();
+                    $getUpgradeProductPage = $configUpgrade->getUpgradeConfigPage();
                     $data["UpgradeConfig"] = $getUpgradeProductPage["data"] ?? [];
                 }
                 if ($result["status"] == 200) {
@@ -229,10 +232,9 @@ final class HostPages
                 echo ($this->view)("includes/upgradeoption", $data, ["autoinclude" => false]);
                 exit;
             } elseif ($action == "upgrade_config_remove_promo_code") {
-                ($this->controllerRequest)($Upgrade)->hid = $request->id;
-                $result = $Upgrade->removePromoCodeFromConfig();
+                $result = $configUpgrade->removePromoCodeFromConfig();
                 if ($result["status"] == 200) {
-                    $getUpgradeProductPage = $Upgrade->getUpgradeConfigPage();
+                    $getUpgradeProductPage = $configUpgrade->getUpgradeConfigPage();
                     $data["UpgradeConfig"] = $getUpgradeProductPage["data"] ?? [];
                 }
                 if ($result["status"] == 200) {
@@ -259,7 +261,7 @@ final class HostPages
             if ($action == "log_page") {
                 $orderby = strval($param["orderby"] ?? "") ?: "id";
                 $sort = $param["sort"] ?? "DESC";
-                $getUserLogDcs = $RecordLog->getUserLogDcs($request);
+                $getUserLogDcs = app(ClientRecordHistory::class)->getUserLogDcs($request);
                 $data["RecordLog"] = ($this->recordLogViewRows)($getUserLogDcs["data"]["log_list"]);
                 $data["Total"] = $getUserLogDcs["data"]["count"];
                 $data["Pages"] = ($this->ajaxPages)($getUserLogDcs["data"]["log_list"], $limit, $page, $getUserLogDcs["data"]["count"]);
@@ -269,7 +271,7 @@ final class HostPages
             } elseif ($action == "billing_page") {
                 $orderby = strval($param["orderby"] ?? "") ?: "id";
                 $sort = $param["sort"] ?? "DESC";
-                $getHostRecharge = $Host->getHostRecharge();
+                $getHostRecharge = $renewal->getHostRecharge();
                 if (($getHostRecharge["status"] ?? 0) != 200) {
                     return redirect("/service");
                 }
@@ -280,21 +282,19 @@ final class HostPages
                 $data["Limit"] = $limit;
                 return ($this->view)("servicedetail/servicedetail-billing", $data, ["autoinclude" => false]);
             } elseif ($action == "upgrade_page") {
-                ($this->controllerRequest)($Host)->hid = $request->id;
-                $upgradeProduct = $Upgrade->upgradeProduct();
+                $upgradeProduct = $productUpgrade->upgradeProduct();
                 $data["UpgradeProduct"] = $upgradeProduct["data"] ?? [];
                 $data["Action"] = $action;
                 echo ($this->view)("includes/upgrade", $data, ["autoinclude" => false]);
                 exit;
             } elseif ($action == "upgrade_configoption_page") {
-                ($this->controllerRequest)($Host)->hid = $request->id;
-                $upgradeConfig = $Upgrade->index();
+                $upgradeConfig = $configUpgrade->index();
                 $data["UpgradeConfig"] = $upgradeConfig["data"] ?? [];
                 $data["Action"] = $action;
                 echo ($this->view)("includes/upgradeoption", $data, ["autoinclude" => false]);
                 exit;
             } elseif ($action == "renew") {
-                $getRenewPage = $Host->getRenewPageView($request);
+                $getRenewPage = $renewal->getRenewPageView();
                 $data["Renew"] = $getRenewPage["data"] ?? [];
                 echo ($this->view)("includes/renew", $data, ["autoinclude" => false]);
                 exit;
@@ -309,12 +309,10 @@ final class HostPages
                 return ($this->view)("includes/orderflow", $data, ["autoinclude" => false]);
             }
         }
-        $getCancel = $Host->getCancel($request);
-        ($this->controllerRequest)($Host)->hostid = $request->id;
-        $getRenewPage = $Host->getRenewPage($request);
+        $getCancel = (new HostDetails())->getCancel($request);
+        $getRenewPage = $renewal->getRenewPage();
         if ($getHeader["data"]["second"]["second_verify"] == 1) {
-            $User = controller("home/User");
-            $getSecondVerifyPage = $User->getSecondVerifyPage();
+            $getSecondVerifyPage = (new SecondaryVerification($request))->getSecondVerifyPage();
             $data["SecondVerify"] = $getSecondVerifyPage["data"] ?? [];
         }
         $getHeader["data"]["host_data"]["remark"] = htmlspecialchars($getHeader["data"]["host_data"]["remark"]);
@@ -351,13 +349,13 @@ final class HostPages
 
     public function mulitrenew(\think\Request $request)
     {
-        $Host = controller("home/Host");
-        $mulitrenew_data = $Host->postBatchRenewPage($request);
+        $renewal = app(HostRenewal::class, ["request" => $request]);
+        $mulitrenew_data = $renewal->postBatchRenewPage();
         $data["MultiRenew"] = $mulitrenew_data["data"] ?? [];
         $param = $request->param();
         $action = $param["action"] ?? "";
         if ($action == "batchrenew") {
-            $batch_renew = $Host->postBatchRenew();
+            $batch_renew = $renewal->postBatchRenew();
             if ($batch_renew["status"] == 1001 || $batch_renew["status"] == 200) {
                 $invoiceid = $batch_renew["data"]["invoice_id"];
                 $payment = $batch_renew["data"]["payment"];

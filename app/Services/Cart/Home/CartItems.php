@@ -33,7 +33,7 @@ final class CartItems
 	 */
 	public function addToShop(\think\Request $request)
 	{
-		$uid = request()->uid;
+		$uid = $request->uid;
 		if (!buyProductMustBindPhone($uid)) {
 			return jsons(["status" => 400, "msg" => lang("CART_ADDTOSHOP_PHONE_ERROR")]);
 		}

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminSession;
+
 defined("VIEW_TEMPLATE_ADMIN") || define("VIEW_TEMPLATE_ADMIN", true);
 defined("VIEW_TEMPLATE_RETURN_ARRAY") || define("VIEW_TEMPLATE_RETURN_ARRAY", true);
 defined("VIEW_TEMPLATE_SETTING_NAME") || define("VIEW_TEMPLATE_SETTING_NAME", "admin_default_theme");
@@ -14,8 +16,7 @@ class ViewAdminBaseController extends BaseController
 	}
 	protected function adminlogout()
 	{
-		$Public = controller("Public");
-		$Public->ad_logout();
+		AdminSession::logout(request());
 		header("location:/admin/login");
 		exit;
 	}

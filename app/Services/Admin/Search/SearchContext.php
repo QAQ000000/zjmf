@@ -6,7 +6,7 @@ namespace App\Services\Admin\Search;
 final class SearchContext
 {
     public function __construct(
-        public readonly mixed $scope,
+        public readonly object $scope,
         public readonly array $fields = [],
         public readonly array $tables = [],
     ) {}

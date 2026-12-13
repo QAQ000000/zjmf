@@ -2,9 +2,14 @@
 
 namespace App\Services\Cart\Pages;
 
+use App\Services\Cart\Home\CartItems;
+use App\Services\Cart\Home\HomeCartContext;
+use App\Services\Cart\Home\ProductConfiguration;
+use App\Services\Cart\Home\ProductQuote;
+
 final class ConfigurationPage
 {
-    public function data($request, $cart, $param, CartPageContext $context)
+    public function data($request, HomeCartContext $cartContext, $param, CartPageContext $context)
     {
         if ($request->isPost()) {
             $url_param = $context->customUrl($param);
@@ -14,10 +19,9 @@ final class ConfigurationPage
             $data["ErrorMsg"] = $msg;
             if (empty($msg)) {
                 if (isset($param["i"])) {
-                    $editToShop = $cart->editToShop($request);
+                    $editToShop = app(CartItems::class, ["context" => $cartContext])->editToShop($request);
                     if ($editToShop["status"] == 200) {
-                        header("location:{$context->viewModel()->domain}/cart?action=viewcart" . $site . $url_param);
-                        exit;
+                        throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($context->viewModel()->domain . "/cart?action=viewcart" . $site . $url_param));
                     } else {
                         $data["ErrorMsg"] = $editToShop["msg"];
                     }
@@ -26,10 +30,9 @@ final class ConfigurationPage
                         $request->promo = $param["promocode"];
                         $context->addPromotion($request);
                     }
-                    $addToShop = $cart->addToShop($request);
+                    $addToShop = app(CartItems::class, ["context" => $cartContext])->addToShop($request);
                     if ($addToShop["status"] == 200) {
-                        header("location:{$context->viewModel()->domain}/cart?action=viewcart" . $site . $url_param);
-                        exit;
+                        throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($context->viewModel()->domain . "/cart?action=viewcart" . $site . $url_param));
                     } else {
                         $data["ErrorMsg"] = $addToShop["msg"];
                     }
@@ -37,7 +40,8 @@ final class ConfigurationPage
             }
         }
         $editing = isset($param["i"]) && $param["i"] >= 0;
-        $setConfig = $editing ? $cart->editToShopPage($request) : $cart->setConfig($request);
+        $configuration = app(ProductConfiguration::class, ["context" => $cartContext]);
+        $setConfig = $editing ? $configuration->editToShopPage() : $configuration->setConfig();
         $data["Title"] = get_title_lang("title_confProductFun");
         $context->selectTheme();
         if (($setConfig["status"] ?? 400) != 200) {
@@ -89,7 +93,7 @@ final class ConfigurationPage
                 $request->configoption = $getTotalConfigoption;
                 $request->pid = $setConfig["product"]["id"];
                 $request->qty = 1;
-                $getTotal2 = $cart->getTotal();
+                $getTotal2 = app(ProductQuote::class, ["context" => $cartContext])->getTotal();
                 if (($getTotal2["status"] ?? 400) != 200) {
                     if (empty($data["ErrorMsg"])) {
                         $data["ErrorMsg"] = $getTotal2["msg"] ?? lang("ERROR MESSAGE");

@@ -4,24 +4,25 @@ namespace App\Services\Billing\Home;
 
 final class VoucherProfiles
 {
+    public const ISSUE_TYPES = ["person" => "个人", "company" => "公司"];
+    private const VOUCHER_TYPES = ["common" => "增值税普通发票", "dedicated" => "增值税专用发票"];
+
     public function __construct(
         private readonly \think\Request $request,
-        private readonly array $type,
-        private readonly array $voucher_type,
     ) {}
 
     public function getVoucherInfoList()
     {
-        $uid = request()->uid;
+        $uid = $this->request->uid;
         $params = $this->request->param();
         $page = !empty($params["page"]) ? intval($params["page"]) : config("page");
         $limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
         $order = !empty($params["order"]) ? trim($params["order"]) : "id";
         $sort = !empty($params["sort"]) ? trim($params["sort"]) : "DESC";
         $voucher_type = \App\Support\ThinkDbBridge::name("voucher_type")->field("id,title,issue_type,issue_type as issue_type_zh,voucher_type,voucher_type as voucher_type_zh,tax_id")->where("uid", $uid)->withAttr("issue_type_zh", function ($value, $data) {
-            return $this->type[$value] ?? "";
+            return self::ISSUE_TYPES[$value] ?? "";
         })->withAttr("voucher_type_zh", function ($value, $data) {
-            return $this->voucher_type[$value] ?? "";
+            return self::VOUCHER_TYPES[$value] ?? "";
         })->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
         $total = \App\Support\ThinkDbBridge::name("voucher_type")->where("uid", $uid)->count();
         $data = ["voucher_type" => $voucher_type ?: [], "total" => $total];
@@ -38,7 +39,7 @@ final class VoucherProfiles
                 return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
             }
         }
-        $data = ["issue_type" => $this->type, "voucher_type" => $this->voucher_type, "voucher_info" => $tmp ?? []];
+        $data = ["issue_type" => self::ISSUE_TYPES, "voucher_type" => self::VOUCHER_TYPES, "voucher_info" => $tmp ?? []];
         return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
     }
 
@@ -83,7 +84,7 @@ final class VoucherProfiles
 
     public function deleteVoucherInfo()
     {
-        $uid = request()->uid;
+        $uid = $this->request->uid;
         $param = $this->request->param();
         $id = intval($param["id"] ?? 0);
         $tmp = \App\Support\ThinkDbBridge::name("voucher_type")->where("uid", $uid)->where("id", $id)->find();
@@ -100,7 +101,7 @@ final class VoucherProfiles
 
     public function getVoucherPostList()
     {
-        $uid = request()->uid;
+        $uid = $this->request->uid;
         $params = $this->request->param();
         $page = !empty($params["page"]) ? intval($params["page"]) : config("page");
         $limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
@@ -114,7 +115,7 @@ final class VoucherProfiles
 
     public function getVoucherPost()
     {
-        $uid = request()->uid;
+        $uid = $this->request->uid;
         $param = $this->request->param();
         if (isset($param["id"])) {
             $id = intval($param["id"] ?? 0);
@@ -129,7 +130,7 @@ final class VoucherProfiles
 
     public function postVoucherPost()
     {
-        $uid = request()->uid;
+        $uid = $this->request->uid;
         $param = $this->request->param();
         $id = 0;
         foreach (["id", "username", "province", "city", "region", "detail", "phone", "post", "default"] as $field) {
@@ -176,7 +177,7 @@ final class VoucherProfiles
     public function deleteVoucherPost()
     {
         $param = $this->request->param();
-        $uid = request()->uid;
+        $uid = $this->request->uid;
         $id = intval($param["id"] ?? 0);
         $tmp = \App\Support\ThinkDbBridge::name("voucher_post")->where("uid", $uid)->where("id", $id)->find();
         if (empty($tmp)) {
@@ -200,7 +201,7 @@ final class VoucherProfiles
     public function postVoucherDefaultPost()
     {
         $param = $this->request->param();
-        $uid = request()->uid;
+        $uid = $this->request->uid;
         $id = intval($param["id"] ?? 0);
         $tmp = \App\Support\ThinkDbBridge::name("voucher_post")->where("uid", $uid)->where("id", $id)->find();
         if (empty($tmp)) {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use app\admin\model\AdminMenuModel;
 use App\Services\Admin\Search\{SearchContext, GlobalSearch, ClientSearch, ProductSearch, OrderSearch, InvoiceSearch, TicketSearch, SearchMetadata};
+use App\Support\AdminClientScope;
 use App\Support\ThinkQueryBuilder;
 use Illuminate\Support\Facades\Cache;
 
@@ -15,11 +16,11 @@ class IndexController extends AdminBaseController
 {
 	public $data2 = [];
 	public $data = [];
-	public $getUserCtol;
+	public object $searchScope;
 
     private function searchContext(): SearchContext
     {
-        return new SearchContext($this->getUserCtol, $this->data, $this->data2);
+        return new SearchContext($this->searchScope, $this->data, $this->data2);
     }
 
 	public function initialize()
@@ -37,8 +38,11 @@ class IndexController extends AdminBaseController
 		$this->data["Tickets"] = [["name" => "a.tid", "value" => $app_lang["tablelist_tickets_id"], "type" => 0, "ab_name" => "TID"], ["name" => "d.username", "value" => $app_lang["tablelist_client_username"], "type" => 1, "ab_name" => "username"], ["name" => "a.title", "value" => $app_lang["tablelist_tickets_title"], "type" => 1, "ab_name" => "title"], ["name" => "a.status", "value" => $app_lang["tablelist_tickets_status"], "type" => 2, "ab_name" => "status"], ["name" => "c.id", "value" => $app_lang["tablelist_tickets_cid"], "type" => 2, "ab_name" => "CID"]];
 		$this->data["Invoice"] = [["name" => "i.id", "value" => $app_lang["tablelist_invoice_id"], "type" => 0, "ab_name" => "ID"], ["name" => "c.username", "value" => $app_lang["tablelist_client_username"], "type" => 1, "ab_name" => "username"], ["name" => "i.subtotal", "value" => $app_lang["tablelist_invoice_subtotal"], "type" => 0, "ab_name" => "subtotal"], ["name" => "i.paid_time", "value" => $app_lang["tablelist_invoice_paid_time"], "type" => 0, "ab_name" => "paidtime"], ["name" => "i.status", "value" => $app_lang["tablelist_invoice_status"], "type" => 2, "ab_name" => "status"], ["name" => "c.sale_id", "value" => $app_lang["tablelist_client_sale"], "type" => 2, "ab_name" => "saleID"], ["name" => "i.type", "value" => $app_lang["tablelist_invoice_type"], "type" => 2, "ab_name" => "type"]];
 		$this->data["Orders"] = [["name" => "o.id", "value" => $app_lang["tablelist_orders_id"], "type" => 0, "ab_name" => "ID"], ["name" => "c.sale_id", "value" => $app_lang["tablelist_client_sale"], "type" => 2, "ab_name" => "saleID"], ["name" => "o.amount", "value" => $app_lang["tablelist_invoice_subtotal"], "type" => 0, "ab_name" => "amount"], ["name" => "c.username", "value" => $app_lang["tablelist_client_username"], "type" => 1, "ab_name" => "username"], ["name" => "o.create_time", "value" => $app_lang["tablelist_orders_create_time"], "type" => 0, "ab_name" => "createtime"]];
-		$this->getUserCtol = new GetUserController();
 		parent::initialize();
+		$this->searchScope = (object) [
+			'user' => $this->authenticatedAdmin,
+			'str' => AdminClientScope::restrictedClientIds($this->authenticatedAdmin) ?? [],
+		];
 	}
 	/**
 	 * 后台首页

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Services\Captcha\CaptchaManager;
 use App\Services\Logic\Email;
 use App\Services\Logic\Sms;
+use App\Services\Tickets\Admin\TicketDepartmentPicker;
 use App\Support\AdminAccess;
 use App\Support\ResourcePoolEndpoint;
 use App\Support\ThinkDbBridge;
@@ -531,11 +532,10 @@ class PublicController extends BaseController
 	 */
 	public function getTicketDepartment()
 	{
-		if (!AdminAccess::allows((int) cmf_get_current_admin_id(), "app\\admin\\controller\\PublicController::getTicketDepartment")) {
+		$list = app(TicketDepartmentPicker::class)->visibleDepartments(cmf_get_current_admin_id());
+		if ($list === null) {
 			return json(["status" => 401, "msg" => "您没有访问该接口的权限"]);
 		}
-		$ids = model("TicketDepartmentAdmin")->getAllow();
-		$list = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,name")->where("id", "in", $ids)->select();
 		return jsonrule(["status" => 200, "msg" => "", "data" => $list]);
 	}
 	/**

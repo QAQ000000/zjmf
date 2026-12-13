@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Clients\Home\ClientAuthentication;
+use App\Services\Clients\Home\LoginPageData;
 use App\Services\Logic\OAuthAccessTokens;
 use App\Services\Security\OAuthRedirectPolicy;
 
@@ -19,15 +21,8 @@ trait OAuthLoginActions
 		}
 		$redirect_url = (string) $redirect;
 		$action = isset($param["action"]) ? $param["action"] : "";
-		$Login = controller("Login");
 		if ($request->isPost()) {
-			if ($action == "phone_code") {
-				$result = $Login->mobileLoginVerify();
-			} elseif ($action == "phone") {
-				$result = $Login->phonePassLogin();
-			} else {
-				$result = $Login->emailLogin();
-			}
+			$result = (new ClientAuthentication($request))->loginPageAttempt($action);
 			$jwt = $result["jwt"] ?? "";
 			$token = $result["status"] == 200 ? app(OAuthAccessTokens::class)->issueForSession($jwt) : null;
 			if ($token !== null) {
@@ -38,8 +33,9 @@ trait OAuthLoginActions
 				$data["ErrorMsg"] = $result["status"] == 200 ? "登录失效,请重新登录" : $result["msg"];
 			}
 		}
-		$mobileLoginVerifyPage = $Login->mobileLoginVerifyPage();
-		$LoginRegisterIndex = $Login->LoginRegisterIndex();
+		$loginPage = app(LoginPageData::class);
+		$mobileLoginVerifyPage = $loginPage->countriesResult();
+		$LoginRegisterIndex = $loginPage->settingsResult();
 		$dataLogin["allow_login_register_sms_global"] = $LoginRegisterIndex["data"]["allow_login_register_sms_global"];
 		$dataLogin["allow_login_email"] = $LoginRegisterIndex["data"]["allow_login_email"];
 		$dataLogin["allow_login_phone"] = $LoginRegisterIndex["data"]["allow_login_phone"];

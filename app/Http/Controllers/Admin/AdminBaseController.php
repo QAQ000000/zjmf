@@ -31,9 +31,8 @@ class AdminBaseController extends BaseController
 			throw new HttpResponseException(json(["status" => 405, "msg" => "您还没有登录"]));
 		}
 		if (time() - $user["last_login_time"] >= $cancellation_time * 24 * 60 * 60) {
-			$public = new PublicController();
-			$public->ad_logout();
-			throw new \Illuminate\Http\Exceptions\HttpResponseException(json(["status" => 405, "msg" => "您还没有登录"]));
+			AdminSession::logout(request());
+			throw new HttpResponseException(json(["status" => 405, "msg" => "您还没有登录"]));
 		}
 		$ip = md5(get_client_ip(0, true));
 		$login_ip = session("admin_login_info");

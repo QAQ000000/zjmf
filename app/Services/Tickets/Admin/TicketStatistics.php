@@ -36,9 +36,9 @@ final class TicketStatistics
      * @method      GET
      * @time        2020-12-23
      */
-    public function ticketStatistics()
+    public function ticketStatistics(?\think\Request $request = null)
     {
-        $params = request()->query();
+        $params = ($request ?? new \think\Request())->get();
         $page = max(1, intval($params["page"] ?? config("page")));
         $limit = max(1, intval($params["limit"] ?? config("limit")));
         // 原写法 in_array(...) ?? "ticket_count" 恒为 bool，参数缺省时 $order 变成 false，

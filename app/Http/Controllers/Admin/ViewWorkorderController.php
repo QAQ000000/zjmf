@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Tickets\Admin\TicketDepartmentPicker;
+
 class ViewWorkorderController extends ViewAdminBaseController
 {
 	public function display($data)
@@ -34,21 +36,18 @@ class ViewWorkorderController extends ViewAdminBaseController
 		$result["modalTitle"] = $result["btnText"];
 		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$result["status"] = $param["status"] ?? 0;
-		$Public = controller("Public");
-		$Departmentres = $Public->getTicketDepartment();
-		if ($Departmentres["data"]) {
+		$departments = app(TicketDepartmentPicker::class)->visibleDepartments(cmf_get_current_admin_id());
+		if ($departments) {
 			$list = [];
-			foreach ($Departmentres["data"] as $key => $item) {
+			foreach ($departments as $key => $item) {
 				$list[$key]["value"] = $item["id"];
 				$list[$key]["label"] = $item["name"];
 			}
 			array_unshift($list, ["value" => "", "label" => ""]);
 			$result["seachList"][1]["list"] = $list;
 		}
-		$_GET["limit"] = 10;
-		$_GET["status"] = 0;
 		$Ticket = controller("Ticket");
-		$res = $Ticket->getList();
+		$res = $this->unwrap($Ticket->getList($request->withInput(["limit" => 10, "status" => $result["status"]])));
 		$result["ticket_status"] = $res["data"]["ticket_status"];
 		if ($result["ticket_status"]) {
 			$list = [];
@@ -77,10 +76,9 @@ class ViewWorkorderController extends ViewAdminBaseController
 		$param = $request->param();
 		$result["titleList"] = ["处理人", "处理工单数", "总分", "1分", "2分", "3分", "4分", "5分"];
 		$result["tip"] = "统计各工单处理人处理的工单数量及评分情况，默认统计当前月数据，可通过查询获取更多信息";
-		$_GET["limit"] = 10;
 		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$Ticket = controller("Ticket");
-		$res = $Ticket->ticketStatistics();
+		$res = $this->unwrap($Ticket->ticketStatistics($request->withInput(["limit" => 10])));
 		$result["total"] = $res["data"]["sum"];
 		$result["pageSize"] = $this->ajaxPages($result["total"], 10, $result["page"], $result["total"]);
 		$result["data"] = $res["data"]["list"];
@@ -124,9 +122,8 @@ class ViewWorkorderController extends ViewAdminBaseController
 				$list[$key] = $item["id"];
 			}
 		}
-		$request->id = $list;
 		$Common = controller("Common");
-		$res2 = $Common->getUpstreamTicketDepartmentList();
+		$res2 = $Common->getUpstreamTicketDepartmentList($list);
 		$result["financeOptions"] = $res["data"]["zjmf_finance_api"];
 		$result["departments"] = $res2["upstream_ticket_departments"];
 		foreach ($result["financeOptions"] as $key => &$item) {

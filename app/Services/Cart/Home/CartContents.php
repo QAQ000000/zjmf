@@ -112,7 +112,7 @@ final class CartContents
 			if (isset($params["pos"]) && is_array($params["pos"]) && !empty($params["pos"])) {
 				$pos = $params["pos"];
 			}
-			$uid = \request()->uid;
+			$uid = $this->context->request->uid;
 			$shop_logic = new \app\common\logic\Shop($uid);
 			$res = $shop_logic->modifyQty($i, $qty);
 			if ($res["status"] != "success") {

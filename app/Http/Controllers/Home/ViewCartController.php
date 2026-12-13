@@ -2,6 +2,11 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Cart\Home\CartContents;
+use App\Services\Cart\Home\HomeCartContext;
+use App\Services\Cart\Home\ProductCatalogue;
+use App\Services\Cart\Home\ProductConfiguration;
+use App\Services\Cart\Home\ProductQuote;
 use App\Services\Theme\ThemeSelection;
 
 defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "cart");
@@ -23,31 +28,31 @@ class ViewCartController extends ViewBaseController
 		$this->setParam($request);
 		$param = $request->param() + ["action" => "", "keywords" => "", "pid" => "", "fid" => "", "gid" => "", "carttheme" => ""];
 		$action = $param["action"] ?? "";
-		$cart = controller("cart");
+		$cartContext = HomeCartContext::forRequest($request);
 		$products = "";
 		$_data = [];
-		$this->addParam_data = $_data = $this->addFun($request, $cart, $param);
+		$this->addParam_data = $_data = $this->addFun($request, $cartContext, $param);
 		$configViewOptions = ($param["ajax"] ?? "") == "true" ? ["autoinclude" => false] : [];
 		if ($action == "configureproduct") {
-			return $this->view("configureproduct", $this->confProductFun($request, $cart, $param), $configViewOptions);
+			return $this->view("configureproduct", $this->confProductFun($request, $cartContext, $param), $configViewOptions);
 		} elseif ($action == "ordersummary") {
 			return $request->isPost()
-				? $this->view("ordersummary", $this->orderSummaryFun($request, $cart, $param), ["autoinclude" => false])
+				? $this->view("ordersummary", $this->orderSummaryFun($request, $cartContext, $param), ["autoinclude" => false])
 				: "";
 		} elseif ($action == "viewcart") {
-			return $this->view("viewcart", $this->viewCartFun($request, $cart, $param));
+			return $this->view("viewcart", $this->viewCartFun($request, $cartContext, $param));
 		} elseif ($action == "complete") {
-			$getShopDataPage = $cart->getShopDataPage($request);
+			$getShopDataPage = app(CartContents::class, ["context" => $cartContext])->getShopDataPage($request);
 			$data["ShopData"] = $getShopDataPage["data"];
 			$data["Title"] = get_title_lang("title_cart_complete");
-			$this->cartGroupTpl();
+			$this->cartGroupTpl($request);
 			return $this->view("complete", $data);
 		} elseif (!empty($param["keywords"])) {
-			$globalSearch = $cart->globalSearch();
+			$globalSearch = app(ProductCatalogue::class, ["context" => $cartContext])->globalSearch();
 			$products = $globalSearch["products"];
 		}
 		if ($param["pid"] && ($param["carttheme"] == "default" || think_cookie("cart_theme") == "default")) {
-			$data = $this->confProductFun($request, $cart, $param);
+			$data = $this->confProductFun($request, $cartContext, $param);
 			if (isset($_data["configoption"])) {
 				foreach ($_data["configoption"] as $key => $val) {
 					$data["getUrlConfig"]["config_options"][$key] = $val;
@@ -57,7 +62,7 @@ class ViewCartController extends ViewBaseController
 			return $this->view("configureproduct", $data, $configViewOptions);
 		}
 		if ($param["pid"] && ($param["carttheme"] == "area" || think_cookie("cart_theme") == "area")) {
-			$data = $this->productFun($request, $cart, $param, $products);
+			$data = $this->productFun($request, $cartContext, $param, $products);
 			if (isset($_data["configoption"])) {
 				foreach ($_data["configoption"] as $key => $val) {
 					$data["getUrlConfig"]["config_options"][$key] = $val;
@@ -81,7 +86,7 @@ class ViewCartController extends ViewBaseController
 				}
 			}
 			if (isset($tplName) && $tplName == "default") {
-				$data = $this->confProductFun($request, $cart, $param);
+				$data = $this->confProductFun($request, $cartContext, $param);
 				if (isset($_data["configoption"])) {
 					foreach ($_data["configoption"] as $key => $val) {
 						$data["getUrlConfig"]["config_options"][$key] = $val;
@@ -91,7 +96,7 @@ class ViewCartController extends ViewBaseController
 				return $this->view("configureproduct", $data, $configViewOptions);
 			}
 		}
-		$data = $this->productFun($request, $cart, $param, $products);
+		$data = $this->productFun($request, $cartContext, $param, $products);
 		if (isset($_data["configoption"])) {
 			foreach ($_data["configoption"] as $key => $val) {
 				$data["CartConfig"]["config_options"][$key] = $val;
@@ -100,7 +105,7 @@ class ViewCartController extends ViewBaseController
 		$data["addParam"] = $_data;
 		return $this->view("product", $data);
 	}
-	public function addFun($request, $cart, $param, $data = [])
+	public function addFun($request, $cartContext, $param, $data = [])
 	{
 		if (!empty($param["billingcycle"])) {
 			$data["addParam"]["billingcycle"] = $param["billingcycle"];
@@ -122,13 +127,13 @@ class ViewCartController extends ViewBaseController
 		}
 		return $data["addParam"] ?? [];
 	}
-	protected function productFun($request, $cart, $param, $products)
+	protected function productFun($request, $cartContext, $param, $products)
 	{
-		return app(\App\Services\Cart\Pages\CataloguePage::class)->data($request, $cart, $param, $products, $this->cartPageContext());
+		return app(\App\Services\Cart\Pages\CataloguePage::class)->data($request, $cartContext, $param, $products, $this->cartPageContext($request));
 	}
-	protected function viewCartFun($request, $cart, $param)
+	protected function viewCartFun($request, $cartContext, $param)
 	{
-		return app(\App\Services\Cart\Pages\CheckoutPage::class)->data($request, $cart, $param, $this->cartPageContext());
+		return app(\App\Services\Cart\Pages\CheckoutPage::class)->data($request, $cartContext, $param, $this->cartPageContext($request));
 	}
 	/**
 	 * 添加优惠券到购物车
@@ -166,10 +171,10 @@ class ViewCartController extends ViewBaseController
 		$returndata["total_desc"] = $pagedata["total_desc"];
 		return jsons(["status" => 200, "msg" => "优惠码应用成功", "data" => $returndata]);
 	}
-	protected function orderSummaryFun($request, $cart, $param)
+	protected function orderSummaryFun($request, $cartContext, $param)
 	{
-		$getTotal = $cart->getTotal($request);
-		$this->cartGroupTpl($param["order_frm_tpl"] ?? "", $param["tpl_type"] ?? "");
+		$getTotal = app(ProductQuote::class, ["context" => $cartContext])->getTotal();
+		$this->cartGroupTpl($request, $param["order_frm_tpl"] ?? "", $param["tpl_type"] ?? "");
 		if (($getTotal["status"] ?? 400) != 200) {
 			return ["ErrorMsg" => $getTotal["msg"] ?? lang("ERROR MESSAGE")];
 		}
@@ -185,14 +190,14 @@ class ViewCartController extends ViewBaseController
 		$url_param .= !empty($param["sale"]) ? "&sale=" . $param["sale"] : "";
 		return $url_param;
 	}
-	protected function confProductFun($request, $cart, $param)
+	protected function confProductFun($request, $cartContext, $param)
 	{
-		return app(\App\Services\Cart\Pages\ConfigurationPage::class)->data($request, $cart, $param, $this->cartPageContext());
+		return app(\App\Services\Cart\Pages\ConfigurationPage::class)->data($request, $cartContext, $param, $this->cartPageContext($request));
 	}
-	public function getLinkAgeList()
+	public function getLinkAgeList(\think\Request $request)
 	{
 		try {
-			return jsons(["status" => 200, "msg" => "success", "data" => controller("cart")->getLinkAgeList()]);
+			return jsons(["status" => 200, "msg" => "success", "data" => (new ProductConfiguration(HomeCartContext::forRequest($request)))->getLinkAgeList()]);
 		} catch (\think\Exception $e) {
 			return jsons(["status" => 400, "msg" => "error"]);
 		}
@@ -245,9 +250,9 @@ class ViewCartController extends ViewBaseController
 			$request->fid = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $request->gid)->value("gid");
 		}
 	}
-	public function cartGroupTpl($order_frm_tpl = "", $tpl_type = "")
+	public function cartGroupTpl(\think\Request $request, $order_frm_tpl = "", $tpl_type = "")
 	{
-		$param = \request()->param();
+		$param = $request->param();
 		$theme = $param["carttheme"] ?? "";
 		if (ThemeSelection::exists("cart", $theme)) {
 			think_cookie("cart_theme", $theme);
@@ -281,11 +286,11 @@ class ViewCartController extends ViewBaseController
 		defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", $tplName);
 	}
 
-	private function cartPageContext(): \App\Services\Cart\Pages\CartPageContext
+	private function cartPageContext(\think\Request $request): \App\Services\Cart\Pages\CartPageContext
 	{
 		return new \App\Services\Cart\Pages\CartPageContext(
 			viewModel: fn () => $this->ViewModel,
-			selectTheme: $this->cartGroupTpl(...),
+			selectTheme: fn (...$arguments) => $this->cartGroupTpl($request, ...$arguments),
 			customUrl: $this->setCustomParam(...),
 			addPromotion: $this->addPromoToShop(...),
 			markDiscounts: $this->preferentialPeriod(...),

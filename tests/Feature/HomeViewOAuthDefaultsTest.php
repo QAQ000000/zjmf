@@ -2,19 +2,22 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Home\CreditLimitController;
-use App\Http\Controllers\Home\CertificationController;
-use App\Http\Controllers\Home\DownController;
-use App\Http\Controllers\Home\HostController;
+use App\Services\Billing\Home\CreditStatements;
+use App\Services\Clients\Home\CertificationStatus;
+use App\Services\Downloads\Home\ProductDownloads;
+use App\Services\Renewals\Home\HostRenewal;
 use App\Http\Controllers\Home\OauthController;
-use App\Http\Controllers\Home\PayController;
-use App\Http\Controllers\Home\SystemMessageController;
-use App\Http\Controllers\Home\UserAffiliateController;
-use App\Http\Controllers\Home\TicketController;
-use App\Http\Controllers\Home\UserInvoiceController;
+use App\Services\Billing\Home\Recharge;
+use App\Services\Billing\Home\GatewayPayment;
+use App\Services\Billing\Home\PaymentInvoiceAccess;
+use App\Services\Billing\Home\VoucherProfiles;
+use App\Services\Clients\Home\SystemMessageList;
+use App\Services\Clients\Home\AffiliateHistory;
+use App\Services\Tickets\Home\TicketQueries;
+use App\Services\Billing\Home\InvoiceDetails;
 use App\Http\Controllers\Home\ViewClientsController;
-use App\Http\Controllers\Home\VoucherController;
-use App\Http\Controllers\Home\ZjmfFinanceApiController;
+use App\Services\Billing\Home\VoucherApplications;
+use App\Services\Clients\Home\ApiResourceHistory;
 use App\Http\LegacyRequest;
 use App\Services\Theme\BladeRenderer;
 use Illuminate\Database\Schema\Blueprint;
@@ -93,11 +96,11 @@ final class HomeViewOAuthDefaultsTest extends TestCase
     public static function detailPages(): array
     {
         return [
-            'invoice' => ['viewbilling', UserInvoiceController::class, 'getInvoicesDetail', 'ViewBilling', []],
-            'ticket' => ['viewticket', TicketController::class, 'ticketDetail', 'ViewTicket', []],
-            'used credit' => ['creditdetail', CreditLimitController::class, 'creditLimitUsed', 'CreditUsedDetail', ['action' => 'used']],
-            'credit invoice' => ['creditdetail', CreditLimitController::class, 'creditLimitInvoice', 'CreditDetail', []],
-            'batch renewal' => ['mulitrenew', HostController::class, 'postBatchRenewPage', 'MultiRenew', []],
+            'invoice' => ['viewbilling', InvoiceDetails::class, 'getInvoicesDetail', 'ViewBilling', []],
+            'ticket' => ['viewticket', TicketQueries::class, 'ticketDetail', 'ViewTicket', []],
+            'used credit' => ['creditdetail', CreditStatements::class, 'creditLimitUsed', 'CreditUsedDetail', ['action' => 'used']],
+            'credit invoice' => ['creditdetail', CreditStatements::class, 'creditLimitInvoice', 'CreditDetail', []],
+            'batch renewal' => ['mulitrenew', HostRenewal::class, 'postBatchRenewPage', 'MultiRenew', []],
         ];
     }
 
@@ -121,14 +124,19 @@ final class HomeViewOAuthDefaultsTest extends TestCase
         ]);
         DB::table('invoices')->insert([
             ['id' => 51, 'uid' => 7, 'subtotal' => '13.55', 'use_credit_limit' => 1],
+            ['id' => 52, 'uid' => 7, 'subtotal' => '8.88', 'use_credit_limit' => 1],
             ['id' => 90, 'uid' => 9, 'subtotal' => '9.99', 'use_credit_limit' => 1],
         ]);
 
-        $page = $this->page()->transaction($this->request('/transaction', ['action' => 'credit_limit', 'uid' => 9]));
+        $request = $this->request('/transaction', [
+            'action' => 'credit_limit', 'uid' => 9, 'orderby' => 'subtotal', 'order' => 'id', 'sort' => 'asc',
+        ]);
+        $page = $this->page()->transaction($request);
 
         $this->assertSame('EUR', $page['data']['Currency']['code']);
-        $this->assertSame(1, $page['data']['Total']);
-        $this->assertSame([51], array_column($page['data']['Transaction'], 'id'));
+        $this->assertSame(2, $page['data']['Total']);
+        $this->assertSame([52, 51], array_column($page['data']['Transaction'], 'id'));
+        $this->assertSame('id', $request->param('order'));
         $html = $this->render($page);
         $this->assertStringContainsString('€13.55 EUR', $html);
         $this->assertStringNotContainsString('#90', $html);
@@ -177,11 +185,11 @@ final class HomeViewOAuthDefaultsTest extends TestCase
     public static function additionalDataProjections(): array
     {
         $pages = [
-            'add funds' => ['addfunds', PayController::class, ['rechargePage'], 'Addfunds.addfunds', []],
-            'ticket form' => ['submitticket', TicketController::class, ['getOpenTicketPage', 'getDepartmentList'], 'SubmitTicket.ticketpage', []],
-            'invoice application' => ['invoicelist', VoucherController::class, ['getVoucherDetail', 'getCurrency'], 'Invoicedetail', ['id' => 51, 'action' => 'check']],
-            'invoice company' => ['invoicecompany', VoucherController::class, ['getVoucherInfo'], 'Invoicecompany', ['id' => 51, 'action' => 'edit']],
-            'downloads' => ['downloads', DownController::class, ['cates'], 'Downloads.downloads', []],
+            'add funds' => ['addfunds', Recharge::class, ['rechargePage'], 'Addfunds.addfunds', []],
+            'ticket form' => ['submitticket', TicketQueries::class, ['getOpenTicketPage', 'getDepartmentList'], 'SubmitTicket.ticketpage', []],
+            'invoice application' => ['invoicelist', VoucherApplications::class, ['getVoucherDetail', 'getCurrency'], 'Invoicedetail', ['id' => 51, 'action' => 'check']],
+            'invoice company' => ['invoicecompany', VoucherProfiles::class, ['getVoucherInfo'], 'Invoicecompany', ['id' => 51, 'action' => 'edit']],
+            'downloads' => ['downloads', ProductDownloads::class, ['cates'], 'Downloads.downloads', []],
         ];
         $cases = [];
         foreach ($pages as $name => $page) {
@@ -197,11 +205,11 @@ final class HomeViewOAuthDefaultsTest extends TestCase
     public function test_other_public_view_projections_preserve_array_payloads_and_default_missing_or_null_data(
         string $method, string $class, array $apiMethods, string $key, array $query, array $response
     ): void {
-        $mock = Mockery::mock($class);
+        $mock = $this->mockService($class);
         foreach ($apiMethods as $apiMethod) {
             $mock->shouldReceive($apiMethod)->once()->andReturn($response);
         }
-        $this->app->instance($class, $mock);
+
 
         $page = $this->page()->{$method}($this->request('/'.$method, $query));
 
@@ -224,7 +232,7 @@ final class HomeViewOAuthDefaultsTest extends TestCase
     #[DataProvider('emptyApiData')]
     public function test_api_management_defaults_disabled_when_no_client_api_data_is_available(array $response): void
     {
-        $this->stubResponse(ZjmfFinanceApiController::class, 'summary', $response);
+        $this->stubResponse(ApiResourceHistory::class, 'summary', $response);
 
         $page = $this->page()->apiManage($this->request('/apimanage'));
 
@@ -238,7 +246,7 @@ final class HomeViewOAuthDefaultsTest extends TestCase
     #[DataProvider('emptyApiData')]
     public function test_denied_or_empty_certification_bootstrap_renders_without_starting_a_plugin_or_payment(array $response): void
     {
-        $this->stubResponse(CertificationController::class, 'certifi', $response);
+        $this->stubResponse(CertificationStatus::class, 'read', $response);
 
         $page = $this->page()->verified($this->request('/verified'));
 
@@ -251,10 +259,9 @@ final class HomeViewOAuthDefaultsTest extends TestCase
     #[DataProvider('emptyApiData')]
     public function test_affiliate_projection_has_safe_empty_metadata_when_its_api_omits_data(array $response): void
     {
-        $mock = Mockery::mock(UserAffiliateController::class);
+        $mock = $this->mockService(AffiliateHistory::class);
         $mock->shouldReceive('affpage')->once()->andReturn($response);
         $mock->shouldReceive('affindex')->once()->andReturn($response);
-        $this->app->instance(UserAffiliateController::class, $mock);
 
         $page = $this->page()->affiliates($this->request('/affiliates'));
 
@@ -268,10 +275,9 @@ final class HomeViewOAuthDefaultsTest extends TestCase
     #[DataProvider('emptyApiData')]
     public function test_message_projection_paginates_an_empty_response_without_assuming_list_metadata(array $response): void
     {
-        $mock = Mockery::mock(SystemMessageController::class);
-        $mock->shouldReceive('getMessageList')->once()->andReturn($response);
-        $mock->shouldReceive('getUnreadList')->once()->andReturn($response);
-        $this->app->instance(SystemMessageController::class, $mock);
+        $mock = $this->mockService(SystemMessageList::class);
+        $mock->shouldReceive('read')->once()->andReturn($response);
+        $mock->shouldReceive('unread')->once()->andReturn($response);
 
         $page = $this->page()->message($this->request('/message'));
 
@@ -285,7 +291,7 @@ final class HomeViewOAuthDefaultsTest extends TestCase
     #[DataProvider('emptyApiData')]
     public function test_support_ticket_projection_defaults_its_list_and_pagination_together(array $response): void
     {
-        $this->stubResponse(TicketController::class, 'getList', $response);
+        $this->stubResponse(TicketQueries::class, 'getList', $response);
 
         $page = $this->page()->supporttickets($this->request('/supporttickets'));
 
@@ -298,21 +304,21 @@ final class HomeViewOAuthDefaultsTest extends TestCase
     #[DataProvider('creditPreviews')]
     public function test_credit_preview_failures_render_business_errors_and_success_keeps_amounts(string $method, bool $success): void
     {
-        $this->stubResponse($method === 'viewbilling' ? UserInvoiceController::class : CreditLimitController::class,
+        $this->stubResponse($method === 'viewbilling' ? InvoiceDetails::class : CreditStatements::class,
             $method === 'viewbilling' ? 'getInvoicesDetail' : 'creditLimitInvoice', ['status' => 200, 'data' => []]);
         DB::table('invoices')->insert(['id' => 51, 'uid' => 7, 'status' => 'Unpaid', 'subtotal' => '13.55', 'total' => '13.55']);
         DB::table('clients')->insert(['id' => 7, 'credit' => '5.25']);
-        $pay = Mockery::mock(PayController::class);
-        $pay->shouldReceive('useCreditPage')->once()->andReturn($success ? [
+        $access = $this->mockService(PaymentInvoiceAccess::class);
+        $gateway = $this->mockService(GatewayPayment::class);
+        $access->shouldReceive('useCreditPage')->once()->andReturn($success ? [
             'status' => 200, 'data' => ['gateway_list' => [], 'payment' => '', 'total' => '13.55', 'credit' => '5.25',
                 'invoiceid' => 51, 'deduction' => '5.25', 'currency' => ['prefix' => '¥', 'suffix' => '元']],
         ] : ['status' => 406, 'msg' => '账单未找到或不可支付']);
         if ($success) {
-            $pay->shouldReceive('startPay')->once()->andReturn(['status' => 400, 'msg' => 'Gateway unavailable']);
+            $gateway->shouldReceive('startPay')->once()->andReturn(['status' => 400, 'msg' => 'Gateway unavailable']);
         } else {
-            $pay->shouldNotReceive('startPay');
+            $gateway->shouldNotReceive('startPay');
         }
-        $this->app->instance(PayController::class, $pay);
 
         $page = $this->page()->{$method}($this->request('/'.$method, ['id' => 51]));
 
@@ -341,7 +347,7 @@ final class HomeViewOAuthDefaultsTest extends TestCase
     #[DataProvider('unavailableInvoices')]
     public function test_unavailable_invoice_detail_does_not_enter_payment_processing(string $method, int $owner, string $destination): void
     {
-        $this->stubResponse($method === 'viewbilling' ? UserInvoiceController::class : CreditLimitController::class,
+        $this->stubResponse($method === 'viewbilling' ? InvoiceDetails::class : CreditStatements::class,
             $method === 'viewbilling' ? 'getInvoicesDetail' : 'creditLimitInvoice', ['status' => 400]);
         if ($owner > 0) {
             DB::table('invoices')->insert(['id' => 51, 'uid' => $owner]);
@@ -425,9 +431,18 @@ final class HomeViewOAuthDefaultsTest extends TestCase
 
     private function stubResponse(string $class, string $method, array $response): void
     {
-        $mock = Mockery::mock($class)->shouldAllowMockingProtectedMethods();
+        $mock = $this->mockService($class);
         $mock->shouldReceive($method)->once()->andReturn($response);
-        $this->app->instance($class, $mock);
+
+    }
+
+    private function mockService(string $class): \Mockery\MockInterface
+    {
+        $instance = (new \ReflectionClass($class))->newInstanceWithoutConstructor();
+        $mock = Mockery::mock($instance);
+        $this->app->bind($class, static fn () => $mock);
+
+        return $mock;
     }
 
     private function page(): ViewClientsController

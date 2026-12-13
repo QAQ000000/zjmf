@@ -491,19 +491,19 @@ class AffiliateController extends GetUserController
 	 */
 	public function affiwithdrawrecord(\think\Request $request)
 	{
-		$params = $this->request->param();
-		$page = input("page") ?? config("page");
-		$limit = input("limit") ?? config("limit");
-		if (!!input("order")) {
-			if (input("order") == "user_nickname") {
-				$order = "u." . input("order");
+		$params = $request->param();
+		$page = $request->param("page") ?? config("page");
+		$limit = $request->param("limit") ?? config("limit");
+		if (!!$request->param("order")) {
+			if ($request->param("order") == "user_nickname") {
+				$order = "u." . $request->param("order");
 			} else {
-				$order = "a." . input("order");
+				$order = "a." . $request->param("order");
 			}
 		} else {
 			$order = "a.id";
 		}
-		$sort = input("sort") ?? "desc";
+		$sort = $request->param("sort") ?? "desc";
 		$rows = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->alias("a")->join("clients c", "c.id=a.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "a.admin_id=u.id")->field("c.id as uid,a.id,a.num,a.type,a.create_time,a.status,a.reason,u.user_nickname,cu.suffix,c.username,c.companyname")->where(function (\think\db\Query $query) use($params) {
 			if (!empty($params["user_nickname"])) {
 				$search_desc = $params["user_nickname"];

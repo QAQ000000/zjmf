@@ -347,16 +347,8 @@ trait AdminLoginActions
 	 */
 	public function ad_logout()
 	{
-		$adminid = cmf_get_current_admin_id();
-		if (!$adminid) {
+		if (!AdminSession::logout(request())) {
 			return json(["status" => 405, "msg" => "您还没有登录"]);
-		}
-		try {
-			admin_log1();
-		} catch (\Throwable $e) {
-			report($e);
-		} finally {
-			AdminSession::clear(request(), $adminid);
 		}
 		return json(["status" => 200, "msg" => "退出登录成功"]);
 	}

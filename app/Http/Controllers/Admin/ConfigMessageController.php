@@ -85,9 +85,9 @@ class ConfigMessageController extends AdminBaseController
 	 * @templates  remark:备注
 	 * @templates  status:0未提交审核，1正在审核，2审核通过，3未通过审核
 	 */
-	public function templateList()
+	public function templateList(?array $filters = null)
 	{
-		$data = $this->request->param();
+		$data = $filters ?? $this->request->param();
 		$page = isset($data["page"]) && !empty($data["page"]) ? intval($data["page"]) : 1;
 		$limit = isset($data["limit"]) && !empty($data["limit"]) ? intval($data["limit"]) : config("limit");
 		$sort = LogListSort::resolveAdminList($data, ["id", "template_id", "type" => "range_type", "range_type", "title", "content", "status"], "id", "asc");
@@ -125,9 +125,9 @@ class ConfigMessageController extends AdminBaseController
 		}
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "total" => $count, "templates" => $templatesfilter, "data" => app(SmsTemplateAssignments::class)->operators()]);
 	}
-	public function updateTemStatus()
+	public function updateTemStatus(?array $filters = null)
 	{
-		$data = $this->request->param();
+		$data = $filters ?? $this->request->param();
 		$smsoperator = isset($data["sms_operator"]) && !empty($data["sms_operator"]) ? strtolower(trim($data["sms_operator"])) : configuration("sms_operator");
 		$result = SmsTemplateApproval::refresh($smsoperator, $this->lang);
 		if ($result) {

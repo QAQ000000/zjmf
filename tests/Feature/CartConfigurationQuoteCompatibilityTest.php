@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Services\Cart\Home\HomeCartContext;
+use App\Services\Cart\Home\ProductConfiguration;
 use App\Http\Controllers\Home\CartController;
 use App\Http\Controllers\Home\ViewCartController;
 use App\Http\Controllers\OpenApi\CartController as OpenApiCartController;
@@ -173,11 +175,8 @@ class CartConfigurationQuoteCompatibilityTest extends TestCase
         $request->attributes->set('uid', 0);
         $this->app->instance('request', $request);
 
-        $cart = new class($product) extends CartController {
-            public function __construct(private array $product)
-            {
-                parent::__construct();
-            }
+        $cart = new class($product) {
+            public function __construct(private array $product) {}
 
             public function setConfig()
             {
@@ -196,14 +195,16 @@ class CartConfigurationQuoteCompatibilityTest extends TestCase
         $view = new class extends ViewCartController {
             public function __construct() {}
 
-            public function cartGroupTpl($order_frm_tpl = "", $tpl_type = "") {}
+            public function cartGroupTpl(\think\Request $request, $order_frm_tpl = "", $tpl_type = "") {}
 
             public function configure($request, $cart): array
             {
                 return $this->confProductFun($request, $cart, ['pid' => 11]);
             }
         };
-        $data = $view->configure(new \think\Request(), $cart);
+        $this->app->bind(ProductConfiguration::class, fn () => $cart);
+        $input = new \think\Request();
+        $data = $view->configure($input, HomeCartContext::forRequest($input));
 
         $this->assertSame(['0.00', '15.00'], array_column($data['CartConfig']['product']['cycle'], 'total'));
         $this->assertSame([], array_column($data['CartConfig']['product']['cycle'], 'cycle_discount'));

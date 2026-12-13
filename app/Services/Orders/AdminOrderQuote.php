@@ -2,6 +2,9 @@
 
 namespace App\Services\Orders;
 
+use App\Services\Cart\Home\HomeCartContext;
+use App\Services\Cart\Home\ProductOptions;
+
 use App\Services\Cart\CheckoutCartInput;
 use App\Support\ThinkDbBridge;
 
@@ -44,7 +47,7 @@ final class AdminOrderQuote
 		return jsonrule(["data" => $data, "msg" => lang("SUCCESS MESSAGE")], 200);
 	}
 
-	public function setConfig(array $data, callable $mayAccessClientId)
+	public function setConfig(array $data, callable $mayAccessClientId, \think\Request $request)
 	{
 		$pid = filter_var($data["pid"] ?? null, FILTER_VALIDATE_INT);
 		if (!$pid || $pid < 0 || !db("products")->where("id", $pid)->value("id")) {
@@ -71,7 +74,7 @@ final class AdminOrderQuote
 		if ($billingcycle !== "" && !in_array($billingcycle, array_column($product["child"][$currencyid] ?? [], "billingcycle"), true)) {
 			return jsonrule(["status" => 400, "msg" => "错误的购买周期"]);
 		}
-		$alloption = controller("home/Cart")->getOptions($pid, $currencyid, true, $billingcycle);
+		$alloption = (new ProductOptions(HomeCartContext::forRequest($request)))->getOptions($pid, $currencyid, true, $billingcycle);
 		return jsonrule(["status" => 200, "msg" => "请求成功", "product" => $product, "option" => $alloption, "custom_fields" => $fields]);
 	}
 

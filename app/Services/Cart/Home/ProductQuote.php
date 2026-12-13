@@ -51,7 +51,7 @@ final class ProductQuote
 		if (!$quantity) {
 			return jsons(["status" => 400, "msg" => "商品数量必须是正整数"]);
 		}
-		$uid = (int) request()->uid;
+		$uid = (int) $this->context->request->uid;
 		$currency = $uid > 0
 			? array_map(static fn ($value) => is_string($value) ? htmlspecialchars_decode($value, ENT_QUOTES) : $value, getUserCurrency($uid) ?? [])
 			: $this->context->currencyPriority($param["currencyid"] ?? "");

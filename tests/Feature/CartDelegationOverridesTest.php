@@ -5,6 +5,10 @@ namespace Tests\Feature;
 use App\Http\Controllers\Home\ViewCartController;
 use App\Http\Controllers\OpenApi\CartController as OpenApiCartController;
 use App\Http\LegacyRequest as Request;
+use App\Services\Cart\Home\CartItems;
+use App\Services\Cart\Home\HomeCartContext;
+use App\Services\Cart\Home\ProductCatalogue;
+use App\Services\Cart\Home\ProductConfiguration;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -57,7 +61,9 @@ final class CartDelegationOverridesTest extends TestCase
             }
         };
 
-        $data = $page->catalogue($request, $cart, ['gid' => 21, 'fid' => 1, 'pid' => 0, 'keywords' => '', 'promocode' => 'OVERRIDE']);
+        $this->app->bind(ProductCatalogue::class, fn () => $cart);
+        $this->app->bind(CartItems::class, fn () => $cart);
+        $data = $page->catalogue($request, HomeCartContext::forRequest($request), ['gid' => 21, 'fid' => 1, 'pid' => 0, 'keywords' => '', 'promocode' => 'OVERRIDE']);
 
         $this->assertSame(1, $page->ViewModel->calls);
         $this->assertSame([
@@ -74,7 +80,7 @@ final class CartDelegationOverridesTest extends TestCase
         $page = $this->page();
         $page->addParam_data = ['source' => 'original-controller'];
         $cart = new class {
-            public function setConfig($request): array
+            public function setConfig(): array
             {
                 return [
                     'status' => 200, 'product' => ['id' => 11, 'cycle' => [['billingcycle' => 'free']]],
@@ -84,7 +90,8 @@ final class CartDelegationOverridesTest extends TestCase
             }
         };
 
-        $data = $page->configuration($request, $cart, ['pid' => 11]);
+        $this->app->bind(ProductConfiguration::class, fn () => $cart);
+        $data = $page->configuration($request, HomeCartContext::forRequest($request), ['pid' => 11]);
 
         $this->assertSame([['theme', '', ''], ['discount']], $page->events);
         $this->assertSame(['source' => 'original-controller'], $data['addParam']);
@@ -183,7 +190,7 @@ final class CartDelegationOverridesTest extends TestCase
             {
                 return $this->confProductFun($request, $cart, $param);
             }
-            public function cartGroupTpl($order_frm_tpl = '', $tpl_type = '')
+            public function cartGroupTpl(\think\Request $request, $order_frm_tpl = '', $tpl_type = '')
             {
                 $this->events[] = ['theme', $order_frm_tpl, $tpl_type];
             }

@@ -25,6 +25,7 @@ class ViewBusinessController extends ViewAdminBaseController
 	 */
 	public function orders(\think\Request $request)
 	{
+		$query = $request->get();
 		$UserManage = controller("order");
 		$searchPageRes = $UserManage->searchPage();
 		$result["seachList"] = [["type" => "text", "label" => "订单ID", "name" => "id", "content" => ""], ["type" => "text", "label" => "客户", "name" => "username", "content" => ""], ["type" => "date", "label" => "开始时间", "name" => "start_time", "content" => ""], ["type" => "date", "label" => "结束时间", "name" => "endTime", "content" => ""], ["type" => "text", "label" => "金额", "name" => "amount", "content" => ""]];
@@ -64,30 +65,30 @@ class ViewBusinessController extends ViewAdminBaseController
 		}
 		$result["navTabs"] = [["label" => "全部", "name" => ""], ["label" => "待核验", "name" => "Pending"], ["label" => "已激活", "name" => "Active"], ["label" => "已取消", "name" => "Cancel"]];
 		$result["titleList"] = ["ID", "客户名", "产品", "IP", "下单时间", "金额", "付款状态/付款方式", "状态", "提成/销售"];
-		$result["type"] = $_GET["type"] ?? null;
-		$request->order = "id";
-		$request->sort = "desc";
-		if ($_GET) {
+		$result["type"] = $query["type"] ?? null;
+		$filters = ["order" => "id", "sort" => "desc"];
+		if ($query) {
 			foreach ($result["seachList"] as &$sl) {
-				foreach ($_GET as $kk => $gg) {
+				foreach ($query as $kk => $gg) {
 					if ($sl["name"] == $kk) {
 						$sl["content"] = $gg;
 					}
 				}
 			}
 			foreach (["id", "username", "sale_id", "endTime", "status", "amount"] as $filter) {
-				$request->{$filter} = $_GET[$filter] ?? null;
+				$filters[$filter] = $query[$filter] ?? null;
 			}
-			$request->start_time = $_GET["startTime"] ?? null;
-			$payStatus = $_GET["pay_status"] ?? null;
-			$request->pay_status = $payStatus === "ling" ? 0 : $payStatus;
+			$filters["start_time"] = $query["startTime"] ?? null;
+			$payStatus = $query["pay_status"] ?? null;
+			$filters["pay_status"] = $payStatus === "ling" ? 0 : $payStatus;
 		}
-		$res = $UserManage->index();
+		$listingRequest = $request->withInput($filters);
+		$res = $UserManage->index($listingRequest);
 		$result["total"] = $res["count"];
 		$result["tip"] = "在这里查看所有订单，生成新订单。<a href='https://www.idcsmart.com/wiki_list/396.html' target='_blank'>帮助文档</a>";
 		$result["btnText"] = "添加新订单";
 		$result["modalTitle"] = $result["btnText"];
-		$result["page"] = ($_GET["page"] ?? null) ?: 1;
+		$result["page"] = ($query["page"] ?? null) ?: 1;
 		$result["price_total"] = $res["price_total"];
 		$result["price_total_page"] = $res["price_total_page"];
 		foreach ($res["list"] as &$item) {
@@ -97,7 +98,7 @@ class ViewBusinessController extends ViewAdminBaseController
 				$item["create_time_format"] = "-";
 			}
 		}
-		$tichengRes = $UserManage->indexPost();
+		$tichengRes = $UserManage->indexPost($listingRequest);
 		if ($tichengRes["status"] == 200 && count($tichengRes["list"])) {
 			foreach ($res["list"] as &$item1) {
 				foreach ($tichengRes["list"] as &$item2) {
@@ -121,25 +122,26 @@ class ViewBusinessController extends ViewAdminBaseController
 	 */
 	public function trafficorder(\think\Request $request)
 	{
+		$query = $request->get();
 		$result["seachList"] = [];
 		$result["tip"] = "查看流量包订单。<a href='https://www.idcsmart.com/wiki_list/395.html' target='_blank'>帮助文档</a>";
-		$result["page"] = ($_GET["page"] ?? null) ?: 1;
+		$result["page"] = ($query["page"] ?? null) ?: 1;
 		$result["titleList"] = ["ID", "客户名", "产品", "时间", "金额", "付款状态", "支付方式", "操作"];
-		if ($_GET) {
+		if ($query) {
 			foreach ($result["seachList"] as &$sl) {
-				foreach ($_GET as $kk => $gg) {
+				foreach ($query as $kk => $gg) {
 					if ($sl["name"] == $kk) {
 						$sl["content"] = $gg;
 					}
 				}
 			}
-			$request->search = $_GET["search"] ?? "";
 		}
-		$request->orderby = "id";
+		$filters = ["orderby" => "id"];
+		if ($query) {
+			$filters["search"] = $query["search"] ?? "";
+		}
 		$DcimManage = controller("dcim");
-		$_GET["sort"] = ($_GET["sort"] ?? null) ?: "desc";
-		$_GET["orderby"] = ($_GET["orderby"] ?? null) ?: "id";
-		$res = $DcimManage->listBuyRecord();
+		$res = $DcimManage->listBuyRecord(array_replace($query, $filters));
 		$result["total"] = $res["data"]["sum"];
 		$pageSize = \intval($res["data"]["sum"] / 10) + ($res["data"]["sum"] % 10 == 0 ? 0 : 1);
 		for ($i = 1; $i <= $pageSize; $i++) {
@@ -153,7 +155,7 @@ class ViewBusinessController extends ViewAdminBaseController
 			}
 		}
 		$result["datalist"] = $res["data"]["list"];
-		$result["search"] = ($_GET["search"] ?? null) ?: "";
+		$result["search"] = ($query["search"] ?? null) ?: "";
 		return $this->display($result);
 	}
 	/**
@@ -161,10 +163,11 @@ class ViewBusinessController extends ViewAdminBaseController
 	 */
 	public function productlist(\think\Request $request)
 	{
+		$query = $request->get();
 		$HostManage = controller("host");
 		$result["tip"] = "系统中所有销售的产品，包括已删除或暂停的产品。<a href='https://www.idcsmart.com/wiki_list/394.html' target='_blank'>帮助文档</a>";
 		$result["modalTitle"] = $result["btnText"] ?? "";
-		$result["page"] = ($_GET["page"] ?? null) ?: 1;
+		$result["page"] = ($query["page"] ?? null) ?: 1;
 		$result["titleList"] = ["ID", "客户", "产品名称(主机名)", "IP", "类型", "购买时间", "到期时间", "周期", "价格", "状态", "销售"];
 		$result["seachList"] = [];
 		$serchres = $HostManage->getTimetype($request);
@@ -229,21 +232,22 @@ class ViewBusinessController extends ViewAdminBaseController
 		$sort = "DESC";
 		$page = 1;
 		$pagecount = 10;
-		if ($_GET) {
+		$filters = [];
+		if ($query) {
 			foreach ($result["seachList"] as &$sl) {
-				foreach ($_GET as $kk => $gg) {
+				foreach ($query as $kk => $gg) {
 					if ($sl["name"] == $kk) {
 						$sl["content"] = $gg;
 					}
 				}
 			}
-			$request->order = ($_GET["order"] ?? null) ?: $order;
-			$request->sort = ($_GET["sort"] ?? null) ?: $sort;
-			$request->domainstatus = ($_GET["type"] ?? null) ?: "All";
+			$filters["order"] = ($query["order"] ?? null) ?: $order;
+			$filters["sort"] = ($query["sort"] ?? null) ?: $sort;
+			$filters["domainstatus"] = ($query["type"] ?? null) ?: "All";
 		}
-		$request->page = ($_GET["page"] ?? null) ?: $page;
-		$request->pagecount = ($_GET["pagecount"] ?? null) ?: $pagecount;
-		$res = $HostManage->getList($request);
+		$filters["page"] = ($query["page"] ?? null) ?: $page;
+		$filters["pagecount"] = ($query["pagecount"] ?? null) ?: $pagecount;
+		$res = $HostManage->getList($request->withInput($filters));
 		$result["total"] = $res["data"]["pagination"]["count"];
 		$pageSize = \intval($res["data"]["pagination"]["count"] / $pagecount) + ($res["data"]["pagination"]["count"] % $pagecount == 0 ? 0 : 1);
 		for ($i = 1; $i <= $pageSize; $i++) {
@@ -261,7 +265,7 @@ class ViewBusinessController extends ViewAdminBaseController
 				$item["nextduedate_format"] = "-";
 			}
 		}
-		$result["type"] = ($_GET["type"] ?? null) ?: "All";
+		$result["type"] = ($query["type"] ?? null) ?: "All";
 		$result["datalist"] = $res["data"]["list"];
 		$result["page_total"] = $res["data"]["page_total"];
 		$result["currenttotal"] = $res["data"]["total"];
@@ -269,32 +273,34 @@ class ViewBusinessController extends ViewAdminBaseController
 	}
 	public function cancelrequests(\think\Request $request)
 	{
+		$query = $request->get();
 		$UserManage = controller("UserManage");
 		$result["seachList"] = [];
 		$result["tip"] = "查看取消的订单，添加客户端取消原因。<a href='https://www.idcsmart.com/wiki_list/393.html' target='_blank'>帮助文档</a>";
 		$result["btnText"] = "取消原因管理";
 		$result["modalTitle"] = $result["btnText"];
-		$result["page"] = ($_GET["page"] ?? null) ?: 1;
+		$result["page"] = ($query["page"] ?? null) ?: 1;
 		$result["titleList"] = ["用户(公司)", "请求时间", "产品(主机名)", "IP", "类型(立即、到期)", "原因", "删除时间", "状态", "操作"];
 		$order = "id";
 		$sort = "desc";
 		$page = 1;
 		$limit = 10;
-		if ($_GET) {
+		$filters = [];
+		if ($query) {
 			foreach ($result["seachList"] as &$sl) {
-				foreach ($_GET as $kk => $gg) {
+				foreach ($query as $kk => $gg) {
 					if ($sl["name"] == $kk) {
 						$sl["content"] = $gg;
 					}
 				}
 			}
-			$request->order = ($_GET["order"] ?? null) ?: $order;
-			$request->sort = ($_GET["sort"] ?? null) ?: $sort;
-			$request->domainstatus = ($_GET["type"] ?? null) ?: "";
+			$filters["order"] = ($query["order"] ?? null) ?: $order;
+			$filters["sort"] = ($query["sort"] ?? null) ?: $sort;
+			$filters["domainstatus"] = ($query["type"] ?? null) ?: "";
 		}
-		$request->page = ($_GET["page"] ?? null) ?: $page;
-		$request->limit = ($_GET["limit"] ?? null) ?: $limit;
-		$res = $UserManage->requestCancelList(request());
+		$filters["page"] = ($query["page"] ?? null) ?: $page;
+		$filters["limit"] = ($query["limit"] ?? null) ?: $limit;
+		$res = $UserManage->requestCancelList($request->withInput($filters)->laravelRequest());
 		$result["total"] = $res["data"]["total"];
 		$pageSize = \intval($res["data"]["total"] / $limit) + ($res["data"]["total"] % $limit == 0 ? 0 : 1);
 		for ($i = 1; $i <= $pageSize; $i++) {
@@ -320,7 +326,7 @@ class ViewBusinessController extends ViewAdminBaseController
 		$result["titleList"] = ["ID", "条目", "描述", "付款周期", "金额", "状态", "付款状态", "操作"];
 		$result["btnText"] = "添加规则";
 		$OrderManage = controller("Order");
-		$res = $OrderManage->read($_GET["id"] ?? 0);
+		$res = $OrderManage->read($request->get("id", 0));
 		if ($res["status"] == 200) {
 			if ($res["data"]["create_time"]) {
 				$res["data"]["create_time_format"] = date("Y-m-d H:i:s", $res["data"]["create_time"]);
