@@ -321,6 +321,14 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             const [factory] = baselineFactories[id];
             factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
         }
+        // Customer-group, SMS-template and email views use native async functions.
+        for (const id of ['50b8', 'dd3a', '123b', '45d6', 'bd23', 'd45d', '61ac']) {
+            for (const factory of baselineFactories[id]) {
+                factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
+            }
+        }
+        const customerEmailLog = baselineFactories['9965'].find(factory => factory.chunk === 'CustomerEmailLog~31ecd969');
+        customerEmailLog.require = customerEmailLog.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
         // SupplierRenewalOrder copies search parameters with native object spread.
         const supplierRenewalOrder = baselineFactories['035f'][0];
         supplierRenewalOrder.require = supplierRenewalOrder.require.filter(dependency => dependency !== '5530');

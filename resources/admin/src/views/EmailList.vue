@@ -101,9 +101,9 @@ export default function (e, t, a) {
   "use strict";
 
   a.r(t);
+  a("99af");
   var n = __adminRender0,
     l = __adminStaticRenderFns0,
-    i = (a("99af"), a("96cf"), a("1da1")),
     r = a("2f11"),
     s = {
       metaInfo: {
@@ -173,92 +173,37 @@ export default function (e, t, a) {
         testEmailHandler: function () {
           this.testEmailDialog = !0;
         },
-        getData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, Object(r["i"])();
-                case 3:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 7:
-                  e.email_list = n.email_list, e.mail = n.mail, e.email_operator = n.email_operator, e.tableLoading = !1;
-                case 11:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          const { data } = await Object(r["i"])();
+          if (data.status !== 200) return false;
+          this.email_list = data.email_list;
+          this.mail = data.mail;
+          this.email_operator = data.email_operator;
+          this.tableLoading = false;
         },
-        getEmailData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(r["a"])();
-                case 2:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.addEmailDialogVisible = !0, e.typeOptions = n.type;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getEmailData() {
+          const { data } = await Object(r["a"])();
+          if (data.status !== 200) return false;
+          this.addEmailDialogVisible = true;
+          this.typeOptions = data.type;
         },
-        createEmail: function () {
-          var e = this;
-          this.$refs.addFormRef.validate(function () {
-            var t = Object(i["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, l;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 17;
-                      break;
-                    }
-                    return e.btnLoading = !0, t.next = 4, Object(r["c"])(e.addEmailForm);
-                  case 4:
-                    if (n = t.sent, l = n.data, 400 !== l.status) {
-                      t.next = 10;
-                      break;
-                    }
-                    return e.$message({
-                      message: l.msg,
-                      type: "error"
-                    }), e.btnLoading = !1, t.abrupt("return", !1);
-                  case 10:
-                    e.id = l.id, e.$message({
-                      message: l.msg,
-                      type: "success"
-                    }), e.addEmailDialogVisible = !1, e.$router.push("/email-edit?id=".concat(e.id)), e.btnLoading = !1, t.next = 18;
-                    break;
-                  case 17:
-                    return t.abrupt("return", !1);
-                  case 18:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+        createEmail() {
+          this.$refs.addFormRef.validate(async valid => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const { data } = await Object(r["c"])(this.addEmailForm);
+            if (data.status === 400) {
+              this.$message({ message: data.msg, type: "error" });
+              this.btnLoading = false;
+              return false;
+            }
+            this.id = data.id;
+            this.$message({ message: data.msg, type: "success" });
+            this.addEmailDialogVisible = false;
+            this.$router.push("/email-edit?id=".concat(this.id));
+            this.btnLoading = false;
+          });
         },
         cancel: function () {
           this.$refs.addFormRef.resetFields(), this.addEmailDialogVisible = !1;
@@ -266,149 +211,65 @@ export default function (e, t, a) {
         closed: function () {
           this.$refs.addFormRef.resetFields();
         },
-        deleteEmail: function (e) {
-          var t = this;
+        deleteEmail(id) {
           this.$confirm(this.$lang.del_email_template_go_on, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function a() {
-            var n, l;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(r["d"])(e);
-                case 2:
-                  if (n = a.sent, l = n.data, 200 === l.status) {
-                    a.next = 6;
-                    break;
-                  }
-                  return a.abrupt("return", !1);
-                case 6:
-                  t.$message({
-                    type: "success",
-                    message: t.$lang.successfully_delete
-                  }), t.getData();
-                case 8:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {});
+          }).then(async () => {
+            const { data } = await Object(r["d"])(id);
+            if (data.status !== 200) return false;
+            this.$message({ type: "success", message: this.$lang.successfully_delete });
+            this.getData();
+          }).catch(function () {});
         },
-        disableEmail: function (e) {
-          var t = this;
-          this.$confirm("".concat(this.$lang.confirm).concat(e.disabled ? this.$lang.forbidden : this.$lang.start_using).concat(this.$lang.this_template_text), this.$lang.hint, {
+        disableEmail(template) {
+          this.$confirm("".concat(this.$lang.confirm).concat(template.disabled ? this.$lang.forbidden : this.$lang.start_using).concat(this.$lang.this_template_text), this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(function () {
-            var a = Object(i["a"])(regeneratorRuntime.mark(function a(n) {
-              var l, i;
-              return regeneratorRuntime.wrap(function (a) {
-                while (1) switch (a.prev = a.next) {
-                  case 0:
-                    return a.next = 2, Object(r["f"])({
-                      id: e.id,
-                      disabled: e.disabled ? 1 : 0
-                    });
-                  case 2:
-                    l = a.sent, i = l.data, 200 !== i.status ? t.$message.error(i.msg) : (t.$message.success(i.msg), t.getData());
-                  case 5:
-                  case "end":
-                    return a.stop();
-                }
-              }, a);
-            }));
-            return function (e) {
-              return a.apply(this, arguments);
-            };
-          }()).catch(function () {
-            e.disabled = e.disabled ? 0 : 1;
+          }).then(async () => {
+            const { data } = await Object(r["f"])({
+              id: template.id,
+              disabled: template.disabled ? 1 : 0
+            });
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.getData();
+            }
+          }).catch(() => {
+            template.disabled = template.disabled ? 0 : 1;
           });
         },
-        languageManage: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(r["j"])();
-                case 2:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.languageOptions = n.langs, e.langList = n.lang_used, e.languageDialogVisible = !0, e.langForm.language = e.languageOptions ? e.languageOptions[0] : void 0;
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async languageManage() {
+          const { data } = await Object(r["j"])();
+          if (data.status !== 200) return false;
+          this.languageOptions = data.langs;
+          this.langList = data.lang_used;
+          this.languageDialogVisible = true;
+          this.langForm.language = this.languageOptions ? this.languageOptions[0] : undefined;
         },
-        disabled: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function a() {
-            var n, l;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(r["e"])({
-                    language: e
-                  });
-                case 2:
-                  if (n = a.sent, l = n.data, 200 === l.status) {
-                    a.next = 6;
-                    break;
-                  }
-                  return a.abrupt("return", !1);
-                case 6:
-                  t.$message({
-                    type: "success",
-                    message: t.$lang.disable_successfully
-                  }), t.languageDialogVisible = !1;
-                case 8:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async disabled(language) {
+          const { data } = await Object(r["e"])({ language });
+          if (data.status !== 200) return false;
+          this.$message({ type: "success", message: this.$lang.disable_successfully });
+          this.languageDialogVisible = false;
         },
-        addLanguage: function () {
-          var e = this;
-          this.$refs.langFormRef.validate(function () {
-            var t = Object(i["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, l;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 10;
-                      break;
-                    }
-                    return e.btnLoading = !0, t.next = 4, Object(r["b"])(e.langForm);
-                  case 4:
-                    n = t.sent, l = n.data, 200 !== l.status ? e.$message.error(l.msg) : (e.$message({
-                      type: "success",
-                      message: e.$lang.add_language_success
-                    }), e.languageDialogVisible = !1), e.btnLoading = !1, t.next = 11;
-                    break;
-                  case 10:
-                    return t.abrupt("return", !1);
-                  case 11:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+        addLanguage() {
+          this.$refs.langFormRef.validate(async valid => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const { data } = await Object(r["b"])(this.langForm);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message({ type: "success", message: this.$lang.add_language_success });
+              this.languageDialogVisible = false;
+            }
+            this.btnLoading = false;
+          });
         },
         cancelLang: function () {
           this.$refs.langFormRef.resetFields(), this.languageDialogVisible = !1;
@@ -425,30 +286,13 @@ export default function (e, t, a) {
             }
           });
         },
-        handleSwitchOperator: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.btnLoading = !0, t.next = 3, Object(r["l"])({
-                    email_operator: e.email_operator
-                  });
-                case 3:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return t.abrupt("return", e.$message.error(n.msg));
-                case 7:
-                  e.$message.success(n.msg), e.getData(), e.btnLoading = !1;
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async handleSwitchOperator() {
+          this.btnLoading = true;
+          const { data } = await Object(r["l"])({ email_operator: this.email_operator });
+          if (data.status !== 200) return this.$message.error(data.msg);
+          this.$message.success(data.msg);
+          this.getData();
+          this.btnLoading = false;
         }
       },
       created: function () {

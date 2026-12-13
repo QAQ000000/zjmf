@@ -57,9 +57,12 @@ export default function (e, t, a) {
   "use strict";
 
   a.r(t);
+  a("a9e3");
+  a("ac1f");
+  a("841c");
+  a("1276");
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("96cf"), a("1da1")),
     i = a("90ba"),
     l = {
       metaInfo: {
@@ -88,22 +91,21 @@ export default function (e, t, a) {
         handleSizeChange: function (e) {
           this.search.page = 1, this.getData();
         },
-        getData: function (e) {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return "loading" === e && (t.btnLoading = !0), t.tableLoading = !0, t.search.search_time = t.search.search_time || void 0, t.$urlUpdate(t.search, location.href, t.$route.query), a.next = 6, Object(i["g"])(t.search);
-                case 6:
-                  r = a.sent, n = r.data, 200 === n.status ? (t.totalCount = n.count, t.tableData = n.data) : t.$message.error(n.msg), t.search.search_time = t.search.search_time || void 0, t.btnLoading = !1, t.tableLoading = !1;
-                case 12:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getData(mode) {
+          if (mode === "loading") this.btnLoading = true;
+          this.tableLoading = true;
+          this.search.search_time = this.search.search_time || undefined;
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          const { data } = await Object(i["g"])(this.search);
+          if (data.status === 200) {
+            this.totalCount = data.count;
+            this.tableData = data.data;
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.search.search_time = this.search.search_time || undefined;
+          this.btnLoading = false;
+          this.tableLoading = false;
         },
         resetForm: function () {
           this.search.search_time = "", this.search.username = "", this.search.subject = "";
@@ -111,20 +113,10 @@ export default function (e, t, a) {
         sortChange: function (e, t, a) {
           this.search.orderby = e.prop, "ascending" === e.order ? this.search.sorting = "asc" : this.search.sorting = "desc", this.getData();
         },
-        subjectHandleClick: function (e) {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  r = t.$baseUrl + "/#/email-log-detail1?id=" + e, t.preWindow && t.preWindow.close(), t.preWindow = window.open(r, "newwindow", "height=900,width=1800,top=0,left=0,toolbar=no,menubar=no,scrollbars=no, resizable=no,location=no, status=no");
-                case 3:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async subjectHandleClick(id) {
+          const url = this.$baseUrl + "/#/email-log-detail1?id=" + id;
+          if (this.preWindow) this.preWindow.close();
+          this.preWindow = window.open(url, "newwindow", "height=900,width=1800,top=0,left=0,toolbar=no,menubar=no,scrollbars=no, resizable=no,location=no, status=no");
         },
         sendEmailHandleClick: function (e) {}
       },

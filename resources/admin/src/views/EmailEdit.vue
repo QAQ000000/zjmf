@@ -51,9 +51,12 @@ export default function (e, t, a) {
   "use strict";
 
   a.r(t);
+  a("99af");
+  a("4160");
+  a("b0c0");
+  a("159b");
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    i = (a("99af"), a("4160"), a("b0c0"), a("159b"), a("96cf"), a("1da1")),
     l = a("2f11"),
     botTemplateEditor = a("bot-template-editor"),
     s = {
@@ -86,33 +89,16 @@ export default function (e, t, a) {
         getId: function () {
           this.emailId = this.$route.query.id;
         },
-        getData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["h"])(e.emailId);
-                case 2:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.emailForm = n.emailtemplate, e.emailForm.fromemail = void 0, e.base_args = (n.base_args ? n.base_args : []).concat(n.client_args ? n.client_args : []).concat(n.combine ? n.combine : []), e.attachmentfileList = [], (n.emailtemplate.attachments || []).forEach(function (t) {
-                    e.attachmentfileList.push({
-                      name: t.savename,
-                      url: t.url
-                    });
-                  });
-                case 11:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          const { data } = await Object(l["h"])(this.emailId);
+          if (data.status !== 200) return false;
+          this.emailForm = data.emailtemplate;
+          this.emailForm.fromemail = undefined;
+          this.base_args = (data.base_args || []).concat(data.client_args || []).concat(data.combine || []);
+          this.attachmentfileList = [];
+          (data.emailtemplate.attachments || []).forEach(attachment => {
+            this.attachmentfileList.push({ name: attachment.savename, url: attachment.url });
+          });
         },
         beforeUpload: function (e) {
           var t = e.size / 1024 / 1024 < 1;
@@ -124,38 +110,33 @@ export default function (e, t, a) {
         uploadRemove: function (e, t) {
           this.attachmentfileList = t;
         },
-        submitForm: function () {
-          var e = this;
-          this.$refs.emailFormRef.validate(function () {
-            var t = Object(i["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, r, i;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 18;
-                      break;
-                    }
-                    return e.emailForm.subject = [], e.emailForm.message = [], e.emailForm.child.forEach(function (t) {
-                      e.emailForm.subject[t.id] = t.subject, e.emailForm.message[t.id] = t.message;
-                    }), e.emailForm.file = [], (e.attachmentfileList || []).forEach(function (t) {
-                      e.emailForm.file.push(t.response ? t.response.data.savename : t.name);
-                    }), e.emailForm.attachments = void 0, e.emailForm.child = [], n = e.$qs.stringify(e.emailForm), e.btnLoading = !0, t.next = 12, Object(l["g"])(n);
-                  case 12:
-                    r = t.sent, i = r.data, 200 !== i.status ? (e.$message.error(i.msg), e.getData()) : (e.$message.success(i.msg), e.$router.push("/email-list")), e.btnLoading = !1, t.next = 19;
-                    break;
-                  case 18:
-                    return t.abrupt("return", !1);
-                  case 19:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+        submitForm() {
+          this.$refs.emailFormRef.validate(async valid => {
+            if (!valid) return false;
+            this.emailForm.subject = [];
+            this.emailForm.message = [];
+            this.emailForm.child.forEach(template => {
+              this.emailForm.subject[template.id] = template.subject;
+              this.emailForm.message[template.id] = template.message;
+            });
+            this.emailForm.file = [];
+            (this.attachmentfileList || []).forEach(attachment => {
+              this.emailForm.file.push(attachment.response ? attachment.response.data.savename : attachment.name);
+            });
+            this.emailForm.attachments = undefined;
+            this.emailForm.child = [];
+            const payload = this.$qs.stringify(this.emailForm);
+            this.btnLoading = true;
+            const { data } = await Object(l["g"])(payload);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              this.getData();
+            } else {
+              this.$message.success(data.msg);
+              this.$router.push("/email-list");
+            }
+            this.btnLoading = false;
+          });
         },
         argHandleClick: function (e) {
           this.insertTxt = e;

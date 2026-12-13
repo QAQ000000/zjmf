@@ -14,9 +14,9 @@ export default function (e, t, r) {
   "use strict";
 
   r.r(t);
+  r("a9e3");
   var n = __adminRender0,
     a = __adminStaticRenderFns0,
-    i = (r("a9e3"), r("96cf"), r("1da1")),
     u = r("90ba"),
     l = {
       data: function () {
@@ -26,22 +26,13 @@ export default function (e, t, r) {
         };
       },
       methods: {
-        getEmailDetail: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(u["f"])(e.id);
-                case 2:
-                  r = t.sent, n = r.data, 200 === n.status ? e.emailDetail = n.detail : e.$message.error(n.msg);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getEmailDetail() {
+          const { data } = await Object(u["f"])(this.id);
+          if (data.status === 200) {
+            this.emailDetail = data.detail;
+          } else {
+            this.$message.error(data.msg);
+          }
         }
       },
       created: function () {
