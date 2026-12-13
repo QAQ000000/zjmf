@@ -128,9 +128,9 @@ export default function (t, e, a) {
   "use strict";
 
   a.r(e);
+  a("4160"), a("b0c0"), a("ac1f"), a("1276"), a("159b");
   var r = __adminRender0,
     s = __adminStaticRenderFns0,
-    n = (a("4160"), a("b0c0"), a("ac1f"), a("1276"), a("159b"), a("96cf"), a("1da1")),
     o = a("6a8e"),
     i = a("f6b0"),
     l = {
@@ -241,32 +241,20 @@ export default function (t, e, a) {
         };
       },
       methods: {
-        getAddMsgData: function () {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function e() {
-            var a, r, s, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(i["o"])();
-                case 2:
-                  if (a = e.sent, r = a.data, 200 === r.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 6:
-                  for (s in t.currencyOptions = r.currencies, t.customerAddForm.currency = t.currencyOptions.length ? t.currencyOptions[0].id : "", t.client_statusOptions = r.client_status, t.languageOptins = [], r.language) n = {
-                    value: s,
-                    label: r.language[s]
-                  }, t.languageOptins.push(n);
-                  t.customerAddForm.language = t.languageOptins.length ? t.languageOptins[0].value : "", t.customList = r.customs, t.sale_idOptions = r.sale, t.customerAddForm.sale_id = r.sale.length ? r.sale[0].id : void 0;
-                case 15:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getAddMsgData() {
+          const {data} = await Object(i["o"])();
+          if (data.status !== 200) return false;
+          this.currencyOptions = data.currencies;
+          this.customerAddForm.currency = this.currencyOptions.length ? this.currencyOptions[0].id : "";
+          this.client_statusOptions = data.client_status;
+          this.languageOptins = [];
+          for (const key in data.language) {
+            this.languageOptins.push({value: key, label: data.language[key]});
+          }
+          this.customerAddForm.language = this.languageOptins.length ? this.languageOptins[0].value : "";
+          this.customList = data.customs;
+          this.sale_idOptions = data.sale;
+          this.customerAddForm.sale_id = data.sale.length ? data.sale[0].id : undefined;
         },
         handlePreview: function (t) {
           this.previewPath = t.response.tmp, this.previewDialogVisible = !0;
@@ -301,39 +289,25 @@ export default function (t, e, a) {
           var e = t.split(",");
           return e;
         },
-        addForm: function () {
-          var t = this;
-          this.hasFile || (this.customerAddForm.avatar = ""), this.customerAddForm.custom = [], this.customList.forEach(function (e) {
-            t.customerAddForm.custom[e.id] = t.customForm[e.id];
-          }), this.$refs.customerAddFormRef.validate(function () {
-            var e = Object(n["a"])(regeneratorRuntime.mark(function e(a) {
-              var r, s, n;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (!a) {
-                      e.next = 11;
-                      break;
-                    }
-                    return r = t.$qs.stringify(t.customerAddForm), t.btnLoading = !0, e.next = 5, Object(i["a"])(r);
-                  case 5:
-                    s = e.sent, n = s.data, 200 !== n.status ? t.$message.error(n.msg) : (t.$message({
-                      message: n.msg,
-                      type: "success"
-                    }), t.$router.push("/customer-list")), t.btnLoading = !1, e.next = 12;
-                    break;
-                  case 11:
-                    return e.abrupt("return", !1);
-                  case 12:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+        addForm() {
+          if (!this.hasFile) this.customerAddForm.avatar = "";
+          this.customerAddForm.custom = [];
+          this.customList.forEach(({id}) => {
+            this.customerAddForm.custom[id] = this.customForm[id];
+          });
+          this.$refs.customerAddFormRef.validate(async valid => {
+            if (!valid) return false;
+            const payload = this.$qs.stringify(this.customerAddForm);
+            this.btnLoading = true;
+            const {data} = await Object(i["a"])(payload);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message({message: data.msg, type: "success"});
+              this.$router.push("/customer-list");
+            }
+            this.btnLoading = false;
+          });
         },
         cancelAdd: function () {
           this.$refs.customerAddFormRef.resetFields();
@@ -341,74 +315,31 @@ export default function (t, e, a) {
         goBack: function () {
           this.$router.push("/customer-list");
         },
-        getGetways: function () {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function e() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["d"])();
-                case 2:
-                  if (a = e.sent, r = a.data, 200 === r.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return t.$message.error(r.msg), e.abrupt("return");
-                case 7:
-                  t.gatewayOptions = r.gateway, t.customerAddForm.defaultgateway = r.gateway.length ? r.gateway[0].name : void 0;
-                case 9:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getGetways() {
+          const {data} = await Object(o["d"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.gatewayOptions = data.gateway;
+          this.customerAddForm.defaultgateway = data.gateway.length ? data.gateway[0].name : undefined;
         },
-        getClientGroups: function () {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function e() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["b"])();
-                case 2:
-                  if (a = e.sent, r = a.data, 200 === r.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return t.$message.error(r.msg), e.abrupt("return");
-                case 7:
-                  t.client_groupsOptions = r.client_groups, t.customerAddForm.groupid = r.client_groups.length ? r.client_groups[0].id : void 0;
-                case 9:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getClientGroups() {
+          const {data} = await Object(o["b"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.client_groupsOptions = data.client_groups;
+          this.customerAddForm.groupid = data.client_groups.length ? data.client_groups[0].id : undefined;
         },
-        getSmsCountry: function () {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function e() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["h"])();
-                case 2:
-                  if (a = e.sent, r = a.data, 200 === r.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return t.$message.error(r.msg), e.abrupt("return");
-                case 7:
-                  t.sms_countryOptions = r.sms_country;
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getSmsCountry() {
+          const {data} = await Object(o["h"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.sms_countryOptions = data.sms_country;
         }
       },
       created: function () {

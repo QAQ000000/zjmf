@@ -72,9 +72,9 @@ export default function (e, t, r) {
   "use strict";
 
   r.r(t);
+  r("b0c0");
   var a = __adminRender0,
     o = __adminStaticRenderFns0,
-    n = (r("b0c0"), r("96cf"), r("1da1")),
     u = r("f421"),
     d = {
       components: {CatalogPublicationSettings: r("catalog-publication-settings").default},
@@ -126,109 +126,72 @@ export default function (e, t, r) {
         getId: function () {
           this.id = this.$route.query.id;
         },
-        getData: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, a, o, n, d, c, i, s, l, p;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (!e.id) {
-                    t.next = 31;
-                    break;
-                  }
-                  if ("1" !== e.createType) {
-                    t.next = 21;
-                    break;
-                  }
-                  return t.next = 4, Object(u["w"])(e.id);
-                case 4:
-                  if (r = t.sent, a = r.data, 200 === a.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 8:
-                  e.addGroupForm = Object.assign({}, e.addGroupForm, a.data.productgroup);
-                  e.defaultPage = e.addGroupForm.tpl_type === "custom" ? 1 : 0;
-                  for (o in e.addGroupForm.publication = a.data.productgroup.publication, e.addGroupForm.name = a.data.productgroup.name, e.addGroupForm.headline = a.data.productgroup.headline, e.addGroupForm.tagline = a.data.productgroup.tagline, e.addGroupForm.order_frm_tpl = a.data.productgroup.order_frm_tpl, e.addGroupForm.gateways = a.data.allgateways, e.addGroupForm.hidden = a.data.productgroup.hidden, e.addGroupForm.gid = a.data.productgroup.gid, e.firstGroups = a.data.firstGroups, e.addGroupForm.order_frm_tpl = a.data.productgroup.order_frm_tpl || a.data.default_page, e.cart_themes = a.data.cart_themes, a.data.activeGatewayArr) n = {
-                    key: o,
-                    value: a.data.activeGatewayArr[o]
-                  }, e.activeGatewayOption.push(n);
-                  t.next = 29;
-                  break;
-                case 21:
-                  return t.next = 23, Object(u["o"])({
-                    id: e.id
-                  });
-                case 23:
-                  if (d = t.sent, c = d.data, 200 === c.status) {
-                    t.next = 27;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 27:
-                  e.addGroupForm.name = c.data.productfirstgroup.name, e.addGroupForm.hidden = c.data.productfirstgroup.hidden;
-                case 29:
-                  t.next = 42;
-                  break;
-                case 31:
-                  return t.next = 33, Object(u["w"])();
-                case 33:
-                  if (i = t.sent, s = i.data, 200 === s.status) {
-                    t.next = 37;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 37:
-                  for (l in s.data.activeGatewayArr) p = {
-                    key: l,
-                    value: s.data.activeGatewayArr[l]
-                  }, e.activeGatewayOption.push(p);
-                  e.firstGroups = s.data.firstGroups, e.addGroupForm.gid = s.data.firstGroups.length ? s.data.firstGroups[0].id : void 0, e.addGroupForm.order_frm_tpl = s.data.default_page, e.cart_themes = s.data.cart_themes;
-                case 42:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          if (this.id && this.createType === "1") {
+            const { data: result } = await Object(u["w"])(this.id);
+            if (result.status !== 200) return false;
+            const { data } = result;
+            const group = data.productgroup;
+            this.addGroupForm = Object.assign({}, this.addGroupForm, group);
+            this.defaultPage = this.addGroupForm.tpl_type === "custom" ? 1 : 0;
+            this.addGroupForm.publication = group.publication;
+            this.addGroupForm.name = group.name;
+            this.addGroupForm.headline = group.headline;
+            this.addGroupForm.tagline = group.tagline;
+            this.addGroupForm.order_frm_tpl = group.order_frm_tpl;
+            this.addGroupForm.gateways = data.allgateways;
+            this.addGroupForm.hidden = group.hidden;
+            this.addGroupForm.gid = group.gid;
+            this.firstGroups = data.firstGroups;
+            this.addGroupForm.order_frm_tpl = group.order_frm_tpl || data.default_page;
+            this.cart_themes = data.cart_themes;
+            for (const key in data.activeGatewayArr) {
+              this.activeGatewayOption.push({ key, value: data.activeGatewayArr[key] });
+            }
+          } else if (this.id) {
+            const { data } = await Object(u["o"])({ id: this.id });
+            if (data.status !== 200) return false;
+            const group = data.data.productfirstgroup;
+            this.addGroupForm.name = group.name;
+            this.addGroupForm.hidden = group.hidden;
+          } else {
+            const { data: result } = await Object(u["w"])();
+            if (result.status !== 200) return false;
+            const { data } = result;
+            for (const key in data.activeGatewayArr) {
+              this.activeGatewayOption.push({ key, value: data.activeGatewayArr[key] });
+            }
+            this.firstGroups = data.firstGroups;
+            this.addGroupForm.gid = data.firstGroups.length ? data.firstGroups[0].id : undefined;
+            this.addGroupForm.order_frm_tpl = data.default_page;
+            this.cart_themes = data.cart_themes;
+          }
         },
-        saveSubmit: function () {
-          var e = this;
-          this.$refs.addGroupFormRef.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(r) {
-              var a, o, n, d;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (r) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    if ("1" !== e.createType) {
-                      t.next = 15;
-                      break;
-                    }
-                    return "custom" === e.prePage ? e.addGroupForm.type = 1 : "dcim" === e.prePage ? e.addGroupForm.type = 2 : e.addGroupForm.type = 3, e.id && (e.addGroupForm.id = e.id), e.addGroupForm.tpl_type = e.defaultPage === 0 ? "default" : "custom", 0 === e.defaultPage && (e.addGroupForm.order_frm_tpl = "default"), e.btnLoading = !0, t.next = 9, Object(u["p"])(e.addGroupForm);
-                  case 9:
-                    a = t.sent, o = a.data, 200 !== o.status ? e.$message.error(o.msg) : (e.$message.success(o.msg), "dcim" === e.prePage ? e.$router.push("/dcim-product") : "dcimcloud" === e.prePage ? e.$router.push("/zjmfcloud-product") : e.$router.push("/product-server")), e.btnLoading = !1, t.next = 23;
-                    break;
-                  case 15:
-                    return e.id && (e.addGroupForm.id = e.id), e.btnLoading = !0, t.next = 19, Object(u["B"])(e.addGroupForm);
-                  case 19:
-                    n = t.sent, d = n.data, 200 !== d.status ? e.$message.error(d.msg) : (e.$message.success(d.msg), "dcim" === e.prePage ? e.$router.push("/dcim-product") : "dcimcloud" === e.prePage ? e.$router.push("/zjmfcloud-product") : e.$router.push("/product-server")), e.btnLoading = !1;
-                  case 23:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+        saveSubmit() {
+          this.$refs.addGroupFormRef.validate(async valid => {
+            if (!valid) return false;
+            const isProductGroup = this.createType === "1";
+            if (isProductGroup) {
+              this.addGroupForm.type = this.prePage === "custom" ? 1 : this.prePage === "dcim" ? 2 : 3;
+            }
+            if (this.id) this.addGroupForm.id = this.id;
+            if (isProductGroup) {
+              this.addGroupForm.tpl_type = this.defaultPage === 0 ? "default" : "custom";
+              if (this.defaultPage === 0) this.addGroupForm.order_frm_tpl = "default";
+            }
+            this.btnLoading = true;
+            const save = isProductGroup ? u["p"] : u["B"];
+            const { data } = await save(this.addGroupForm);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              if (this.prePage === "dcim") this.$router.push("/dcim-product");
+              else if (this.prePage === "dcimcloud") this.$router.push("/zjmfcloud-product");
+              else this.$router.push("/product-server");
+            }
+            this.btnLoading = false;
+          });
         },
         cancel: function () {
           this.$refs.addGroupFormRef.resetFields();

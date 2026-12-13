@@ -85,9 +85,9 @@ export default function (e, t, n) {
   "use strict";
 
   n.r(t);
+  n("b0c0");
   var r = __adminRender0,
     a = __adminStaticRenderFns0,
-    i = (n("b0c0"), n("96cf"), n("1da1")),
     o = __adminRender1,
     s = __adminStaticRenderFns1,
     c = n("4360"),
@@ -122,74 +122,44 @@ export default function (e, t, n) {
         this.checkWidth();
       },
       methods: {
-        getCustomerBaseInfo: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, r, a, i;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (n = e.$route.query.id, null === sessionStorage.getItem("FLAGINFO")) {
-                    t.next = 6;
-                    break;
-                  }
-                  if (r = JSON.parse(sessionStorage.getItem("FLAGINFO")), e.pageData = r, parseInt(r.id) !== parseInt(e.$route.query.id) || r.companyname !== e.pageData.companyname || r.username !== e.pageData.username) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return");
-                case 6:
-                  if (n) {
-                    t.next = 8;
-                    break;
-                  }
-                  return t.abrupt("return");
-                case 8:
-                  return t.next = 10, loadCustomerInfo(n, e);
-                case 10:
-                  if (!t.sent.data || String(e.$route.query.id) !== String(n)) return t.abrupt("return");
-                  if (a = t.sent, i = a.data, 200 === i.status) {
-                    t.next = 15;
-                    break;
-                  }
-                  return e.$message.error(i.msg), t.abrupt("return");
-                case 15:
-                  e.pageData = i.data, e.$parent.calcWidth(), c["b"].setUserInfo(i.data), sessionStorage.setItem("FLAGINFO", JSON.stringify(i.data)), e.$nextTick(function () {
-                    e.checkWidth();
-                  }), e.$parent.showPromanPlan = i.data.activation;
-                case 21:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getCustomerBaseInfo() {
+          const uid = this.$route.query.id;
+          const cached = sessionStorage.getItem("FLAGINFO");
+          if (cached !== null) {
+            const info = JSON.parse(cached);
+            this.pageData = info;
+            if (parseInt(info.id) === parseInt(this.$route.query.id)
+              && info.companyname === this.pageData.companyname
+              && info.username === this.pageData.username) return;
+          }
+          if (!uid) return;
+          const {data} = await loadCustomerInfo(uid, this);
+          if (!data || String(this.$route.query.id) !== String(uid)) return;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.pageData = data.data;
+          this.$parent.calcWidth();
+          c["b"].setUserInfo(data.data);
+          sessionStorage.setItem("FLAGINFO", JSON.stringify(data.data));
+          this.$nextTick(() => { this.checkWidth(); });
+          this.$parent.showPromanPlan = data.data.activation;
         },
-        forcedRefresh: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return n = e.$route.query.id, t.next = 3, loadCustomerInfo(n, e);
-                case 3:
-                  if (!t.sent.data || String(e.$route.query.id) !== String(n)) return t.abrupt("return");
-                  if (r = t.sent, a = r.data, 200 === a.status) {
-                    t.next = 9;
-                    break;
-                  }
-                  return e.$message.error(a.msg), t.abrupt("return");
-                case 9:
-                  e.$parent.showPromanPlan = a.data.activation;
-                  e.pageData = a.data, e.$parent.calcWidth(), c["b"].setUserInfo(a.data), sessionStorage.setItem("FLAGINFO", JSON.stringify(a.data)), e.$nextTick(function () {
-                    e.checkWidth();
-                  });
-                case 14:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async forcedRefresh() {
+          const uid = this.$route.query.id;
+          const {data} = await loadCustomerInfo(uid, this);
+          if (!data || String(this.$route.query.id) !== String(uid)) return;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$parent.showPromanPlan = data.data.activation;
+          this.pageData = data.data;
+          this.$parent.calcWidth();
+          c["b"].setUserInfo(data.data);
+          sessionStorage.setItem("FLAGINFO", JSON.stringify(data.data));
+          this.$nextTick(() => { this.checkWidth(); });
         },
         checkWidth: function () {
           var e = document.querySelector(".content");
@@ -293,54 +263,35 @@ export default function (e, t, n) {
             n && (t = n.offsetWidth), e.wiiidth = "calc(100% - ".concat(t, "px)");
           });
         },
-        getCustomerPro: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(h["e"])(e.id);
-                case 2:
-                  if (n = t.sent, r = n.data, 200 === r.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.hid = r.data.hostid;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getCustomerPro() {
+          const {data} = await Object(h["e"])(this.id);
+          if (data.status !== 200) return false;
+          this.hid = data.data.hostid;
         },
-        getCustomerInfo: function () {
-          var e = this;
-          const uid = e.id;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (!uid) return t.abrupt("return");
-                  return t.next = 2, loadCustomerInfo(uid, e);
-                case 2:
-                  if (!t.sent.data || String(e.id) !== String(uid)) return t.abrupt("return");
-                  n = t.sent, r = n.data, 200 !== r.status ? e.$message.error(r.msg) : (sessionStorage.setItem("ticketsUsername", r.data.username), sessionStorage.setItem("uncertifi", r.data.uncertifi), a = {
-                    showPromanPlan: !1,
-                    customerStr: "",
-                    developer: !1,
-                    currencyId: 0,
-                    edition: 0
-                  }, 1 === r.data.activation ? (e.showPromanPlan = !0, a.showPromanPlan = !0) : (r.data.activation, e.showPromanPlan = !1, a.showPromanPlan = !1), e.customerStr = "#" + r.data.id + "-" + r.data.username, a.customerStr = "#" + r.data.id + "-" + r.data.username, e.developer = r.data.developer, a.developer = r.data.developer, e.edition = r.data.edition, a.edition = r.data.edition, e.currencyId = r.data.currency, a.currencyId = r.data.currency, sessionStorage.setItem("USERINNERID", e.$route.query.id), sessionStorage.setItem("USERINNER", JSON.stringify(a)));
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getCustomerInfo() {
+          const uid = this.id;
+          if (!uid) return;
+          const {data} = await loadCustomerInfo(uid, this);
+          if (!data || String(this.id) !== String(uid)) return;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          const info = data.data;
+          sessionStorage.setItem("ticketsUsername", info.username);
+          sessionStorage.setItem("uncertifi", info.uncertifi);
+          const showPromanPlan = info.activation === 1;
+          this.showPromanPlan = showPromanPlan;
+          const customerStr = "#" + info.id + "-" + info.username;
+          this.customerStr = customerStr;
+          const developer = info.developer;
+          this.developer = developer;
+          const edition = info.edition;
+          this.edition = edition;
+          const currencyId = info.currency;
+          this.currencyId = currencyId;
+          sessionStorage.setItem("USERINNERID", this.$route.query.id);
+          sessionStorage.setItem("USERINNER", JSON.stringify({showPromanPlan, customerStr, developer, currencyId, edition}));
         },
         handleSelect: function (e) {
           this.activeIndex = e, sessionStorage.setItem("navIndex", this.activeIndex);

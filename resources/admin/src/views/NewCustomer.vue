@@ -63,7 +63,6 @@ export default function (t, e, a) {
   a.r(e);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    i = (a("96cf"), a("1da1")),
     l = a("48fb"),
     s = {
       metaInfo: {
@@ -192,22 +191,16 @@ export default function (t, e, a) {
           };
           this.myChart.setOption(r, !0);
         },
-        getNewClient: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, t.loading = !0, e.next = 4, Object(l["b"])(t.query);
-                case 4:
-                  a = e.sent, n = a.data, t.query.year = n.data.new_client_years_group[n.data.new_client_years_group.length - 1].value, t.tableData = n.data.client_data, t.yearOptions = n.data.new_client_years_group, t.tableLoading = !1, t.creatEchart();
-                case 11:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getNewClient() {
+          this.tableLoading = true;
+          this.loading = true;
+          const {data: {data}} = await Object(l["b"])(this.query);
+          const years = data.new_client_years_group;
+          this.query.year = years[years.length - 1].value;
+          this.tableData = data.client_data;
+          this.yearOptions = years;
+          this.tableLoading = false;
+          this.creatEchart();
         },
         creatEchart: function () {
           var t = [],

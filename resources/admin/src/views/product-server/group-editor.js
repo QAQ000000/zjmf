@@ -1,100 +1,48 @@
-        getGroupDialogData: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var r, a, n, o, i, s;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (!e.addGroupForm.id) {
-                    t.next = 27;
-                    break;
-                  }
-                  if ("1" != e.createType) {
-                    t.next = 14;
-                    break;
-                  }
-                  return t.next = 4, Object(c["w"])(e.addGroupForm.id);
-                case 4:
-                  if (r = t.sent, a = r.data, 200 === a.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 8:
-                  e.addGroupForm = a.data.productgroup, e.customfields = a.data.productgroup.customfields, e.firstGroups = a.data.firstGroups, e.cart_themes = a.data.cart_themes, t.next = 25;
-                  break;
-                case 14:
-                  return t.next = 16, Object(c["o"])({
-                    id: e.addGroupForm.id
-                  });
-                case 16:
-                  if (n = t.sent, o = n.data, 200 === o.status) {
-                    t.next = 20;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 20:
-                  e.addGroupForm.name = o.data.productfirstgroup.name, e.addGroupForm.hidden = o.data.productfirstgroup.hidden, e.addGroupForm.is_upstream = o.data.productfirstgroup.is_upstream, e.addGroupForm.zjmf_api_id = o.data.productfirstgroup.zjmf_api_id, e.customfields = o.data.productfirstgroup.customfields || [];
-                case 25:
-                  t.next = 36;
-                  break;
-                case 27:
-                  return t.next = 29, Object(c["w"])();
-                case 29:
-                  if (i = t.sent, s = i.data, 200 === s.status) {
-                    t.next = 33;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 33:
-                  e.firstGroups = s.data.firstGroups, e.addGroupForm.gid = s.data.firstGroups.length ? s.data.firstGroups[0].id : void 0, e.cart_themes = s.data.cart_themes;
-                case 36:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getGroupDialogData() {
+          if (!this.addGroupForm.id) {
+            const { data } = await Object(c["w"])();
+            if (data.status !== 200) return false;
+            this.firstGroups = data.data.firstGroups;
+            this.addGroupForm.gid = data.data.firstGroups.length ? data.data.firstGroups[0].id : undefined;
+            this.cart_themes = data.data.cart_themes;
+          } else if (this.createType == "1") {
+            const { data } = await Object(c["w"])(this.addGroupForm.id);
+            if (data.status !== 200) return false;
+            this.addGroupForm = data.data.productgroup;
+            this.customfields = data.data.productgroup.customfields;
+            this.firstGroups = data.data.firstGroups;
+            this.cart_themes = data.data.cart_themes;
+          } else {
+            const { data } = await Object(c["o"])({ id: this.addGroupForm.id });
+            if (data.status !== 200) return false;
+            const group = data.data.productfirstgroup;
+            this.addGroupForm.name = group.name;
+            this.addGroupForm.hidden = group.hidden;
+            this.addGroupForm.is_upstream = group.is_upstream;
+            this.addGroupForm.zjmf_api_id = group.zjmf_api_id;
+            this.customfields = group.customfields || [];
+          }
         },
-        editGroupSubmit: function () {
-          var e = this;
-          this.$refs.addGroupFormRef.validate(function () {
-            var t = Object(s["a"])(regeneratorRuntime.mark(function t(r) {
-              var a, n, i, s, u, l;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (r) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    if ("1" != e.createType) {
-                      t.next = 14;
-                      break;
-                    }
-                    return "default" === e.addGroupForm.tpl_type && (e.addGroupForm.order_frm_tpl = "default"), a = Object(o["a"])({}, e.addGroupForm, {
-                      customfields: e.customfields
-                    }), e.btnLoading = !0, t.next = 8, Object(c["p"])(a);
-                  case 8:
-                    n = t.sent, i = n.data, 200 !== i.status ? e.$message.error(i.msg) : (e.getData(), e.$message.success(i.msg), e.addGroupVis = !1), e.btnLoading = !1, t.next = 22;
-                    break;
-                  case 14:
-                    return s = Object(o["a"])({}, e.addGroupForm, {
-                      customfields: e.customfields
-                    }), e.btnLoading = !0, t.next = 18, Object(c["B"])(s);
-                  case 18:
-                    u = t.sent, l = u.data, 200 !== l.status ? e.$message.error(l.msg) : (e.getData(), e.$message.success(l.msg), e.addGroupVis = !1), e.btnLoading = !1;
-                  case 22:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+        editGroupSubmit() {
+          this.$refs.addGroupFormRef.validate(async valid => {
+            if (!valid) return false;
+            const isProductGroup = this.createType == "1";
+            if (isProductGroup && this.addGroupForm.tpl_type === "default") {
+              this.addGroupForm.order_frm_tpl = "default";
+            }
+            const payload = Object(o["a"])({}, this.addGroupForm, { customfields: this.customfields });
+            this.btnLoading = true;
+            const save = isProductGroup ? c["p"] : c["B"];
+            const { data } = await save(payload);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.getData();
+              this.$message.success(data.msg);
+              this.addGroupVis = false;
+            }
+            this.btnLoading = false;
+          });
         },
         groupDialogCancel: function () {
           this.addGroupVis = !1;

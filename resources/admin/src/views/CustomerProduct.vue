@@ -31,9 +31,9 @@ export default function (t, e, n) {
   "use strict";
 
   n.r(e);
+  n("d81d"), n("b0c0"), n("a9e3"), n("ac1f"), n("5319"), n("1276");
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    o = (n("d81d"), n("b0c0"), n("a9e3"), n("ac1f"), n("5319"), n("1276"), n("96cf"), n("1da1")),
     s = n("dd77"),
     c = n("af9c"),
     l = n("a27e");
@@ -151,25 +151,17 @@ export default function (t, e, n) {
         };
       },
       methods: {
-        getJwt: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function n() {
-            var a, r, o, i, s, c;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return a = window.open("", "_blank"), n.next = 3, Object(f["w"])(e.id);
-                case 3:
-                  r = n.sent, o = r.data, 200 !== o.status ? e.$message.error(o.msg) : (i = 7200, s = new Date(1 * new Date() + 1e3 * i), _.a.set("OrfLcI2IqQItv0vS", o.jwt, {
-                    expires: s,
-                    path: "/"
-                  }), localStorage.setItem("OrfLcI2IqQItv0vS", o.jwt), t && 0 === t.button && (c = "/clientarea", a.location = c));
-                case 6:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async getJwt(event) {
+          const tab = window.open("", "_blank");
+          const {data} = await Object(f["w"])(this.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          const key = "OrfLcI2IqQItv0vS";
+          _.a.set(key, data.jwt, {expires: new Date(Date.now() + 7_200_000), path: "/"});
+          localStorage.setItem(key, data.jwt);
+          if (event && event.button === 0) tab.location = "/clientarea";
         },
         rightHandleClick: function (t) {
           t && 2 === t.button && this.getJwt();
@@ -247,31 +239,16 @@ export default function (t, e, n) {
         handleSelect: function (t) {
           "notFound" !== t.type && (this.condition.username = t.username, this.condition.uid = t.id);
         },
-        querySearchAsync: function (t, e) {
-          var n = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var r, o, i;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(c["f"])(t);
-                case 2:
-                  if (r = a.sent, o = r.data, 200 === o.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return n.$message.error(o.msg), a.abrupt("return");
-                case 7:
-                  o.data.length ? e(o.data) : (i = [{
-                    username: n.$lang.no_relevant_data_could_be_found,
-                    type: "notFound"
-                  }], e(i));
-                case 8:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async querySearchAsync(query, callback) {
+          const {data} = await Object(c["f"])(query);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          callback(data.data.length ? data.data : [{
+            username: this.$lang.no_relevant_data_could_be_found,
+            type: "notFound"
+          }]);
         },
         checkQuery: function () {
           return "" !== this.condition.queryConditions;

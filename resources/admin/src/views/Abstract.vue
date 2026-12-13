@@ -15,9 +15,15 @@ export default function (t, e, n) {
 
   n.r(e);
   var i = __adminRender0,
-    s = __adminStaticRenderFns0,
-    a = (n("99af"), n("4160"), n("b0c0"), n("a9e3"), n("ac1f"), n("5319"), n("159b"), n("96cf"), n("1da1")),
-    r = n("a78e"),
+    s = __adminStaticRenderFns0;
+  n("99af");
+  n("4160");
+  n("b0c0");
+  n("a9e3");
+  n("ac1f");
+  n("5319");
+  n("159b");
+  var r = n("a78e"),
     o = n.n(r),
     c = n("c600"),
     l = n("f6b0"),
@@ -388,42 +394,24 @@ export default function (t, e, n) {
           var s = e.getDate();
           return s = s < 10 ? "0" + s : s, n + "-" + i + "-" + s;
         },
-        creditLimit: function () {
-          var t = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function e() {
-            var n, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(c["c"])(t.id);
-                case 2:
-                  n = e.sent, i = n.data, t.clApiStatus = i.status, i.user.this_month_bill && (i.user.this_month_bill.due_time = t.formatDate(1e3 * i.user.this_month_bill.due_time), i.user.this_month_bill.create_time = t.formatDate(1e3 * i.user.this_month_bill.create_time)), t.creditLimitData = i.user;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        creditLimit: async function () {
+          const {data} = await Object(c["c"])(this.id);
+          this.clApiStatus = data.status;
+          const bill = data.user.this_month_bill;
+          if (bill) {
+            bill.due_time = this.formatDate(1000 * bill.due_time);
+            bill.create_time = this.formatDate(1000 * bill.create_time);
+          }
+          this.creditLimitData = data.user;
         },
-        notesChangeSubmit: function () {
-          var t = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function e() {
-            var n, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.editNotes = !1, e.next = 3, Object(l["y"])({
-                    uid: t.id,
-                    notes: t.personInfo.summary.notes
-                  });
-                case 3:
-                  n = e.sent, i = n.data, 200 !== i.status ? t.$message.error(i.msg) : t.editNotes = !1;
-                case 6:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        notesChangeSubmit: async function () {
+          this.editNotes = false;
+          const {data} = await Object(l["y"])({
+            uid: this.id,
+            notes: this.personInfo.summary.notes
+          });
+          if (data.status !== 200) this.$message.error(data.msg);
+          else this.editNotes = false;
         },
         goAddOrder: function () {
           var t = {
@@ -438,26 +426,31 @@ export default function (t, e, n) {
             }
           });
         },
-        getMsgData: function () {
-          var t = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function e() {
-            var n, i, s, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(l["s"])(t.id);
-                case 2:
-                  for (s in n = e.sent, i = n.data, t.currencyOptions = i.currencies, t.gatewayOptions = i.gateway, t.client_groupsOptions = i.client_groups, t.client_statusOptions = i.client_status, t.languageOptins = [], i.language) a = {
-                    value: s,
-                    label: i.language[s]
-                  }, t.languageOptins.push(a);
-                  "" === i.profile.language && (i.profile.language = t.languageOptins.length ? t.languageOptins[0].value : ""), t.countryOptions = i.country, t.sms_countryOptions = i.sms_country, t.selectedOptions = [i.profile.province, i.profile.city, i.profile.region], t.customerForm = i.profile, t.customerForm.client_id = t.id, t.customerForm.phone_code = Number(t.customerForm.phone_code), t.customerForm.defaultgateway = i.profile.defaultgateway, t.customerForm.status = Number(t.customerForm.status), t.customList = i.custom, t.customForm = t.getCustomData(i.custom_value), t.imageUrl = i.profile.avatar, t.sale_idOptions = i.sale;
-                case 23:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getMsgData: async function () {
+          const {data} = await Object(l["s"])(this.id);
+          this.currencyOptions = data.currencies;
+          this.gatewayOptions = data.gateway;
+          this.client_groupsOptions = data.client_groups;
+          this.client_statusOptions = data.client_status;
+          this.languageOptins = [];
+          for (const value in data.language) {
+            this.languageOptins.push({value, label: data.language[value]});
+          }
+          if (data.profile.language === "") {
+            data.profile.language = this.languageOptins.length ? this.languageOptins[0].value : "";
+          }
+          this.countryOptions = data.country;
+          this.sms_countryOptions = data.sms_country;
+          this.selectedOptions = [data.profile.province, data.profile.city, data.profile.region];
+          this.customerForm = data.profile;
+          this.customerForm.client_id = this.id;
+          this.customerForm.phone_code = Number(this.customerForm.phone_code);
+          this.customerForm.defaultgateway = data.profile.defaultgateway;
+          this.customerForm.status = Number(this.customerForm.status);
+          this.customList = data.custom;
+          this.customForm = this.getCustomData(data.custom_value);
+          this.imageUrl = data.profile.avatar;
+          this.sale_idOptions = data.sale;
         },
         getCustomData: function (t) {
           if (t === []) return {};
@@ -470,39 +463,25 @@ export default function (t, e, n) {
         rightHandleClick: function (t) {
           t && 2 === t.button && this.getJwt();
         },
-        getCommon: function () {
-          var t = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function e() {
-            var n, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(d["b"])();
-                case 2:
-                  n = e.sent, i = n.data, 200 !== i.status ? t.$message.error(i.msg) : localStorage.setItem("common", JSON.stringify(i.data));
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getCommon: async function () {
+          const {data} = await Object(d["b"])();
+          if (data.status !== 200) this.$message.error(data.msg);
+          else localStorage.setItem("common", JSON.stringify(data.data));
         },
-        personDetail: function () {
-          var t = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function e() {
-            var n, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(l["z"])(t.$route.query.id);
-                case 2:
-                  n = e.sent, i = n.data, 200 !== i.status ? (t.$message.error(i.msg), t.hasCertificationInfo = !1) : (t.certificationInfo = i.certifi_message, t.certificationInfo && t.certificationInfo.status && (t.activePopover = t.certificationInfo.status), t.hasCertificationInfo = !0, 2 === t.certificationInfo.status ? t.companySure = 2 : 1 === t.certificationInfo.status ? t.companySure = 1 : 4 === t.certificationInfo.status && (t.companySure = 4));
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        personDetail: async function () {
+          const {data} = await Object(l["z"])(this.$route.query.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            this.hasCertificationInfo = false;
+            return;
+          }
+          this.certificationInfo = data.certifi_message;
+          if (this.certificationInfo && this.certificationInfo.status) {
+            this.activePopover = this.certificationInfo.status;
+          }
+          this.hasCertificationInfo = true;
+          const status = this.certificationInfo.status;
+          if (status === 2 || status === 1 || status === 4) this.companySure = status;
         },
         // @include ./Abstract/customer-billing.js
         toBalance: function () {

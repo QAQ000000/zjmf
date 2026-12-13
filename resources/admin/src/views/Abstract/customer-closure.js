@@ -1,108 +1,36 @@
-        closeCustomer: function (t) {
-          var e = this;
-          !0 === t ? this.$confirm(this.$lang.open_account, this.$lang.hint, {
+        closeCustomer: function (enabled) {
+          const open = enabled === true;
+          this.$confirm(open ? this.$lang.open_account : this.$lang.close_account, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(a["a"])(regeneratorRuntime.mark(function t() {
-            var n, i, s;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return n = {
-                    type: "open"
-                  }, t.next = 3, Object(l["i"])(Number(e.id), n);
-                case 3:
-                  if (i = t.sent, s = i.data, 200 === s.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 7:
-                  e.$message({
-                    type: "success",
-                    message: e.$lang.open_success
-                  }), e.statusSwitch = !0;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {
-            e.$message({
-              type: "info",
-              message: e.$lang.cancel_operation
+          }).then(async () => {
+            const {data} = await Object(l["i"])(Number(this.id), {type: open ? "open" : "close"});
+            if (data.status !== 200) return false;
+            this.$message({
+              type: "success",
+              message: open ? this.$lang.open_success : this.$lang.close_success
             });
-          }) : this.$confirm(this.$lang.close_account, this.$lang.hint, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel,
-            type: "warning"
-          }).then(Object(a["a"])(regeneratorRuntime.mark(function t() {
-            var n, i, s;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return n = {
-                    type: "close"
-                  }, t.next = 3, Object(l["i"])(Number(e.id), n);
-                case 3:
-                  if (i = t.sent, s = i.data, 200 === s.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 7:
-                  e.$message({
-                    type: "success",
-                    message: e.$lang.close_success
-                  }), e.statusSwitch = !1;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {
-            e.$message({
+            this.statusSwitch = open;
+          }).catch(() => {
+            this.$message({
               type: "info",
-              message: e.$lang.cancel_operation
+              message: this.$lang.cancel_operation
             });
           });
         },
         deleteCustomer: function () {
-          var t = this;
           this.$confirm(this.$lang.delete_account, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(a["a"])(regeneratorRuntime.mark(function e() {
-            var n, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(l["m"])(t.id);
-                case 2:
-                  if (n = e.sent, i = n.data, 200 === i.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 6:
-                  t.$message({
-                    type: "success",
-                    message: t.$lang.delete_success
-                  }), t.$router.push({
-                    name: "customerList"
-                  });
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))).catch(function () {
-            t.$message({
-              type: "info",
-              message: t.$lang.cancel_operation
-            });
+          }).then(async () => {
+            const {data} = await Object(l["m"])(this.id);
+            if (data.status !== 200) return false;
+            this.$message({type: "success", message: this.$lang.delete_success});
+            this.$router.push({name: "customerList"});
+          }).catch(() => {
+            this.$message({type: "info", message: this.$lang.cancel_operation});
           });
         },
         changeStatus: function () {

@@ -115,9 +115,9 @@ export default function (t, e, r) {
   "use strict";
 
   r.r(e);
+  r("4160"), r("159b");
   var n = __adminRender0,
     a = __adminStaticRenderFns0,
-    o = (r("4160"), r("159b"), r("96cf"), r("1da1")),
     c = r("6a8e"),
     u = r("f421"),
     i = r("aa47"),
@@ -183,34 +183,23 @@ export default function (t, e, r) {
         };
       },
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var r, n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(u["x"])({
-                    type: "dcim"
-                  });
-                case 3:
-                  if (r = e.sent, n = r.data, 200 === n.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 7:
-                  t.tableLoading = !1, t.tableData = n.data, a = [], n.data.length && n.data.forEach(function (t) {
-                    t.uid = Object(s["a"])(), a.push(t), (t.products || []).forEach(function (t) {
-                      t.uid = Object(s["a"])(), a.push(t);
-                    });
-                  }), t.tableData = a, t.total = n.total;
-                case 13:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          const { data } = await Object(u["x"])({ type: "dcim" });
+          if (data.status !== 200) return false;
+          this.tableLoading = false;
+          this.tableData = data.data;
+          const rows = [];
+          if (data.data.length) data.data.forEach(group => {
+            group.uid = Object(s["a"])();
+            rows.push(group);
+            (group.products || []).forEach(product => {
+              product.uid = Object(s["a"])();
+              rows.push(product);
+            });
+          });
+          this.tableData = rows;
+          this.total = data.total;
         },
         tableRowClassName: function (t) {
           var e = t.row;
@@ -237,26 +226,20 @@ export default function (t, e, r) {
             }
           });
         },
-        deleteProduct: function (t) {
-          var e = this;
+        deleteProduct(id) {
           this.$confirm(this.$lang.delete_the_goods_confirm, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(o["a"])(regeneratorRuntime.mark(function r() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return r.next = 2, Object(u["m"])(t);
-                case 2:
-                  n = r.sent, a = n.data, 200 !== a.status ? e.$message.error(a.msg) : (e.$message.success(a.msg), e.getData());
-                case 5:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))).catch(function () {});
+          }).then(async () => {
+            const { data } = await Object(u["m"])(id);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.getData();
+            }
+          }).catch(() => {});
         },
         editGroup: function (t) {
           this.$router.push({
@@ -267,39 +250,26 @@ export default function (t, e, r) {
             }
           });
         },
-        deleteGroup: function (t) {
-          var e = this;
-          this.tableData.forEach(function (r) {
-            if (r.products && r.id === t) {
-              if (r.products.length) return e.$message({
-                type: "error",
-                message: e.$lang.not_delete_group
-              }), !1;
-              e.$confirm(e.$lang.delete_item_group_confirm, e.$lang.hint, {
-                confirmButtonText: e.$lang.confirm,
-                cancelButtonText: e.$lang.cancel,
-                type: "warning"
-              }).then(Object(o["a"])(regeneratorRuntime.mark(function r() {
-                var n, a;
-                return regeneratorRuntime.wrap(function (r) {
-                  while (1) switch (r.prev = r.next) {
-                    case 0:
-                      return r.next = 2, Object(u["l"])(t);
-                    case 2:
-                      if (n = r.sent, a = n.data, 200 === a.status) {
-                        r.next = 9;
-                        break;
-                      }
-                      return e.$message.error(a.msg), r.abrupt("return", !1);
-                    case 9:
-                      e.$message.success(a.msg), e.getData();
-                    case 11:
-                    case "end":
-                      return r.stop();
-                  }
-                }, r);
-              }))).catch(function () {});
+        deleteGroup(id) {
+          this.tableData.forEach(row => {
+            if (!row.products || row.id !== id) return;
+            if (row.products.length) {
+              this.$message({ type: "error", message: this.$lang.not_delete_group });
+              return false;
             }
+            this.$confirm(this.$lang.delete_item_group_confirm, this.$lang.hint, {
+              confirmButtonText: this.$lang.confirm,
+              cancelButtonText: this.$lang.cancel,
+              type: "warning"
+            }).then(async () => {
+              const { data } = await Object(u["l"])(id);
+              if (data.status !== 200) {
+                this.$message.error(data.msg);
+                return false;
+              }
+              this.$message.success(data.msg);
+              this.getData();
+            }).catch(() => {});
           });
         },
         goToAddGroup: function () {
@@ -310,137 +280,65 @@ export default function (t, e, r) {
             }
           });
         },
-        showAddProduct: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var r, n, a, o;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(u["s"])({
-                    type: 2
-                  });
-                case 2:
-                  if (r = e.sent, n = r.data, 200 === n.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 6:
-                  for (a in t.gidOptions = n.data.groupdata, t.typeOptions = [], n.data.type) o = {
-                    value: a,
-                    label: n.data.type[a]
-                  }, "dcim" === a && t.typeOptions.push(o);
-                  t.addProductDialog = !0;
-                case 10:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async showAddProduct() {
+          const { data } = await Object(u["s"])({ type: 2 });
+          if (data.status !== 200) return false;
+          this.gidOptions = data.data.groupdata;
+          this.typeOptions = [];
+          for (const value in data.data.type) {
+            const option = { value, label: data.data.type[value] };
+            if (value === "dcim") this.typeOptions.push(option);
+          }
+          this.addProductDialog = true;
         },
-        submitForm: function () {
-          var t = this;
-          this.$refs.addProductRef.validate(function () {
-            var e = Object(o["a"])(regeneratorRuntime.mark(function e(r) {
-              var n, a;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (!r) {
-                      e.next = 10;
-                      break;
-                    }
-                    return t.btnLoading = !0, e.next = 4, Object(u["c"])(t.formData);
-                  case 4:
-                    n = e.sent, a = n.data, 200 !== a.status ? t.$message.error(a.msg) : (t.productId = a.id, t.$message({
-                      type: "success",
-                      message: t.$lang.successfully_added
-                    }), t.addProductDialog = !1, t.$refs.addProductRef.resetFields(), t.$router.push({
-                      path: "/edit-product",
-                      query: {
-                        id: t.productId
-                      }
-                    })), t.btnLoading = !1, e.next = 11;
-                    break;
-                  case 10:
-                    return e.abrupt("return", !1);
-                  case 11:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+        submitForm() {
+          this.$refs.addProductRef.validate(async valid => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const { data } = await Object(u["c"])(this.formData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.productId = data.id;
+              this.$message({ type: "success", message: this.$lang.successfully_added });
+              this.addProductDialog = false;
+              this.$refs.addProductRef.resetFields();
+              this.$router.push({ path: "/edit-product", query: { id: this.productId } });
+            }
+            this.btnLoading = false;
+          });
         },
         cancelAdd: function () {
           this.addProductDialog = !1, this.$refs.addProductRef.resetFields();
         },
-        showCopyProduct: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.copyProductDialog = !0, e.next = 3, Object(c["f"])();
-                case 3:
-                  if (r = e.sent, n = r.data, 200 === n.status) {
-                    e.next = 8;
-                    break;
-                  }
-                  return t.$message.error(n.msg), e.abrupt("return");
-                case 8:
-                  t.existingproductOptions = n.client_groups;
-                case 9:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async showCopyProduct() {
+          this.copyProductDialog = true;
+          const { data } = await Object(c["f"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.existingproductOptions = data.client_groups;
         },
         cancelCopy: function () {
           this.copyProductDialog = !1, this.$refs.copyProductFormRef.resetFields();
         },
-        copyProduct: function () {
-          var t = this;
-          this.$refs.copyProductFormRef.validate(function () {
-            var e = Object(o["a"])(regeneratorRuntime.mark(function e(r) {
-              var n, a;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (!r) {
-                      e.next = 10;
-                      break;
-                    }
-                    return t.btnLoading = !0, e.next = 4, Object(u["h"])(t.copyProductFormData);
-                  case 4:
-                    n = e.sent, a = n.data, 200 !== a.status ? t.$message.error(a.msg) : (t.pid = a.pid, t.$message({
-                      type: "success",
-                      message: a.msg
-                    }), t.copyProductDialog = !1, t.$refs.copyProductFormRef.resetFields(), t.$router.push({
-                      path: "/edit-product",
-                      query: {
-                        id: t.pid
-                      }
-                    })), t.btnLoading = !1, e.next = 11;
-                    break;
-                  case 10:
-                    return e.abrupt("return", !1);
-                  case 11:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+        copyProduct() {
+          this.$refs.copyProductFormRef.validate(async valid => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const { data } = await Object(u["h"])(this.copyProductFormData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.pid = data.pid;
+              this.$message({ type: "success", message: data.msg });
+              this.copyProductDialog = false;
+              this.$refs.copyProductFormRef.resetFields();
+              this.$router.push({ path: "/edit-product", query: { id: this.pid } });
+            }
+            this.btnLoading = false;
+          });
         },
         closeCopy: function () {
           this.$refs.copyProductFormRef.resetFields();
@@ -448,89 +346,49 @@ export default function (t, e, r) {
         closeAdd: function () {
           this.$refs.addProductRef.resetFields();
         },
-        rowDrag: function () {
-          var t = this,
-            e = document.querySelector(".el-table__body-wrapper tbody");
-          setTimeout(function () {
-            i["a"].create(e, {
+        rowDrag() {
+          const body = document.querySelector(".el-table__body-wrapper tbody");
+          setTimeout(() => {
+            i["a"].create(body, {
               animation: 500,
               handle: ".el-icon-rank",
-              onEnd: function () {
-                var e = Object(o["a"])(regeneratorRuntime.mark(function e(r) {
-                  var n, a, o, c, i, s, d, l;
-                  return regeneratorRuntime.wrap(function (e) {
-                    while (1) switch (e.prev = e.next) {
-                      case 0:
-                        if (n = t.tableData[r.oldIndex], a = t.tableData[r.newIndex], r.newIndex !== r.oldIndex) {
-                          e.next = 4;
-                          break;
-                        }
-                        return e.abrupt("return", !1);
-                      case 4:
-                        if (r.newIndex > r.oldIndex && (a = t.tableData[r.newIndex]), !(r.newIndex < r.oldIndex)) {
-                          e.next = 18;
-                          break;
-                        }
-                        if (0 !== r.newIndex) {
-                          e.next = 17;
-                          break;
-                        }
-                        if (!n.gid || n.products) {
-                          e.next = 14;
-                          break;
-                        }
-                        return a = {
-                          id: 0,
-                          gid: n.gid
-                        }, t.$message.warning(t.$lang.drag_to_the_correct_product_group), t.getData(), e.abrupt("return", !1);
-                      case 14:
-                        a = {
-                          id: 0,
-                          gid: 0
-                        };
-                      case 15:
-                        e.next = 18;
-                        break;
-                      case 17:
-                        a = t.tableData[r.newIndex - 1];
-                      case 18:
-                        if (!n.gid || n.products) {
-                          e.next = 28;
-                          break;
-                        }
-                        return o = {
-                          pid: n.id,
-                          gid: n.gid,
-                          pre_pid: a.id,
-                          current_gid: a.gid
-                        }, a.gid && !a.products || (o.pre_pid = void 0, o.current_gid = a.id), e.next = 23, Object(u["F"])(o);
-                      case 23:
-                        c = e.sent, i = c.data, 200 !== i.status ? t.$message.error(i.msg) : (t.$message.success(i.msg), t.getData()), e.next = 38;
-                        break;
-                      case 28:
-                        if (s = {
-                          gid: n.id,
-                          pre_gid: a.gid
-                        }, !a.gid || n.id !== a.gid) {
-                          e.next = 32;
-                          break;
-                        }
-                        return t.getData(), e.abrupt("return", !1);
-                      case 32:
-                        return a.gid && !a.products || (s.pre_gid = a.id), e.next = 35, Object(u["E"])(s);
-                      case 35:
-                        d = e.sent, l = d.data, 200 !== l.status ? t.$message.error(l.msg) : (t.$message.success(l.msg), t.getData());
-                      case 38:
-                      case "end":
-                        return e.stop();
-                    }
-                  }, e);
-                }));
-                function r(t) {
-                  return e.apply(this, arguments);
+              onEnd: async ({ oldIndex, newIndex }) => {
+                const row = this.tableData[oldIndex];
+                let target = this.tableData[newIndex];
+                if (newIndex === oldIndex) return false;
+                if (newIndex < oldIndex) {
+                  if (newIndex === 0 && row.gid && !row.products) {
+                    this.$message.warning(this.$lang.drag_to_the_correct_product_group);
+                    this.getData();
+                    return false;
+                  }
+                  target = newIndex === 0 ? { id: 0, gid: 0 } : this.tableData[newIndex - 1];
                 }
-                return r;
-              }()
+                let response;
+                if (row.gid && !row.products) {
+                  const payload = { pid: row.id, gid: row.gid, pre_pid: target.id, current_gid: target.gid };
+                  if (!target.gid || target.products) {
+                    payload.pre_pid = undefined;
+                    payload.current_gid = target.id;
+                  }
+                  response = await Object(u["F"])(payload);
+                } else {
+                  const payload = { gid: row.id, pre_gid: target.gid };
+                  if (target.gid && row.id === target.gid) {
+                    this.getData();
+                    return false;
+                  }
+                  if (!target.gid || target.products) payload.pre_gid = target.id;
+                  response = await Object(u["E"])(payload);
+                }
+                const { data } = response;
+                if (data.status !== 200) {
+                  this.$message.error(data.msg);
+                } else {
+                  this.$message.success(data.msg);
+                  this.getData();
+                }
+              }
             });
           }, 500);
         }

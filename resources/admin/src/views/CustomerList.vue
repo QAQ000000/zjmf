@@ -144,9 +144,9 @@ export default function (e, t, a) {
   "use strict";
 
   a.r(t);
+  a("a9e3"), a("9129"), a("ac1f"), a("5319"), a("841c"), a("1276");
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    s = (a("a9e3"), a("9129"), a("ac1f"), a("5319"), a("841c"), a("1276"), a("96cf"), a("1da1")),
     i = a("ade3"),
     l = a("f6b0"),
     c = a("dd77"),
@@ -212,24 +212,19 @@ export default function (e, t, a) {
         openDoc: function () {
           open("https://www.idcsmart.com/wiki_list/650.html");
         },
-        adSearch: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var r, n, s, i;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return r = {}, Object.assign(r, t.$route.query), r.page = e, r.table = t.$route.query.type, r.limit = Number(localStorage.getItem("limit")) || 50, a.next = 7, Object(c["a"])(r);
-                case 7:
-                  n = a.sent, s = n.data, t.customerListTableData = s.list, t.vuexTotal = s.total, t.btnLoading = !1, i = JSON.parse(JSON.stringify(t.$route.query)), i.page = e, delete i.request_time, t.$router.replace({
-                    query: i
-                  });
-                case 16:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async adSearch(page) {
+          const params = Object.assign({}, this.$route.query);
+          params.page = page;
+          params.table = this.$route.query.type;
+          params.limit = Number(localStorage.getItem("limit")) || 50;
+          const {data} = await Object(c["a"])(params);
+          this.customerListTableData = data.list;
+          this.vuexTotal = data.total;
+          this.btnLoading = false;
+          const query = JSON.parse(JSON.stringify(this.$route.query));
+          query.page = page;
+          delete query.request_time;
+          this.$router.replace({query});
         },
         adSizeChange: function (e) {
           this.adSearch(e);
@@ -237,52 +232,67 @@ export default function (e, t, a) {
         searchClick: function () {
           this.adPageFlag = !1, this.OriginalSearch = !0, this.btnLoading = !0, this.search.page = 1, this.getData();
         },
-        getData: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r, n, s, i, o, u, d, h, p, m, f, g;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (e.$urlUpdate(e.search, location.href, e.$route.query), !e.$route.query.type || e.OriginalSearch) {
-                    t.next = 29;
-                    break;
-                  }
-                  return t.next = 4, Object(l["r"])();
-                case 4:
-                  for (s in a = t.sent, r = a.data, e.searchData = r.seachData, n = [], r.search) n.push({
-                    label: r.search[s],
-                    value: s
-                  });
-                  return e.searchOptions = n.reverse(), e.adPageFlag = !0, i = {}, Object.assign(i, e.$route.query), i.table = e.$route.query.type, i.limit = Number(localStorage.getItem("limit")) || 50, 0 != i.customize && (i.customfields = [], i.customfields[i.customize] = i.value), e.search.page = Number(e.$route.query.page) || 1, delete i.type, delete i.customize, t.next = 21, Object(c["a"])(e.$qs.stringify(i));
-                case 21:
-                  o = t.sent, u = o.data, e.customerListTableData = u.list, e.levelOptions = u.level_search, e.vuexTotal = u.total, e.btnLoading = !1, t.next = 59;
-                  break;
-                case 29:
-                  if (!e.$store.state.adFlag || !e.first) {
-                    t.next = 38;
-                    break;
-                  }
-                  e.adPageFlag = e.$store.state.adFlag, e.customerListTableData = e.$store.state.searchObj.list, e.vuexTotal = e.$store.state.searchObj.total, e.btnLoading = !1, e.first = !1, e.$store.commit("setAdFlag", !1), t.next = 59;
-                  break;
-                case 38:
-                  for (h in d = {}, Object.assign(d, e.search), d) Number.isNaN(parseInt(h)) ? d[h] || "0" == d[h] || delete d[h] : (d[h] && (d["custom[".concat(h, "]")] = d[h]), delete d[h]);
-                  return e.tableLoading = !0, t.next = 44, Object(l["r"])(e.$qs.stringify(d));
-                case 44:
-                  for (g in p = t.sent, m = p.data, e.searchData = m.seachData, e.allow_resource_api = m.allow_resource_api, e.apiDtatusOptions = m.api_status, e.customerListTableData = m.list, e.levelOptions = m.level_search, e.levelLength = m.level_search.length, m.level_search.unshift({
-                    id: 999,
-                    level_name: e.$lang.all
-                  }), e.total = m.total, e.btnLoading = !1, e.tableLoading = !1, f = [], m.search) f.push({
-                    label: m.search[g],
-                    value: g
-                  });
-                  e.searchOptions = f.reverse();
-                case 59:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          if (this.$route.query.type && !this.OriginalSearch) {
+            const {data: metadata} = await Object(l["r"])();
+            this.searchData = metadata.seachData;
+            const options = [];
+            for (const key in metadata.search) options.push({label: metadata.search[key], value: key});
+            this.searchOptions = options.reverse();
+            this.adPageFlag = true;
+            const params = Object.assign({}, this.$route.query);
+            params.table = this.$route.query.type;
+            params.limit = Number(localStorage.getItem("limit")) || 50;
+            if (params.customize != 0) {
+              params.customfields = [];
+              params.customfields[params.customize] = params.value;
+            }
+            this.search.page = Number(this.$route.query.page) || 1;
+            delete params.type;
+            delete params.customize;
+            const {data} = await Object(c["a"])(this.$qs.stringify(params));
+            this.customerListTableData = data.list;
+            this.levelOptions = data.level_search;
+            this.vuexTotal = data.total;
+            this.btnLoading = false;
+            return;
+          }
+
+          if (this.$store.state.adFlag && this.first) {
+            this.adPageFlag = this.$store.state.adFlag;
+            this.customerListTableData = this.$store.state.searchObj.list;
+            this.vuexTotal = this.$store.state.searchObj.total;
+            this.btnLoading = false;
+            this.first = false;
+            this.$store.commit("setAdFlag", false);
+            return;
+          }
+
+          const params = Object.assign({}, this.search);
+          for (const key in params) {
+            if (Number.isNaN(parseInt(key))) {
+              if (!params[key] && params[key] != "0") delete params[key];
+            } else {
+              if (params[key]) params[`custom[${key}]`] = params[key];
+              delete params[key];
+            }
+          }
+          this.tableLoading = true;
+          const {data} = await Object(l["r"])(this.$qs.stringify(params));
+          this.searchData = data.seachData;
+          this.allow_resource_api = data.allow_resource_api;
+          this.apiDtatusOptions = data.api_status;
+          this.customerListTableData = data.list;
+          this.levelOptions = data.level_search;
+          this.levelLength = data.level_search.length;
+          data.level_search.unshift({id: 999, level_name: this.$lang.all});
+          this.total = data.total;
+          this.btnLoading = false;
+          this.tableLoading = false;
+          const options = [];
+          for (const key in data.search) options.push({label: data.search[key], value: key});
+          this.searchOptions = options.reverse();
         },
         clearSearch: function () {
           "status" === this.searchSelect ? (this.searchStr = "", this.search.page = 1, this.search.limit = Number(localStorage.getItem("limit")) || 50, this.search.order = "id", this.search.sort = "DESC") : (this.search.page = 1, this.search.limit = Number(localStorage.getItem("limit")) || 50, this.search.order = "id", this.search.sort = "DESC"), this.search.username = void 0, this.search.companyname = void 0, this.search.email = void 0, this.search.phonenumber = void 0, this.search.status = void 0, this.search.qq = void 0;
@@ -298,19 +308,9 @@ export default function (e, t, a) {
         goToAddCustomer: function () {
           this.$router.push("/customer-add");
         },
-        handleSizeChange: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  e.search.page = 1, e.getData();
-                case 2:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async handleSizeChange() {
+          this.search.page = 1;
+          this.getData();
         },
         changeSort: function ({column, prop, order}) {
           const field = prop || column?.property;

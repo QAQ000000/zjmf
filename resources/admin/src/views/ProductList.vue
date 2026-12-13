@@ -104,9 +104,9 @@ export default function (e, t, n) {
   "use strict";
 
   n.r(t);
+  n("4de4"), n("4160"), n("d81d"), n("a9e3"), n("ac1f"), n("841c"), n("159b");
   var r = __adminRender0,
     a = __adminStaticRenderFns0,
-    i = (n("4de4"), n("4160"), n("d81d"), n("a9e3"), n("ac1f"), n("841c"), n("159b"), n("96cf"), n("1da1")),
     c = n("f6b0"),
     s = n("6e81"),
     o = {
@@ -142,22 +142,17 @@ export default function (e, t, n) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, Object(c["v"])(e.search);
-                case 3:
-                  n = t.sent, r = n.data, e.hosts = r.hosts, 200 !== r.status ? e.$message.error(r.msg) : (e.hosts = r.hosts, e.total = r.total), e.tableLoading = !1;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          const { data } = await Object(c["v"])(this.search);
+          this.hosts = data.hosts;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.hosts = data.hosts;
+            this.total = data.total;
+          }
+          this.tableLoading = false;
         },
         goToProduct: function (e) {
           this.$router.push({
@@ -187,146 +182,97 @@ export default function (e, t, n) {
             return e.hid;
           }), this.renewDialogVis = !0) : this.$message.warning(this.$lang.select_product_renewed);
         },
-        getRenewData: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return "init" === e && (t.renewData.hosts = []), t.renewData.total = 0, t.renewData.credit = 0, t.renewLoading = !0, n.next = 6, Object(c["A"])(t.$qs.stringify(t.renewSearch));
-                case 6:
-                  r = n.sent, a = r.data, t.renewLoading = !1, 200 !== a.status ? t.$message.error(a.msg) : (t.renewData = a.data, a.data.credit <= 0 && (t.renewUseCredit = 2));
-                case 10:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async getRenewData(mode) {
+          if (mode === "init") this.renewData.hosts = [];
+          this.renewData.total = 0;
+          this.renewData.credit = 0;
+          this.renewLoading = true;
+          const { data } = await Object(c["A"])(this.$qs.stringify(this.renewSearch));
+          this.renewLoading = false;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.renewData = data.data;
+            if (data.data.credit <= 0) this.renewUseCredit = 2;
+          }
         },
-        renewCycleChange: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  e && (e.allow_billingcycle || []).forEach(function (t) {
-                    e.billingcycle === t.billingcycle && (e.amount = t.amount);
-                  }), t.renewSearch.cycles = [], t.renewSearch.amount = [], (t.renewData.hosts || []).forEach(function (e) {
-                    t.renewSearch.cycles[e.id] = e.billingcycle, t.renewSearch.amount[e.id] = e.amount;
-                  }), t.getRenewData();
-                case 5:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async renewCycleChange(host) {
+          if (host) {
+            (host.allow_billingcycle || []).forEach(cycle => {
+              if (host.billingcycle === cycle.billingcycle) host.amount = cycle.amount;
+            });
+          }
+          this.renewSearch.cycles = [];
+          this.renewSearch.amount = [];
+          (this.renewData.hosts || []).forEach(host => {
+            this.renewSearch.cycles[host.id] = host.billingcycle;
+            this.renewSearch.amount[host.id] = host.amount;
+          });
+          this.getRenewData();
         },
-        renewSubmit: function () {
-          var e = this;
-          1 === this.renewUseCredit && parseFloat(this.renewData.credit) < parseFloat(this.renewData.total) ? this.$confirm(this.$lang.balance_less_than_total_amount, this.$lang.hint, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel,
-            type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  e.createBill();
-                case 1:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {}) : this.createBill();
+        renewSubmit() {
+          if (this.renewUseCredit === 1 && parseFloat(this.renewData.credit) < parseFloat(this.renewData.total)) {
+            this.$confirm(this.$lang.balance_less_than_total_amount, this.$lang.hint, {
+              confirmButtonText: this.$lang.confirm,
+              cancelButtonText: this.$lang.cancel,
+              type: "warning"
+            }).then(async () => {
+              this.createBill();
+            }).catch(() => {});
+          } else {
+            this.createBill();
+          }
         },
-        delHandleClick: function () {
-          var e = this;
+        delHandleClick() {
           this.$confirm(this.$lang.sure_delete_bulk, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.delLoading = !0, t.next = 3, Object(s["d"])({
-                    hostid: e.selectedData.map(function (e) {
-                      return e.hid;
-                    })
-                  });
-                case 3:
-                  n = t.sent, r = n.data, e.delLoading = !1, 200 !== r.status ? e.$message.error(r.msg) : (e.$message.success(r.msg), e.getData());
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            this.delLoading = true;
+            const { data } = await Object(s["d"])({ hostid: this.selectedData.map(host => host.hid) });
+            this.delLoading = false;
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.getData();
+            }
+          }).catch(() => {});
         },
-        createBill: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return n = {
-                    uid: e.id,
-                    host_ids: [],
-                    cycles: [],
-                    amount: []
-                  }, (e.renewData.hosts || []).forEach(function (e) {
-                    n.host_ids.push(e.id), n.cycles[e.id] = e.billingcycle, n.amount[e.id] = e.amount;
-                  }), t.next = 4, Object(c["B"])(e.$qs.stringify(n));
-                case 4:
-                  r = t.sent, a = r.data, 200 !== a.status ? e.$message.error(a.msg) : (e.getData(), e.$message.success(a.msg), e.renewDialogVis = !1, 1 === e.renewUseCredit ? (e.useCredit(a.data.invoice_id), parseFloat(e.renewData.credit) < parseFloat(e.renewData.total) && e.markPaid(a.data.invoice_id)) : 2 === e.renewUseCredit && e.markPaid(a.data.invoice_id));
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async createBill() {
+          const payload = { uid: this.id, host_ids: [], cycles: [], amount: [] };
+          (this.renewData.hosts || []).forEach(host => {
+            payload.host_ids.push(host.id);
+            payload.cycles[host.id] = host.billingcycle;
+            payload.amount[host.id] = host.amount;
+          });
+          const { data } = await Object(c["B"])(this.$qs.stringify(payload));
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.getData();
+          this.$message.success(data.msg);
+          this.renewDialogVis = false;
+          if (this.renewUseCredit === 1) {
+            this.useCredit(data.data.invoice_id);
+            if (parseFloat(this.renewData.credit) < parseFloat(this.renewData.total)) {
+              this.markPaid(data.data.invoice_id);
+            }
+          } else if (this.renewUseCredit === 2) {
+            this.markPaid(data.data.invoice_id);
+          }
         },
-        useCredit: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(c["e"])({
-                    invoiceid: e,
-                    uid: t.id
-                  });
-                case 2:
-                  r = n.sent, a = r.data, 200 !== a.status && 1001 !== a.status ? t.$message.error(a.msg) : t.$message.success(a.msg);
-                case 5:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async useCredit(invoiceId) {
+          const { data } = await Object(c["e"])({ invoiceid: invoiceId, uid: this.id });
+          if (data.status !== 200 && data.status !== 1001) this.$message.error(data.msg);
+          else this.$message.success(data.msg);
         },
-        markPaid: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(c["x"])({
-                    ids: e
-                  });
-                case 2:
-                  r = n.sent, a = r.data, 200 !== a.status ? t.$message.error(a.msg) : t.$message.success(a.msg);
-                case 5:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async markPaid(invoiceId) {
+          const { data } = await Object(c["x"])({ ids: invoiceId });
+          if (data.status !== 200) this.$message.error(data.msg);
+          else this.$message.success(data.msg);
         }
       },
       created: function () {

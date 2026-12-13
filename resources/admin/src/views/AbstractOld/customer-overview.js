@@ -4,9 +4,9 @@ export default function (t, e, n) {
 
   n.r(e);
   var a = __adminRender0,
-    r = __adminStaticRenderFns0,
-    s = (n("a9e3"), n("96cf"), n("1da1")),
-    o = n("f6b0"),
+    r = __adminStaticRenderFns0;
+  n("a9e3");
+  var o = n("f6b0"),
     i = n("78e3"),
     c = n("7ded"),
     l = {
@@ -43,133 +43,72 @@ export default function (t, e, n) {
         }
       },
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, a, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["t"])(t.id);
-                case 2:
-                  if (n = e.sent, a = n.data, 404 === a.status && (t.$message.error(a.msg), t.$router.push("/customer-list")), 200 === a.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 7:
-                  for (r in t.summary = a.summary, a.invoices) "draft" !== r && "overdue" !== r && "collections" !== r && (t.invoices[r] = a.invoices[r]);
-                  t.intotal = a.intotal, t.outtotal = a.outtotal, t.income = a.income, t.credit = a.credit, t.host_server = a.host_server, t.other_info = a.other_info, t.hosts = a.hosts ? a.hosts.reverse() : a.hosts, t.$store.dispatch("addcustomerInfo", a.summary);
-                case 17:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getData: async function () {
+          const {data} = await Object(o["t"])(this.id);
+          if (data.status === 404) {
+            this.$message.error(data.msg);
+            this.$router.push("/customer-list");
+          }
+          if (data.status !== 200) return false;
+          this.summary = data.summary;
+          for (const key in data.invoices) {
+            if (key !== "draft" && key !== "overdue" && key !== "collections") {
+              this.invoices[key] = data.invoices[key];
+            }
+          }
+          this.intotal = data.intotal;
+          this.outtotal = data.outtotal;
+          this.income = data.income;
+          this.credit = data.credit;
+          this.host_server = data.host_server;
+          this.other_info = data.other_info;
+          this.hosts = data.hosts ? data.hosts.reverse() : data.hosts;
+          this.$store.dispatch("addcustomerInfo", data.summary);
         },
-        toShopping: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["w"])(t.id);
-                case 2:
-                  n = e.sent, a = n.data, 200 !== a.status ? t.$message.error(a.msg) : localStorage.setItem("OrfLcI2IqQItv0vS", a.jwt);
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        toShopping: async function () {
+          const {data} = await Object(o["w"])(this.id);
+          if (data.status !== 200) this.$message.error(data.msg);
+          else localStorage.setItem("OrfLcI2IqQItv0vS", data.jwt);
         },
         setToken: function () {},
-        getCommon: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(c["b"])();
-                case 2:
-                  n = e.sent, a = n.data, 200 !== a.status ? t.$message.error(a.msg) : localStorage.setItem("common", JSON.stringify(a.data));
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getCommon: async function () {
+          const {data} = await Object(c["b"])();
+          if (data.status !== 200) this.$message.error(data.msg);
+          else localStorage.setItem("common", JSON.stringify(data.data));
         },
-        personDetail: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["z"])(t.$route.query.id);
-                case 2:
-                  n = e.sent, a = n.data, 200 !== a.status ? (t.$message.error(a.msg), t.hasCertificationInfo = !1) : (t.certificationInfo = a.certifi_message, t.hasCertificationInfo = !0);
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        personDetail: async function () {
+          const {data} = await Object(o["z"])(this.$route.query.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            this.hasCertificationInfo = false;
+            return;
+          }
+          this.certificationInfo = data.certifi_message;
+          this.hasCertificationInfo = true;
         },
-        addBillHandleClick: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["c"])({
-                    uid: t.id
-                  });
-                case 2:
-                  n = e.sent, a = n.data, 200 !== a.status ? t.$message.error(a.msg) : (t.$message.success(a.msg), setTimeout(function () {
-                    t.$router.push({
-                      path: "/bill-detail",
-                      query: {
-                        id: a.invoice_id,
-                        uid: t.id
-                      }
-                    });
-                  }, 500));
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        addBillHandleClick: async function () {
+          const {data} = await Object(o["c"])({uid: this.id});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          setTimeout(() => {
+            this.$router.push({
+              path: "/bill-detail",
+              query: {id: data.invoice_id, uid: this.id}
+            });
+          }, 500);
         },
-        creatBillHandleClick: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["b"])({
-                    uid: Number(t.id),
-                    amount: t.rechargeAmount
-                  });
-                case 2:
-                  n = e.sent, a = n.data, 200 !== a.status ? t.$message.error(a.msg) : (t.$message.success(a.msg), t.dialogVisible = !1, t.$router.push({
-                    path: "/customer-view/bill",
-                    query: {
-                      id: t.id
-                    }
-                  }));
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        creatBillHandleClick: async function () {
+          const {data} = await Object(o["b"])({uid: Number(this.id), amount: this.rechargeAmount});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          this.dialogVisible = false;
+          this.$router.push({path: "/customer-view/bill", query: {id: this.id}});
         },
         toBalance: function () {
           var t = this.$baseUrl + "/#/balance-details1?id=" + this.id;
@@ -185,75 +124,30 @@ export default function (t, e, n) {
           });
         },
         closeCustomer: function () {
-          var t = this;
           this.$confirm(this.$lang.close_account, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["h"])(t.id);
-                case 2:
-                  if (n = e.sent, a = n.data, 200 === a.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 6:
-                  t.$message({
-                    type: "success",
-                    message: t.$lang.close_success
-                  });
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))).catch(function () {
-            t.$message({
-              type: "info",
-              message: "".concat(t.$lang.cancel_operation)
-            });
+          }).then(async () => {
+            const {data} = await Object(o["h"])(this.id);
+            if (data.status !== 200) return false;
+            this.$message({type: "success", message: this.$lang.close_success});
+          }).catch(() => {
+            this.$message({type: "info", message: "".concat(this.$lang.cancel_operation)});
           });
         },
         deleteCustomer: function () {
-          var t = this;
           this.$confirm(this.$lang.delete_account, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["m"])(t.id);
-                case 2:
-                  if (n = e.sent, a = n.data, 200 === a.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 6:
-                  t.$message({
-                    type: "success",
-                    message: t.$lang.delete_success
-                  }), t.$router.push({
-                    name: "customerList"
-                  });
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))).catch(function () {
-            t.$message({
-              type: "info",
-              message: t.$lang.cancel_operation
-            });
+          }).then(async () => {
+            const {data} = await Object(o["m"])(this.id);
+            if (data.status !== 200) return false;
+            this.$message({type: "success", message: this.$lang.delete_success});
+            this.$router.push({name: "customerList"});
+          }).catch(() => {
+            this.$message({type: "info", message: this.$lang.cancel_operation});
           });
         },
         changeStatus: function () {
