@@ -74,9 +74,12 @@ export default function (t, e, r) {
   "use strict";
 
   r.r(e);
+  r("4160");
+  r("b0c0");
+  r("a9e3");
+  r("159b");
   var n = __adminRender0,
     a = __adminStaticRenderFns0,
-    o = (r("4160"), r("b0c0"), r("a9e3"), r("159b"), r("96cf"), r("1da1")),
     i = r("af9c"),
     u = r("a200"),
     c = {
@@ -190,51 +193,34 @@ export default function (t, e, r) {
         handleSelect: function (t) {
           "notFound" !== t.type && (this.addSupportTicketFormData.username = t.username, this.addSupportTicketFormData.uid = t.id);
         },
-        querySearchAsync: function (t, e) {
-          var r = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function n() {
-            var a, o, u;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(i["f"])(t);
-                case 2:
-                  if (a = n.sent, o = a.data, 200 === o.status) {
-                    n.next = 7;
-                    break;
-                  }
-                  return r.$message.error(o.msg), n.abrupt("return");
-                case 7:
-                  o.data.length ? e(o.data) : (u = [{
-                    username: r.$lang.no_relevant_data_could_be_found,
-                    type: "notFound"
-                  }], e(u));
-                case 8:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        querySearchAsync: async function (query, callback) {
+          const { data } = await Object(i["f"])(query);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          callback(data.data.length ? data.data : [{
+            username: this.$lang.no_relevant_data_could_be_found,
+            type: "notFound"
+          }]);
         },
         uploadErr: function (t, e, r) {},
-        getAddPageInfoList: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(u["j"])();
-                case 2:
-                  r = e.sent, n = r.data, 200 === n.status ? (t.customerOptions = n.data.client, t.deptOptions = n.data.department, t.addSupportTicketFormData.dptid = t.deptOptions.length ? t.deptOptions[0].id : void 0, (t.customerOptions || []).forEach(function (e) {
-                    t.uid === e.id && (t.customerObj = e, t.customerSelectedChange(t.customerObj));
-                  }), t.addSupportTicketFormData.content = n.data.user.signature) : t.$message.error(n.msg);
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getAddPageInfoList: async function () {
+          const { data } = await Object(u["j"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.customerOptions = data.data.client;
+          this.deptOptions = data.data.department;
+          this.addSupportTicketFormData.dptid = this.deptOptions.length ? this.deptOptions[0].id : undefined;
+          (this.customerOptions || []).forEach(customer => {
+            if (this.uid === customer.id) {
+              this.customerObj = customer;
+              this.customerSelectedChange(this.customerObj);
+            }
+          });
+          this.addSupportTicketFormData.content = data.data.user.signature;
         },
         customerSelectedChange: function (t) {
           this.addSupportTicketFormData.uid = t.id, this.addSupportTicketFormData.name = t.username, this.addSupportTicketFormData.email = t.email;
@@ -253,54 +239,30 @@ export default function (t, e, r) {
           this.attachmentfileList = r;
         },
         openTicketSubmit: function () {
-          var t = this;
-          "" === this.addSupportTicketFormData.content ? this.isEditorContentNull = !0 : this.isEditorContentNull = !1, this.addSupportTicketFormData.attachment = [], (this.attachmentfileList || []).forEach(function (e) {
-            t.addSupportTicketFormData.attachment.push(e.response.data.savename);
-          }), this.$refs.addSupportTicketForm.validate(function () {
-            var e = Object(o["a"])(regeneratorRuntime.mark(function e(r) {
-              var n, a;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (r && !t.isEditorContentNull) {
-                      e.next = 4;
-                      break;
-                    }
-                    return e.abrupt("return", !1);
-                  case 4:
-                    return t.btnLoading = !0, e.next = 7, Object(u["b"])(t.addSupportTicketFormData);
-                  case 7:
-                    if (n = e.sent, a = n.data, 200 === a.status) {
-                      e.next = 13;
-                      break;
-                    }
-                    t.$message.error(a.msg), e.next = 18;
-                    break;
-                  case 13:
-                    if (t.$message.success(a.msg), !t.$route.query.uid) {
-                      e.next = 17;
-                      break;
-                    }
-                    return t.$router.push({
-                      path: "/customer-view/tickets",
-                      query: {
-                        id: t.$route.query.uid
-                      }
-                    }), e.abrupt("return", !1);
-                  case 17:
-                    t.$router.go(-1);
-                  case 18:
-                    t.btnLoading = !1;
-                  case 19:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+          this.isEditorContentNull = this.addSupportTicketFormData.content === "";
+          this.addSupportTicketFormData.attachment = [];
+          (this.attachmentfileList || []).forEach(file => {
+            this.addSupportTicketFormData.attachment.push(file.response.data.savename);
+          });
+          this.$refs.addSupportTicketForm.validate(async valid => {
+            if (!valid || this.isEditorContentNull) return false;
+            this.btnLoading = true;
+            const { data } = await Object(u["b"])(this.addSupportTicketFormData);
+            if (data.status === 200) {
+              this.$message.success(data.msg);
+              if (this.$route.query.uid) {
+                this.$router.push({
+                  path: "/customer-view/tickets",
+                  query: { id: this.$route.query.uid }
+                });
+                return false;
+              }
+              this.$router.go(-1);
+            } else {
+              this.$message.error(data.msg);
+            }
+            this.btnLoading = false;
+          });
         },
         cancel: function () {
           this.$refs.addSupportTicketForm.resetFields();

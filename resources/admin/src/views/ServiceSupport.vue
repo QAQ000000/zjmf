@@ -135,8 +135,7 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     i = __adminStaticRenderFns0,
-    r = (a("4160"), a("159b"), a("96cf"), a("1da1")),
-    o = a("6671"),
+    o = (a("4160"), a("159b"), a("6671")),
     s = {
       inject: ["reload"],
       metaInfo: {
@@ -173,21 +172,13 @@ export default function (e, t, a) {
           }
         };
       },
-      created: function () {
-        var e = this;
-        return Object(r["a"])(regeneratorRuntime.mark(function t() {
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return t.next = 2, e.getDownloadList();
-              case 2:
-                "add" !== e.$store.state.fileOp && "edit" !== e.$store.state.fileOp ? e.groupID = e.pageData.level_data.length > 0 ? e.pageData.level_data[0].id : 0 : e.groupID = e.$store.state.fileGroupId;
-              case 3:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      created: async function () {
+        await this.getDownloadList();
+        if ("add" === this.$store.state.fileOp || "edit" === this.$store.state.fileOp) {
+          this.groupID = this.$store.state.fileGroupId;
+        } else {
+          this.groupID = this.pageData.level_data.length > 0 ? this.pageData.level_data[0].id : 0;
+        }
       },
       mounted: function () {
         window.addEventListener("resize", this.resize);
@@ -241,79 +232,36 @@ export default function (e, t, a) {
         handleCommand: function (e, t) {
           "editGroup" === e ? this.editGroup(t.id) : "del" === e ? this.delGroup(t.id) : "toTop" === e ? this.toTop(t.id, 1) : "toBottom" === e ? this.toTop(t.id, 2) : "moveUp" === e ? this.moveUp(t.id, 3) : "moveDown" === e && this.moveDown(t.id, 4);
         },
-        moveUp: function (e, t) {
-          var a = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function n() {
-            var i, r, s;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  if (i = {
-                    id: e,
-                    type: t,
-                    pre_id: a.getPreId(e)
-                  }, -1 !== i.pre_id) {
-                    n.next = 3;
-                    break;
-                  }
-                  return n.abrupt("return");
-                case 3:
-                  return n.next = 5, Object(o["j"])(i);
-                case 5:
-                  r = n.sent, s = r.data, 200 !== s.status ? a.$message.error(s.msg) : (a.$message.success(s.msg), a.reload());
-                case 8:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        moveUp: async function (id, type) {
+          const payload = {id, type, pre_id: this.getPreId(id)};
+          if (-1 === payload.pre_id) return;
+          const {data} = await Object(o["j"])(payload);
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+            this.reload();
+          }
         },
-        moveDown: function (e, t) {
-          var a = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function n() {
-            var i, r, s;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  if (i = {
-                    id: e,
-                    type: t,
-                    pre_id: a.getNextId(e)
-                  }, -1 !== i.pre_id) {
-                    n.next = 3;
-                    break;
-                  }
-                  return n.abrupt("return");
-                case 3:
-                  return n.next = 5, Object(o["j"])(i);
-                case 5:
-                  r = n.sent, s = r.data, 200 !== s.status ? a.$message.error(s.msg) : (a.$message.success(s.msg), a.reload());
-                case 8:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        moveDown: async function (id, type) {
+          const payload = {id, type, pre_id: this.getNextId(id)};
+          if (-1 === payload.pre_id) return;
+          const {data} = await Object(o["j"])(payload);
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+            this.reload();
+          }
         },
-        toTop: function (e, t) {
-          var a = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function n() {
-            var i, r, s;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return i = {
-                    id: e,
-                    type: t
-                  }, n.next = 3, Object(o["j"])(i);
-                case 3:
-                  r = n.sent, s = r.data, 200 !== s.status ? a.$message.error(s.msg) : (a.$message.success(s.msg), a.reload());
-                case 6:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        toTop: async function (id, type) {
+          const {data} = await Object(o["j"])({id, type});
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+            this.reload();
+          }
         },
         getNextId: function (e) {
           for (var t = this.pageData.level_data, a = 0; a < t.length; a++) {
@@ -339,28 +287,15 @@ export default function (e, t, a) {
             });
           }).catch(function () {});
         },
-        editGroup: function (e) {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function a() {
-            var n, i;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.isEdit = !0, a.next = 3, Object(o["f"])(e);
-                case 3:
-                  if (n = a.sent, i = n.data, 200 === i.status) {
-                    a.next = 8;
-                    break;
-                  }
-                  return t.$message.error(i.msg), a.abrupt("return");
-                case 8:
-                  t.formData = i.data.cats_data, t.diaVis = !0;
-                case 10:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        editGroup: async function (id) {
+          this.isEdit = true;
+          const {data} = await Object(o["f"])(id);
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.formData = data.data.cats_data;
+          this.diaVis = true;
         },
         addGroup: function () {
           this.isAdd = !0, this.diaVis = !0;
@@ -373,71 +308,41 @@ export default function (e, t, a) {
           this.diaVis = !1, this.isAdd = !1, this.isEdit = !1, this.$refs.elForm.resetFields(), this.$emit("update:diaVis", !1);
         },
         handelConfirm: function () {
-          var e = this;
-          this.$refs.elForm.validate(function () {
-            var t = Object(r["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, i, r, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return");
-                  case 2:
-                    if (!e.isAdd) {
-                      t.next = 10;
-                      break;
-                    }
-                    return t.next = 5, Object(o["b"])(e.formData);
-                  case 5:
-                    n = t.sent, i = n.data, 200 !== i.status ? e.$message.error(i.msg) : (e.$message.success(i.msg), e.onClose(), e.groupID = 0, e.getDownloadList()), t.next = 16;
-                    break;
-                  case 10:
-                    if (!e.isEdit) {
-                      t.next = 16;
-                      break;
-                    }
-                    return t.next = 13, Object(o["g"])(e.formData);
-                  case 13:
-                    r = t.sent, s = r.data, 200 !== s.status ? e.$message.error(s.msg) : (e.$message.success(s.msg), e.onClose(), e.groupID = 0, e.getDownloadList());
-                  case 16:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return;
+
+            let response;
+            if (this.isAdd) {
+              response = await Object(o["b"])(this.formData);
+            } else if (this.isEdit) {
+              response = await Object(o["g"])(this.formData);
+            } else {
+              return;
+            }
+            const {data} = response;
+            if (200 !== data.status) {
+              this.$message.error(data.msg);
+              return;
+            }
+            this.$message.success(data.msg);
+            this.onClose();
+            this.groupID = 0;
+            this.getDownloadList();
+          });
         },
         changeGroup: function (e) {
           this.groupID = e.id, this.getDownloadList(e.id);
         },
-        getDownloadList: function (e) {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function a() {
-            var n, i;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.tableLoading = !0, e || (t.groupID = t.$store.state.fileGroupId), a.next = 4, Object(o["h"])(t.groupID);
-                case 4:
-                  if (n = a.sent, i = n.data, 200 === i.status) {
-                    a.next = 9;
-                    break;
-                  }
-                  return t.$message.error(i.msg), a.abrupt("return");
-                case 9:
-                  t.pageData = i.data, t.tableLoading = !1;
-                case 11:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        getDownloadList: async function (groupId) {
+          this.tableLoading = true;
+          if (!groupId) this.groupID = this.$store.state.fileGroupId;
+          const {data} = await Object(o["h"])(this.groupID);
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.pageData = data.data;
+          this.tableLoading = false;
         }
       },
       computed: {},

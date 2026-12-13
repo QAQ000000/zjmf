@@ -346,6 +346,22 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
             factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
         }
+        // These support and ticket factories no longer use the async helpers.
+        for (const [id, chunk] of [
+            ['85e3', 'AddSupportTicket~f71cff67'],
+            ['57e4', 'AddeditPreReply~f71cff67'],
+            ['fd26', 'CustomerTickets~31ecd969'],
+            ['d874', 'PresetReply~31ecd969'],
+            ['52a8', 'ResourceRool~31ecd969'],
+            ['4374', 'ServiceSupport~f71cff67'],
+            ['e932', 'Support~f71cff67'],
+            ['e859', 'SupportStatistics~31ecd969'],
+            ['8a83', 'SupportTicket~31ecd969'],
+            ['f1234', 'SupportTicketDetail~31ecd969'],
+        ]) {
+            const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
+            factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
+        }
         const manualResource = baselineFactories['7179'].find(factory => factory.chunk === 'MunualResource~e74b0f58');
         manualResource.require = manualResource.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
         // SupplierRenewalOrder copies search parameters with native object spread.

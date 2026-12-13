@@ -3,9 +3,15 @@ export default function (e, t, a) {
   "use strict";
 
   a.r(t);
+  a("4160");
+  a("b0c0");
+  a("a9e3");
+  a("ac1f");
+  a("841c");
+  a("1276");
+  a("159b");
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    i = (a("4160"), a("b0c0"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("159b"), a("96cf"), a("1da1")),
     s = a("dd77"),
     o = a("af9c"),
     c = a("a200"),
@@ -106,24 +112,19 @@ export default function (e, t, a) {
         changeSearchWarpper: function () {
           this.searchWarpper = !this.searchWarpper;
         },
-        adSearch: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function a() {
-            var r, n, i, o;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return r = {}, Object.assign(r, t.$route.query), r.page = e, r.table = t.$route.query.type, r.limit = Number(localStorage.getItem("limit")) || 50, a.next = 7, Object(s["a"])(r);
-                case 7:
-                  n = a.sent, i = n.data, t.ticketTableData = i.data, t.vuexTotal = i.sum, t.btnLoading = !1, o = JSON.parse(JSON.stringify(t.$route.query)), o.page = e, delete o.request_time, t.$router.push({
-                    query: u()({}, o)
-                  });
-                case 16:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        adSearch: async function (page) {
+          const query = Object.assign({}, this.$route.query);
+          query.page = page;
+          query.table = this.$route.query.type;
+          query.limit = Number(localStorage.getItem("limit")) || 50;
+          const { data } = await Object(s["a"])(query);
+          this.ticketTableData = data.data;
+          this.vuexTotal = data.sum;
+          this.btnLoading = false;
+          const routeQuery = JSON.parse(JSON.stringify(this.$route.query));
+          routeQuery.page = page;
+          delete routeQuery.request_time;
+          this.$router.push({ query: u()({}, routeQuery) });
         },
         adSizeChange: function (e) {
           this.adSearch(e);
@@ -134,98 +135,70 @@ export default function (e, t, a) {
         handleSelect: function (e) {
           "notFound" !== e.type && (this.search.username = e.username, this.search.uid = e.id);
         },
-        querySearchAsync: function (e, t) {
-          var a = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function r() {
-            var n, i, s;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return r.next = 2, Object(o["f"])(e);
-                case 2:
-                  if (n = r.sent, i = n.data, 200 === i.status) {
-                    r.next = 7;
-                    break;
-                  }
-                  return a.$message.error(i.msg), r.abrupt("return");
-                case 7:
-                  i.data.length ? t(i.data) : (s = [{
-                    username: a.$lang.no_relevant_data_could_be_found,
-                    type: "notFound"
-                  }], t(s));
-                case 8:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        querySearchAsync: async function (query, callback) {
+          const { data } = await Object(o["f"])(query);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          callback(data.data.length ? data.data : [{
+            username: this.$lang.no_relevant_data_could_be_found,
+            type: "notFound"
+          }]);
         },
         sortChange: function (e, t, a) {
           this.search.orderby = e.prop, "ascending" === e.order ? this.search.sorting = "asc" : this.search.sorting = "desc", this.getData();
         },
-        getData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, r, n, i, o, l, u;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (e.$urlUpdate(e.search, location.href, e.$route.query), !e.$route.query.type || e.OriginalSearch) {
-                    t.next = 21;
-                    break;
-                  }
-                  return e.tableLoading = !0, e.adPageFlag = !0, a = {}, Object.assign(a, e.$route.query), a.table = e.$route.query.type, a.limit = Number(localStorage.getItem("limit")) || 50, e.search.page = e.$route.query.page || 1, delete a.type, t.next = 12, Object(s["a"])(a);
-                case 12:
-                  r = t.sent, n = r.data, e.ticketTableData = n.data, e.statusOptions = n.ticket_status, e.statusOptions.unshift({
-                    color: "#000000",
-                    id: 0,
-                    title: e.$lang.free_position
-                  }), e.vuexTotal = n.sum, e.tableLoading = !1, t.next = 57;
-                  break;
-                case 21:
-                  if (!e.$store.state.adFlag || !e.first) {
-                    t.next = 31;
-                    break;
-                  }
-                  e.adPageFlag = e.$store.state.adFlag, e.ticketTableData = e.$store.state.searchObj.data, e.statusOptions = e.$store.state.searchObj.ticket_status, e.statusOptions.unshift({
-                    color: "#000000",
-                    id: 0,
-                    title: e.$lang.free_position
-                  }), e.vuexTotal = e.$store.state.searchObj.sum, e.first = !1, e.$store.commit("setAdFlag", !1), t.next = 57;
-                  break;
-                case 31:
-                  return e.ticketTableData = [], e.tableLoading = !0, t.next = 35, Object(c["n"])(e.search);
-                case 35:
-                  if (i = t.sent, o = i.data, e.total = o.data.sum, 200 === o.status) {
-                    t.next = 41;
-                    break;
-                  }
-                  return e.$message.error(o.msg), t.abrupt("return", !1);
-                case 41:
-                  e.ticketTableData = o.data.list, e.haveNew = !1, e.statusOptions = o.data.ticket_status, e.statusOptions.unshift({
-                    color: "#000000",
-                    id: 0,
-                    title: e.$lang.free_position
-                  }), e.total = o.data.sum, e.tableLoading = !1, l = 0;
-                case 48:
-                  if (!(l < o.data.list.length)) {
-                    t.next = 57;
-                    break;
-                  }
-                  if (u = o.data.list[l], !u.admin_unread || 4 === u.status) {
-                    t.next = 54;
-                    break;
-                  }
-                  return e.haveNew = !0, e.playMusic(), t.abrupt("return");
-                case 54:
-                  l++, t.next = 48;
-                  break;
-                case 57:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          if (this.$route.query.type && !this.OriginalSearch) {
+            this.tableLoading = true;
+            this.adPageFlag = true;
+            const query = Object.assign({}, this.$route.query);
+            query.table = this.$route.query.type;
+            query.limit = Number(localStorage.getItem("limit")) || 50;
+            this.search.page = this.$route.query.page || 1;
+            delete query.type;
+            const { data } = await Object(s["a"])(query);
+            this.ticketTableData = data.data;
+            this.statusOptions = data.ticket_status;
+            this.statusOptions.unshift({ color: "#000000", id: 0, title: this.$lang.free_position });
+            this.vuexTotal = data.sum;
+            this.tableLoading = false;
+            return;
+          }
+          if (this.$store.state.adFlag && this.first) {
+            this.adPageFlag = this.$store.state.adFlag;
+            this.ticketTableData = this.$store.state.searchObj.data;
+            this.statusOptions = this.$store.state.searchObj.ticket_status;
+            this.statusOptions.unshift({ color: "#000000", id: 0, title: this.$lang.free_position });
+            this.vuexTotal = this.$store.state.searchObj.sum;
+            this.first = false;
+            this.$store.commit("setAdFlag", false);
+            return;
+          }
+          this.ticketTableData = [];
+          this.tableLoading = true;
+          const { data } = await Object(c["n"])(this.search);
+          this.total = data.data.sum;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return false;
+          }
+          this.ticketTableData = data.data.list;
+          this.haveNew = false;
+          this.statusOptions = data.data.ticket_status;
+          this.statusOptions.unshift({ color: "#000000", id: 0, title: this.$lang.free_position });
+          this.total = data.data.sum;
+          this.tableLoading = false;
+          for (let index = 0; index < data.data.list.length; index++) {
+            const ticket = data.data.list[index];
+            if (ticket.admin_unread && ticket.status !== 4) {
+              this.haveNew = true;
+              this.playMusic();
+              return;
+            }
+          }
         },
         playMusic: function () {
           var e = document.querySelector("#audio"),
@@ -244,51 +217,15 @@ export default function (e, t, a) {
             e.play();
           } catch (a) {}
         },
-        getUserData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(c["k"])();
-                case 2:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.customerOptions = r.data;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getUserData: async function () {
+          const { data } = await Object(c["k"])();
+          if (data.status !== 200) return false;
+          this.customerOptions = data.data;
         },
-        getDepartmentData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(c["l"])();
-                case 2:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.deptOptions = r.data;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getDepartmentData: async function () {
+          const { data } = await Object(c["l"])();
+          if (data.status !== 200) return false;
+          this.deptOptions = data.data;
         },
         goToView: function (e) {
           this.$router.push({
@@ -298,33 +235,12 @@ export default function (e, t, a) {
             }
           });
         },
-        handleSizeChange: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  t.search.page = 1, t.getData();
-                case 2:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        handleSizeChange: async function () {
+          this.search.page = 1;
+          this.getData();
         },
-        handleCurrentChange: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  t.getData();
-                case 1:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        handleCurrentChange: async function () {
+          this.getData();
         },
         searchHandleClick: function () {
           this.adPageFlag = !1, this.OriginalSearch = !0, this.activeName = "", this.search.page = 1, this.getData();
@@ -332,40 +248,22 @@ export default function (e, t, a) {
         resetHandleClick: function () {
           this.activeName = "", this.search.username = void 0, this.$refs.elForm.resetFields();
         },
-        autoRefreshHandleClick: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(c["r"])({
-                    ticket_refresh: e.autoRefreshTime
-                  });
-                case 2:
-                  a = t.sent, r = a.data, 200 === r.status ? (e.$message.success(e.$lang.set_succeed), localStorage.setItem("userTastes", r.data.ticket_refresh), e.userTastes()) : e.$message.warning(r.msg);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        autoRefreshHandleClick: async function () {
+          const { data } = await Object(c["r"])({ ticket_refresh: this.autoRefreshTime });
+          if (data.status === 200) {
+            this.$message.success(this.$lang.set_succeed);
+            localStorage.setItem("userTastes", data.data.ticket_refresh);
+            this.userTastes();
+          } else {
+            this.$message.warning(data.msg);
+          }
         },
-        showAllHandleClick: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.search.status = 0, e.btnLoading = !0, t.next = 4, e.getData();
-                case 4:
-                  e.btnLoading = !1, e.$message.success(e.$lang.request_succeed);
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        showAllHandleClick: async function () {
+          this.search.status = 0;
+          this.btnLoading = true;
+          await this.getData();
+          this.btnLoading = false;
+          this.$message.success(this.$lang.request_succeed);
         },
         newTicketHandleClick: function () {
           this.$router.push("/add-support-ticket");
@@ -376,90 +274,44 @@ export default function (e, t, a) {
             t.selectedTableDataIds.push(e.id);
           });
         },
-        mergeTicketHandleClick: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (0 !== e.selectedTableData.length) {
-                    t.next = 4;
-                    break;
-                  }
-                  e.$message.warning(e.$lang.select_operate_data), t.next = 11;
-                  break;
-                case 4:
-                  return e.mergeLoading = !0, t.next = 7, Object(c["p"])({
-                    id: e.selectedTableDataIds
-                  });
-                case 7:
-                  a = t.sent, r = a.data, 200 === r.status ? e.getData() : e.$message.warning(r.msg), e.mergeLoading = !1;
-                case 11:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        mergeTicketHandleClick: async function () {
+          if (this.selectedTableData.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.mergeLoading = true;
+          const { data } = await Object(c["p"])({ id: this.selectedTableDataIds });
+          if (data.status === 200) this.getData();
+          else this.$message.warning(data.msg);
+          this.mergeLoading = false;
         },
-        closeTicketHandleClick: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (0 !== e.selectedTableData.length) {
-                    t.next = 4;
-                    break;
-                  }
-                  e.$message.warning(e.$lang.select_operate_data), t.next = 11;
-                  break;
-                case 4:
-                  return e.closeLoading = !0, t.next = 7, Object(c["c"])({
-                    id: e.selectedTableDataIds
-                  });
-                case 7:
-                  a = t.sent, r = a.data, 200 === r.status ? e.getData() : e.$message.warning(r.msg), e.closeLoading = !1;
-                case 11:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        closeTicketHandleClick: async function () {
+          if (this.selectedTableData.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.closeLoading = true;
+          const { data } = await Object(c["c"])({ id: this.selectedTableDataIds });
+          if (data.status === 200) this.getData();
+          else this.$message.warning(data.msg);
+          this.closeLoading = false;
         },
-        deleteTicketHandleClick: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  0 === e.selectedTableData.length ? e.$message.warning(e.$lang.select_operate_data) : e.$confirm(e.$lang.will_delete_data, e.$lang.hint, {
-                    confirmButtonText: e.$lang.confirm,
-                    cancelButtonText: e.$lang.cancel,
-                    type: "warning"
-                  }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-                    var a, r;
-                    return regeneratorRuntime.wrap(function (t) {
-                      while (1) switch (t.prev = t.next) {
-                        case 0:
-                          return e.deleteLoading = !0, t.next = 3, Object(c["f"])({
-                            id: e.selectedTableDataIds
-                          });
-                        case 3:
-                          a = t.sent, r = a.data, 200 === r.status ? e.getData() : e.$message.warning(r.msg), e.deleteLoading = !1;
-                        case 7:
-                        case "end":
-                          return t.stop();
-                      }
-                    }, t);
-                  }))).catch(function () {});
-                case 1:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        deleteTicketHandleClick: async function () {
+          if (this.selectedTableData.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.$confirm(this.$lang.will_delete_data, this.$lang.hint, {
+            confirmButtonText: this.$lang.confirm,
+            cancelButtonText: this.$lang.cancel,
+            type: "warning"
+          }).then(async () => {
+            this.deleteLoading = true;
+            const { data } = await Object(c["f"])({ id: this.selectedTableDataIds });
+            if (data.status === 200) this.getData();
+            else this.$message.warning(data.msg);
+            this.deleteLoading = false;
+          }).catch(function () {});
         },
         toDetail: function (e, t) {
           this.$router.push({

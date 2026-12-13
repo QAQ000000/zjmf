@@ -34,8 +34,7 @@ export default function (t, e, a) {
   a.r(e);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    i = (a("d81d"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("96cf"), a("1da1")),
-    s = a("2909"),
+    s = (a("d81d"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("2909")),
     c = a("a27e");
   function o(t) {
     return Object(c["a"])({
@@ -88,30 +87,19 @@ export default function (t, e, a) {
         resetSearch: function () {
           this.resetLoading = !0, Object.assign(this.search, this.$options.data().search), this.dateSelect = this.$options.data().dateSelect, this.getTicketStatistics();
         },
-        getTicketStatistics: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.$urlUpdate({
-                    dateSelect: t.dateSelect
-                  }, location.href, t.$route.query), t.tableLoading = !0, t.searchLoading = !0, e.next = 5, o(t.search);
-                case 5:
-                  if (a = e.sent, r = a.data, 200 === r.status) {
-                    e.next = 13;
-                    break;
-                  }
-                  return t.$message.error(r.msg), t.searchLoading = !1, t.resetLoading = !1, t.tableLoading = !1, e.abrupt("return");
-                case 13:
-                  t.tableData = r.data.list, t.searchLoading = !1, t.resetLoading = !1, t.tableLoading = !1;
-                case 17:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getTicketStatistics: async function () {
+          this.$urlUpdate({dateSelect: this.dateSelect}, location.href, this.$route.query);
+          this.tableLoading = true;
+          this.searchLoading = true;
+          const {data} = await o(this.search);
+          if (200 === data.status) {
+            this.tableData = data.data.list;
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.searchLoading = false;
+          this.resetLoading = false;
+          this.tableLoading = false;
         }
       },
       computed: {},

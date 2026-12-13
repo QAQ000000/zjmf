@@ -61,9 +61,11 @@ export default function (t, e, n) {
   "use strict";
 
   n.r(e);
+  n("a9e3");
+  n("ac1f");
+  n("841c");
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    s = (n("a9e3"), n("ac1f"), n("841c"), n("96cf"), n("1da1")),
     o = n("f6b0"),
     i = {
       data: function () {
@@ -87,37 +89,29 @@ export default function (t, e, n) {
         };
       },
       methods: {
-        getTableData: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  if ("{}" !== JSON.stringify(t.$store.state.workList)) {
-                    e.next = 20;
-                    break;
-                  }
-                  return t.tableLoading = !0, e.next = 4, Object(o["g"])(t.search);
-                case 4:
-                  if (n = e.sent, a = n.data, 200 === a.status) {
-                    e.next = 11;
-                    break;
-                  }
-                  return t.$message.error(a.msg), e.abrupt("return", !1);
-                case 11:
-                  t.tableData = a.data.ticket_data, t.total = a.data.meta.total, t.opened_this_month = a.data.opened_this_month, t.opened_last_month = a.data.opened_last_month, t.opened_this_year = a.data.opened_this_year, t.opened_last_year = a.data.opened_last_year;
-                case 17:
-                  t.tableLoading = !1, e.next = 26;
-                  break;
-                case 20:
-                  t.tableData = t.$store.state.workList.ticket_data, t.total = t.$store.state.workList.meta.total, t.opened_this_month = t.$store.state.workList.opened_this_month, t.opened_last_month = t.$store.state.workList.opened_last_month, t.opened_this_year = t.$store.state.workList.opened_this_year, t.opened_last_year = t.$store.state.workList.opened_last_year;
-                case 26:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getTableData: async function () {
+          if (JSON.stringify(this.$store.state.workList) !== "{}") {
+            this.tableData = this.$store.state.workList.ticket_data;
+            this.total = this.$store.state.workList.meta.total;
+            this.opened_this_month = this.$store.state.workList.opened_this_month;
+            this.opened_last_month = this.$store.state.workList.opened_last_month;
+            this.opened_this_year = this.$store.state.workList.opened_this_year;
+            this.opened_last_year = this.$store.state.workList.opened_last_year;
+            return;
+          }
+          this.tableLoading = true;
+          const { data } = await Object(o["g"])(this.search);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return false;
+          }
+          this.tableData = data.data.ticket_data;
+          this.total = data.data.meta.total;
+          this.opened_this_month = data.data.opened_this_month;
+          this.opened_last_month = data.data.opened_last_month;
+          this.opened_this_year = data.data.opened_this_year;
+          this.opened_last_year = data.data.opened_last_year;
+          this.tableLoading = false;
         },
         changeSort: function (t) {
           "descending" === t.order ? (this.search.order = t.prop, this.search.sort = "desc") : (this.search.order = t.prop, this.search.sort = "asc"), this.getTableData();

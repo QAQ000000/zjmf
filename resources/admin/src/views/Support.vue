@@ -42,7 +42,6 @@ export default function (e, t, r) {
   r.r(t);
   var n = __adminRender0,
     a = __adminStaticRenderFns0,
-    o = (r("96cf"), r("1da1")),
     u = r("a494"),
     c = {
       data: function () {
@@ -70,69 +69,22 @@ export default function (e, t, r) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(u["n"])();
-                case 2:
-                  if (r = t.sent, n = r.data, 200 === n.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.generalSupportFormData = n.data.config_value;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          const {data} = await Object(u["n"])();
+          if (200 !== data.status) return false;
+          this.generalSupportFormData = data.data.config_value;
         },
         submitForm: function () {
-          var e = this;
-          this.$refs.generalSupportForm.validate(function () {
-            var t = Object(o["a"])(regeneratorRuntime.mark(function t(r) {
-              var n, a;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!r) {
-                      t.next = 12;
-                      break;
-                    }
-                    return t.next = 3, Object(u["z"])(e.generalSupportFormData);
-                  case 3:
-                    if (n = t.sent, a = n.data, 200 === a.status) {
-                      t.next = 8;
-                      break;
-                    }
-                    return e.$message({
-                      message: a.msg,
-                      type: "error"
-                    }), t.abrupt("return", !1);
-                  case 8:
-                    e.$message({
-                      message: a.msg,
-                      type: "success"
-                    }), e.getData(), t.next = 13;
-                    break;
-                  case 12:
-                    return t.abrupt("return", !1);
-                  case 13:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.generalSupportForm.validate(async valid => {
+            if (!valid) return false;
+            const {data} = await Object(u["z"])(this.generalSupportFormData);
+            if (200 !== data.status) {
+              this.$message({message: data.msg, type: "error"});
+              return false;
+            }
+            this.$message({message: data.msg, type: "success"});
+            this.getData();
+          });
         },
         resetForm: function () {
           this.$refs.generalSupportForm.resetFields(), this.getData();

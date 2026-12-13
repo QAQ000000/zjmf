@@ -35,8 +35,7 @@ export default function (e, t, r) {
   r.r(t);
   var n = __adminRender0,
     a = __adminStaticRenderFns0,
-    i = (r("a9e3"), r("96cf"), r("1da1")),
-    l = r("6336"),
+    l = (r("a9e3"), r("6336")),
     o = {
       metaInfo: {
         title: window.zjmf_cw_lang.edit_default_reply
@@ -72,42 +71,20 @@ export default function (e, t, r) {
         };
       },
       methods: {
-        getTypeList: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["h"])();
-                case 2:
-                  r = t.sent, n = r.data, 200 === n.status && (e.typeList = n.categories);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getTypeList: async function () {
+          const {data} = await Object(l["h"])();
+          if (200 === data.status) this.typeList = data.categories;
         },
-        getEditDetail: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["g"])(e.id);
-                case 2:
-                  r = t.sent, n = r.data, 200 === n.status ? (e.addPreReplyFormData.cid = Number(n.list.cid), e.addPreReplyFormData.title = n.list.title, e.addPreReplyFormData.content = n.list.content, e.typeList = n.categories) : e.$message({
-                    message: n.msg,
-                    type: "error"
-                  });
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getEditDetail: async function () {
+          const {data} = await Object(l["g"])(this.id);
+          if (200 !== data.status) {
+            this.$message({message: data.msg, type: "error"});
+            return;
+          }
+          this.addPreReplyFormData.cid = Number(data.list.cid);
+          this.addPreReplyFormData.title = data.list.title;
+          this.addPreReplyFormData.content = data.list.content;
+          this.typeList = data.categories;
         },
         onEditorReady: function (e) {},
         onEditorBlur: function () {
@@ -116,58 +93,25 @@ export default function (e, t, r) {
         onEditorFocus: function () {},
         onEditorChange: function () {},
         preReplySubmit: function () {
-          var e = this;
-          "" === this.addPreReplyFormData.content ? this.isEditorContentNull = !0 : this.isEditorContentNull = !1, this.$refs.addPreReplyForm.validate(function () {
-            var t = Object(i["a"])(regeneratorRuntime.mark(function t(r) {
-              var n, a, i, o;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (r && !e.isEditorContentNull) {
-                      t.next = 3;
-                      break;
-                    }
-                    t.next = 17;
-                    break;
-                  case 3:
-                    if (e.id) {
-                      t.next = 11;
-                      break;
-                    }
-                    return t.next = 6, Object(l["a"])(e.addPreReplyFormData);
-                  case 6:
-                    n = t.sent, a = n.data, 200 === a.status ? (e.$message({
-                      message: a.msg,
-                      type: "success"
-                    }), e.$router.push({
-                      path: "/preset-reply"
-                    })) : e.$message({
-                      message: a.msg,
-                      type: "error"
-                    }), t.next = 17;
-                    break;
-                  case 11:
-                    return e.addPreReplyFormData.id = e.id, t.next = 14, Object(l["e"])(e.addPreReplyFormData);
-                  case 14:
-                    i = t.sent, o = i.data, 200 === o.status ? (e.$message({
-                      message: o.msg,
-                      type: "success"
-                    }), e.$router.push({
-                      path: "/preset-reply"
-                    })) : e.$message({
-                      message: o.msg,
-                      type: "error"
-                    });
-                  case 17:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.isEditorContentNull = "" === this.addPreReplyFormData.content;
+          this.$refs.addPreReplyForm.validate(async valid => {
+            if (!valid || this.isEditorContentNull) return;
+
+            let response;
+            if (this.id) {
+              this.addPreReplyFormData.id = this.id;
+              response = await Object(l["e"])(this.addPreReplyFormData);
+            } else {
+              response = await Object(l["a"])(this.addPreReplyFormData);
+            }
+            const {data} = response;
+            if (200 === data.status) {
+              this.$message({message: data.msg, type: "success"});
+              this.$router.push({path: "/preset-reply"});
+            } else {
+              this.$message({message: data.msg, type: "error"});
+            }
+          });
         },
         cancel: function () {
           this.$refs.addPreReplyForm.resetFields(), this.$router.go(-1);

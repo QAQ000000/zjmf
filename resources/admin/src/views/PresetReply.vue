@@ -97,8 +97,7 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    l = (a("b0c0"), a("ac1f"), a("841c"), a("96cf"), a("1da1")),
-    i = a("6336"),
+    i = (a("b0c0"), a("ac1f"), a("841c"), a("6336")),
     s = {
       metaInfo: {
         title: window.zjmf_cw_lang.default_reply
@@ -137,119 +136,53 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["i"])();
-                case 2:
-                  a = t.sent, n = a.data, 200 === n.status && (e.preReplyTypeList = n.prereply);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          const {data} = await Object(i["i"])();
+          if (200 === data.status) this.preReplyTypeList = data.prereply;
         },
         addTypeSubmit: function () {
-          var e = this;
-          this.$refs.addTypeForm.validate(function () {
-            var t = Object(l["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, r;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 3;
-                      break;
-                    }
-                    t.next = 8;
-                    break;
-                  case 3:
-                    return t.next = 5, Object(i["b"])(e.addTypeFormData);
-                  case 5:
-                    n = t.sent, r = n.data, 200 === r.status ? (e.addTypeFormData.name = "", e.$message({
-                      message: r.msg,
-                      type: "success"
-                    }), e.getData()) : e.$message({
-                      message: r.msg,
-                      type: "error"
-                    });
-                  case 8:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.addTypeForm.validate(async valid => {
+            if (!valid) return;
+            const {data} = await Object(i["b"])(this.addTypeFormData);
+            if (200 !== data.status) {
+              this.$message({message: data.msg, type: "error"});
+              return;
+            }
+            this.addTypeFormData.name = "";
+            this.$message({message: data.msg, type: "success"});
+            this.getData();
+          });
         },
-        deleteTypeHandleClick: function (e) {
-          var t = this;
+        deleteTypeHandleClick: function (id) {
           this.$confirm(this.$lang.will_delete_data, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(l["a"])(regeneratorRuntime.mark(function a() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(i["d"])(e);
-                case 2:
-                  n = a.sent, r = n.data, 200 === r.status && (t.$message({
-                    type: "success",
-                    message: t.$lang.delete_success
-                  }), t.getData());
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {});
+          }).then(async () => {
+            const {data} = await Object(i["d"])(id);
+            if (200 === data.status) {
+              this.$message({type: "success", message: this.$lang.delete_success});
+              this.getData();
+            }
+          }).catch(function () {});
         },
         editTypeHandleClick: function (e) {
           this.editTypeFormData.id = e.id, this.editTypeFormData.name = e.name, this.editTypeDialogVisiable = !0;
         },
         editTypeSubmit: function () {
-          var e = this;
-          this.$refs.editTypeForm.validate(function () {
-            var t = Object(l["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, r;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 3;
-                      break;
-                    }
-                    t.next = 8;
-                    break;
-                  case 3:
-                    return t.next = 5, Object(i["f"])(e.editTypeFormData);
-                  case 5:
-                    n = t.sent, r = n.data, 200 === r.status ? (e.editTypeFormData.id = 0, e.editTypeFormData.name = "", e.$message({
-                      message: r.msg,
-                      type: "success"
-                    }), e.getData(), e.editTypeDialogVisiable = !1) : e.$message({
-                      message: r.msg,
-                      type: "error"
-                    });
-                  case 8:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.editTypeForm.validate(async valid => {
+            if (!valid) return;
+            const {data} = await Object(i["f"])(this.editTypeFormData);
+            if (200 !== data.status) {
+              this.$message({message: data.msg, type: "error"});
+              return;
+            }
+            this.editTypeFormData.id = 0;
+            this.editTypeFormData.name = "";
+            this.$message({message: data.msg, type: "success"});
+            this.getData();
+            this.editTypeDialogVisiable = false;
+          });
         },
         addPreReplyHanleClick: function (e) {
           this.$router.push({
@@ -268,46 +201,22 @@ export default function (e, t, a) {
             }
           });
         },
-        deleteHandleClick: function (e) {
-          var t = this;
+        deleteHandleClick: function (id) {
           this.$confirm(this.$lang.will_delete_data, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(l["a"])(regeneratorRuntime.mark(function a() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(i["c"])(e);
-                case 2:
-                  n = a.sent, r = n.data, 200 === r.status && (t.$message({
-                    type: "success",
-                    message: t.$lang.delete_success
-                  }), "addType" === t.activeName ? t.getData() : "search" === t.activeName && t.searchHanleClick());
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {});
+          }).then(async () => {
+            const {data} = await Object(i["c"])(id);
+            if (200 !== data.status) return;
+            this.$message({type: "success", message: this.$lang.delete_success});
+            if ("addType" === this.activeName) this.getData();
+            else if ("search" === this.activeName) this.searchHanleClick();
+          }).catch(function () {});
         },
-        searchHanleClick: function () {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["j"])(e.search);
-                case 2:
-                  a = t.sent, n = a.data, 200 === n.status && (e.preReplyList = n.data);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        searchHanleClick: async function () {
+          const {data} = await Object(i["j"])(this.search);
+          if (200 === data.status) this.preReplyList = data.data;
         },
         tabChange: function () {
           "addType" === this.activeName ? this.getData() : "search" === this.activeName && this.searchHanleClick();

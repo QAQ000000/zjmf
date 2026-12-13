@@ -38,7 +38,6 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    o = (a("96cf"), a("1da1")),
     s = a("26476"),
     i = {
       data: function () {
@@ -57,46 +56,31 @@ export default function (e, t, a) {
       },
       mounted: function () {},
       methods: {
-        delBtn: function (e) {
-          var t = this;
+        delBtn: function (row) {
           this.$confirm(this.$lang.will_delete_data, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, s["c"].delKeyWordsReq({
-                    id: e.id
-                  });
-                case 2:
-                  n = a.sent, 200 === n.data.status ? (t.$message.success(n.data.msg), t.getTableData()) : t.$message.error(n.data.msg);
-                case 4:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {});
+          }).then(async () => {
+            const response = await s["c"].delKeyWordsReq({id: row.id});
+            if (200 === response.data.status) {
+              this.$message.success(response.data.msg);
+              this.getTableData();
+            } else {
+              this.$message.error(response.data.msg);
+            }
+          }).catch(function () {});
         },
-        getTableData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, s["c"].getKeyWordsListReq(e.pageInfo);
-                case 2:
-                  a = t.sent, 200 === a.data.status ? (e.tableData = a.data.data.list, e.pageInfo.total = a.data.data.total, e.pageInfo.limit = parseInt(a.data.per_page_limit)) : e.tableData = [];
-                case 4:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
-        }
+        getTableData: async function () {
+          const response = await s["c"].getKeyWordsListReq(this.pageInfo);
+          if (200 === response.data.status) {
+            this.tableData = response.data.data.list;
+            this.pageInfo.total = response.data.data.total;
+            this.pageInfo.limit = parseInt(response.data.per_page_limit);
+          } else {
+            this.tableData = [];
+          }
+        },
       },
       computed: {},
       watch: {}
