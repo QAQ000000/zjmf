@@ -105,6 +105,40 @@ class AdminEmptyPluginListsTest extends TestCase
         $this->assertSame(1, DB::table('message_template')->count());
     }
 
+    public function test_sms_assignments_round_trip_legacy_ids_and_log_inserts_and_updates(): void
+    {
+        $this->mockSmsDiscovery([$this->smsPlugin([['name' => 'global']])]);
+        $this->app->make(ConfigMessageController::class)->lang = [
+            'ConfigMessage_admin_SetSmsTemplatePost' => 'Assignment %d changed to %d from %s',
+            'ConfigMessage_admin_SetSmsTemplateadd' => 'Assignment %d added',
+        ];
+        foreach ([11, 12] as $id) {
+            DB::table('message_template')->insert([
+                'id' => $id, 'sms_operator' => 'syntheticsms', 'range_type' => 1, 'title' => 'Template '.$id,
+            ]);
+        }
+        DB::table('message_template_link')->insert([
+            'sms_operator' => 'syntheticsms', 'range_type' => 1, 'type' => 28, 'sms_temp_id' => 11,
+        ]);
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/config_message/set_sms_post', [
+            'range_type' => 1, 'sms_operator_global' => 'SyntheticSMS', 'shd_allow_sms_send_global' => 1,
+            'uncertify_reminder' => [12, 1], 'binding_remind' => [11, 0], 'send_code' => [0, 1],
+        ])->assertOk()->assertJsonPath('status', 200);
+
+        $this->assertDatabaseHas('message_template_link', ['type' => 28, 'sms_temp_id' => 12, 'is_use' => 1]);
+        $this->assertDatabaseHas('message_template_link', ['type' => 39, 'sms_temp_id' => 11, 'is_use' => 0]);
+        $this->assertDatabaseMissing('message_template_link', ['type' => 8]);
+        $this->assertSame(2, DB::table('activity_log')->where('description', 'like', '%Assignment%')->count());
+
+        $response = $this->getJson('/admin/config_message/set_sms?range_type=1')
+            ->assertOk()->assertJsonPath('sms_setting.sms_operator_global', 'syntheticsms')
+            ->assertJsonPath('sms_setting.shd_allow_sms_send_global', 1);
+        $this->assertEquals([
+            'uncertify_reminder' => 12, 'binding_remind' => 11,
+        ], array_column($response->json('select_temp'), 'sms_temp_id', 'type'));
+    }
+
     public function test_oauth_list_is_a_successful_empty_array_when_no_plugin_directories_exist(): void
     {
         $this->setOauthModule('synthetic_missing_oauth');
@@ -177,6 +211,7 @@ class AdminEmptyPluginListsTest extends TestCase
     {
         Schema::create('user', function (Blueprint $table) {
             $table->unsignedTinyInteger('user_status')->default(1);
+            $table->string('user_login')->default('fixture-admin');
             $table->integer('id')->primary();
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $column) {
                 $table->integer($column)->default(0);
@@ -185,6 +220,8 @@ class AdminEmptyPluginListsTest extends TestCase
         Schema::create('configuration', function (Blueprint $table) {
             $table->string('setting');
             $table->text('value');
+            $table->integer('create_time')->default(0);
+            $table->integer('update_time')->default(0);
         });
         Schema::create('message_template', function (Blueprint $table) {
             $table->increments('id');
@@ -193,10 +230,23 @@ class AdminEmptyPluginListsTest extends TestCase
             $table->string('title');
         });
         Schema::create('message_template_link', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('is_use')->default(0);
             $table->string('sms_operator');
             $table->integer('range_type');
             $table->integer('type');
             $table->integer('sms_temp_id');
+        });
+        Schema::create('activity_log', function (Blueprint $table) {
+            foreach (['description', 'user', 'usertype', 'ipaddr'] as $column) {
+                $table->string($column);
+            }
+            foreach (['create_time', 'uid', 'type', 'activeid', 'port', 'type_data_id'] as $column) {
+                $table->integer($column);
+            }
+        });
+        Schema::create('admin_log', function (Blueprint $table) {
+            $table->string('sessionid');
         });
         Schema::create('plugin', function (Blueprint $table) {
             $table->increments('id');

@@ -10,9 +10,29 @@ namespace App\Http\Controllers\Admin {
         {
             function zjmfCurl($id, $path, $data = [], $timeout = 30, $method = 'POST')
             {
-                MissingBusinessDefaultsTransport::$requests[] = [$id, $path, $method];
-                return MissingBusinessDefaultsTransport::$response;
+                return MissingBusinessDefaultsTransport::respond($id, $path, $method);
             }
+
+            \App\Services\Upstream\installMissingBusinessDefaultsTransport();
+        }
+
+        public static function respond(int $id, string $path, string $method): array
+        {
+            self::$requests[] = [$id, $path, $method];
+
+            return self::$response;
+        }
+    }
+}
+
+namespace App\Services\Upstream {
+    use App\Http\Controllers\Admin\MissingBusinessDefaultsTransport;
+
+    function installMissingBusinessDefaultsTransport(): void
+    {
+        function zjmfCurl($id, $path, $data = [], $timeout = 30, $method = 'POST')
+        {
+            return MissingBusinessDefaultsTransport::respond($id, $path, $method);
         }
     }
 }

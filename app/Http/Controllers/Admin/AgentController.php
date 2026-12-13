@@ -2,213 +2,67 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Services\Logic\ProductDisplayCycle;
-use App\Support\ResourcePoolEndpoint;
-use App\Support\ThinkDbBridge;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
+use App\Services\Admin\ResourcePool\ResourcePoolAccount;
+use App\Services\Admin\ResourcePool\ResourcePoolAfterSales;
+use App\Services\Admin\ResourcePool\ResourcePoolFinancialReports;
+use App\Services\Admin\ResourcePool\ResourcePoolInspections;
+use App\Services\Admin\ResourcePool\ResourcePoolOrders;
 
 /**
  * @title 代理商
  */
 class AgentController extends GetUserController
 {
-	private $_config = ["tmp_url" => CMF_ROOT . "public/upload/tmp/"];
-	private const RESOURCE_POOL_UNAVAILABLE = "请配置有效的 HTTPS 资源池地址并重新保存账号";
-
-	private function resourceAccount(): ?array
-	{
-		$endpoint = ResourcePoolEndpoint::configured();
-		if ($endpoint === null) {
-			return null;
-		}
-
-		return ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)
-			->where("hostname", $endpoint)->order("id", "desc")->find();
-	}
-
-	private function requireResourceAccount(): array
-	{
-		$api = $this->resourceAccount();
-		if ($api === null) {
-			throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json([
-				"status" => 400, "msg" => self::RESOURCE_POOL_UNAVAILABLE,
-			]));
-		}
-
-		return $api;
-	}
-
 	/**
-	 * 时间 2021-09-02
 	 * @title 资源池登录信息
-	 * @desc 资源池登录信息
 	 * @url /admin/agent/resourceinfo
 	 * @method GET
-	 * @author wyh
 	 * @return  username:账号
 	 * @return  password:密码
 	 */
 	public function getResourceInfo()
 	{
-		$info = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->field("id,username,password,ticket_open")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
-		if (!empty($info["password"])) {
-			$info["password"] = aesPasswordDecode($info["password"]);
-		}
-		$data = ["info" => $info ?: []];
-		return jsonrule(["status" => 200, "msg" => "请求成功", "data" => $data]);
+		return app(ResourcePoolAccount::class)->currentAccount();
 	}
 	/**
-	 * 时间 2021-09-02
 	 * @title 提交资源池登录信息
-	 * @desc 提交资源池登录信息
 	 * @url /admin/agent/resourceinfo
 	 * @method POST
-	 * @author wyh
 	 * @param  .name:id type:int require:1 desc:API ID（编辑时才传）
 	 * @param  .name:username type:string require:1 desc:账号
 	 * @param  .name:password type:string require:1 desc:API密钥
 	 */
 	public function postResourceInfo()
 	{
-		$endpoint = ResourcePoolEndpoint::configured();
-		if ($endpoint === null) {
-			return jsonrule(["status" => 400, "msg" => self::RESOURCE_POOL_UNAVAILABLE]);
-		}
-		$param = $this->request->param();
-		$username = $param["username"] ?? null;
-		$password = $param["password"] ?? null;
-		if (!is_string($username) || trim($username) === "" || !is_string($password) || $password === "") {
-			return jsonrule(["status" => 400, "msg" => "账号或密钥不能为空"]);
-		}
-
-		$username = trim($username);
-		$data = ["hostname" => $endpoint, "username" => $username, "password" => aesPasswordEncode($password), "name" => "资源池", "is_using" => 1];
-		try {
-			ThinkDbBridge::transaction(function () use ($username, $data): void {
-				$api = ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("username", $username)->lock()->find();
-				ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->update(["is_using" => 0]);
-				if (!$api) {
-					ThinkDbBridge::name("zjmf_finance_api")->insert($data + [
-						"create_time" => time(), "type" => "zjmf_api", "is_resource" => 1, "ticket_open" => 0, "status" => 0,
-					]);
-					return;
-				}
-				if ($api["hostname"] !== $data["hostname"] || $api["password"] !== $data["password"]) {
-					$data["status"] = 0;
-				}
-				Cache::forget("zjmf_finance_jwt_" . $api["id"]);
-				ThinkDbBridge::name("zjmf_finance_api")->where("id", $api["id"])->update($data);
-			});
-		} catch (\Throwable $error) {
-			report($error);
-
-			return jsonrule(["status" => 400, "msg" => "资源池账号保存失败"]);
-		}
-		return jsonrule(["status" => 200, "msg" => "请求成功"]);
+		return app(ResourcePoolAccount::class)->saveAccount($this->request->param());
 	}
 
 	/**
-	 * 时间 2021-09-02
 	 * @title 工单传递
-	 * @desc 工单传递
 	 * @url /admin/agent/resourceticketopen
 	 * @method POST
-	 * @author wyh
 	 * @param  .name:id type:int require:1 desc:API ID（编辑时才传）
 	 * @param  .name:ticket_open type:int require:1 desc:是否开启工单传递:1是,0否
 	 */
 	public function postResourceTicketOpen()
 	{
-		$param = $this->request->param();
-		$id = intval($param["id"] ?? 0);
-		$exist = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->find();
-		if (empty($exist)) {
-			return jsonrule(["status" => 400, "msg" => "账号不存在,请先填写账号"]);
-		}
-		\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->update(["ticket_open" => intval($param["ticket_open"] ?? 0)]);
-		return jsonrule(["status" => 200, "msg" => "请求成功"]);
+		return app(ResourcePoolAccount::class)->updateTicketPreference($this->request->param());
 	}
 	/**
-	 * 时间 2021-09-02
 	 * @title 测试链接
-	 * @desc 测试链接
 	 * @url /admin/agent/linktoresource
 	 * @method POST
-	 * @author wyh
 	 */
 	public function postLinkToResource()
 	{
-		$info = $this->resourceAccount();
-		if (!$info) {
-			return jsonrule(["status" => 400, "msg" => self::RESOURCE_POOL_UNAVAILABLE]);
-		}
-
-		$endpoint = $info["hostname"];
-		try {
-			$client = Http::asForm()->timeout(15)->withoutRedirecting();
-			$login = $client->post($endpoint . "/resource_login", [
-				"username" => $info["username"],
-				"password" => aesPasswordDecode($info["password"]),
-				"type" => "agent",
-			]);
-			$jwt = $login->json("jwt");
-			if (!$login->successful() || !in_array($login->json("status"), [200, "200"], true)
-				|| !is_string($jwt) || $jwt === "") {
-				return $this->resourceConnectionFailure($login->json("msg"), "资源池登录失败");
-			}
-
-			$client->withToken($jwt);
-			$catalogue = $client->get($endpoint . "/cart/all");
-			$count = $catalogue->successful() && in_array($catalogue->json("status"), [200, "200"], true)
-				? filter_var($catalogue->json("data.count"), FILTER_VALIDATE_INT, ["options" => ["min_range" => 0]])
-				: false;
-			$registration = $client->post($endpoint . "/resource/agentinfo", [
-				"hostname" => request()->domain(), "admin_url" => adminAddress(),
-			]);
-			if (!$registration->successful() || !in_array($registration->json("status"), [200, "200"], true)) {
-				return $this->resourceConnectionFailure($registration->json("msg"), "资源池注册失败");
-			}
-
-			$confirmed = ThinkDbBridge::transaction(function () use ($info, $count): bool {
-				$account = ThinkDbBridge::name("zjmf_finance_api")->where("id", $info["id"])
-					->where("is_resource", 1)->where("is_using", 1)->where("hostname", $info["hostname"])
-					->where("username", $info["username"])->where("password", $info["password"]);
-				if (!$account->lock()->find()) {
-					return false;
-				}
-				$account->update($count === false ? ["status" => 1] : ["status" => 1, "product_num" => $count]);
-
-				return true;
-			});
-			if (!$confirmed) {
-				return $this->resourceConnectionFailure(null, "资源池账号已更改，请重新连接");
-			}
-		} catch (\Throwable $error) {
-			report($error);
-
-			return $this->resourceConnectionFailure(null, "资源池连接失败");
-		}
-
-		return jsonrule(["status" => 200, "data" => ["status" => 1, "desc" => "连接成功"]]);
-	}
-
-	private function resourceConnectionFailure(mixed $message, string $fallback)
-	{
-		$message = is_string($message) && $message !== "" ? $message : $fallback;
-
-		return jsonrule(["status" => 400, "msg" => $message, "data" => ["status" => 0, "desc" => $message]]);
+		return app(ResourcePoolAccount::class)->connect();
 	}
 
 	/**
-	 * 时间 2021-09-01
 	 * @title 商品列表
-	 * @desc 商品列表
 	 * @url /admin/agent/products
 	 * @param  .name:keyword type:mixed require:0 desc:关键字搜索
 	 * @method GET
-	 * @author wyh
 	 * @return products:列表@
 	 * @products  id:
 	 * @products  name：产品名称
@@ -230,151 +84,10 @@ class AgentController extends GetUserController
 	 */
 	public function getProducts()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$res = zjmfCurl($id, "resource/agentproductsarray", [], 30, "GET");
-		if ($res["status"] == 200) {
-			$resource_currency = $res["currency"] ?? [];
-			$pids = array_column($res["data"] ?? [], "pid") ?: [];
-			$username = array_column($res["data"] ?? [], "username", "pid") ?: [];
-			$percent = array_column($res["data"] ?? [], "percent", "pid") ?: [];
-			$current_rate = array_column($res["data"] ?? [], "current_rate", "pid") ?: [];
-			$param["id"] = $id;
-			$where = function (\think\db\Query $query) use($param, $pids, $id) {
-				if (!empty($param["keyword"])) {
-					$query->where("b.name|c.name", "like", "%{$param["keyword"]}%");
-				}
-				if (!empty($param["id"])) {
-					$query->where("a.zjmf_api_id|b.zjfm_api_id|c.zjmf_api_id|c.upper_reaches_id", $param["id"]);
-				} else {
-					$query->where("a.is_upstream", 1)->whereOr("b.is_upstream", 1)->whereOr("c.zjmf_api_id|c.upper_reaches_id", ">", 0);
-				}
-			};
-			$products = \App\Support\ThinkDbBridge::name("product_first_groups")->field("c.zjmf_api_id,c.id,c.name,b.name as gname,b.id as gid,a.id as fgid,a.name as fgname,c.qty,
-                c.upstream_qty,c.product_shopping_url,c.upstream_product_shopping_url,c.type,c.pay_type,c.api_type,
-                c.upstream_version,c.upstream_price_type,c.upstream_price_value,c.upstream_pid")->alias("a")->leftJoin("product_groups b", "a.id=b.gid")->leftJoin("products c", "b.id=c.gid")->where($where)->select()->toArray();
-			$currencyid = getDefaultCurrencyId();
-			$prefix = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currencyid)->value("prefix");
-			$product_count = count($products);
-			$local_qty = $upstream_qty = $host_total = $host_active = 0;
-			foreach ($products as &$v) {
-				array_map(function ($value) {
-					return is_string($value) ? htmlspecialchars_decode($value, ENT_QUOTES) : $value;
-				}, $v);
-				$v["type_zh"] = config("product_type")[$v["type"]];
-				$paytype = (array) json_decode($v["pay_type"]);
-				$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $v["id"])->where("currency", $currencyid)->find();
-				if (!empty($paytype["pay_ontrial_status"])) {
-					if ($pricing["ontrial"] >= 0) {
-						$v["product_price"] = $pricing["ontrial"];
-						$v["setup_fee"] = $pricing["ontrialfee"];
-						$v["billingcycle"] = "ontrial";
-						$v["billingcycle_zh"] = lang("ONTRIAL");
-					} else {
-						$v["product_price"] = 0;
-						$v["setup_fee"] = 0;
-						$v["billingcycle"] = "";
-						$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
-					}
-				}
-				if ($paytype["pay_type"] == "free") {
-					$v["product_price"] = 0;
-					$v["setup_fee"] = 0;
-					$v["billingcycle"] = "free";
-					$v["billingcycle_zh"] = lang("FREE");
-				} elseif ($paytype["pay_type"] == "onetime") {
-					if ($pricing["onetime"] >= 0) {
-						$v["product_price"] = $pricing["onetime"];
-						$v["setup_fee"] = $pricing["osetupfee"];
-						$v["billingcycle"] = "onetime";
-						$v["billingcycle_zh"] = lang("ONETIME");
-					} else {
-						$v["product_price"] = 0;
-						$v["setup_fee"] = 0;
-						$v["billingcycle"] = "";
-						$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
-					}
-				} else {
-					if (!empty($pricing) && $paytype["pay_type"] == "recurring") {
-						$displayPrice = ProductDisplayCycle::select($pricing, includeShortCycles: true);
-						if ($displayPrice !== null) {
-							$v = array_replace($v, $displayPrice);
-						} else {
-							$v["product_price"] = 0;
-							$v["setup_fee"] = 0;
-							$v["billingcycle"] = "";
-							$v["billingcycle_zh"] = lang("PRICE_CONFIG_ERROR");
-						}
-					} else {
-						$v["product_price"] = 0;
-						$v["setup_fee"] = 0;
-						$v["billingcycle"] = "";
-						$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
-					}
-				}
-				if ($paytype["pay_type"] == "recurring" && in_array($v["type"], array_keys(config("developer_app_product_type")))) {
-					if ($pricing["annually"] > 0) {
-						$v["product_price"] = $pricing["annually"];
-						$v["setup_fee"] = $pricing["asetupfee"];
-						$v["billingcycle"] = "annually";
-						$v["billingcycle_zh"] = lang("ANNUALLY");
-					}
-				}
-				$v["product_price"] = bcadd($v["setup_fee"], $v["product_price"], 2);
-				$cart_logic = new \app\common\logic\Cart();
-				$rebate_total = 0;
-				$config_total = $cart_logic->getProductDefaultConfigPrice($v["id"], $currencyid, $v["billingcycle"], $rebate_total);
-				$v["product_price"] = $v["product_count"] = $v["product_price_show"] = bcadd($v["product_price"], $config_total, 2);
-				$v["product_count"] = bcmul($v["product_count"], $percent[$v["upstream_pid"]], 2);
-				if ($v["api_type"] == "zjmf_api" && $v["upstream_version"] > 0 && $v["upstream_price_type"] == "percent") {
-					$v["product_price"] = bcmul($v["product_price"], $v["upstream_price_value"], 2) / 100;
-				}
-				$v["product_price"] = bcsub($v["product_price"], 0, 2);
-				$v["profit"] = bcsub($v["product_price"], $v["product_count"], 2);
-				$v["host_count"] = \App\Support\ThinkDbBridge::name("host")->where("productid", $v["id"])->count() ?: 0;
-				$v["host_active"] = \App\Support\ThinkDbBridge::name("host")->where("productid", $v["id"])->where("domainstatus", "Active")->count() ?: 0;
-				$v["upstream_product_shopping_url"] = $v["upstream_product_shopping_url"] ?? "";
-				$v["server_name"] = strSubstrOmit($username[$v["upstream_pid"]]);
-				$v["current_rate"] = $current_rate[$v["upstream_pid"]];
-				$v["resource_price"] = $resource_currency["prefix"] . bcdiv($v["product_price_show"], $v["current_rate"], 2) . $resource_currency["suffix"];
-				$local_qty += $v["qty"];
-				$upstream_qty += $v["upstream_qty"];
-				$host_total += $v["host_count"];
-				$host_active += $v["host_active"];
-			}
-			$products_filter = [];
-			foreach ($products as $vv) {
-				if (!isset($products_filter[$vv["fgname"]])) {
-					$products_filter[$vv["fgname"]] = [];
-				}
-				$products_filter[$vv["fgname"]][] = $vv;
-			}
-			$filter = [];
-			foreach ($products_filter as $k3 => $vvv) {
-				foreach ($vvv as $v4) {
-					if (!isset($filter[$k3][$v4["gname"]])) {
-						$filter[$k3][$v4["gname"]] = [];
-					}
-					$v4 = array_map(function ($v) {
-						return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-					}, $v4);
-					if (empty($v4["gid"])) {
-						$filter[$k3] = [];
-					}
-					if (!empty($v4["id"]) && in_array($v4["upstream_pid"], $pids)) {
-						$filter[$k3][$v4["gname"]][] = $v4;
-					}
-				}
-			}
-			$data = ["products" => $filter, "product_count" => $product_count, "local_qty" => $local_qty, "upstream_qty" => $upstream_qty, "host_count" => $host_total, "host_active" => $host_active, "prefix" => $prefix];
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
-		}
-		return jsonrule($res);
+		return app(ResourcePoolOrders::class)->products();
 	}
 	/**
 	 * @title 订单列表搜索页面
-	 * @description 接口说明:
-	 * @author xiong
 	 * @url admin/agent/ordersearchpage
 	 * @method get
 	 * @param .name:status type:int require:0 other: desc:订单状态
@@ -383,17 +96,11 @@ class AgentController extends GetUserController
 	 */
 	public function getOrderSearchPage()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$param = $this->request->param();
-		$res = zjmfCurl($id, "resource/agentorderssearch", $param, 30, "GET");
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $res["data"]]);
+		return app(ResourcePoolOrders::class)->orderFilters($this->request->param());
 	}
 	/**
 	 * @title 订单列表
 	 * @description 接口说明:订单列表
-	 * @author wyh
-	 * @time 2021-09-03
 	 * @url admin/agent/order
 	 * @method GET
 	 * @param .name:page type:int require:0  other: desc:页码
@@ -442,88 +149,10 @@ class AgentController extends GetUserController
 	 */
 	public function getOrder()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$param = $this->request->param();
-		$res = zjmfCurl($id, "resource/agentorders", $param, 30, "GET");
-		if ($res["status"] == 200) {
-			$gateways = gateway_list1("gateways", 0);
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
-			$rows = [];
-			foreach (($res["data"]["rows"] ?? []) as $row) {
-				$hids = array_column($row["hosts"], "hostid");
-				$where = function (\think\db\Query $query) use($row) {
-					if ($row["invoice_type"] == "upgrade") {
-						$query->where("e.type", "upgrade");
-					}
-				};
-				$local_order = \App\Support\ThinkDbBridge::name("orders")->field("a.amount,a.id,b.uid,b.domain,c.name,d.username,a.payment,e.payment as i_payment,
-                    e.status as i_status,e.use_credit_limit,e.subtotal as sub,e.credit,a.notes,b.id as hostid,e.id as invoiceid,
-                    c.upstream_price_value,b.percent_value")->alias("a")->leftJoin("upgrades i", "i.order_id=a.id")->leftJoin("host b", "a.id=b.orderid OR i.relid=b.id")->leftJoin("products c", "b.productid=c.id")->leftJoin("clients d", "a.uid=d.id")->leftJoin("invoices e", "a.invoiceid=e.id")->where($where)->whereIn("b.dcimid", $hids)->where("c.zjmf_api_id", $id)->withAttr("payment", function ($value, $data) use($gateways) {
-					$i_value = $data["i_payment"] ?: $value;
-					if ($data["i_status"] == "Paid") {
-						if ($data["use_credit_limit"] == 1) {
-							return "信用额支付";
-						} else {
-							if ($data["sub"] == $data["credit"]) {
-								return "余额支付";
-							} else {
-								if ($data["sub"] > $data["credit"] && $data["credit"] > 0) {
-									foreach ($gateways as $v) {
-										if ($v["name"] == $i_value) {
-											return "部分余额支付+" . $v["title"];
-										}
-									}
-								} else {
-									foreach ($gateways as $v) {
-										if ($v["name"] == $i_value) {
-											return $v["title"];
-										}
-									}
-								}
-							}
-						}
-					} else {
-						foreach ($gateways as $v) {
-							if ($v["name"] == $i_value) {
-								return $v["title"];
-							}
-						}
-					}
-				})->group("a.id")->find();
-				if ($row["invoice_type"] == "product") {
-					$amount = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $local_order["invoiceid"])->whereIn("rel_id", $local_order["hostid"])->where("type", "<>", "upgrade")->sum("amount");
-				} elseif ($row["invoice_type"] == "upgrade") {
-					$amount = bcmul(bcdiv(bcmul($row["amount"], $row["current_rate"], 20), $row["agent_grade"] / 100, 2), $local_order["percent_value"] / 100, 2);
-				}
-				$row["local_invoiceid"] = $local_order["invoiceid"];
-				$row["local_id"] = $local_order["id"] ?: "";
-				$row["local_uid"] = $local_order["uid"] ?: "";
-				$row["local_hostid"] = $local_order["hostid"] ?: "";
-				$row["local_name"] = $local_order["name"] ?: "";
-				$row["local_domain"] = $local_order["domain"] ?: "";
-				$row["local_username"] = $local_order["username"] ?: "";
-				$row["local_username"] = strSubstrOmit($row["local_username"]);
-				$row["local_payment"] = $local_order["payment"] ?: "";
-				$row["local_order_notes"] = $local_order["notes"] ?: "";
-				$resource_amount = $row["amount"];
-				$local_amount = bcmul($resource_amount, $row["current_rate"], 2);
-				$row["local_amount"] = $currency["prefix"] . $local_amount . $currency["suffix"];
-				$row["local_profit"] = $currency["prefix"] . bcsub($amount, $local_amount, 2) . $currency["suffix"];
-				$row["resource_amount"] = $row["prefix"] . $resource_amount . $row["suffix"];
-				$row["sub"] = $row["amount"];
-				$row["local_sub"] = $local_order["sub"] ?: "";
-				$rows[] = $row;
-			}
-			$res["data"]["rows"] = array_values($rows);
-			$res["data"]["count"] ??= count($res["data"]["rows"]);
-		}
-		return jsonrule($res);
+		return app(ResourcePoolOrders::class)->orders($this->request->param());
 	}
 	/**
 	 * @title 续费订单列表搜索页面
-	 * @description 接口说明:
-	 * @author xiong
 	 * @url admin/agent/renewsearchpage
 	 * @method get
 	 * @param .name:status type:int require:0 other: desc:订单状态
@@ -531,12 +160,11 @@ class AgentController extends GetUserController
 	 */
 	public function getRenewSearchPage()
 	{
+		return app(ResourcePoolOrders::class)->renewalFilters();
 	}
 	/**
 	 * @title 续费订单列表
 	 * @description 接口说明:续费订单列表
-	 * @author xiong
-	 * @time 2021-09-03
 	 * @url admin/agent/renew
 	 * @method GET
 	 * @param .name:page type:int require:0  other: desc:页码
@@ -564,117 +192,30 @@ class AgentController extends GetUserController
 	 */
 	public function getRenew()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$param = $this->request->param();
-		$res = zjmfCurl($id, "resource/agentrenew", $param, 30, "GET");
-		if ($res["status"] == 200) {
-			$gateways = gateway_list1("gateways", 0);
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
-			if (!is_array($res["data"]["rows"] ?? null)) {
-				$res["data"]["rows"] = [];
-			}
-			foreach ($res["data"]["rows"] as &$row) {
-				$local_invoices = \App\Support\ThinkDbBridge::name("invoices")->field("b.amount,i.id,b.uid,b.domain,c.name,d.username,i.payment,i.use_credit_limit,i.subtotal as sub,i.credit,b.id as hostid,i.status")->alias("i")->leftJoin("invoice_items ii", "ii.invoice_id = i.id")->leftJoin("host b", "ii.rel_id = b.id")->leftJoin("products c", "b.productid=c.id")->leftJoin("clients d", "i.uid=d.id")->where("b.dcimid", $row["hostid"])->where("c.zjmf_api_id", $id)->withAttr("payment", function ($value, $data) use($gateways) {
-					$i_value = $data["payment"] ?: $value;
-					if ($data["status"] == "Paid") {
-						if ($data["use_credit_limit"] == 1) {
-							return "信用额支付";
-						} else {
-							if ($data["sub"] == $data["credit"]) {
-								return "余额支付";
-							} else {
-								if ($data["sub"] > $data["credit"] && $data["credit"] > 0) {
-									foreach ($gateways as $v) {
-										if ($v["name"] == $i_value) {
-											return "部分余额支付+" . $v["title"];
-										}
-									}
-								} else {
-									foreach ($gateways as $v) {
-										if ($v["name"] == $i_value) {
-											return $v["title"];
-										}
-									}
-								}
-							}
-						}
-					} else {
-						foreach ($gateways as $v) {
-							if ($v["name"] == $i_value) {
-								return $v["title"];
-							}
-						}
-					}
-				})->group("i.id")->find();
-				$row["local_id"] = ($local_invoices["id"] ?? "") ?: "";
-				$row["local_uid"] = ($local_invoices["uid"] ?? "") ?: "";
-				$row["local_hostid"] = ($local_invoices["hostid"] ?? "") ?: "";
-				$row["local_name"] = ($local_invoices["name"] ?? "") ?: "";
-				$row["local_domain"] = ($local_invoices["domain"] ?? "") ?: "";
-				$row["local_username"] = ($local_invoices["username"] ?? "") ?: "";
-				$row["local_username"] = strSubstrOmit($row["local_username"]);
-				$row["local_payment"] = ($local_invoices["payment"] ?? "") ?: "";
-				$resource_amount = $row["amount"];
-				$prefix = $currency["prefix"] ?? "";
-				$suffix = $currency["suffix"] ?? "";
-				$local_amount = bcmul($resource_amount, $row["current_rate"], 2);
-				$row["local_amount"] = $prefix . $local_amount . $suffix;
-				$row["local_profit"] = $prefix . bcsub($local_invoices["amount"] ?? 0, $local_amount, 2) . $suffix;
-				$row["resource_amount"] = $row["prefix"] . $resource_amount . $row["suffix"];
-				$row["amount"] = $row["local_amount"];
-			}
-		}
-		return jsonrule($res);
+		return app(ResourcePoolOrders::class)->renewals($this->request->param());
 	}
 	/**
-	 * 时间 2021-09-03
 	 * @title 售后详情
-	 * @desc 售后详情
 	 * @url /admin/agent/afterSaleDetail
 	 * @param .name:id type:int require:1 default:1 other: desc:after_sale.id
 	 * @method GET
-	 * @author xue
 	 */
 	public function getAfterSaleDetail()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$param = $this->request->param();
-		$res = zjmfCurl($id, "resource/afterSaleDetail", $param, 30, "GET");
-		return jsonrule($res);
+		return app(ResourcePoolAfterSales::class)->caseDetails($this->request->param());
 	}
 	/**
-	 * 时间 2021-09-03
 	 * @title 退款详情
-	 * @desc 退款详情
 	 * @url /admin/agent/refundDetail
 	 * @param .name:id type:int require:1 default:1 other: desc:账单ID
 	 * @method GET
-	 * @author xue
 	 */
 	public function getRefundDetail()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$param = $this->request->param();
-		$res = zjmfCurl($id, "resource/refundDetail", $param, 30, "GET");
-		if ($res["status"] == 200) {
-			$refund = $res["data"]["refund"];
-			$amount = $refund["amount"];
-			$subtotal = $refund["subtotal"];
-			$percent = bcdiv($amount, $subtotal, 20);
-			$hids = [$refund["hostid"], $refund["vhostid"]];
-			$invoice = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->field("a.subtotal")->leftJoin("invoice_items b", "a.id=b.invoice_id")->leftJoin("upgrades c", "b.rel_id=c.id")->leftJoin("host d", "(b.rel_id=d.id AND b.type in ('host','renew')) OR (c.relid=d.id AND b.type in ('upgrade'))")->leftJoin("products e", "d.productid=e.id")->where("e.zjmf_api_id", $id)->whereIn("d.dcimid", $hids)->find();
-			$res["data"]["refund"]["amount"] = $refund["agent_amount"];
-			$res["data"]["refund"]["subtotal"] = $invoice["subtotal"];
-		}
-		return jsonrule($res);
+		return app(ResourcePoolAfterSales::class)->refundDetails($this->request->param());
 	}
 	/**
-	 * 时间 2021-09-03
 	 * @title 产品列表
-	 * @desc 产品列表
 	 * @url /admin/agent/host
 	 * @param .name:page type:int require:1 default:1 other: desc:第几页
 	 * @param .name:limit type:int require:1 default:10 other: desc:每页多少条
@@ -683,7 +224,6 @@ class AgentController extends GetUserController
 	 * @param .name:keywords type:mix require:0 default: other: desc:关键字搜索
 	 * @param .name:status type:mix require:0 default: other: desc:状态搜索
 	 * @method GET
-	 * @author wyh
 	 * @return  status:状态,搜索使用
 	 * @return  rows:产品信息@
 	 * @rows  id:
@@ -702,31 +242,11 @@ class AgentController extends GetUserController
 	 */
 	public function getHost()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$param = $this->request->param();
-		$res = zjmfCurl($id, "resource/agenthosts", $param, 30, "GET");
-		if ($res["status"] == 200) {
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
-			if (!is_array($res["data"]["rows"] ?? null)) {
-				$res["data"]["rows"] = [];
-			}
-			foreach ($res["data"]["rows"] as &$row) {
-				$dcimid = $row["id"];
-				$local_host = \App\Support\ThinkDbBridge::name("host")->field("a.id,a.uid,a.amount,a.firstpaymentamount")->alias("a")->leftJoin("products b", "a.productid=b.id")->where("b.zjmf_api_id", $id)->where("a.dcimid", $dcimid)->find();
-				$row["local_hostid"] = $local_host["id"] ?? 0;
-				$row["local_uid"] = $local_host["uid"] ?? 0;
-				$row["amount"] = ($currency["prefix"] ?? "") . (($local_host["amount"] ?? 0) ?: "0.00") . ($currency["suffix"] ?? "");
-				$row["firstpaymentamount"] = ($currency["prefix"] ?? "") . (($local_host["firstpaymentamount"] ?? 0) ?: "0.00") . ($currency["suffix"] ?? "");
-			}
-		}
-		return jsonrule($res);
+		return app(ResourcePoolOrders::class)->host($this->request->param());
 	}
 	/**
 	 * @title 协查列表
 	 * @description 接口说明:协查列表
-	 * @author wyh
-	 * @time 2021-08-03
 	 * @param .name:page type:int require:1 default:1 other: desc:第几页
 	 * @param .name:limit type:int require:1 default:10 other: desc:每页多少条
 	 * @param .name:order type:string require:1 default:10 other: desc:排序字段
@@ -745,43 +265,23 @@ class AgentController extends GetUserController
 	 */
 	public function getInspectionLists()
 	{
-		$param = $this->request->param();
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$res = zjmfCurl($id, "resource/resourceinspectionlists", $param, 30, "GET");
-		return jsonrule($res);
+		return app(ResourcePoolInspections::class)->list($this->request->param());
 	}
 	/**
 	 * @title 上传图片
 	 * @description 一般图片上传
-	 * @author wyh
 	 * @url         admin/agent/upload
 	 * @method      POST
-	 * @time        2020-09-02
 	 * @param       .name:image|file type:file require:1 default:0 other: desc:图片
 	 * @return      savename:上传的文件路径
 	 */
 	public function postUpload()
 	{
-		$file = request()->file("file");
-		$is_file = is_object($file);
-		$image = request()->file("image");
-		if (is_object($image)) {
-			$is_file = false;
-		}
-		$upload = new \app\common\logic\Upload();
-		$re = $upload->uploadHandle(is_object($image) ? $image : $file, $is_file);
-		if ($re["status"] == 200) {
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "originname" => $re["origin_name"], "savename" => $re["savename"]]);
-		} else {
-			return jsonrule(["status" => 400, "msg" => $re["msg"]]);
-		}
+		return app(ResourcePoolInspections::class)->uploadImage();
 	}
 	/**
 	 * @title 协查申请
 	 * @description 接口说明:协查申请
-	 * @author wyh
-	 * @time 2021-08-18
 	 * @url /admin/agent/resourceinspection
 	 * @method POST
 	 * @param .name:police type:int require:1 default:1 other: desc:警官姓名
@@ -795,51 +295,11 @@ class AgentController extends GetUserController
 	 */
 	public function postResourceInspection()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$param = $this->request->param();
-		$data = ["police" => $param["police"], "agency" => $param["agency"], "ip" => $param["ip"], "orderid" => $param["orderid"], "email" => $param["email"], "phone" => $param["phone"]];
-		$file = [];
-		if (!empty($param["police_card"])) {
-			$upload = new \app\common\logic\Upload();
-			$ret = $upload->moveTo($param["police_card"], $this->_config["tmp_url"]);
-			if (isset($ret["error"])) {
-				return jsons(["status" => 400, "mag" => "文件上传失败"]);
-			}
-			$police_card = $this->_config["tmp_url"] . $param["police_card"];
-			$file["police_card"] = $police_card;
-		}
-		if (!empty($param["law"])) {
-			$upload = new \app\common\logic\Upload();
-			$ret = $upload->moveTo($param["law"], $this->_config["tmp_url"]);
-			if (isset($ret["error"])) {
-				return jsons(["status" => 400, "mag" => "文件上传失败"]);
-			}
-			$law = $this->_config["tmp_url"] . $param["law"];
-			$file["law"] = $law;
-		}
-		if (!empty($file)) {
-			$res = zjmfCurlHasFile($id, "resource/resourceinspection", $data, 30, $file);
-		} else {
-			$res = zjmfCurl($id, "resource/resourceinspection", $data);
-		}
-		if ($res["status"] == 200) {
-			if (!empty($police_card) && file_exists($police_card)) {
-				unlink($police_card);
-			}
-			if (!empty($law) && file_exists($law)) {
-				unlink($law);
-			}
-			return jsonrule(["status" => 200, "msg" => "请求成功"]);
-		} else {
-			return jsonrule(["status" => 400, "msg" => $res["msg"]]);
-		}
+		return app(ResourcePoolInspections::class)->submit($this->request->param());
 	}
 	/**
 	 * @title 匹配ip订单
 	 * @description 接口说明:匹配ip订单
-	 * @author wyh
-	 * @time 2021-08-18
 	 * @url /admin/agent/inspectionip
 	 * @method GET
 	 * @param .name:ip type:int require:1 default:1 other: desc:调取IP
@@ -854,17 +314,11 @@ class AgentController extends GetUserController
 	 */
 	public function getInspectionIp()
 	{
-		$param = $this->request->param();
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$res = zjmfCurl($id, "resource/resourceinspectionip", $param, 30, "GET");
-		return jsonrule($res);
+		return app(ResourcePoolInspections::class)->matchingOrders($this->request->param());
 	}
 	/**
 	 * @title 协查详情
 	 * @description 接口说明:协查详情
-	 * @author wyh
-	 * @time 2021-08-18
 	 * @url /admin/agent/inspectiondetail
 	 * @method GET
 	 * @param .name:id type:int require:1 default:1 other: desc:协查ID
@@ -916,17 +370,11 @@ class AgentController extends GetUserController
 	 */
 	public function getInspectionDetail()
 	{
-		$param = $this->request->param();
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$res = zjmfCurl($id, "resource/resourceinspectiondetail", $param, 30, "GET");
-		return jsonrule($res);
+		return app(ResourcePoolInspections::class)->details($this->request->param());
 	}
 	/**
 	 * @title 退款
 	 * @description 接口说明:退款
-	 * @author wyh
-	 * @time 2021-09-03
 	 * @url /admin/agent/refund
 	 * @method POST
 	 * @param .name:invoiceid type:int require:1 default:1 other: desc:账单ID
@@ -936,17 +384,11 @@ class AgentController extends GetUserController
 	 */
 	public function postRefund()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$param = $this->request->param();
-		$res = zjmfCurl($id, "resource/resourcerefundfromagent", $param);
-		return jsonrule($res);
+		return app(ResourcePoolAfterSales::class)->requestRefund($this->request->param());
 	}
 	/**
 	 * @title 申请售后
 	 * @description 接口说明:申请售后
-	 * @author wyh
-	 * @time 2021-09-03
 	 * @url /admin/agent/aftersale
 	 * @method POST
 	 * @param .name:orderid type:int require:1 default:1 other: desc:订单ID
@@ -955,60 +397,22 @@ class AgentController extends GetUserController
 	 */
 	public function postAfterSale()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$param = $this->request->param();
-		$file = [];
-		if (!empty($param["agent_img"]) && is_array($param["agent_img"])) {
-			$upload = new \app\common\logic\Upload();
-			foreach ($param["agent_img"] as $item) {
-				$ret = $upload->moveTo($item, $this->_config["tmp_url"]);
-				if (isset($ret["error"])) {
-					return jsons(["status" => 400, "mag" => "文件上传失败"]);
-				}
-				$agent_img = $this->_config["tmp_url"] . $item;
-				$file["agent_img"][] = $agent_img;
-			}
-		}
-		unset($param["agent_img"]);
-		if (!empty($file["agent_img"])) {
-			$res = zjmfCurlHasFile($id, "resource/resourceaftersalefromagent", $param, 30, $file);
-		} else {
-			$res = zjmfCurl($id, "resource/resourceaftersalefromagent", $param);
-		}
-		if ($res["status"] == 200) {
-			foreach (($file["agent_img"] ?? []) as $item2) {
-				if ($item2 && file_exists($item2)) {
-					unlink($item2);
-				}
-			}
-			return jsonrule(["status" => 200, "msg" => "请求成功"]);
-		} else {
-			return jsonrule(["status" => 400, "msg" => $res["msg"]]);
-		}
+		return app(ResourcePoolAfterSales::class)->openCase($this->request->param());
 	}
 	/**
 	 * @title 撤销申请
 	 * @description 接口说明:撤销申请
-	 * @author wyh
-	 * @time 2021-09-03
 	 * @url /admin/agent/unaftersale
 	 * @method POST
 	 * @param .name:id type:int require:1 default:1 other: desc:订单ID
 	 */
 	public function postUnAfterSale()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$param = $this->request->param();
-		$res = zjmfCurl($id, "resource/resourceunaftersalefromagent", $param);
-		return jsonrule($res);
+		return app(ResourcePoolAfterSales::class)->cancelCase($this->request->param());
 	}
 	/**
 	 * @title 基础信息
 	 * @description 接口说明:基础信息
-	 * @author wyh
-	 * @time 2021-09-03
 	 * @url /admin/agent/baseinfo
 	 * @method GET
 	 * @return total:总利润
@@ -1024,32 +428,11 @@ class AgentController extends GetUserController
 	 */
 	public function getBaseInfo()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$res = zjmfCurl($id, "resource/agentbaseinfo", [], 30, "GET");
-		if ($res["status"] == 200) {
-			$pids = $res["data"]["pids"] ?? [];
-			$total = $this->getTotal($pids);
-			$total_cost = $res["data"]["total"];
-			$month = $this->getTotal($pids, strtotime(date("Y-m-01"), time()), time());
-			$month_cost = $res["data"]["month"];
-			$host_total = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->whereIn("b.upstream_pid", $pids)->where("b.api_type", "zjmf_api")->where("b.zjmf_api_id", $id)->count();
-			$host_active = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->whereIn("b.upstream_pid", $pids)->where("b.api_type", "zjmf_api")->where("b.zjmf_api_id", $id)->where("a.domainstatus", "Active")->count();
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("default", 1)->find();
-			$data = ["total" => bcsub($total, $total_cost, 2), "month" => bcsub($month, $month_cost, 2), "host_total" => $host_total, "host_active" => $host_active, "currency" => $currency, "client" => [], "resource_url" => $api["hostname"] . "/credit", "grade" => $res["data"]["grade"], "refunded" => $res["data"]["refunded"]];
-			$res = zjmfCurl($id, "resource/agentcredit", [], 30, "GET");
-			if ($res["status"] == 200) {
-				$data["client"] = $res["data"]["client"] ?: [];
-			}
-			return jsonrule(["status" => 200, "msg" => "请求成功", "data" => $data]);
-		}
-		return jsonrule($res);
+		return app(ResourcePoolFinancialReports::class)->overview();
 	}
 	/**
 	 * @title 代理商日志
 	 * @description 接口说明:代理商日志 TODO
-	 * @author wyh
-	 * @time 2021-09-01
 	 * @param .name:page type:int require:1 default:1 other: desc:第几页
 	 * @param .name:desc type:int require:0 default:'' other: desc:描述
 	 * @param .name:timer type:string require:0 default:'' other: desc:时间
@@ -1070,91 +453,11 @@ class AgentController extends GetUserController
 	 */
 	public function getAgentLogs()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$param = $this->request->param();
-		$res = zjmfCurl($id, "resource/agentlogs", $param, 30, "GET");
-		return jsonrule($res);
-	}
-	private function getTotal($pids, $start = "", $end = "")
-	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$total = 0;
-		$ids = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->leftJoin("invoice_items b", "a.id=b.invoice_id")->leftJoin("upgrades c", "b.rel_id=c.id")->leftJoin("host d", "(b.rel_id=d.id AND b.type in ('host','renew')) OR (c.relid=d.id) AND b.type in ('upgrade')")->leftJoin("products e", "d.productid=e.id")->whereIn("e.upstream_pid", $pids)->where("e.api_type", "zjmf_api")->where("e.zjmf_api_id", $id)->column("a.id");
-		$session_currency = session("currency");
-		if ($session_currency) {
-			$currency = $session_currency;
-		} else {
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("default", 1)->find();
-			session(["currency" => $currency]);
-		}
-		$where = function (\think\db\Query $query) use($ids, $start, $end, $currency) {
-			$query->whereIn("invoice_id", $ids)->where("delete_time", 0)->where("currency", $currency["code"]);
-			if ($start && $end) {
-				$query->whereBetweenTime("create_time", $start, $end);
-			}
-		};
-		$sum = \App\Support\ThinkDbBridge::name("accounts")->where($where)->fieldRaw("sum(amount_in - amount_out) as total ")->find();
-		$total += $sum["total"];
-		if (!empty($ids[0])) {
-			$apply = \App\Support\ThinkDbBridge::name("credit")->alias("a")->where(function (\think\db\Query $query) use($start, $end) {
-				if ($start && $end) {
-					$query->where("a.create_time", ">=", $start)->where("a.create_time", "<=", $end);
-				}
-				$query->where("a.description", "like", "%Credit Applied to Invoice #%");
-			})->whereIn("a.relid", $ids)->sum("a.amount");
-			$renew_apply_total = 0;
-			foreach ($ids as $v) {
-				$renew_apply = \App\Support\ThinkDbBridge::name("credit")->alias("a")->where(function (\think\db\Query $query) use($start, $end, $v) {
-					if ($start && $end) {
-						$query->where("a.create_time", ">=", $start)->where("a.create_time", "<=", $end);
-					}
-					$query->where("a.description", "Credit Applied to Renew Invoice #{$v}");
-				})->sum("a.amount") ?? 0;
-				$renew_apply_total += $renew_apply;
-			}
-			$remove = \App\Support\ThinkDbBridge::name("credit")->alias("a")->where(function (\think\db\Query $query) use($start, $end) {
-				if ($start && $end) {
-					$query->where("a.create_time", ">=", $start)->where("a.create_time", "<=", $end);
-				}
-			})->where("a.description", "like", "%Credit Removed from Invoice #%")->whereIn("a.relid", $ids)->sum("a.amount");
-		} else {
-			$apply = 0;
-			$remove = 0;
-			$renew_apply_total = 0;
-		}
-		$total += $apply + $remove + $renew_apply_total;
-		return bcsub($total, 0, 2);
-	}
-	private function getEveryDayTotal($pids, $month_start)
-	{
-		$days = date("t", $month_start);
-		$month_every_day_total = [];
-		for ($i = 0; $i <= $days - 1; $i++) {
-			${$i + 1 . "_start"} = strtotime("+" . $i . " days", $month_start);
-			${$i + 1 . "_end"} = strtotime("+" . ($i + 1) . " days -1 seconds", $month_start);
-			${$i + 1 . "_total"} = $this->getTotal($pids, ${$i + 1 . "_start"}, ${$i + 1 . "_end"});
-			array_push($month_every_day_total, ${$i + 1 . "_total"});
-		}
-		return $month_every_day_total;
-	}
-	private function getEveryMonthTotal($pids, $year_start)
-	{
-		$year_every_month_total = [];
-		for ($i = 0; $i <= 11; $i++) {
-			${$i + 1 . "_start"} = strtotime("+" . $i . " month", $year_start);
-			${$i + 1 . "_end"} = strtotime("+" . ($i + 1) . " month -1 seconds", $year_start);
-			${$i + 1 . "_total"} = $this->getTotal($pids, ${$i + 1 . "_start"}, ${$i + 1 . "_end"});
-			array_push($year_every_month_total, ${$i + 1 . "_total"});
-		}
-		return $year_every_month_total;
+		return app(ResourcePoolFinancialReports::class)->logs($this->request->param());
 	}
 	/**
 	 * @title 消费数据
 	 * @description 接口说明:消费数据
-	 * @author wyh
-	 * @time 2021-09-07
 	 * @param .name:page type:int require:1 default:1 other: desc:第几页
 	 * @param .name:limit type:int require:1 default:10 other: desc:每页多少条
 	 * @param .name:order type:string require:1 default:10 other: desc:排序字段
@@ -1176,114 +479,11 @@ class AgentController extends GetUserController
 	 */
 	public function getConsumption()
 	{
-		$param = $this->request->param();
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$res = zjmfCurl($id, "resource/agentproductsarray", [], 30, "GET");
-		if ($res["status"] == 200) {
-			$pids = array_column($res["data"] ?? [], "pid") ?: [];
-			$page = !empty($param["page"]) ? intval($param["page"]) : 1;
-			$limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
-			$order = !empty($param["order"]) ? trim($param["order"]) : "a.id";
-			$sort = !empty($param["sort"]) ? trim($param["sort"]) : "desc";
-			$where = function (\think\db\Query $query) use($param, $pids, $id) {
-				$query->where("d.api_type", "zjmf_api")->where("d.zjmf_api_id", $id)->whereIn("d.upstream_pid", $pids);
-				$start = $param["start"] ?? "";
-				$end = $param["end"] ?? "";
-				if ($start && $end) {
-					$query->where("a.create_time", ">=", $start)->where("a.create_time", "<=", $end);
-				}
-				if (!empty($param["type"]) && $param["type"] != "all") {
-					$query->where("b.type", $param["type"]);
-				}
-				if (!empty($param["gateway"])) {
-					$query->where("a.payment", $param["gateway"]);
-				}
-			};
-			$count = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->leftJoin("invoice_items b", "a.id=b.invoice_id")->leftJoin("host c", "b.rel_id=c.id AND b.type in ('host','renew')")->leftJoin("upgrades e", "b.rel_id=e.id AND b.type in ('upgrade')")->leftJoin("host f", "e.relid=f.id")->leftJoin("products d", "f.productid=d.id OR c.productid=d.id")->where($where)->group("a.id")->count();
-			$gateways = gateway_list();
-			$rows = \App\Support\ThinkDbBridge::name("invoices")->field("a.id,a.subtotal,a.payment,a.paid_time,b.type,b.type as type_zh,a.notes,a.uid,a.use_credit_limit,a.credit")->alias("a")->leftJoin("invoice_items b", "a.id=b.invoice_id")->leftJoin("host c", "b.rel_id=c.id AND b.type in ('host','renew')")->leftJoin("upgrades e", "b.rel_id=e.id AND b.type in ('upgrade')")->leftJoin("host f", "e.relid=f.id")->leftJoin("products d", "f.productid=d.id OR c.productid=d.id")->where($where)->withAttr("payment", function ($value, $data) use($gateways) {
-				$count = \App\Support\ThinkDbBridge::name("accounts")->where("invoice_id", $data["id"])->where("delete_time", 0)->count();
-				if ($data["use_credit_limit"] == 1 && $this->getInterfacePay($data["id"], $data["uid"]) == 0 && $data["credit"] == 0) {
-					return "信用额支付";
-				}
-				$gateway = \App\Support\ThinkDbBridge::name("accounts")->where("invoice_id", $data["id"])->where("refund", 0)->order("id", "desc")->value("gateway");
-				if ($data["credit"] > 0 && $count > 0) {
-					if (!empty($gateway)) {
-						foreach ($gateways as $v) {
-							if ($v["name"] == $gateway) {
-								return "部分余额支付+" . $v["title"];
-							}
-						}
-					} else {
-						foreach ($gateways as $v) {
-							if (!empty($gateway)) {
-								if ($v["name"] == $gateway) {
-									return "部分余额支付+" . $v["title"];
-								}
-							} else {
-								if ($v["name"] == $value) {
-									return "部分余额支付+" . $v["title"];
-								}
-							}
-						}
-					}
-				}
-				if ($data["credit"] > 0) {
-					return "余额支付";
-				}
-				if ($count > 0) {
-					foreach ($gateways as $v) {
-						if (!empty($gateway)) {
-							if ($v["name"] == $gateway) {
-								return $v["title"];
-							}
-						} else {
-							if ($v["name"] == $value) {
-								return $v["title"];
-							}
-						}
-					}
-				}
-				foreach ($gateways as $v) {
-					if ($v["name"] == $value) {
-						return $v["title"];
-					}
-				}
-				return $value;
-			})->withAttr("type_zh", function ($value) {
-				return config("invoice_type")[$value];
-			})->limit($limit)->page($page)->order($order, $sort)->group("a.id")->select()->toArray();
-			$data = ["count" => $count, "rows" => $rows, "gateways" => $gateways, "type" => ["all" => "全部", "host" => "产品", "renew" => "续费", "upgrade" => "升降级"]];
-			return jsonrule(["status" => 200, "msg" => "请求成功", "data" => $data]);
-		}
-		return jsonrule($res);
-	}
-	private function getInterfacePay($id, $uid)
-	{
-		$gateways = gateway_list();
-		$accounts = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->field("a.id,a.pay_time,a.gateway,a.trans_id,a.amount_in,a.amount_out,a.fees")->withAttr("gateway", function ($value) use($gateways) {
-			foreach ($gateways as $v) {
-				if ($value == $v["name"]) {
-					return $v["title"];
-				}
-			}
-			return $value;
-		})->where("a.invoice_id", $id)->where("a.delete_time", 0)->select()->toArray();
-		$money = 0;
-		foreach ($accounts as $key => $val) {
-			if (isset($val["amount_in"])) {
-				$money += $val["amount_in"];
-				$money -= $val["amount_out"];
-			}
-		}
-		return $money;
+		return app(ResourcePoolFinancialReports::class)->consumption($this->request->param());
 	}
 	/**
 	 * @title 收入概览
 	 * @description 接口说明:收入概览
-	 * @author wyh
-	 * @time 2021-09-06
 	 * @param .name:type type:string require:1 default:1 other: desc:week近一周,month本月,year全年
 	 * @url /admin/agent/income
 	 * @method GET
@@ -1291,42 +491,11 @@ class AgentController extends GetUserController
 	 */
 	public function getIncome()
 	{
-		$param = $this->request->param();
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$res = zjmfCurl($id, "resource/agentproductsarray", [], 30, "GET");
-		if ($res["status"] == 200) {
-			$pids = array_column($res["data"] ?? [], "pid") ?: [];
-			$type = $param["type"] ?? "week";
-			$arr = [];
-			if ($type == "week") {
-				$begin = strtotime(date("Y-m-d", strtotime("-6 days", time())));
-				$arr = [];
-				for ($i = 1; $i <= 7; $i++) {
-					$week_start = $week_end ?? $begin;
-					$week_end = strtotime("+{$i} days -1 seconds", $begin);
-					$total = $this->getTotal($pids, $week_start, $week_end);
-					$arr[date("Y-m-d", $begin + ($i - 1) * 24 * 3600)] = $total;
-				}
-			}
-			if ($type == "month") {
-				$month_start = strtotime(date("Y-m", time()));
-				$arr = $this->getEveryDayTotal($pids, $month_start);
-			}
-			if ($type == "year") {
-				$year_start = strtotime(date("Y-01-01", time()));
-				$arr = $this->getEveryMonthTotal($pids, $year_start);
-			}
-			$data = ["arr" => $arr ?: []];
-			return jsonrule(["status" => 200, "msg" => "请求成功", "data" => $data]);
-		}
-		return jsonrule($res);
+		return app(ResourcePoolFinancialReports::class)->income($this->request->param());
 	}
 	/**
 	 * @title 产品信息
 	 * @description 接口说明:产品信息
-	 * @author wyh
-	 * @time 2021-09-07
 	 * @param .name:page type:int require:1 default:1 other: desc:第几页
 	 * @param .name:limit type:int require:1 default:10 other: desc:每页多少条
 	 * @param .name:order type:string require:1 default:10 other: desc:排序字段
@@ -1346,37 +515,7 @@ class AgentController extends GetUserController
 	 */
 	public function getHostLists()
 	{
-		$param = $this->request->param();
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$res = zjmfCurl($id, "resource/agentproductsarray", [], 30, "GET");
-		if ($res["status"] == 200) {
-			$pids = array_column($res["data"] ?? [], "pid") ?: [];
-			$percent = array_column($res["data"] ?? [], "percent", "pid");
-			$page = !empty($param["page"]) ? intval($param["page"]) : 1;
-			$limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
-			$order = !empty($param["order"]) ? trim($param["order"]) : "a.id";
-			$sort = !empty($param["sort"]) ? trim($param["sort"]) : "desc";
-			$hostQuery = static fn () => ThinkDbBridge::name("host")->alias("a")
-				->join("products b", "a.productid=b.id")->join("invoice_items d", "a.id=d.rel_id")
-				->where("d.type", "host")->where("b.api_type", "zjmf_api")
-				->where("b.zjmf_api_id", $id)->whereIn("b.upstream_pid", $pids);
-			$count = $hostQuery()->distinct(true)->count("a.id");
-			$rows = $hostQuery()->leftJoin("invoices e", "d.invoice_id=e.id")
-				->fieldRaw("a.id,b.name,a.dedicatedip,MAX(e.paid_time) as paid_time,a.nextduedate,a.billingcycle,a.billingcycle as billingcycle_zh,b.upstream_pid,
-            a.amount,a.amount as cost,a.amount as profit,a.notes,b.upstream_price_value,b.upstream_price_type")->withAttr("billingcycle_zh", function ($value) {
-				return config("billing_cycle")[$value];
-			})->withAttr("cost", function ($value, $data) use($percent) {
-				if ($data["upstream_price_type"] == "percent") {
-					return bcmul(bcdiv($value, $data["upstream_price_value"] / 100, 2), $percent[$data["upstream_pid"]], 2);
-				}
-				return $value;
-			})->limit($limit)->page($page)->order($order === "id" ? "a.id" : $order, $sort)->order("a.id", $sort)
-				->group("a.id")->select()->toArray();
-			$data = ["count" => $count, "rows" => $rows];
-			return jsonrule(["status" => 200, "msg" => "请求成功", "data" => $data]);
-		}
-		return jsonrule($res);
+		return app(ResourcePoolOrders::class)->hosts($this->request->param());
 	}
 	/**
 	 * @title 工单列表
@@ -1404,85 +543,12 @@ class AgentController extends GetUserController
 	 * @return      .list.department_name:部门名称
 	 * @return      .list.user_name:发起工单的用户名
 	 * @return      .list.format_time:格式化的最后回复时间
-	 * @author wyh
 	 * @url         admin/agent/tickets
 	 * @method      GET
-	 * @time        2021-09-08
 	 */
 	public function getTickets()
 	{
-		$api = $this->requireResourceAccount();
-		$params = $this->request->param();
-		$limit = input("get.limit", 50, "int");
-		$page = input("get.page", 1, "int");
-		$order = isset($params["order"][0]) ? trim($params["order"]) : "a.last_reply_time";
-		$sort = isset($params["sort"][0]) ? trim($params["sort"]) : "DESC";
-		$where[] = ["merged_ticket_id", "=", "0"];
-		$tmp = model("TicketDepartmentAdmin")->getAllow();
-		if (isset($params["dptid"][0]) && in_array($params["dptid"], $tmp)) {
-			$where[] = ["dptid", "=", $params["dptid"], "AND"];
-		} else {
-			$where[] = ["dptid", "in", $tmp, "AND"];
-		}
-		if (isset($params["uid"][0]) && $params["uid"] > 0) {
-			$where[] = ["a.uid", "=", \intval($params["uid"]), "AND"];
-		}
-		if (isset($params["priority"][0])) {
-			$where[] = ["priority", "=", $params["priority"], "AND"];
-		}
-		if (isset($params["email"][0])) {
-			$where[] = ["a.email", "=", $params["email"], "AND"];
-		}
-		if (isset($params["content"][0])) {
-			$tmp = sprintf("%%%s%%", $params["content"]);
-			$where[] = ["content|a.title", "like", $tmp, "OR"];
-		}
-		if (isset($params["tid"][0]) && $params["tid"] > 0) {
-			$where[] = ["tid", "=", \intval($params["tid"]), "AND"];
-		}
-		if (isset($params["status"]) && $params["status"] > 0) {
-			if ($params["status"] == 1) {
-				$params["status"] = [1, 3];
-			}
-			$params["status"] = is_array($params["status"]) ? $params["status"] : [$params["status"]];
-			$where[] = ["a.status", "in", $params["status"], "AND"];
-		} else {
-			if (!isset($params["status"]) || $params["status"] == "pending") {
-				$where[] = ["a.status", "in", [1, 3, 5], "AND"];
-			}
-		}
-		$api_id = intval($api["id"]);
-		$other_where = function (\think\db\Query $query) use($api_id) {
-			$query->where("p.api_type", "zjmf_api")->where("p.zjmf_api_id", $api_id);
-		};
-		$data = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->field("a.id,a.tid,a.uid,a.admin_unread,a.title,a.name,a.status,a.create_time,a.is_deliver,a.is_receive,a.handle,t.color as statusColor,t.title as status_title,a.last_reply_time,b.user_login flag_admin,c.name department_name,d.username user_name,e.user_login handle_name")->leftJoin("user b", "a.flag=b.id")->leftJoin("ticket_department c", "a.dptid=c.id")->leftJoin("clients d", "a.uid=d.id")->leftJoin("ticket_status t", "a.status = t.id")->leftJoin("user e", "a.handle=e.id")->leftJoin("host h", "a.host_id = h.id")->leftJoin("products p", "h.productid = p.id")->where($where)->where($other_where)->page($page)->order($order, $sort)->limit($limit)->select()->toArray();
-		$count = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->leftJoin("user b", "a.flag=b.id")->leftJoin("ticket_department c", "a.dptid=c.id")->leftJoin("clients d", "a.uid=d.id")->leftJoin("ticket_status t", "a.status = t.id")->leftJoin("user e", "a.handle=e.id")->leftJoin("host h", "a.host_id = h.id")->leftJoin("products p", "h.productid = p.id")->where($where)->where($other_where)->count();
-		foreach ($data as $k => $v) {
-			if ($v["status"] == 3 && $v["is_receive"] == 1) {
-				$ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $v["id"])->order("id", "desc")->find();
-				if (($ticket_reply["is_receive"] ?? 0) == 1 && ($ticket_reply["source"] ?? null) == 0) {
-					$data[$k]["deliver_status"] = 1;
-					$data[$k]["deliver_status_title"] = "下游已回复";
-				}
-			} else {
-				if ($v["status"] == 2 && $v["is_deliver"] == 1) {
-					$ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $v["id"])->order("id", "desc")->find();
-					if (($ticket_reply["is_receive"] ?? 0) == 1 && ($ticket_reply["source"] ?? null) == 1) {
-						$data[$k]["deliver_status"] = 2;
-						$data[$k]["deliver_status_title"] = "上游已回复";
-					}
-				}
-			}
-			$data[$k]["user_name"] = !empty($v["uid"]) ? $v["user_name"] : $v["name"];
-			$data[$k]["format_time"] = date("Y-m-d H:i:s", $v["last_reply_time"]);
-			$data[$k]["flag_admin"] = $v["flag_admin"] ?: "";
-			unset($data[$k]["name"]);
-		}
-		$status = \App\Support\ThinkDbBridge::name("ticket_status")->select();
-		$result["status"] = 200;
-		$result["msg"] = lang("SUCCESS MESSAGE");
-		$result["data"] = ["limit" => $limit, "ticket_status" => $status, "page" => $page, "sum" => $count, "max_page" => ceil($count / $limit), "list" => $data];
-		return jsonrule($result);
+		return app(ResourcePoolAfterSales::class)->tickets($this->request->param());
 	}
 	/**
 	 * @title 供应商任务队列列表
@@ -1502,46 +568,11 @@ class AgentController extends GetUserController
 	 */
 	public function getRunMapLists()
 	{
-		$api = $this->requireResourceAccount();
-		$param = $this->request->param();
-		$page = !empty($param["page"]) ? intval($param["page"]) : 1;
-		$limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
-		$order = !empty($param["order"]) ? trim($param["order"]) : "r.id";
-		$sort = !empty($param["sort"]) ? trim($param["sort"]) : "desc";
-		$where = function (\think\db\Query $query) use($param, $api) {
-			$query->where("z.id", intval($api["id"]));
-			$keywords = $param["keywords"] ?? "";
-			$from_type = $param["from_type"] ?? "";
-			$status = $param["status"] ?? null;
-			$user = $param["user"] ?? "";
-			$active_type = $param["active_type"] ?? "";
-			if (!empty($keywords)) {
-				$query->where("r.description", "like", "%{$keywords}%");
-			}
-			if (!empty($user)) {
-				$query->where("r.user", "like", "%{$user}%");
-			}
-			if (!empty($from_type)) {
-				$query->where("r.from_type", $from_type);
-			}
-			if (!empty($active_type)) {
-				$query->where("r.active_type", $active_type);
-			}
-			if (isset($status)) {
-				$query->where("r.status", $status);
-			}
-		};
-		$list = \App\Support\ThinkDbBridge::name("run_maping")->alias("r")->leftJoin("host h", "r.host_id = h.id")->leftJoin("products p", "h.productid = p.id")->leftJoin("zjmf_finance_api z", "p.zjmf_api_id = z.id")->field("r.*,h.domain")->where($where)->withAttr("last_execute_time", function ($value) {
-			return date("Y-m-d H:i", $value);
-		})->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
-		$count = \App\Support\ThinkDbBridge::name("run_maping")->alias("r")->leftJoin("host h", "r.host_id = h.id")->leftJoin("products p", "h.productid = p.id")->leftJoin("zjmf_finance_api z", "p.zjmf_api_id = z.id")->field("r.*,h.domain")->where($where)->count();
-		$data = ["count" => $count, "list" => $list];
-		return jsonrule(["status" => 200, "msg" => "请求成功", "data" => $data]);
+		return app(ResourcePoolOrders::class)->supplierTasks($this->request->param());
 	}
 	/**
 	 * @title 订单评价
 	 * @description 接口说明:订单评价
-	 * @author xj
 	 * @url admin/agent/evaluation
 	 * @method POST
 	 * @param   .name:content type:string require:1 desc:评论内容
@@ -1554,61 +585,16 @@ class AgentController extends GetUserController
 	 */
 	public function postEvaluation()
 	{
-		$api = $this->requireResourceAccount();
-		$id = $api["id"];
-		$param = $this->request->param();
-		$file = [];
-		if (!empty($param["img"]) && is_array($param["img"])) {
-			$upload = new \app\common\logic\Upload();
-			foreach ($param["img"] as $item) {
-				$ret = $upload->moveTo($item, $this->_config["tmp_url"]);
-				if (isset($ret["error"])) {
-					return jsons(["status" => 400, "mag" => "文件上传失败"]);
-				}
-				$img = $this->_config["tmp_url"] . $item;
-				$file["img"][] = $img;
-			}
-		}
-		unset($param["img"]);
-		if (!empty($file["img"])) {
-			$res = zjmfCurlHasFile($id, "resource/evaluation", $param, 30, $file);
-		} else {
-			$res = zjmfCurl($id, "resource/evaluation", $param, 30, "POST");
-		}
-		if ($res["status"] == 200) {
-			foreach (($file["img"] ?? []) as $item2) {
-				if ($item2 && file_exists($item2)) {
-					unlink($item2);
-				}
-			}
-			return jsonrule(["status" => 200, "msg" => "请求成功"]);
-		} else {
-			return jsonrule(["status" => 400, "msg" => $res["msg"]]);
-		}
+		return app(ResourcePoolAfterSales::class)->submitEvaluation($this->request->param());
 	}
 	/**
-	 * 时间 2021-09-02
 	 * @title 生成资源池jwt
-	 * @desc 生成资源池jwt,并登录资源池
 	 * @url /admin/agent/token
 	 * @method GET
-	 * @author wyh
 	 * @return jwt:
 	 */
 	public function getToken()
 	{
-		$endpoint = ResourcePoolEndpoint::configured();
-		if ($endpoint === null) {
-			return jsonrule(["status" => 400, "msg" => self::RESOURCE_POOL_UNAVAILABLE]);
-		}
-		$token = Cache::get("resource_token");
-		if (!is_string($token) || $token === "") {
-			$token = Str::random(12);
-			Cache::put("resource_token", $token, 300);
-		}
-		$result = ["status" => 200, "resource_url" => $endpoint . "/resource/shop/login?" . http_build_query([
-			"from" => request()->domain() . "/" . adminAddress(), "token" => $token, "time" => time(),
-		])];
-		return jsonrule($result);
+		return app(ResourcePoolAccount::class)->loginUrl();
 	}
 }

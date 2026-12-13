@@ -85,7 +85,7 @@ final class AdminSalesStatisticsScaleTest extends TestCase
                 return;
             }
             $pdo = $event->connection->getPdo();
-            $pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [SalesScaleStatement::class]);
+            $pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [SalesScaleStatement::class, [true]]);
             $this->assertFalse($pdo->getAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY));
             $event->connection->beforeExecuting(static function (string $sql): void {
                 if (preg_match('/^\s*select\b/i', $sql) !== 1) {
@@ -263,7 +263,7 @@ final class SalesScaleStatement extends PDOStatement
     public static float $executeMs = 0;
     public static float $fetchMs = 0;
 
-    protected function __construct() {}
+    protected function __construct(private readonly bool $stream = false) {}
 
     public static function reset(): void
     {
@@ -306,7 +306,7 @@ final class SalesScaleStatement extends PDOStatement
         }
         if (self::$active && $row !== false) {
             self::$rows++;
-            if (str_contains($this->queryString, 'i.id as invoice_id')) {
+            if ($this->stream) {
                 self::$streamRows++;
             }
         }

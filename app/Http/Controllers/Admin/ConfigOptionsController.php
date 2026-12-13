@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Services\Logic\Dcim;
-use App\Services\Logic\DcimCloud;
+use App\Services\ProductOptions\Admin\OperatingSystemSync;
+use App\Services\ProductOptions\Admin\LinkageMutations;
+use App\Services\ProductOptions\Admin\OptionMutations;
+use App\Services\ProductOptions\Admin\GroupMutations;
 use App\Services\ProductOptions\Admin\GroupCatalogue;
 use App\Services\ProductOptions\Admin\LinkageQueries;
 use App\Services\ProductOptions\Admin\OptionFormData;
-use App\Support\ThinkDbBridge;
 
 /**
  * @title 可配置选项组
@@ -75,34 +76,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function createGroupsPost()
 	{
-		if ($this->request->isPost()) {
-			$params = $this->request->only(["p_id", "name", "description", "global"]);
-			$products = $params["p_id"];
-			unset($params["p_id"]);
-			$data = array_map("trim", $params);
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				$groupid = \App\Support\ThinkDbBridge::name("product_config_groups")->insertGetId($data);
-				if (!empty($products) && is_array($products)) {
-					$products = \App\Support\ThinkDbBridge::name("products")->field("id")->whereIn("id", $products)->select()->toArray();
-					$products = array_column($products, "id");
-					$insert = [];
-					foreach ($products as $product) {
-						$insert[] = ["gid" => $groupid, "pid" => $product];
-					}
-					\App\Support\ThinkDbBridge::name("product_config_links")->insertAll($insert);
-					\App\Support\ThinkDbBridge::name("products")->whereIn("id", $products)->setInc("location_version");
-					(new \app\common\logic\Product())->updateCache($products);
-					active_log(sprintf($this->lang["Configoption_admin_createGroupsPost"], $groupid));
-				}
-				\App\Support\ThinkDbBridge::commit();
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-			}
-			return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS"), "groupid" => $groupid]);
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		return app(GroupMutations::class)->createGroupsPost($this->request, $this->lang);
 	}
 	/**
 	 * @title 编辑可配置选项组页面 Configurable Option Groups页面(完成)
@@ -154,168 +128,7 @@ class ConfigOptionsController extends AdminBaseController
 	*/
 	public function editGroupsPost()
 	{
-		if ($this->request->isPost()) {
-			$param = $this->request->param();
-			$gid = isset($param["gid"]) ? intval($param["gid"]) : "";
-			if (!$gid) {
-				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-			}
-			$pcg = \App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $gid)->find();
-			if (!$pcg) {
-				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-			}
-			$dec = "";
-			$optiongroup["name"] = $param["name"];
-			if ($optiongroup["name"] != $pcg["name"]) {
-				$dec .= " -组名" . $pcg["name"] . "修改为" . $optiongroup["name"];
-			}
-			$optiongroup["description"] = $param["description"];
-			if ($optiongroup["description"] != $pcg["description"]) {
-				$dec .= " -描述" . $pcg["description"] . "修改为" . $optiongroup["description"];
-			}
-			$optiongroupfilter = array_map("trim", $optiongroup);
-			if (isset($param["order"]) && is_array($param["order"])) {
-				$orders = $param["order"];
-			} else {
-				$orders = [];
-			}
-			if (isset($param["upgrade"]) && is_array($param["upgrade"])) {
-				$upgrades = $param["upgrade"];
-			} else {
-				$upgrades = [];
-			}
-			$product = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->field("b.api_type")->leftJoin("products b", "a.pid=b.id")->leftJoin("product_config_groups c", "a.gid=c.id")->where("a.gid", $gid)->where("c.global", 0)->find();
-			if (($product["api_type"] ?? "") == "zjmf_api" && $pcg["upstream_id"] > 0) {
-				$product = \App\Support\ThinkDbBridge::name("products")->alias("a")->leftJoin("product_config_links b", "a.id = b.pid")->where("b.gid", $gid)->find();
-				$param["productlinks"] = [];
-				if ($product["upstream_price_type"] == "custom") {
-					$location_options = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->select()->toArray();
-					$res = getZjmfUpstreamProductConfig($product["zjmf_api_id"], $product["upstream_pid"]);
-					if ($res["status"] == 200) {
-						$config_groups = $res["data"]["config_groups"] ?? [];
-						if (!empty($config_groups)) {
-							foreach ($config_groups as $config_group) {
-								$options1 = $config_group["options"];
-								foreach ($options1 as $option) {
-									foreach ($location_options as $location_option) {
-										if ($location_option["upstream_id"] == $option["id"] && $option["upgrade"] == 0) {
-											$upgrades[$location_option["id"]] = 0;
-										}
-									}
-								}
-							}
-						}
-					}
-				} else {
-					return jsonrule(["status" => 400, "msg" => lang("不可更改配置项")]);
-				}
-			}
-			$pids = is_array($param["productlinks"] ?? null) ? $param["productlinks"] : [];
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				\App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $gid)->update($optiongroupfilter);
-				$pcg2 = \App\Support\ThinkDbBridge::name("product_config_links")->where("gid", $gid)->select()->toArray();
-				if ($pcg["upstream_id"] == 0) {
-					\App\Support\ThinkDbBridge::name("product_config_links")->where("gid", $gid)->delete();
-					if ($pids) {
-						$insert = [];
-						$gids = "";
-						$gids1 = "";
-						foreach ($pids as $key => $value) {
-							$insert[] = ["gid" => $gid, "pid" => $value];
-							if ($key == 0) {
-								$gids .= $value;
-							} else {
-								$gids .= "," . $value;
-							}
-						}
-						foreach ($pcg2 as $key => $value) {
-							if ($key == 0) {
-								$gids1 .= $value["pid"];
-							} else {
-								$gids1 .= "," . $value["pid"];
-							}
-						}
-						\App\Support\ThinkDbBridge::name("product_config_links")->insertAll($insert);
-						if ($gids != $gids1) {
-							$product = \App\Support\ThinkDbBridge::name("products")->field("name")->where("id", "in", $gids)->select()->toArray();
-							$product1 = \App\Support\ThinkDbBridge::name("products")->field("name")->where("id", "in", $gids1)->select()->toArray();
-							$pname = "";
-							$pname1 = "";
-							foreach ($product as $key => $value) {
-								if ($key == 0) {
-									$pname .= $value["name"];
-								} else {
-									$pname .= "," . $value["name"];
-								}
-							}
-							foreach ($product1 as $key => $value) {
-								if ($key == 0) {
-									$pname1 .= $value["name"];
-								} else {
-									$pname1 .= "," . $value["name"];
-								}
-							}
-							$dec .= "指定产品由“" . $pname1 . "”改为“" . $pname . "”，";
-						}
-					}
-				}
-				foreach ($orders as $key => $value) {
-					$options["order"] = is_numeric($value) ? ceil($value) : 0;
-					$options["hidden"] = !empty($param["hidden"][$key]) ? 1 : 0;
-					$options["upgrade"] = !empty($upgrades[$key]) ? 1 : 0;
-					$options["is_discount"] = !empty($param["is_discount"][$key]) ? 1 : 0;
-					$options["is_rebate"] = intval($param["is_rebate"][$key] ?? 1);
-					$pco = \App\Support\ThinkDbBridge::name("product_config_options")->field("option_name,order,hidden,upgrade,is_discount,option_type")->where("id", intval($key))->find();
-					if (!$pco) {
-						continue;
-					}
-					if ($pco["option_type"] == 20) {
-						\App\Support\ThinkDbBridge::name("product_config_options")->where("linkage_top_pid", intval($key))->update($options);
-					}
-					\App\Support\ThinkDbBridge::name("product_config_options")->where("id", intval($key))->update($options);
-					if ($pco["order"] != $options["order"]) {
-						$dec .= " - " . $pco["option_name"] . " -排序 " . $pco["order"] . "修改为 " . $options["order"];
-					}
-					if ($pco["hidden"] != $options["hidden"]) {
-						if ($options["hidden"] == 1) {
-							$dec .= $pco["option_name"] . "由“显示”改为“隐藏”，";
-						} else {
-							$dec .= $pco["option_name"] . "由“隐藏”改为“显示”，";
-						}
-					}
-					if ($pco["upgrade"] != $options["upgrade"]) {
-						if ($options["upgrade"] == 1) {
-							$dec .= $pco["option_name"] . "升级由“关闭”改为“开启”，";
-						} else {
-							$dec .= $pco["option_name"] . "升级由“开启”改为“关闭”，";
-						}
-					}
-					if ($pco["is_discount"] != $options["is_discount"]) {
-						if ($options["is_discount"] == 1) {
-							$dec .= $pco["option_name"] . "使用折扣由“关闭”改为“开启”，";
-						} else {
-							$dec .= $pco["option_name"] . "使用折扣由“开启”改为“关闭”，";
-						}
-					}
-				}
-				if (empty($dec)) {
-					$dec .= "没有任何修改";
-				}
-				active_log(sprintf($this->lang["Configoption_admin_editGroupsPost"], $gid, $dec));
-				unset($dec);
-				if ($pids) {
-					\App\Support\ThinkDbBridge::name("products")->whereIn("id", $pids)->setInc("location_version");
-					(new \app\common\logic\Product())->updateCache($pids);
-				}
-				\App\Support\ThinkDbBridge::commit();
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-			}
-			return jsonrule(["status" => 200, "msg" => lang("EDIT SUCCESS")]);
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		return app(GroupMutations::class)->editGroupsPost($this->request, $this->lang);
 	}
 	/**
 	 * @title 添加可配置选项Configurable Options页面(完成已测)
@@ -348,69 +161,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function addOptions()
 	{
-		if ($this->request->isPost()) {
-			$param = $this->request->param();
-			$gid = isset($param["gid"]) ? intval($param["gid"]) : "";
-			if (!$gid) {
-				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-			}
-			$pco = \App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $gid)->find();
-			if ($pco["upstream_id"] > 0) {
-				return jsonrule(["status" => 400, "msg" => lang("上游配置项组,不可添加配置项")]);
-			}
-			$validate = new \app\admin\validate\ConfigOptionsValidate();
-			$option["gid"] = $gid;
-			$option["option_name"] = $param["option_name"];
-			$option["option_type"] = $param["option_type"];
-			$option["notes"] = $param["notes"];
-			if (!getEdition() && $param["qty_stage"] > 1) {
-				return jsonrule(["status" => 400, "msg" => "此功能仅专业版可用"]);
-			}
-			$option["qty_stage"] = isset($param["qty_stage"]) ? intval($param["qty_stage"]) : 0;
-			if (!$validate->scene("add_config_option")->check($option)) {
-				return jsonrule(["status" => 400, "msg" => $validate->getError()]);
-			}
-			$optionfilter = array_map("trim", $option);
-			$suboption = [];
-			$suboption["option_name"] = trim($param["addoptionname"]);
-			if (!$validate->scene("add_config_option_sub")->check($suboption)) {
-				return jsonrule(["status" => 400, "msg" => $validate->getError()]);
-			}
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				$optionfilter["linkage_pid"] = $param["linkage_pid"] ?: 0;
-				$cid = \App\Support\ThinkDbBridge::name("product_config_options")->insertGetId($optionfilter);
-				if ($optionfilter["linkage_pid"] == 0) {
-					$update_option["linkage_level"] = "0-" . $cid;
-					$update_option["linkage_top_pid"] = 0;
-				} else {
-					$linkage_top_data = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $optionfilter["linkage_pid"])->find();
-					$update_option["linkage_top_pid"] = $linkage_top_data["linkage_top_pid"];
-					if ($linkage_top_data["linkage_pid"] == 0) {
-						$update_option["linkage_top_pid"] = $linkage_top_data["id"] ?? 0;
-					}
-					$update_option["linkage_level"] = $linkage_top_data["linkage_level"] . "-" . $cid;
-				}
-				\App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->update($update_option);
-				$suboption["config_id"] = $cid;
-				$suboption["sort_order"] = isset($param["addsortorder"]) && !empty($param["addsortorder"]) ? ceil($param["addsortorder"]) : 0;
-				$suboption["hidden"] = isset($param["addhidden"]) && !empty($param["addhidden"]) ? 1 : 0;
-				$sub_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->insertGetId($suboption);
-				$pids = $this->updateProductVersion($gid, "groups");
-				$currencies = (new \app\common\logic\Currencies())->getCurrencies("id");
-				foreach ($currencies as $currency) {
-					$pricing_logic = new \app\common\logic\Pricing();
-					$pricing_logic::addToConfig($sub_id, "configoptions", $currency["id"]);
-				}
-				\App\Support\ThinkDbBridge::commit();
-				active_log(sprintf($this->lang["Configoption_admin_add"], $cid));
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-			}
-			return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS"), "cid" => $cid]);
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		return app(OptionMutations::class)->addOptions($this->request, $this->lang);
 	}
 	/**
 	 * @title 删除可配置选项的子选项
@@ -422,31 +173,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function deleteSubOptions()
 	{
-		$params = $this->request->param();
-		$subid = intval($params["subid"]);
-		if (!$subid) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		$pcos = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $subid)->find();
-		if ($pcos["upstream_id"] > 0) {
-			return jsonrule(["status" => 400, "msg" => lang("上游配置子项,不可删除")]);
-		}
-		if ($subid) {
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				$pids = $this->updateProductVersion($subid, "options_sub");
-				$sub_ids = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $subid)->whereOr("linkage_level", "like", "%-" . $subid . "-%")->column("id");
-				$sub_ids = $sub_ids ?: [0];
-				\App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("id", $sub_ids)->delete();
-				\App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->whereIn("relid", $sub_ids)->delete();
-				\App\Support\ThinkDbBridge::commit();
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
-			}
-			return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		return app(OptionMutations::class)->deleteSubOptions($this->request);
 	}
 	/**
 	 * @title 删除可配置选项
@@ -458,34 +185,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function deleteOptions()
 	{
-		$params = $this->request->param();
-		$cid = intval($params["cid"]);
-		if ($cid) {
-			$pco = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->find();
-			if ($pco["upstream_id"] > 0) {
-				return jsonrule(["status" => 400, "msg" => lang("上游配置项,不可删除")]);
-			}
-			$pricing = new \app\common\logic\Pricing();
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				$pids = $this->updateProductVersion($cid, "options");
-				\App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->delete();
-				$subids = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id")->where("config_id", $cid)->select();
-				if (!empty($subids)) {
-					foreach ($subids as $key => $value) {
-						$pricing->delete("configoptions", $value);
-					}
-				}
-				\App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->delete();
-				active_log(sprintf($this->lang["Configoption_admin_delete"], $cid));
-				\App\Support\ThinkDbBridge::commit();
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
-			}
-			return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		return app(OptionMutations::class)->deleteOptions($this->request, $this->lang);
 	}
 	/**
 	 * @title 删除可配置选项组
@@ -497,36 +197,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function deleteGroups()
 	{
-		$params = $this->request->param();
-		$gid = intval($params["gid"]);
-		if ($gid) {
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				$pids = $this->updateProductVersion($gid, "groups");
-				\App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $gid)->delete();
-				\App\Support\ThinkDbBridge::name("product_config_links")->where("gid", $gid)->delete();
-				$cids = \App\Support\ThinkDbBridge::name("product_config_options")->field("id")->where("gid", $gid)->select();
-				if (!empty($cids)) {
-					foreach ($cids as $cid) {
-						$subids = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id")->where("config_id", $cid["id"])->select();
-						if (!empty($subids)) {
-							foreach ($subids as $subid) {
-								\App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $subid["id"])->delete();
-							}
-						}
-						\App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid["id"])->delete();
-					}
-					\App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->delete();
-				}
-				active_log(sprintf($this->lang["Configoption_admin_delete"], $gid));
-				\App\Support\ThinkDbBridge::commit();
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
-			}
-			return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		return app(GroupMutations::class)->deleteGroups($this->request, $this->lang);
 	}
 	/**
 	 * @title 复制可配置选项组页面
@@ -551,80 +222,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function duplicateGroupsPost()
 	{
-		if ($this->request->isPost()) {
-			$data = array_map("trim", $this->request->param());
-			$gid = isset($data["gid"]) ? intval($data["gid"]) : "";
-			if (!$gid) {
-				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-			}
-			$oldgroup = \App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $gid)->find();
-			if (empty($oldgroup)) {
-				return jsonrule(["status" => 400, "msg" => lang("CONFIG_OPITON_GROUP_CAN_NOT_FIND")]);
-			}
-			$newgroup = [];
-			$newgroup["description"] = $oldgroup["description"];
-			$newname = isset($data["newname"]) ? trim($data["newname"]) : "";
-			if (!$newname) {
-				return jsonrule(["status" => 400, "msg" => lang("CONFIG_OPITON_GROUP_NAME_REQUIRE")]);
-			}
-			$newgroup["name"] = $newname;
-			$newgroup["global"] = $oldgroup["global"];
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				$newgroupid = \App\Support\ThinkDbBridge::name("product_config_groups")->insertGetId($newgroup);
-				$oldpids = \App\Support\ThinkDbBridge::name("product_config_links")->field("pid")->where("gid", $gid)->select();
-				if (!empty($oldpids)) {
-					foreach ($oldpids as $oldpid) {
-						$newlinks["gid"] = $newgroupid;
-						$newlinks["pid"] = $oldpid["pid"];
-						\App\Support\ThinkDbBridge::name("product_config_links")->insertGetId($newlinks);
-					}
-				}
-				$oldoptions = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->select()->toArray();
-				if (!empty($oldoptions[0])) {
-					foreach ($oldoptions as $oldoption) {
-						$newoption["gid"] = $newgroupid;
-						$newoption["option_name"] = $oldoption["option_name"];
-						$newoption["option_type"] = $oldoption["option_type"];
-						$newoption["qty_minimum"] = $oldoption["qty_minimum"];
-						$newoption["qty_maximum"] = $oldoption["qty_maximum"];
-						$newoption["order"] = $oldoption["order"];
-						$newoption["hidden"] = $oldoption["hidden"];
-						$newoption["upgrade"] = $oldoption["upgrade"];
-						$newcid = \App\Support\ThinkDbBridge::name("product_config_options")->insertGetId($newoption);
-						$oldcid = $oldoption["id"];
-						$oldsuboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $oldcid)->select()->toArray();
-						if (!empty($oldsuboptions[0])) {
-							foreach ($oldsuboptions as $oldsuboption) {
-								$newsuboption["config_id"] = $newcid;
-								$newsuboption["option_name"] = $oldsuboption["option_name"];
-								$newsuboption["sort_order"] = $oldsuboption["sort_order"];
-								$newsuboption["hidden"] = $oldsuboption["hidden"];
-								$newsuboption["qty_minimum"] = $oldsuboption["qty_minimum"];
-								$newsuboption["qty_maximum"] = $oldsuboption["qty_maximum"];
-								$newsubid = \App\Support\ThinkDbBridge::name("product_config_options_sub")->insertGetId($newsuboption);
-								$oldsubid = $oldsuboption["id"];
-								$oldpricings = \App\Support\ThinkDbBridge::name("pricing")->field("id,relid", true)->where("type", "configoptions")->where("relid", $oldsubid)->select()->toArray();
-								if (!empty($oldpricings[0])) {
-									foreach ($oldpricings as $oldpricing) {
-										$newpricing = $oldpricing;
-										$newpricing["relid"] = $newsubid;
-										\App\Support\ThinkDbBridge::name("pricing")->insertGetId($newpricing);
-									}
-								}
-							}
-						}
-					}
-				}
-				active_log(sprintf($this->lang["Configoption_admin_duplicateGroupsPost"], $gid));
-				\App\Support\ThinkDbBridge::commit();
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return jsonrule(["status" => 400, "msg" => lang("DUPLICATE FAIL")]);
-			}
-			return jsonrule(["status" => 200, "msg" => lang("DUPLICATE SUCCESS")]);
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		return app(GroupMutations::class)->duplicateGroupsPost($this->request, $this->lang);
 	}
 	/**
 	 * @title 输出系统自带接口有操作系统配置选项的产品
@@ -650,108 +248,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function configOptionsOs()
 	{
-		$params = $this->request->param();
-		$pid = isset($params["pid"]) && is_scalar($params["pid"]) ? intval($params["pid"]) : "";
-		if (!$pid) {
-			return jsonrule(["status" => 400, "pid" => $pid, "msg" => lang("ID_ERROR")]);
-		}
-		$products = ThinkDbBridge::name("products")->alias("a")->leftJoin("product_config_links b", "a.id=b.pid")->leftJoin("product_config_options c", "b.gid=c.gid")->field("a.server_group,c.id as cid,a.api_type,a.type")->where(["a.id" => $pid, "c.option_type" => 5])->find();
-		$cid = $products["cid"] ?? null;
-		if (empty($cid)) {
-			return jsonrule(["status" => 400, "pid" => $pid, "msg" => lang("ID_ERROR")]);
-		}
-		if ($products["type"] != "dcim" && $products["type"] != "dcimcloud" || $products["api_type"] != "normal" && $products["api_type"] != "") {
-			return jsonrule(["status" => 400, "pid" => $pid, "msg" => "只有本地接口（魔方云或者DCIM）才能拉取"]);
-		}
-		$server_info = ThinkDbBridge::name("servers")->field("id,server_type")->where("gid", $products["server_group"])->whereIn("server_type", ["dcimcloud", "dcim"])->find();
-		$getOs_name = [];
-		if (($server_info["server_type"] ?? null) === "dcim") {
-			$dcim = app(Dcim::class);
-			$dcim->setUrl($server_info["id"]);
-			$getOs_name = $dcim->getFormatOs();
-		} elseif (($server_info["server_type"] ?? null) === "dcimcloud") {
-			$dcimcloud = app(DcimCloud::class);
-			$dcimcloud->setUrl($server_info["id"]);
-			$getOs = $dcimcloud->getOs();
-			$getOs_name = is_array($getOs) ? array_column($getOs, "name") : [];
-		}
-		if (!is_array($getOs_name) || empty($getOs_name[0]) || !is_string($getOs_name[0])) {
-			return jsonrule(["status" => 400, "pid" => $pid, "msg" => lang("拉取操作系统失败,拉取数据为空")]);
-		}
-		[$num_update, $num_insert] = ThinkDbBridge::transaction(function () use ($cid, $getOs_name): array {
-			$config_options_sub = ThinkDbBridge::name("product_config_options_sub")->field("id,option_name,hidden")->where("config_id", $cid)->select()->toArray();
-			$getOs_name_new = [];
-			foreach ($getOs_name as $os) {
-				if (!is_string($os) || $os === "") {
-					continue;
-				}
-				list($key) = explode("|", $os);
-				$getOs_name_new[$key] = $os;
-			}
-			$hidden = array_column($config_options_sub, "hidden", "id");
-			$config_options_sub_name = array_column($config_options_sub, "option_name", "id");
-			$sub_name_diff = array_diff($config_options_sub_name, $getOs_name_new);
-			$getOs_name_diff = array_diff($getOs_name_new, $config_options_sub_name);
-			$num_update = 0;
-			$num_insert = 0;
-			foreach ($hidden as $hidden_k => $hidden_v) {
-				if ($hidden_v == 1 && in_array($config_options_sub_name[$hidden_k], $getOs_name)) {
-					ThinkDbBridge::name("product_config_options_sub")->where("id", $hidden_k)->update(["hidden" => 0]);
-					$num_update++;
-				}
-			}
-			if (is_array($sub_name_diff)) {
-				foreach ($sub_name_diff as $sub_k => $sub_diff) {
-					list($id) = explode("|", $sub_diff);
-					if ($hidden[$sub_k] == 1) {
-						if (!empty($getOs_name_new[$id])) {
-							ThinkDbBridge::name("product_config_options_sub")->where("id", $sub_k)->update(["option_name" => $getOs_name_new[$id], "hidden" => 0]);
-							$num_update++;
-						}
-					} else {
-						if (!empty($getOs_name_new[$id])) {
-							ThinkDbBridge::name("product_config_options_sub")->where("id", $sub_k)->update(["option_name" => $getOs_name_new[$id], "hidden" => 0]);
-						} else {
-							ThinkDbBridge::name("product_config_options_sub")->where("id", $sub_k)->update(["option_name" => $sub_diff, "hidden" => 1]);
-						}
-						$num_update++;
-					}
-				}
-			}
-			if (is_array($getOs_name_diff)) {
-				$pricing = [];
-				$config_options_sub_name_new = [];
-				foreach ($config_options_sub_name as $os_k => $os) {
-					list($key) = explode("|", $os);
-					$config_options_sub_name_new[$key] = $os_k;
-				}
-				foreach ($getOs_name_diff as $kk => $vv) {
-					if (empty($config_options_sub_name_new[$kk])) {
-						$config_option_sub = ["config_id" => $cid, "option_name" => $vv, "qty_minimum" => 0, "qty_maximum" => 0];
-						$sub_id = ThinkDbBridge::name("product_config_options_sub")->insertGetId($config_option_sub);
-						$pricing[] = ["type" => "configoptions", "relid" => $sub_id, "monthly" => 0];
-						$num_insert++;
-					}
-				}
-				if (!empty($pricing)) {
-					$currency = ThinkDbBridge::name("currencies")->column("id");
-					foreach ($currency as $v) {
-						foreach ($pricing as $kk => $vv) {
-							$pricing[$kk]["currency"] = $v;
-						}
-						ThinkDbBridge::name("pricing")->insertAll($pricing);
-					}
-				}
-			}
-			return [$num_update, $num_insert];
-		});
-		if ($num_update == 0 && $num_insert == 0) {
-			return jsonrule(["status" => 200, "pid" => $pid, "msg" => lang("CONFIG_GETOS_SUCCESS_NONUM")]);
-		} else {
-			$desc = lang("CONFIG_GETOS_ACTIVE_LOG", ["cid" => $cid, "num_update" => $num_update, "num_insert" => $num_insert]);
-			active_log($desc);
-			return jsonrule(["status" => 200, "pid" => $pid, "msg" => lang("CONFIG_GETOS_SUCCESS_NUM", ["num_update" => $num_update, "num_insert" => $num_insert])]);
-		}
+		return app(OperatingSystemSync::class)->configOptionsOs($this->request);
 	}
 
 	/**
@@ -813,185 +310,9 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function editConfigPost()
 	{
-		if ($this->request->isPost()) {
-			$param = $this->request->param();
-			$validate = new \app\admin\validate\ConfigOptionsValidate();
-			$cid = isset($param["cid"]) ? intval($param["cid"]) : "";
-			if (!$cid) {
-				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-			}
-			if ($param["configoptiontype"] == 20 && !getEdition()) {
-				return jsonrule(["status" => 400, "msg" => "该功能仅专业版可用！"]);
-			}
-			$dec = "";
-			$pco = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->find();
-			$option["option_name"] = $param["configoptionname"] ?? "";
-			if ($option["option_name"] != $pco["option_name"]) {
-				$dec .= "配置项名称" . $pco["option_name"] . "改为" . $option["option_name"];
-			}
-			$option["option_type"] = $param["configoptiontype"] ?? "";
-			$option["notes"] = $param["notes"] ?? "";
-			$cot = config("configurable_option_type");
-			$cot1 = config("configurable_option_type_name");
-			$cot1 = array_column($cot1, "name_zh", "name");
-			if ($option["option_type"] != $pco["option_type"]) {
-				$dec .= "配置项类型" . $cot1[$cot[$pco["option_type"]]] . "改为" . $cot1[$cot[$option["option_type"]]];
-			}
-			$qtyminimum = isset($param["qtyminimum"]) ? $param["qtyminimum"] : [];
-			$qtyminimum = array_values($qtyminimum);
-			$qtymaximum = isset($param["qtymaximum"]) ? $param["qtymaximum"] : [];
-			$qtymaximum = array_values($qtymaximum);
-			$arr = array_merge($qtyminimum, $qtymaximum);
-			$option["qty_minimum"] = min($arr) ? intval(min($arr)) : 0;
-			$option["qty_maximum"] = max($arr) ? intval(max($arr)) : 0;
-			$option["is_discount"] = isset($param["is_discount"]) ? $param["is_discount"] : 0;
-			if (!getEdition() && $param["qty_stage"] > 1) {
-				return jsonrule(["status" => 400, "msg" => "此功能仅专业版可用"]);
-			}
-			$option["qty_stage"] = isset($param["qty_stage"]) ? intval($param["qty_stage"]) : 0;
-			$option["unit"] = isset($param["unit"]) ? $param["unit"] : "";
-			$option["senior"] = isset($param["senior"]) ? intval($param["senior"]) : 0;
-			if (!$validate->scene("config_option")->check($option)) {
-				return jsonrule(["status" => 400, "msg" => $validate->getError()]);
-			}
-			$option = array_map("trim", $option);
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				if ($pco["upstream_id"] == 0) {
-					\App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->update($option);
-					if (isset($param["optionname"]) && is_array($param["optionname"])) {
-						$optionname = $param["optionname"];
-						$sortorder = isset($param["sortorder"]) ? $param["sortorder"] : 0;
-						$qtyminimum = isset($param["qtyminimum"]) ? $param["qtyminimum"] : 0;
-						$qtymaximum = isset($param["qtymaximum"]) ? $param["qtymaximum"] : 0;
-						$hidden = isset($param["hidden"]) ? $param["hidden"] : 0;
-						$qty_arr = [];
-						if (is_array($qtyminimum) && is_array($qtymaximum)) {
-							foreach ($qtyminimum as $k => $v) {
-								foreach ($qtymaximum as $kk => $vv) {
-									if ($k == $kk) {
-										$qty_arr[$v] = $vv;
-									}
-								}
-							}
-							ksort($qty_arr);
-							$key = array_keys($qty_arr);
-							$value = array_values($qty_arr);
-							$flag = true;
-							for ($i = 0; $i < count($qty_arr) - 1; $i++) {
-								if ($key[$i + 1] <= $value[$i]) {
-									$flag = false;
-								}
-							}
-							if (!$flag) {
-								return jsonrule(["status" => 400, "msg" => "最大值最小值配置错误"]);
-							}
-						}
-						foreach ($optionname as $key => $value) {
-							$pcos = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $key)->find();
-							$suboption["option_name"] = trim($value);
-							if ($pcos["option_name"] != $suboption["option_name"]) {
-								$dec .= "配置子项名称由“" . $pcos["option_name"] . "”改为“" . $suboption["option_name"] . "”，";
-							}
-							$suboption["sort_order"] = isset($sortorder[$key]) ? ceil($sortorder[$key]) : 0;
-							if ($pcos["sort_order"] != $suboption["sort_order"]) {
-								$dec .= "配置子项排序由“" . $pcos["sort_order"] . "”改为“" . $suboption["sort_order"] . "”，";
-							}
-							$suboption["qty_minimum"] = isset($qtyminimum[$key]) ? floor($qtyminimum[$key]) : 0;
-							if ($pcos["qty_minimum"] != $suboption["qty_minimum"]) {
-								$dec .= "配置子项最小由“" . $pcos["qty_minimum"] . "”改为“" . $suboption["qty_minimum"] . "”，";
-							}
-							$suboption["qty_maximum"] = isset($qtymaximum[$key]) ? floor($qtymaximum[$key]) : 0;
-							if ($pcos["qty_maximum"] != $suboption["qty_maximum"]) {
-								$dec .= "配置子项最大由“" . $pcos["qty_maximum"] . "”改为“" . $suboption["qty_maximum"] . "”，";
-							}
-							$suboption["hidden"] = isset($hidden[$key]) ? intval($hidden[$key]) : 0;
-							if ($pcos["hidden"] != $suboption["hidden"]) {
-								if ($pcos["hidden"] == 1) {
-									$dec .= "配置子项“显示”改为“隐藏”，";
-								} else {
-									$dec .= "配置子项“隐藏”改为“显示”，";
-								}
-							}
-							if ($dec == "") {
-								$dec .= "没有任何修改";
-							}
-							if (!$validate->scene("config_suboption")->check($suboption)) {
-								return jsonrule(["status" => 400, "msg" => $validate->getError()]);
-							}
-							\App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $key)->update($suboption);
-						}
-					}
-					if (isset($param["addoptionname"]) && !empty($param["addoptionname"])) {
-						if ($option["option_type"] == 3) {
-							$yesno = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->count();
-							if ($yesno > 1) {
-								return jsonrule(["status" => 400, "msg" => lang("CONFIG_YES_NO_ONLY_ONE")]);
-							}
-						}
-						$isadd["config_id"] = $cid;
-						$isadd["option_name"] = trim($param["addoptionname"]);
-						$isadd["sort_order"] = isset($param["addsortorder"]) ? ceil($param["addsortorder"]) : 0;
-						$isadd["hidden"] = isset($param["addhidden"]) ? intval($param["addhidden"]) : 0;
-						$sub_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->insertGetId($isadd);
-						$currencies = (new \app\common\logic\Currencies())->getCurrencies("id");
-						foreach ($currencies as $currency) {
-							$pricing_logic = new \app\common\logic\Pricing();
-							$pricing_logic::addToConfig($sub_id, "configoptions", $currency["id"]);
-						}
-					}
-				}
-				$product = \App\Support\ThinkDbBridge::name("products")->alias("a")->leftJoin("product_config_links b", "a.id = b.pid")->leftJoin("product_config_groups c", "b.gid = c.id")->leftJoin("product_config_options d", "d.gid = c.id")->where("d.id", $cid)->find();
-				if ($pco["upstream_id"] > 0 && $product["upstream_price_type"] == "percent") {
-				} else {
-					if (isset($param["price"]) && is_array($param["price"])) {
-						$pricing = $param["price"];
-						foreach ($pricing as $currency_id => $temp_value) {
-							foreach ($temp_value as $suboptionid => $value) {
-								$price = new \app\common\logic\Pricing();
-								$data = $price->getUpdateOrInsertData($value);
-								$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("currency", $currency_id)->where("relid", $suboptionid)->find();
-								if (!empty($pricings)) {
-									\App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("currency", $currency_id)->where("relid", $suboptionid)->update($data);
-								} else {
-									$data["type"] = "configoptions";
-									$data["currency"] = $currency_id;
-									$data["relid"] = $suboptionid;
-									\App\Support\ThinkDbBridge::name("pricing")->insertGetId($data);
-								}
-							}
-						}
-					}
-				}
-				if (empty($dec)) {
-					$dec .= "没有任何修改";
-				}
-				active_log(sprintf($this->lang["Configoption_admin_editConfigPost"], $cid, $dec));
-				unset($dec);
-				$pids = $this->updateProductVersion($cid, "options");
-				\App\Support\ThinkDbBridge::commit();
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-			}
-			return jsonrule(["status" => 200, "msg" => lang("EDIT SUCCESS")]);
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		return app(OptionMutations::class)->editConfigPost($this->request, $this->lang);
 	}
-	private function updateProductVersion($id, $type = "groups")
-	{
-		if ($type == "options") {
-			$groups = \App\Support\ThinkDbBridge::name("product_config_groups")->alias("a")->field("b.pid")->leftJoin("product_config_links b", "a.id = b.gid")->leftJoin("product_config_options c", "a.id = c.gid")->where("c.id", $id)->select()->toArray();
-		} elseif ($type == "options_sub") {
-			$groups = \App\Support\ThinkDbBridge::name("product_config_groups")->alias("a")->field("b.pid")->leftJoin("product_config_links b", "a.id = b.gid")->leftJoin("product_config_options c", "a.id = c.gid")->leftJoin("product_config_options_sub d", "c.id = d.config_id")->where("d.id", $id)->select()->toArray();
-		} else {
-			$groups = \App\Support\ThinkDbBridge::name("product_config_groups")->alias("a")->field("b.pid")->leftJoin("product_config_links b", "a.id = b.gid")->where("a.id", $id)->select()->toArray();
-		}
-		$pids = array_column($groups, "pid");
-		\App\Support\ThinkDbBridge::name("products")->whereIn("id", $pids)->setInc("location_version");
-		(new \app\common\logic\Product())->updateCache($pids);
-		return $pids ?: [];
-	}
+
 	/**
 	 * @title 可配置项（层级联动）
 	 * @description 接口说明:可配置项（层级联动）
@@ -1015,36 +336,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function saveLinkAgeLevel()
 	{
-		try {
-			$param = $this->request->param();
-			throwEditionError();
-			$this->checkSaveLinkAgeLevel($param);
-			$param["option_id"] = $this->saveConfigOption();
-			$option_sub_data = ["option_name" => $param["option_sub_name"], "qty_minimum" => 0, "qty_maximum" => 0, "hidden" => $param["hidden"] ?: 0, "config_id" => $param["option_id"], "linkage_pid" => $param["sub_linkage_pid"] ?: 0];
-			if ($param["sub_option_id"]) {
-				\App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $param["sub_option_id"])->update($option_sub_data);
-			} else {
-				$param["sub_option_id"] = \App\Support\ThinkDbBridge::name("product_config_options_sub")->insertGetId($option_sub_data);
-				$currencies = (new \app\common\logic\Currencies())->getCurrencies("id");
-				foreach ($currencies as $currency) {
-					\app\common\logic\Pricing::addToConfig($param["sub_option_id"], "configoptions", $currency["id"]);
-				}
-			}
-			if ($option_sub_data["linkage_pid"] == 0) {
-				$sub_update_option["linkage_level"] = "0-" . $param["sub_option_id"];
-			} else {
-				$sub_linkage_top_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $option_sub_data["linkage_pid"])->find();
-				$sub_update_option["linkage_top_pid"] = $sub_linkage_top_data["linkage_top_pid"];
-				if ($sub_linkage_top_data["linkage_pid"] == 0) {
-					$sub_update_option["linkage_top_pid"] = $sub_linkage_top_data["id"];
-				}
-				$sub_update_option["linkage_level"] = $sub_linkage_top_data["linkage_level"] . "-" . $param["sub_option_id"];
-			}
-			\App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $param["sub_option_id"])->update($sub_update_option);
-			return jsonrule(["status" => 200, "msg" => "success", "option_id" => $param["option_id"], "sub_option_id" => $param["sub_option_id"]]);
-		} catch (\Throwable $e) {
-			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-		}
+		return app(LinkageMutations::class)->saveLinkAgeLevel($this->request);
 	}
 	/**
 	 * @title 修改单个配置项
@@ -1066,49 +358,9 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function saveConfigOptionInfo()
 	{
-		try {
-			$param = $this->request->param();
-			throwEditionError();
-			if (!$param["gid"]) {
-				throw new \think\Exception(lang("ID_ERROR"));
-			}
-			$pco = \App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $param["gid"])->find();
-			if ($pco["upstream_id"] > 0) {
-				throw new \think\Exception("上游配置项组,不可添加配置项");
-			}
-			if (!$param["option_name"]) {
-				throw new \think\Exception("请填写配置选项名称");
-			}
-			$param["option_id"] = $this->saveConfigOption();
-			return jsonrule(["status" => 200, "msg" => "success", "option_id" => $param["option_id"]]);
-		} catch (\Throwable $e) {
-			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-		}
+		return app(LinkageMutations::class)->saveConfigOptionInfo($this->request);
 	}
-	private function saveConfigOption()
-	{
-		$param = $this->request->param();
-		$option_data = ["gid" => $param["gid"], "option_name" => $param["option_name"], "option_type" => $param["option_type"] ?: 1, "notes" => $param["notes"] ?: "", "qty_stage" => $param["qty_stage"] ?: 0, "linkage_pid" => $param["linkage_pid"] ?: 0, "is_discount" => $param["is_discount"] ?: 0, "unit" => $param["unit"] ?: "", "senior" => $param["senior"] ?: 0, "upgrade" => 0];
-		if ($param["option_id"]) {
-			$this->updateProductVersion($param["option_id"], "options");
-			\App\Support\ThinkDbBridge::name("product_config_options")->where("id", $param["option_id"])->update($option_data);
-		} else {
-			$param["option_id"] = \App\Support\ThinkDbBridge::name("product_config_options")->insertGetId($option_data);
-			$this->updateProductVersion($param["gid"], "groups");
-		}
-		if ($option_data["linkage_pid"] == 0) {
-			$update_option["linkage_level"] = "0-" . $param["option_id"];
-		} else {
-			$linkage_top_data = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $option_data["linkage_pid"])->find();
-			$update_option["linkage_top_pid"] = $linkage_top_data["linkage_top_pid"];
-			if ($linkage_top_data["linkage_pid"] == 0) {
-				$update_option["linkage_top_pid"] = $linkage_top_data["id"];
-			}
-			$update_option["linkage_level"] = $linkage_top_data["linkage_level"] . "-" . $param["option_id"];
-		}
-		\App\Support\ThinkDbBridge::name("product_config_options")->where("id", $param["option_id"])->update($update_option);
-		return $param["option_id"];
-	}
+
 	/**
 	 * @title 层级联动排序
 	 * @description 接口说明:层级联动排序
@@ -1119,21 +371,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function saveLinkAgeOrder()
 	{
-		try {
-			$param = $this->request->param();
-			throwEditionError();
-			if (!$param["sub_ids"]) {
-				throw new \think\Exception("排序数据不存在");
-			}
-			$param["sub_ids"] = is_array($param["sub_ids"]) ? $param["sub_ids"] : explode(",", $param["sub_ids"]);
-			$count = count($param["sub_ids"]);
-			foreach ($param["sub_ids"] as $key => $val) {
-				\App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $val)->update(["sort_order" => $key]);
-			}
-			return jsonrule(["status" => 200, "msg" => "success"]);
-		} catch (\Throwable $e) {
-			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-		}
+		return app(LinkageMutations::class)->saveLinkAgeOrder($this->request);
 	}
 	/**
 	 * @title 层级联动删除
@@ -1145,41 +383,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function delLinkAgeSub()
 	{
-		try {
-			$param = $this->request->param();
-			throwEditionError();
-			if (!$param["sub_id"]) {
-				throw new \think\Exception(lang("ID_ERROR"));
-			}
-			$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $param["sub_id"])->find();
-			if ($sub_data["upstream_id"] > 0) {
-				throw new \think\Exception("上游配置子项,不可删除");
-			}
-			$this->updateProductVersion($param["sub_id"], "options_sub");
-			$sub_ids = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $param["sub_id"])->whereOr("linkage_level", "like", "%-" . $param["sub_id"] . "-%")->column("id");
-			$sub_ids = $sub_ids ?: [0];
-			\App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("id", $sub_ids)->delete();
-			\App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->whereIn("relid", $sub_ids)->delete();
-			return jsonrule(["status" => 200, "msg" => "success"]);
-		} catch (\Throwable $e) {
-			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-		}
+		return app(LinkageMutations::class)->delLinkAgeSub($this->request);
 	}
-	private function checkSaveLinkAgeLevel($param)
-	{
-		if (!$param["gid"]) {
-			throw new \think\Exception(lang("ID_ERROR"));
-		}
-		$pco = \App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $param["gid"])->find();
-		if ($pco["upstream_id"] > 0) {
-			throw new \think\Exception("上游配置项组,不可添加配置项");
-		}
-		if (!$param["option_name"]) {
-			throw new \think\Exception("请填写配置选项名称");
-		}
-		$validate = new \app\admin\validate\ConfigOptionsValidate();
-		if (!$validate->scene("add_config_option_sub")->check(["option_name" => $param["option_sub_name"]])) {
-			throw new \think\Exception($validate->getError()[0]);
-		}
-	}
+
 }

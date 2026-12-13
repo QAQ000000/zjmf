@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Admin\TicketDepartmentOrder;
+
+use App\Services\Admin\TicketDepartmentFields;
+
 /**
  * @title 后台工单部门
  * @description 接口说明
@@ -388,38 +392,7 @@ class TicketDepartmentController extends AdminBaseController
 	 */
 	public function moveDown()
 	{
-		$id = intval(input("post.id"));
-		$info = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,order")->where("id", $id)->find();
-		if (empty($info)) {
-			$result["status"] = 406;
-			$result["msg"] = "ID错误";
-			return jsonrule($result);
-		}
-		$next = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,order")->where("order", ">", $info["order"])->order("order", "asc")->find();
-		if (empty($next)) {
-			$result["status"] = 200;
-			$result["msg"] = "操作成功";
-			return jsonrule($result);
-		}
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			$r1 = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $id)->update(["order" => $next["order"]]);
-			$r2 = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $next["id"])->update(["order" => $info["order"]]);
-			if ($r1 && $r2) {
-				\App\Support\ThinkDbBridge::commit();
-				$result["status"] = 200;
-				$result["msg"] = "操作成功";
-			} else {
-				\App\Support\ThinkDbBridge::rollback();
-				$result["status"] = 200;
-				$result["msg"] = "操作失败";
-			}
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			$result["status"] = 200;
-			$result["msg"] = "操作失败";
-		}
-		return jsonrule($result);
+		return jsonrule(app(TicketDepartmentOrder::class)->move(intval(input("post.id")), true));
 	}
 	/**
 	 * @title 向前排序
@@ -433,38 +406,7 @@ class TicketDepartmentController extends AdminBaseController
 	 */
 	public function moveUp()
 	{
-		$id = intval(input("post.id"));
-		$info = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,order")->where("id", $id)->find();
-		if (empty($info)) {
-			$result["status"] = 406;
-			$result["msg"] = "ID错误";
-			return jsonrule($result);
-		}
-		$prev = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,order")->where("order", "<", $info["order"])->order("order", "desc")->find();
-		if (empty($prev)) {
-			$result["status"] = 200;
-			$result["msg"] = "操作成功";
-			return jsonrule($result);
-		}
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			$r1 = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $id)->update(["order" => $prev["order"]]);
-			$r2 = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $prev["id"])->update(["order" => $info["order"]]);
-			if ($r1 && $r2) {
-				\App\Support\ThinkDbBridge::commit();
-				$result["status"] = 200;
-				$result["msg"] = "操作成功";
-			} else {
-				\App\Support\ThinkDbBridge::rollback();
-				$result["status"] = 200;
-				$result["msg"] = "操作失败";
-			}
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			$result["status"] = 200;
-			$result["msg"] = "操作失败";
-		}
-		return jsonrule($result);
+		return jsonrule(app(TicketDepartmentOrder::class)->move(intval(input("post.id")), false));
 	}
 	/**
 	 * @title 工单部门列表
@@ -578,31 +520,7 @@ class TicketDepartmentController extends AdminBaseController
 	 */
 	public function addTicketCustomParam()
 	{
-		try {
-			$params = $this->request->param();
-			$rule = ["fieldname" => "require", "fieldtype" => "require", "description" => "require", "ticketId" => "require"];
-			$msg = ["fieldname.require" => "字段名称不能为空", "fieldtype.require" => "字段类型不能为空", "description.require" => "字段描述不能为空", "ticketId.require" => "工单部门ID不能为空"];
-			$validate = new \think\Validate($rule, $msg);
-			$validate_result = $validate->check($params);
-			if (!$validate_result) {
-				return jsonrule(["status" => 406, "msg" => $validate->getError()]);
-			}
-			$model = \App\Support\ThinkDbBridge::name("customfields")->where(["fieldname" => $params["fieldname"], "type" => "ticket"])->find();
-			if ($model) {
-				throw new \think\Exception("字段名称已存在!");
-			}
-			if ($params["fieldtype"] == "dropdown" && trim($params["fieldoptions"]) == "") {
-				throw new \think\Exception("请输入下拉选项!");
-			}
-			if (!\App\Support\ThinkDbBridge::name("ticket_department")->find($params["ticketId"])) {
-				throw new \think\Exception("该工单部门不存在!");
-			}
-			$data = ["type" => "ticket", "relid" => $params["ticketId"], "fieldname" => $params["fieldname"], "fieldtype" => $params["fieldtype"], "description" => $params["description"], "fieldoptions" => $params["fieldoptions"] ?: "", "regexpr" => $params["regexpr"] ?: "", "adminonly" => $params["adminonly"] ?: "", "required" => $params["required"] ?: "", "sortorder" => $params["sortorder"] ?: 0, "create_time" => time()];
-			\App\Support\ThinkDbBridge::name("customfields")->insert($data);
-			return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
-		} catch (\Throwable $e) {
-			return jsonrule(["status" => 406, "msg" => $e->getMessage()]);
-		}
+		return jsonrule(app(TicketDepartmentFields::class)->addTicketCustomParam($this->request->param()));
 	}
 	/**
 	 * @title 获取修改自定义字段的值
@@ -615,19 +533,7 @@ class TicketDepartmentController extends AdminBaseController
 	 */
 	public function getTicketParamVal()
 	{
-		try {
-			$params = $this->request->param();
-			if (!$params["fieldId"]) {
-				throw new \think\Exception("自定义字段id不能为空");
-			}
-			$model = \App\Support\ThinkDbBridge::name("customfields")->find($params["fieldId"]);
-			if (!$model) {
-				throw new \think\Exception("数据不存在!");
-			}
-			return jsonrule(["status" => 200, "msg" => "success", "data" => $model]);
-		} catch (\Throwable $e) {
-			return jsonrule(["status" => 406, "msg" => $e->getMessage()]);
-		}
+		return jsonrule(app(TicketDepartmentFields::class)->getTicketParamVal($this->request->param()));
 	}
 	/**
 	 * @title 修改自定义字段
@@ -645,31 +551,7 @@ class TicketDepartmentController extends AdminBaseController
 	 */
 	public function editTicketCustomParam()
 	{
-		try {
-			$params = $this->request->param();
-			$rule = ["fieldname" => "require", "fieldtype" => "require", "description" => "require", "ticketId" => "require", "fieldId" => "require"];
-			$msg = ["fieldname.require" => "字段名称不能为空", "fieldtype.require" => "字段类型不能为空", "description.require" => "字段描述不能为空", "ticketId.require" => "工单部门ID不能为空", "fieldId.require" => "自定义字段id不能为空"];
-			$validate = new \think\Validate($rule, $msg);
-			$validate_result = $validate->check($params);
-			if (!$validate_result) {
-				return jsonrule(["status" => 406, "msg" => $validate->getError()]);
-			}
-			$model = \App\Support\ThinkDbBridge::name("customfields")->where(["fieldname" => $params["fieldname"], "type" => "ticket"])->where("id", "<>", $params["fieldId"])->find();
-			if ($model) {
-				throw new \think\Exception("字段名称已存在!");
-			}
-			if ($params["fieldtype"] == "dropdown" && trim($params["fieldoptions"]) == "") {
-				throw new \think\Exception("请输入下拉选项!");
-			}
-			if (!\App\Support\ThinkDbBridge::name("ticket_department")->find($params["ticketId"])) {
-				throw new \think\Exception("该工单部门不存在!");
-			}
-			$data = ["type" => "ticket", "relid" => $params["ticketId"], "fieldname" => $params["fieldname"], "fieldtype" => $params["fieldtype"], "description" => $params["description"], "fieldoptions" => $params["fieldoptions"] ?: "", "regexpr" => $params["regexpr"] ?: "", "adminonly" => $params["adminonly"] ?: "", "required" => $params["required"] ?: "", "sortorder" => $params["sortorder"] ?: 0, "create_time" => time()];
-			\App\Support\ThinkDbBridge::name("customfields")->where("id", $params["fieldId"])->update($data);
-			return jsonrule(["status" => 200, "msg" => "success"]);
-		} catch (\Throwable $e) {
-			return jsonrule(["status" => 406, "msg" => $e->getMessage()]);
-		}
+		return jsonrule(app(TicketDepartmentFields::class)->editTicketCustomParam($this->request->param()));
 	}
 	/**
 	 * @title 删除自定义字段
@@ -682,19 +564,6 @@ class TicketDepartmentController extends AdminBaseController
 	 */
 	public function delTicketCustomParam()
 	{
-		try {
-			$params = $this->request->param();
-			if (!$params["fieldId"]) {
-				throw new \think\Exception("自定义字段id不能为空");
-			}
-			\App\Support\ThinkDbBridge::startTrans();
-			\App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $params["fieldId"])->delete();
-			\App\Support\ThinkDbBridge::name("customfields")->delete($params["fieldId"]);
-			\App\Support\ThinkDbBridge::commit();
-			return jsonrule(["status" => 200, "msg" => "删除成功"]);
-		} catch (\Throwable $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return jsonrule(["status" => 406, "msg" => $e->getMessage()]);
-		}
+		return jsonrule(app(TicketDepartmentFields::class)->delTicketCustomParam($this->request->param()));
 	}
 }

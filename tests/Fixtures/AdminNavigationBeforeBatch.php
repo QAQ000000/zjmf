@@ -3,8 +3,9 @@
 namespace Tests\Fixtures;
 
 use App\Http\Controllers\Admin\MenusController;
+use App\Services\Admin\AdminNavigationTree;
 
-// Frozen pre-batch reads. Shared hydration helpers remain unchanged in the controller.
+// Frozen pre-batch reads. Shared hydration helpers are shared with the current implementation.
 final class AdminNavigationBeforeBatch extends MenusController
 {
 	public function getMenu()
@@ -22,12 +23,12 @@ final class AdminNavigationBeforeBatch extends MenusController
 				throw new \think\Exception("导航不存在");
 			}
 			$menu = $this->original("setCnName", [$menu])[0];
-			$tree = $this->original("decodeArray", $menu["nav_list"] ?? "");
-			$rows = $this->original("navigationRows", $tree);
+			$tree = app(AdminNavigationTree::class)->decodeArray($menu["nav_list"] ?? "");
+			$rows = app(AdminNavigationTree::class)->navigationRows($tree);
 			$type = (int) $menu["type"];
-			$navList = $this->original("changeTwoArr", $tree, $rows, $type);
+			$navList = app(AdminNavigationTree::class)->changeTwoArr($tree, $rows, $type);
 			if ($type === 1) {
-				$menu["nav_list"] = $this->original("packData", $navList, $rows);
+				$menu["nav_list"] = app(AdminNavigationTree::class)->packData($navList, $rows, $this->navType);
 			} elseif (in_array($type, [2, 3], true)) {
 				$menu["nav_list"] = $this->webPackData($navList, $rows);
 			}
@@ -73,7 +74,7 @@ final class AdminNavigationBeforeBatch extends MenusController
 			$val["nav_type_name"] = $this->webNavType[$val["nav_type"]] ?? "其他";
 			$result[] = $val;
 		}
-		return $this->original("getTree", $result);
+		return app(AdminNavigationTree::class)->getTree($result);
 	}
 	private function getTopGroupData($data)
 	{
@@ -81,7 +82,7 @@ final class AdminNavigationBeforeBatch extends MenusController
 		if ($data["custom"] == "all") {
 			$data["relid"] = \App\Support\ThinkDbBridge::name("product_first_groups")->order("order", "desc")->column("id");
 		}
-		$data["relid"] = $this->original("parseIds", $data["relid"] ?? []);
+		$data["relid"] = app(AdminNavigationTree::class)->parseIds($data["relid"] ?? []);
 		$first_group = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id, name, order")->whereIn("id", $data["relid"])->select();
 		$result = [];
 		foreach ($first_group as $k => $v) {
@@ -96,7 +97,7 @@ final class AdminNavigationBeforeBatch extends MenusController
 		if ($data["custom"] == "all") {
 			$data["relid"] = \App\Support\ThinkDbBridge::name("product_groups")->order("order", "desc")->column("id");
 		}
-		$data["relid"] = $this->original("parseIds", $data["relid"] ?? []);
+		$data["relid"] = app(AdminNavigationTree::class)->parseIds($data["relid"] ?? []);
 		return $this->getGroupsData([["id", "in", $data["relid"]]]);
 	}
 	private function getGroupsData($where, $url = false)

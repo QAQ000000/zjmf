@@ -332,8 +332,8 @@ final class AdminSalesRecordsBeforeBatch extends \App\Http\Controllers\Admin\Sal
 	 */
 	private function getCommissionSet($item, $child_invoice_productid = 0)
 	{
-		$where = "find_in_set('" . $child_invoice_productid . "',pids)";
-		$sales_product_groups = \App\Support\ThinkDbBridge::name("sales_product_groups")->where($where)->find();
+		$sales_product_groups = \App\Support\ThinkDbBridge::name("sales_product_groups")
+			->whereRaw("find_in_set(?,pids)", [(string) $child_invoice_productid])->find();
 		if ($sales_product_groups) {
 			if ($sales_product_groups["is_renew"] == 0) {
 				$sales_product_groups["renew_bates"] = 0;

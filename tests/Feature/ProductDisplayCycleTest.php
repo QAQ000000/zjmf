@@ -8,16 +8,16 @@ use App\Http\Controllers\Home\CartController;
 use App\Http\Controllers\Home\DownController;
 use App\Http\Controllers\OpenApi\DownloadsController;
 use App\Http\LegacyRequest;
+use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Cart;
 use App\Services\Logic\Product;
 use App\Services\Logic\ProductDisplayCycle;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 use think\Request;
@@ -66,12 +66,8 @@ final class ProductDisplayCycleTest extends TestCase
         $this->assertNull(ProductDisplayCycle::select(array_fill_keys(array_keys(self::FEES), -1), includeShortCycles: true));
     }
 
-    #[RunInSeparateProcess]
-    #[PreserveGlobalState(false)]
     public function test_all_ten_call_paths_keep_their_display_price_and_download_response_contracts(): void
     {
-        require __DIR__.'/../Fixtures/product-display-agent-pricing.php';
-
         $this->createProductEditTables([
             'configuration', 'user', 'clients', 'currencies', 'products', 'product_groups',
             'product_first_groups', 'pricing', 'product_config_links', 'product_config_groups',
@@ -99,6 +95,14 @@ final class ProductDisplayCycleTest extends TestCase
             'id' => 3, 'name' => 'Fixture supplier', 'hostname' => 'https://resource.example.test',
             'is_resource' => 1, 'is_using' => 1,
         ]);
+        Cache::put('zjmf_finance_jwt_3', 'fixture-token');
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->with('https://resource.example.test/resource/agentproductsarray', [], 30, 'GET', ['Authorization: Bearer fixture-token'])
+            ->andReturn([
+                'status' => 200,
+                'currency' => ['prefix' => '¥', 'suffix' => '元'],
+                'data' => [['pid' => 41, 'username' => 'Fixture', 'percent' => 1, 'current_rate' => 1]],
+            ]);
         DB::table('product_first_groups')->insert(['id' => 1, 'name' => 'Fixture first', 'is_upstream' => 1]);
         DB::table('product_groups')->insert([
             ['id' => 1, 'gid' => 1, 'name' => 'Plans', 'order_frm_tpl' => '', 'hidden' => 0],
@@ -198,6 +202,10 @@ final class ProductDisplayCycleTest extends TestCase
     {
         $this->assertSame($cycle, $product['billingcycle']);
         $this->assertSame($price, $product['product_price']);
+        // SQLite returns NUMERIC rates as numbers while MySQL returns DECIMAL rates as strings.
+        if (DB::connection()->getDriverName() === 'sqlite' && is_string($setupFee)) {
+            $setupFee = (float) $setupFee;
+        }
         $this->assertSame($setupFee, $product['setup_fee']);
         $this->assertSame(lang($label ?? strtoupper($cycle)), $product['billingcycle_zh']);
     }

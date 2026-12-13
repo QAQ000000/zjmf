@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Admin\Affiliates\AffiliatePurchaseRecords;
+use App\Services\Admin\Affiliates\AffiliateSettings;
+use App\Services\Admin\Affiliates\AffiliateWithdrawals;
+
 /**
  * @title 后台推荐计划
  */
@@ -169,10 +173,7 @@ class AffiliateController extends GetUserController
 	 */
 	public function useraffiPage()
 	{
-		$uid = $this->request->id;
-		$rows1 = \App\Support\ThinkDbBridge::name("affiliates_user_setting")->where("uid", $uid)->find();
-		$data = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $uid)->find();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $rows1, "datauser" => $data]);
+		return app(AffiliateSettings::class)->clientSettings($this->request->id);
 	}
 	/**
 	 * @title 用户推荐金额修改
@@ -186,41 +187,11 @@ class AffiliateController extends GetUserController
 	 */
 	public function useraffibalance()
 	{
-		if ($this->request->isPost()) {
-			$id = $this->request->param("uid/d", 0);
-			$param = $this->request->param();
-			$data = [];
-			if (isset($param["withdrawn"]) && $param["withdrawn"] !== "") {
-				$data["withdrawn"] = floatval($param["withdrawn"]);
-			}
-			if (isset($param["balance"]) && $param["balance"] !== "") {
-				$data["balance"] = intval($param["balance"]);
-			}
-			$desc = "";
-			$spg = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $id)->find();
-			if (empty($spg)) {
-				return jsonrule(["status" => 400, "msg" => lang("USER_NOT")]);
-			}
-			if (array_key_exists("withdrawn", $data) && $spg["withdrawn"] != $data["withdrawn"]) {
-				$desc .= " 已提现佣金" . $spg["withdrawn"] . "改为" . $data["withdrawn"];
-			}
-			if (array_key_exists("balance", $data) && $spg["balance"] != $data["balance"]) {
-				$desc .= " 可提现佣金" . $spg["balance"] . "改为" . $data["balance"];
-			}
-			if (!empty($data)) {
-				\App\Support\ThinkDbBridge::startTrans();
-				try {
-					\App\Support\ThinkDbBridge::name("affiliates")->where("uid", $id)->update($data);
-					active_log_final(sprintf($this->lang["Aff_admin_useraffibalance"], $spg["id"], $desc), $id);
-					\App\Support\ThinkDbBridge::commit();
-				} catch (\Throwable $e) {
-					\App\Support\ThinkDbBridge::rollback();
-					return jsons(["status" => 400, "msg" => $e->getMessage()]);
-				}
-			}
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+		if (!$this->request->isPost()) {
+			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+
+		return app(AffiliateWithdrawals::class)->adjustCommissionBalance($this->request->param("uid/d", 0), $this->request->param(), $this->lang);
 	}
 	/**
 	 * @title 用户推荐配置提交
@@ -242,88 +213,11 @@ class AffiliateController extends GetUserController
 	 */
 	public function useraffiPost()
 	{
-		if ($this->request->isPost()) {
-			$id = $this->request->id;
-			if (empty($id)) {
-				$param = $this->request->param();
-				$data["uid"] = isset($param["uid"]) ? floatval($param["uid"]) : 0;
-				$data["affiliate_enabled"] = isset($param["affiliate_enabled"]) ? floatval($param["affiliate_enabled"]) : 0;
-				$data["affiliate_bates"] = isset($param["affiliate_bates"]) ? floatval($param["affiliate_bates"]) : 0;
-				$data["affiliate_type"] = isset($param["affiliate_type"]) ? floatval($param["affiliate_type"]) : 0;
-				$data["affiliate_is_reorder"] = isset($param["affiliate_is_reorder"]) ? intval($param["affiliate_is_reorder"]) : 0;
-				$data["affiliate_reorder"] = isset($param["affiliate_reorder"]) ? intval($param["affiliate_reorder"]) : 0;
-				$data["affiliate_reorder_type"] = isset($param["affiliate_reorder_type"]) ? floatval($param["affiliate_reorder_type"]) : 0;
-				$data["affiliate_is_renew"] = isset($param["affiliate_is_renew"]) ? floatval($param["affiliate_is_renew"]) : 0;
-				$data["affiliate_renew"] = isset($param["affiliate_renew"]) ? floatval($param["affiliate_renew"]) : 0;
-				$data["affiliate_renew_type"] = isset($param["affiliate_renew_type"]) ? floatval($param["affiliate_renew_type"]) : 0;
-				$data["create_time"] = time();
-				$res = \App\Support\ThinkDbBridge::name("affiliates_user_setting")->insertGetId($data);
-				active_log_final(sprintf($this->lang["Aff_admin_useraffiAdd"], $id), $param["uid"]);
-			} else {
-				$param = $this->request->param();
-				$data["affiliate_enabled"] = isset($param["affiliate_enabled"]) ? floatval($param["affiliate_enabled"]) : 0;
-				$data["affiliate_bates"] = isset($param["affiliate_bates"]) ? floatval($param["affiliate_bates"]) : 0;
-				$data["affiliate_type"] = isset($param["affiliate_type"]) ? floatval($param["affiliate_type"]) : 0;
-				$data["affiliate_is_reorder"] = isset($param["affiliate_is_reorder"]) ? floatval($param["affiliate_is_reorder"]) : 0;
-				$data["affiliate_reorder"] = isset($param["affiliate_reorder"]) ? floatval($param["affiliate_reorder"]) : 0;
-				$data["affiliate_reorder_type"] = isset($param["affiliate_reorder_type"]) ? floatval($param["affiliate_reorder_type"]) : 0;
-				$data["affiliate_is_renew"] = isset($param["affiliate_is_renew"]) ? floatval($param["affiliate_is_renew"]) : 0;
-				$data["affiliate_renew"] = isset($param["affiliate_renew"]) ? floatval($param["affiliate_renew"]) : 0;
-				$data["affiliate_renew_type"] = isset($param["affiliate_renew_type"]) ? floatval($param["affiliate_renew_type"]) : 0;
-				$desc = "";
-				$spg = \App\Support\ThinkDbBridge::name("affiliates_user_setting")->where("uid", $param["uid"])->find();
-				if ($spg["affiliate_bates"] != $param["affiliate_bates"]) {
-					$desc .= "用户推介计划比例由“" . $spg["affiliate_bates"] . "”改为“" . $param["affiliate_bates"] . "”，";
-				}
-				if ($spg["affiliate_type"] != $param["affiliate_type"]) {
-					$str = "";
-					if ($spg["affiliate_type"] == 1) {
-						$str = "类型:金额";
-					} else {
-						$str = "类型:百分比";
-					}
-					if ($param["affiliate_type"] == 1) {
-						$desc .= "用户比例类型由“" . $str . "”改为“金额”，";
-					} else {
-						$desc .= "用户比例类型由“" . $str . "”改为“百分比”，";
-					}
-				}
-				if ($spg["affiliate_is_reorder"] != $param["affiliate_is_reorder"]) {
-					if ($spg["affiliate_is_reorder"] == 1) {
-						$desc .= "二次订购由“关闭”改为“开启”，";
-					} else {
-						$desc .= "二次订购由“开启”改为“关闭”，";
-					}
-				}
-				if ($spg["affiliate_reorder"] != $param["affiliate_reorder"]) {
-					$desc .= " 二次订购比例“" . $spg["affiliate_reorder"] . "”改为“" . $param["affiliate_reorder"] . "”，";
-				}
-				if ($spg["affiliate_is_renew"] != $param["affiliate_is_renew"]) {
-					if ($spg["affiliate_is_renew"] == 1) {
-						$desc .= "续费由“关闭”改为“开启”，";
-					} else {
-						$desc .= "续费由“开启”改为“关闭”，";
-					}
-				}
-				if ($spg["affiliate_renew"] != $param["affiliate_renew"]) {
-					$desc .= "续费比例由“" . $spg["affiliate_renew"] . "”改为“" . $param["affiliate_renew"] . "”，";
-				}
-				if ($spg["affiliate_enabled"] != $param["affiliate_enabled"]) {
-					if ($spg["affiliate_enabled"] == 1) {
-						$desc .= "用户推介计划由“关闭”改为“开启”";
-					} else {
-						$desc .= "用户推介计划由“开启”改为“关闭”";
-					}
-				}
-				\App\Support\ThinkDbBridge::name("affiliates_user_setting")->where("id", $param["id"])->update($data);
-				if (empty($desc)) {
-					$desc .= "未做任何修改";
-				}
-				active_log_final(sprintf($this->lang["Aff_admin_useraffiPost"], $spg["id"], $desc), $param["uid"]);
-			}
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+		if (!$this->request->isPost()) {
+			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+
+		return app(AffiliateSettings::class)->saveClientSettings($this->request->id, $this->request->param(), $this->lang);
 	}
 	/**
 	 * @title 客户注册列表
@@ -507,66 +401,11 @@ class AffiliateController extends GetUserController
 		if (!$this->mayAccessClientId($id)) {
 			return jsons(["status" => 400, "msg" => lang("NOT_USER_ID")]);
 		}
-		if (!\App\Support\ThinkDbBridge::name("affiliates")->where("uid", $id)->value("id")) {
-			return jsons(["status" => 200, "data" => [], "msg" => lang("SUCCESS MESSAGE"), "total" => 0]);
-		}
-		$uids = getids($id);
-		$ladder = getLadder($id, $uids);
-		$total = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("i.status,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,i.create_time,i.id as invoiceid,cu.prefix,cu.suffix,i.is_aff,i.aff_commission,i.aff_commmission_bates,i.aff_commmission_bates_type")->where("i.delete_time", 0)->where("i.status", "=", "Paid")->where("c.id", "in", $uids)->select()->toArray();
-		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("o.invoiceid,i.status,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,i.create_time,i.id as invoiceid,cu.prefix,cu.suffix,i.aff_sure_time,i.aff_commission,i.aff_commmission_bates,i.aff_commmission_bates_type,i.is_aff,c.companyname")->where("i.delete_time", 0)->where("i.status", "=", "Paid")->where("c.id", "in", $uids)->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
-		$calculated = dealCommissionaffs(array_merge($total, $rows), $ladder, $id);
-		$rows = $this->getr(array_splice($calculated, count($total)));
-		$total = $this->getr($calculated);
-		foreach ($rows as $k => $value) {
-			$rows[$k]["commission"] = sprintf("%.2f", $rows[$k]["commission"]);
-			if ($rows[$k]["commission_bates"] == "0.00" || $rows[$k]["commission_bates"] == 0 || $rows[$k]["commission_bates"] == "") {
-				unset($rows[$k]);
-			}
-		}
-		$rows = array_values($rows);
-		return jsons(["status" => 200, "data" => $rows, "msg" => lang("SUCCESS MESSAGE"), "total" => count($total)]);
+		return app(AffiliatePurchaseRecords::class)->list($id, $page, $limit, $order, $sort);
 	}
 	public function getr($rows)
 	{
-		foreach ($rows as $k => $value) {
-			if ($rows[$k]["is_aff"] == 1 && $value["paid_time"] + configuration("affiliate_delay_commission") * 24 * 60 * 60 <= time()) {
-				$rows[$k]["paid_status"] = "已确认";
-			} else {
-				$rows[$k]["paid_status"] = "延迟期内";
-			}
-			if ($rows[$k]["is_aff"] == 1) {
-				$rows[$k]["commission"] = $rows[$k]["aff_commission"];
-				$rows[$k]["commission_bates"] = $rows[$k]["aff_commmission_bates"];
-				$rows[$k]["commission_bates_type"] = $rows[$k]["aff_commmission_bates_type"];
-			}
-			foreach ((array) ($value["child"] ?: []) as $key => $val) {
-				if ($val["is_aff"] == 1) {
-					$rows[$k]["child"][$key]["commission"] = $rows[$k]["child"][$key]["aff_commission"];
-					$rows[$k]["child"][$key]["commission_bates"] = $rows[$k]["child"][$key]["aff_commmission_bates"];
-					$rows[$k]["child"][$key]["commission_bates_type"] = $rows[$k]["child"][$key]["aff_commmission_bates_type"];
-				}
-			}
-			$rows[$k]["child_name"] = $rows[$k]["child"][0]["name"] ?? "";
-			if ($value["type"] == "renew") {
-				$rows[$k]["type"] = "续费";
-			} elseif ($value["type"] == "product") {
-				$rows[$k]["type"] = "新订购";
-			} elseif ($value["type"] == "product2") {
-				$rows[$k]["type"] = "二次订购";
-			} elseif ($value["type"] == "upgrade") {
-				$rows[$k]["type"] = "升降级";
-			} elseif ($value["type"] == "zjmf_flow_packet") {
-				$rows[$k]["type"] = "流量包订购";
-			} elseif ($value["type"] == "zjmf_reinstall_times") {
-				$rows[$k]["type"] = "重装次数";
-			}
-		}
-		foreach ($rows as $k => $value) {
-			if ($rows[$k]["commission_bates"] == "0.00" || $rows[$k]["commission_bates"] == "") {
-				unset($rows[$k]);
-			}
-		}
-		return $rows;
+		return app(AffiliatePurchaseRecords::class)->formatRecords($rows);
 	}
 	/**
 	 * @title 产品推荐配置
@@ -586,9 +425,7 @@ class AffiliateController extends GetUserController
 	 */
 	public function productaffiPage()
 	{
-		$pid = $this->request->pid;
-		$rows = \App\Support\ThinkDbBridge::name("affiliates_product_setting")->where("pid", $pid)->find();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $rows]);
+		return app(AffiliateSettings::class)->productSettings($this->request->pid);
 	}
 	/**
 	 * @title 产品推荐配置提交
@@ -610,94 +447,11 @@ class AffiliateController extends GetUserController
 	 */
 	public function productaffiPost()
 	{
-		if ($this->request->isPost()) {
-			$id = $this->request->id;
-			if (empty($id)) {
-				$param = $this->request->param();
-				$data["pid"] = isset($param["pid"]) ? floatval($param["pid"]) : 0;
-				$data["affiliate_enabled"] = isset($param["affiliate_enabled"]) ? floatval($param["affiliate_enabled"]) : 0;
-				$data["affiliate_bates"] = isset($param["affiliate_bates"]) ? floatval($param["affiliate_bates"]) : 0;
-				$data["affiliate_type"] = isset($param["affiliate_type"]) ? intval($param["affiliate_type"]) : 0;
-				$data["affiliate_is_reorder"] = isset($param["affiliate_is_reorder"]) ? intval($param["affiliate_is_reorder"]) : 0;
-				$data["affiliate_reorder"] = isset($param["affiliate_reorder"]) ? intval($param["affiliate_reorder"]) : 0;
-				$data["affiliate_reorder_type"] = isset($param["affiliate_reorder_type"]) ? intval($param["affiliate_reorder_type"]) : 0;
-				$data["affiliate_is_renew"] = isset($param["affiliate_is_renew"]) ? intval($param["affiliate_is_renew"]) : 0;
-				$data["affiliate_renew"] = isset($param["affiliate_renew"]) ? intval($param["affiliate_renew"]) : 0;
-				$data["affiliate_renew_type"] = isset($param["affiliate_renew_type"]) ? intval($param["affiliate_renew_type"]) : 0;
-				$data["create_time"] = time();
-				$res = \App\Support\ThinkDbBridge::name("affiliates_product_setting")->insertGetId($data);
-				active_log_final(sprintf($this->lang["Aff_admin_productaffiAdd"], $res));
-			} else {
-				$param = $this->request->param();
-				$data["affiliate_enabled"] = isset($param["affiliate_enabled"]) ? floatval($param["affiliate_enabled"]) : 0;
-				if ($data["affiliate_enabled"] == 1) {
-					$data["affiliate_bates"] = isset($param["affiliate_bates"]) ? floatval($param["affiliate_bates"]) : 0;
-					$data["affiliate_type"] = isset($param["affiliate_type"]) ? intval($param["affiliate_type"]) : 0;
-				}
-				$data["affiliate_is_reorder"] = isset($param["affiliate_is_reorder"]) ? intval($param["affiliate_is_reorder"]) : 0;
-				if ($data["affiliate_is_reorder"] == 1) {
-					$data["affiliate_reorder"] = isset($param["affiliate_reorder"]) ? intval($param["affiliate_reorder"]) : 0;
-					$data["affiliate_reorder_type"] = isset($param["affiliate_reorder_type"]) ? intval($param["affiliate_reorder_type"]) : 0;
-				}
-				$data["affiliate_is_renew"] = isset($param["affiliate_is_renew"]) ? intval($param["affiliate_is_renew"]) : 0;
-				if ($data["affiliate_is_renew"] == 1) {
-					$data["affiliate_renew"] = isset($param["affiliate_renew"]) ? intval($param["affiliate_renew"]) : 0;
-					$data["affiliate_renew_type"] = isset($param["affiliate_renew_type"]) ? intval($param["affiliate_renew_type"]) : 0;
-				}
-				$desc = "";
-				$spg = \App\Support\ThinkDbBridge::name("affiliates_product_setting")->where("pid", $param["pid"])->find();
-				if ($data["affiliate_enabled"] == 1 && $spg["affiliate_bates"] != $param["affiliate_bates"]) {
-					$desc .= " 产品推介计划比例" . $spg["affiliate_bates"] . "改为" . $param["affiliate_bates"];
-				}
-				if ($data["affiliate_enabled"] == 1 && $spg["affiliate_type"] != $param["affiliate_type"]) {
-					$str = "";
-					if ($spg["affiliate_type"] == 1) {
-						$str = "金额";
-					} else {
-						$str = "百分比";
-					}
-					if ($param["affiliate_type"] == 1) {
-						$desc .= "产品比例类型由“" . $str . "”改为“金额”，";
-					} else {
-						$desc .= "产品比例类型由“" . $str . "”改为“百分比”，";
-					}
-				}
-				if ($data["affiliate_is_reorder"] == 1 && $spg["affiliate_is_reorder"] != $param["affiliate_is_reorder"]) {
-					if ($spg["affiliate_is_reorder"] == 1) {
-						$desc .= "二次订购由“关闭”改为“开启”，";
-					} else {
-						$desc .= "二次订购由“开启”改为“关闭”，";
-					}
-				}
-				if ($data["affiliate_is_reorder"] == 1 && $spg["affiliate_reorder"] != $param["affiliate_reorder"]) {
-					$desc .= " 二次订购比例" . $spg["affiliate_reorder"] . "改为" . $param["affiliate_reorder"];
-				}
-				if ($data["affiliate_is_renew"] == 1 && $spg["affiliate_is_renew"] != $param["affiliate_is_renew"]) {
-					if ($spg["affiliate_is_renew"] == 1) {
-						$desc .= "续费由“关闭”改为“开启”，";
-					} else {
-						$desc .= "续费由“开启”改为“关闭”，";
-					}
-				}
-				if ($data["affiliate_is_renew"] == 1 && $spg["affiliate_renew"] != $param["affiliate_renew"]) {
-					$desc .= " 续费比例" . $spg["affiliate_renew"] . "改为" . $param["affiliate_renew"];
-				}
-				if ($spg["affiliate_enabled"] != $param["affiliate_enabled"]) {
-					if ($spg["affiliate_enabled"] == 1) {
-						$desc .= "产品推介计划由“关闭”改为“开启”";
-					} else {
-						$desc .= "产品推介计划由“开启”改为“关闭”";
-					}
-				}
-				\App\Support\ThinkDbBridge::name("affiliates_product_setting")->where("id", $param["id"])->update($data);
-				if (empty($desc)) {
-					$desc .= "未做任何修改";
-				}
-				active_log_final(sprintf($this->lang["Aff_admin_productaffiPost"], $spg["id"], $desc));
-			}
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+		if (!$this->request->isPost()) {
+			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+
+		return app(AffiliateSettings::class)->saveProductSettings($this->request->id, $this->request->param(), $this->lang);
 	}
 	public function getids($uid)
 	{
@@ -809,72 +563,8 @@ class AffiliateController extends GetUserController
 		if (!$this->request->isPost()) {
 			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
-		$sessionAdminId = session("ADMIN_ID");
-		$param = $this->request->param();
-		$type = isset($param["type"]) ? floatval($param["type"]) : 1;
-		$status = isset($param["status"]) ? floatval($param["status"]) : 2;
-		$payment = $param["payment"] ?? "AliPay";
-		$trans_id = $param["trans_id"] ?? "";
-		if ($status != 2 && $status != 3) {
-			return jsonrule(["status" => 400, "msg" => lang("STATUS_PARAM_ERROR")]);
-		}
-		try {
-			$reviewed = \App\Support\ThinkDbBridge::transaction(function () use ($param, $status, $type, $payment, $trans_id, $sessionAdminId): bool {
-				$aw = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->where("id", $param["id"])->lock()->find();
-				if (($aw["status"] ?? null) != 1) {
-					return false;
-				}
-				$affi = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $aw["uid"])->lock()->find();
-				if (!$affi) {
-					throw new \RuntimeException(lang("USER_NOT"));
-				}
 
-				$time = time();
-				$updates = ["status" => $status, "admin_id" => $sessionAdminId, "update_time" => $time];
-				if ($status == 2) {
-					$updates["type"] = $type;
-				} else {
-					$updates["reason"] = $param["reason"];
-				}
-				$updated = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->where("id", $aw["id"])
-					->where("status", 1)->update($updates);
-				if ($updated !== 1) {
-					return false;
-				}
-
-				$commission = ["withdraw_ing" => bcsub($affi["withdraw_ing"], $aw["num"], 2), "updated_time" => $time];
-				$desc = "";
-				if ($status == 2) {
-					if ($type == 1) {
-						db("clients")->where("id", $aw["uid"])->setInc("credit", $aw["num"]);
-						credit_log(["uid" => $aw["uid"], "amount" => $aw["num"], "desc" => lang("AFFIWITHDRAW")]);
-						$desc .= " " . lang("AFF_CREATE_TYPE");
-					} elseif ($type == 3) {
-						$cli = db("clients")->alias("c")->leftJoin("currencies cu", "cu.id = c.currency")->field("cu.code")->where("c.id", $aw["uid"])->find();
-						$currency = $cli["code"] ?? "CNY";
-						$accountsData = ["uid" => $aw["uid"], "currency" => $currency, "gateway" => $payment, "create_time" => $time, "pay_time" => time(), "amount_out" => $aw["num"], "fees" => 0, "amount_in" => 0, "rate" => 1, "trans_id" => $trans_id, "invoice_id" => 0, "refund" => 0, "description" => lang("AFFIWITHDRAW")];
-						\App\Support\ThinkDbBridge::name("accounts")->insert($accountsData);
-						$desc .= " " . lang("AFF_ACCOUNT_TYPE");
-					}
-					$commission["withdrawn"] = bcadd($affi["withdrawn"], $aw["num"], 2);
-					$desc .= " 正在提现余额变化" . $affi["withdraw_ing"] . "改为" . $commission["withdraw_ing"];
-					$desc .= " 已提现变化" . $affi["withdrawn"] . "改为" . $commission["withdrawn"];
-				} else {
-					$commission["balance"] = bcadd($affi["balance"], $aw["num"], 2);
-					$desc = $param["reason"];
-				}
-
-				\App\Support\ThinkDbBridge::name("affiliates")->where("id", $affi["id"])->update($commission);
-				active_log_final(sprintf($this->lang["Aff_admin_withdrawsh"], $aw["id"], $aw["uid"], $desc), $aw["uid"]);
-				return true;
-			});
-		} catch (\Throwable $e) {
-			return jsons(["status" => 400, "msg" => $e->getMessage()]);
-		}
-		if (!$reviewed) {
-			return jsonrule(["status" => 400, "msg" => lang("STATUS_ERROR_EX")]);
-		}
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+		return app(AffiliateWithdrawals::class)->reviewWithdrawal(session("ADMIN_ID"), $this->request->param(), $this->lang);
 	}
 	/**
 	 * @title 推介计划支付方式

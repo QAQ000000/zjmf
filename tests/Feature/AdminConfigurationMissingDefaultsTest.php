@@ -94,13 +94,17 @@ final class AdminConfigurationMissingDefaultsTest extends TestCase
 
     public function test_ladder_detail_keeps_existing_amounts_without_updating_the_database(): void
     {
-        foreach ([['affiliate_ladder', 'aff/edit_affladderpage'], ['sale_ladder', 'sale/edit_saleladderpage']] as [$table, $path]) {
-            DB::table($table)->insert(['id' => 19, 'turnover' => '13.55', 'bates' => '2.25', 'is_flag' => 1]);
+        // The final legacy definition changes affiliate turnover to DECIMAL. Sales turnover stays INT.
+        Schema::table('affiliate_ladder', function (Blueprint $table): void {
+            $table->decimal('turnover', 12, 2)->nullable()->default(0)->change();
+        });
+        foreach ([['affiliate_ladder', 'aff/edit_affladderpage', '13.55'], ['sale_ladder', 'sale/edit_saleladderpage', 14]] as [$table, $path, $turnover]) {
+            DB::table($table)->insert(['id' => 19, 'turnover' => $turnover, 'bates' => '2.25', 'is_flag' => 1]);
             $response = $this->getJson('/admin/'.$path.'?id=19')->assertOk()->assertJsonPath('status', 200)
                 ->assertJsonPath('data.ladder.id', 19);
-            $this->assertEquals('13.55', $response->json('data.ladder.turnover'));
+            $this->assertEquals($turnover, $response->json('data.ladder.turnover'));
             $this->assertEquals('2.25', $response->json('data.ladder.bates'));
-            $this->assertEquals('13.55', DB::table($table)->where('id', 19)->value('turnover'));
+            $this->assertEquals($turnover, DB::table($table)->where('id', 19)->value('turnover'));
         }
     }
 
