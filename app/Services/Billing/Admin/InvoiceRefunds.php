@@ -72,7 +72,7 @@ final class InvoiceRefunds
 		$transId = mb_substr((string) $transId, 0, 20);
 
 		$receipt = \Illuminate\Support\Facades\DB::table("accounts")->where("id", $id)->where("delete_time", 0)->first(["invoice_id", "uid"]);
-		if ($receipt === null) {
+		if ($receipt === null || (int) $receipt->invoice_id <= 0) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$invoice_id = (int) $receipt->invoice_id;
@@ -86,12 +86,12 @@ final class InvoiceRefunds
 				if ($type === "addascredit" && \Illuminate\Support\Facades\DB::table("clients")->where("id", $uid)->lockForUpdate()->first(["id"]) === null) {
 					throw new \RuntimeException("Refund customer not found");
 				}
-				$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->lock()->find();
+				$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->where("delete_time", 0)->lock()->find();
 				$account = \App\Support\ThinkDbBridge::name("accounts")->where("id", $id)
 					->where("invoice_id", $invoice_id)->where("uid", $uid)->where("delete_time", 0)->where("refund", 0)->lock()->find();
-				if (!$account || !$this->context->mayAccessClientId($uid)
-					|| ($invoice && (int) $invoice["uid"] !== $uid)
-					|| ($invoice && app(\App\Services\Logic\InvoiceCombination::class)->isReserved($invoice))) {
+				if (!$invoice || !$account || !$this->context->mayAccessClientId($uid)
+					|| (int) $invoice["uid"] !== $uid
+					|| app(\App\Services\Logic\InvoiceCombination::class)->isReserved($invoice)) {
 					return ["status" => 400, "msg" => lang("ID_ERROR")];
 				}
 				if (($invoice["type"] ?? null) === "credit_limit") {
@@ -147,7 +147,7 @@ final class InvoiceRefunds
 				if (($invoice["type"] ?? null) === "combine" && in_array($invoice["status"], \App\Services\Logic\InvoiceBalance::PAYABLE_STATUSES, true)) {
 					return ["status" => 200, "uid" => $uid, "amount" => $amount, "payment_id" => $res, "invoice_ids" => [$invoice_id]];
 				}
-				$status = $invoice ? self::statusAfterRefund($invoice, (string) ($invoice['credit'] ?? '0')) : 'Refunded';
+				$status = self::statusAfterRefund($invoice, (string) ($invoice['credit'] ?? '0'));
 				if ($status === 'Refunded') {
 					DB::table('invoices')->where('id', $invoice_id)->update(['status' => $status]);
 				}
@@ -174,6 +174,9 @@ final class InvoiceRefunds
 
 	public static function statusAfterRefund(array $invoice, string $remainingCredit): string
 	{
+		if (in_array($invoice['status'], InvoiceBalance::PAYABLE_STATUSES, true)) {
+			return $invoice['status'];
+		}
 		if ($invoice['status'] === 'Paid' && !in_array($invoice['type'], ['combine', 'addfunds', 'credit_limit'], true)) {
 			$remaining = bcadd(app(InvoiceBalance::class)->netReceipts((int) $invoice['id'], lock: true), $remainingCredit, 2);
 			return bccomp($remaining, '0', 2) > 0 ? 'Paid' : 'Refunded';

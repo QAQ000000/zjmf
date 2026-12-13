@@ -182,6 +182,54 @@ final class BotCommerceParityTest extends TestCase
         $this->assertDatabaseHas('accounts', ['refund' => 50, 'amount_out' => '9.64']);
     }
 
+    public function test_returning_partial_wallet_payment_keeps_the_unpaid_invoice_payable(): void
+    {
+        InvoiceRefundRequestSchema::ensureWallet();
+        DB::table('invoices')->where('id', 4)->update([
+            'status' => 'Unpaid', 'payment_status' => 'Unpaid', 'credit' => '10.00', 'total' => '10.66',
+        ]);
+        $credit = (string) DB::table('clients')->where('id', 7)->value('credit');
+        $this->withSession(['ADMIN_ID' => 1]);
+        $this->postJson('/admin/invoice/delete_pay_invoice', ['id' => 4, 'amount' => '2.00', 'request_id' => 'wallet-refund'])
+            ->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 4, 'status' => 'Unpaid', 'credit' => '8.00', 'total' => '12.66']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => bcadd($credit, '2.00', 2)]);
+        $this->assertDatabaseHas('credit', ['relid' => 4, 'wallet_request_id' => 'wallet-refund', 'amount' => '-2.00']);
+    }
+
+    public function test_partial_cash_refund_restores_the_amount_due_on_an_open_invoice(): void
+    {
+        DB::table('invoices')->where('id', 4)->update([
+            'status' => 'Overdue', 'payment_status' => 'Unpaid', 'subtotal' => '20.66', 'total' => '20.66', 'credit' => '0.00',
+        ]);
+        DB::table('accounts')->insert(['id' => 50, 'uid' => 7, 'invoice_id' => 4, 'currency' => 1, 'amount_in' => '8.00']);
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/refund', [
+            'id' => 50, 'amount' => '3.00', 'type' => 'only',
+        ])->assertJsonPath('status', 200);
+
+        $invoice = (array) DB::table('invoices')->where('id', 4)->first();
+        $this->assertSame('Overdue', $invoice['status']);
+        $this->assertSame('15.66', app(\App\Services\Logic\InvoiceBalance::class)->unpaidAmount($invoice));
+    }
+
+    public function test_receipt_refund_requires_an_active_invoice_for_the_funds(): void
+    {
+        DB::table('invoices')->where('id', 4)->update(['delete_time' => time()]);
+        DB::table('accounts')->insert([
+            ['id' => 50, 'uid' => 7, 'invoice_id' => 0, 'currency' => 1, 'amount_in' => '8.00'],
+            ['id' => 51, 'uid' => 7, 'invoice_id' => 4, 'currency' => 1, 'amount_in' => '8.00'],
+            ['id' => 52, 'uid' => 7, 'invoice_id' => 9999, 'currency' => 1, 'amount_in' => '8.00'],
+        ]);
+        $credit = DB::table('clients')->where('id', 7)->value('credit');
+        $this->withSession(['ADMIN_ID' => 1]);
+        foreach ([50, 51, 52] as $accountId) {
+            $this->postJson('/admin/invoice/refund', ['id' => $accountId])->assertJsonPath('status', 400);
+        }
+        $this->assertDatabaseCount('accounts', 3);
+        $this->assertDatabaseCount('credit', 0);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => $credit]);
+    }
+
     public function test_long_queued_diagnosis_filters_by_invoice_and_never_republishes(): void
     {
         (require database_path('migrations/2026_12_02_000004_create_paid_invoice_effects_table.php'))->up();

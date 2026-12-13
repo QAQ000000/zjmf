@@ -116,7 +116,7 @@ final class DatabaseUpgradeCheck
         if (!Schema::hasColumns('credit', ['operation_type', 'invoice_id']) || !Schema::hasTable('auth_rule_aliases')) {
             throw new RuntimeException('Database upgrade structure is incomplete.');
         }
-        if (!InvoiceRefundRequestSchema::isReady()) {
+        if (!InvoiceRefundRequestSchema::isReady() || !InvoiceRefundRequestSchema::isWalletReady()) {
             throw new RuntimeException('Invoice refund request structure is incomplete.');
         }
         if (!Schema::hasColumns('catalog_publications', ['subject_type', 'subject_id', ...\App\Services\Catalog\PublicationSettings::FIELDS, 'created_at', 'updated_at'])) {

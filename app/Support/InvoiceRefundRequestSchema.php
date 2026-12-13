@@ -38,6 +38,37 @@ final class InvoiceRefundRequestSchema
             && Schema::hasIndex('accounts', self::INDEX, 'unique');
     }
 
+    public static function ensureWallet(): void
+    {
+        $hasColumn = Schema::hasColumn('credit', 'wallet_request_id');
+        $hasIndex = Schema::hasIndex('credit', 'credit_wallet_request_unique', 'unique');
+        if ($hasColumn && $hasIndex) {
+            return;
+        }
+        Schema::table('credit', static function (Blueprint $table) use ($hasColumn, $hasIndex): void {
+            if (!$hasColumn) {
+                $table->string('wallet_request_id', 64)->nullable();
+            }
+            if (!$hasIndex) {
+                $table->unique(['relid', 'wallet_request_id'], 'credit_wallet_request_unique');
+            }
+        });
+    }
+
+    public static function isWalletReady(): bool
+    {
+        return Schema::hasColumn('credit', 'wallet_request_id')
+            && Schema::hasIndex('credit', 'credit_wallet_request_unique', 'unique');
+    }
+
+    public static function removeWallet(): void
+    {
+        Schema::table('credit', static function (Blueprint $table): void {
+            $table->dropUnique('credit_wallet_request_unique');
+            $table->dropColumn('wallet_request_id');
+        });
+    }
+
     public static function remove(): void
     {
         Schema::table('accounts', function (Blueprint $table): void {

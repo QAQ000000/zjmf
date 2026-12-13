@@ -3,6 +3,10 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Home\ViewClientsController;
+use App\Services\Logic\InvoiceBalance;
+use App\Services\Logic\InvoiceCombination;
+use App\Jobs\InvoicePaidJob;
+use App\Services\Bots\BotNotifications;
 use App\Support\ClientJwt;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
@@ -92,6 +96,53 @@ class InvoiceCombinationTest extends TestCase
         $this->assertFalse($this->receipt(62, 25, 'source-later'));
         $this->assertSame(1, DB::table('accounts')->where('invoice_id', $parent)->count());
         $this->assertSame(0, DB::table('accounts')->where('invoice_id', 62)->count());
+    }
+
+    public function test_gateway_settlement_uses_receipts_committed_after_the_transaction_snapshot(): void
+    {
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('Requires MySQL repeatable read');
+        }
+        $this->assertIsolatedTestDatabase();
+        DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $writer = DB::build(['name' => 'gateway-writer'] + DB::connection()->getConfig());
+        try {
+            DB::transaction(function () use ($writer): void {
+                $receipts = DB::table('accounts')->where('invoice_id', 62);
+                $this->assertSame(0, $receipts->count());
+                $writer->table('accounts')->insert(['invoice_id' => 62, 'uid' => 7, 'amount_in' => '5.00']);
+                $this->assertSame(0, $receipts->count());
+                $this->assertTrue($this->receipt(62, 20, 'gateway-remaining-cash'));
+                Queue::assertNothingPushed();
+            });
+        } finally {
+            DB::purge('gateway-writer');
+        }
+
+        $this->assertDatabaseHas('invoices', ['id' => 62, 'status' => 'Paid', 'payment_status' => 'Paid']);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
+    }
+
+    public function test_gateway_replays_publish_the_committed_dispatch_once(): void
+    {
+        $notifications = $this->mock(BotNotifications::class);
+        $notifications->shouldReceive('invoicePaid')->once()->andReturnUsing(function (int $id, int $paidTime): void {
+            $this->assertSame(62, $id);
+            $this->assertGreaterThan(0, DB::transactionLevel());
+            $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => $id, 'paid_time' => $paidTime]);
+        });
+
+        DB::transaction(function (): void {
+            $this->assertTrue($this->receipt(62, 25, 'gateway-retry'));
+            $this->assertTrue($this->receipt(62, 25, 'gateway-retry'));
+            Queue::assertNothingPushed();
+        });
+
+        $this->assertTrue($this->receipt(62, 25, 'gateway-retry'));
+        $this->assertSame(1, DB::table('accounts')->where('invoice_id', 62)->count());
+        $dispatch = DB::table('paid_invoice_dispatches')->where('invoice_id', 62)->sole();
+        Queue::assertPushed(InvoicePaidJob::class, fn (InvoicePaidJob $job) => $job->payload['dispatch_id'] === $dispatch->id);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
     public function test_preview_uses_posted_credit_and_receipts_without_consuming_a_pending_balance_selection(): void
@@ -246,8 +297,91 @@ class InvoiceCombinationTest extends TestCase
         $table->decimal('amount')->default(0);
     }
 
+    public function test_wallet_payment_rejects_a_debit_based_on_a_stale_receipt_snapshot(): void
+    {
+        $this->assertIsolatedTestDatabase();
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('Requires two MySQL connections.');
+        }
+        $writer = DB::build(['name' => 'receipt_writer'] + DB::connection()->getConfig());
+        DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        DB::transaction(function () use ($writer): void {
+            $invoice = (array) DB::table('invoices')->where('id', 62)->first();
+            $writer->transaction(function () use ($writer): void {
+                $writer->table('invoices')->where('id', 62)->lockForUpdate()->first();
+                $writer->table('accounts')->insert(['invoice_id' => 62, 'uid' => 7, 'amount_in' => '5.50']);
+            });
+
+            $this->assertFalse(app(InvoiceBalance::class)->pay($invoice, '25.00', '25.00'));
+        });
+
+        $this->postJson('/apply_credit', ['invoiceid' => 62, 'use_credit' => 1])->assertJsonPath('status', 1001);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '80.50']);
+        $this->assertDatabaseHas('invoices', ['id' => 62, 'status' => 'Paid', 'credit' => '19.50']);
+        $this->assertDatabaseCount('credit', 1);
+    }
+
+    public function test_combination_uses_receipts_committed_after_the_transaction_snapshot(): void
+    {
+        $this->assertIsolatedTestDatabase();
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('Requires two MySQL connections.');
+        }
+        $writer = DB::build(['name' => 'receipt_writer'] + DB::connection()->getConfig());
+        DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $combination = DB::transaction(function () use ($writer): array {
+            $this->assertFalse(DB::table('accounts')->where('invoice_id', 62)->exists());
+            $writer->transaction(function () use ($writer): void {
+                $writer->table('invoices')->where('id', 62)->lockForUpdate()->first();
+                $writer->table('accounts')->insert(['invoice_id' => 62, 'uid' => 7, 'amount_in' => '5.50']);
+            });
+
+            return app(InvoiceCombination::class)->create(7, [61, 62]);
+        });
+
+        $parent = $combination['id'];
+        $this->assertDatabaseHas('invoices', ['id' => $parent, 'subtotal' => '79.50']);
+        $this->postJson('/apply_credit', ['invoiceid' => $parent, 'use_credit' => 1])->assertJsonPath('status', 1001);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '20.50']);
+        $this->assertDatabaseHas('invoices', ['id' => 62, 'status' => 'Paid']);
+    }
+
+    public function test_wallet_payment_observes_a_combination_reserved_after_the_transaction_snapshot(): void
+    {
+        $this->assertIsolatedTestDatabase();
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('Requires two MySQL connections.');
+        }
+        $writer = DB::build(['name' => 'receipt_writer'] + DB::connection()->getConfig());
+        DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $parent = DB::transaction(function () use ($writer): int {
+            $invoice = (array) DB::table('invoices')->where('id', 62)->first();
+            $parent = $writer->transaction(function () use ($writer): int {
+                $writer->table('invoices')->where('id', 62)->lockForUpdate()->first();
+                $parent = $writer->table('invoices')->insertGetId([
+                    'uid' => 7, 'subtotal' => '25.00', 'total' => '25.00', 'type' => 'combine',
+                ]);
+                $writer->table('invoice_items')->insert([
+                    'invoice_id' => $parent, 'uid' => 7, 'rel_id' => 62, 'type' => 'combine', 'amount' => '25.00',
+                ]);
+                $writer->table('invoices')->where('id', 62)->update(['combined_into' => $parent]);
+
+                return $parent;
+            });
+
+            $this->assertFalse(app(InvoiceBalance::class)->pay($invoice, '25.00', '25.00'));
+
+            return $parent;
+        });
+
+        $this->assertDatabaseHas('invoices', ['id' => 62, 'status' => 'Unpaid', 'combined_into' => $parent]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '100.00']);
+        $this->assertDatabaseCount('credit', 0);
+    }
+
     private function accountColumns(Blueprint $table): void
     {
+        $table->index('invoice_id');
         foreach (['uid', 'invoice_id', 'create_time', 'pay_time', 'refund', 'delete_time'] as $name) {
             $table->integer($name)->default(0);
         }

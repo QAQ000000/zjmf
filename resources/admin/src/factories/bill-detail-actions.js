@@ -9,6 +9,17 @@ export default function (module, exports, requireModule) {
     await Promise.allSettled(methods.map(async name => page[name]()));
   }
 
+  function withRequestId(page, field, payload, operation = '') {
+    const signature = JSON.stringify([operation, payload]);
+    if (page[field]?.signature !== signature) {
+      const crypto = window.crypto;
+      const id = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        byte => byte.toString(16).padStart(2, '0')).join('');
+      page[field] = {signature, id};
+    }
+    return {...payload, request_id: page[field].id};
+  }
+
   async function changeStatus(page, action, payload) {
     try {
       const {data} = await action(payload);
@@ -112,9 +123,12 @@ export default function (module, exports, requireModule) {
       this.tabBtnLoading = true;
       try {
         const submit = type === '余额' ? api.b : api.a;
-        const {data} = await submit({id: this.id, amount: this.addPayAmount});
-        this.payShow = false;
+        const payload = {id: this.id, amount: this.addPayAmount};
+        const {data} = await submit(type === '余额' && Number(payload.amount) > 0
+          ? withRequestId(this, 'walletRequest', payload, 'apply') : payload);
         if (data.status !== 200) return this.$message.error(data.msg);
+        this.walletRequest = null;
+        this.payShow = false;
         this.addPayAmount = undefined;
         this.$message.success(data.msg);
         await refresh(this, 'getLogListData', 'balancePage', 'getBilldSummary');
@@ -128,9 +142,11 @@ export default function (module, exports, requireModule) {
       if (this.tabBtnLoading) return;
       this.tabBtnLoading = true;
       try {
-        const {data} = await api.k({id: this.id, amount: this.deletePayAmount});
-        this.refundDelShow = false;
+        const payload = {id: this.id, amount: this.deletePayAmount};
+        const {data} = await api.k(withRequestId(this, 'walletRequest', payload, 'remove'));
         if (data.status !== 200) return this.$message.error(data.msg);
+        this.walletRequest = null;
+        this.refundDelShow = false;
         this.deletePayAmount = undefined;
         this.$message.success(data.msg);
         await refresh(this, 'optionPage', 'getLogListData', 'balancePage', 'getBilldSummary');
@@ -144,16 +160,7 @@ export default function (module, exports, requireModule) {
       if (this.tabBtnLoading) return;
       this.tabBtnLoading = true;
       try {
-        const payload = {...this.refundFormData};
-        const signature = JSON.stringify(payload);
-        if (this.refundRequest?.signature !== signature) {
-          const crypto = window.crypto;
-          const id = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)),
-            byte => byte.toString(16).padStart(2, '0')).join('');
-          this.refundRequest = {signature, id};
-        }
-        payload.request_id = this.refundRequest.id;
-        const {data} = await api.u(payload);
+        const {data} = await api.u(withRequestId(this, 'refundRequest', this.refundFormData));
         if (data.status !== 200) return this.$message.error(data.msg);
         this.refundRequest = null;
         this.refundShow = false;
@@ -228,9 +235,13 @@ export default function (module, exports, requireModule) {
       if (transaction.id) {
         this.refundShow = true;
         this.refundFormData.amount = transaction.diff_amount;
-      } else this.refundDelShow = true;
+      } else {
+        this.walletRequest = null;
+        this.refundDelShow = true;
+      }
     },
     showPayModal(type) {
+      this.walletRequest = null;
       this.payText = type;
       this.payShow = true;
       this.addPayAmount = type === '信用额' ? this.billInfo.sub : undefined;

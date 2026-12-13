@@ -2,6 +2,9 @@
 
 namespace App\Services\Billing\Admin;
 
+use App\Services\Logic\InvoiceBalance;
+use Illuminate\Support\Facades\DB;
+
 final class InvoiceWalletApplications
 {
     public function __construct(private readonly InvoiceContext $context) {}
@@ -50,11 +53,12 @@ final class InvoiceWalletApplications
 	 * @method POST
 	 * @param .name:id type:int require:1  other: desc:账单ID
 	 * @param .name:amount type:int require:1  other: desc:金额
+	 * @param .name:request_id type:string require:0  other: desc:同一笔余额操作重试使用相同编号
 	 * @return
 	 */
 	public function addPayInvoice()
 	{
-		$params = \request()->only(["id", "amount"]);
+		$params = \request()->only(["id", "amount", "request_id"]);
 		$id = isset($params["id"]) ? intval($params["id"]) : "";
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -63,15 +67,17 @@ final class InvoiceWalletApplications
 		if ($amount < 0) {
 			return jsonrule(["status" => 400, "msg" => "应用余额至少为0"]);
 		}
-		$amount = number_format($amount, 2, ".", "");
+		$requestId = InvoiceWalletRequest::parse($params['request_id'] ?? '');
+		$amount = $requestId === '' ? number_format($amount, 2, ".", "") : InvoiceRefundAmount::parse($params['amount'] ?? null);
+		if ($requestId === null || $amount === null) {
+			return jsonrule(["status" => 400, "msg" => "余额参数错误"]);
+		}
 		$invoice_logic = new \app\common\logic\Invoices();
 		$invoice_logic->is_admin = true;
 		try {
-			$result = \App\Support\ThinkDbBridge::transaction(function () use ($id, $amount, $invoice_logic) {
+			$result = DB::transaction(function () use ($id, $amount, $invoice_logic, $requestId) {
 				$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->lock()->find();
-				$combination = app(\App\Services\Logic\InvoiceCombination::class);
-				if (!$invoice || !in_array($invoice["status"], \App\Services\Logic\InvoiceBalance::PAYABLE_STATUSES, true) || $invoice["payment_status"] === "Paid"
-					|| !$combination->canPay($invoice)) {
+				if (!$invoice) {
 					return ["status" => 400, "msg" => "账单未找到或不可支付"];
 				}
 
@@ -79,6 +85,14 @@ final class InvoiceWalletApplications
 				$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->lock()->find();
 				if (!$client || !$this->context->mayAccessClient($client)) {
 					return ["status" => 400, "msg" => "账单不存在"];
+				}
+				if (InvoiceWalletRequest::replay($id, (int) $uid, $requestId, $amount)) {
+					return ["status" => 200, "msg" => lang("ADD SUCCESS")];
+				}
+				$combination = app(\App\Services\Logic\InvoiceCombination::class);
+				if (!in_array($invoice["status"], InvoiceBalance::PAYABLE_STATUSES, true) || $invoice["payment_status"] === "Paid"
+					|| !$combination->canPay($invoice)) {
+					return ["status" => 400, "msg" => "账单未找到或不可支付"];
 				}
 				if (bccomp((string) $client["credit"], $amount, 2) < 0) {
 					return ["status" => 400, "msg" => "账户余额不足"];
@@ -103,19 +117,21 @@ final class InvoiceWalletApplications
 					if (\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->where("credit", ">=", $amount)->setDec("credit", $amount) !== 1) {
 						throw new \RuntimeException("Balance changed before applying credit");
 					}
-					$this->context->credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $id, "amount" => $amount, "relid" => $id, "operation_type" => "invoice_apply", "invoice_id" => $id]);
+					$this->context->credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $id, "amount" => $amount, "relid" => $id, "operation_type" => "invoice_apply", "invoice_id" => $id, "wallet_request_id" => $requestId]);
 				}
 				if ($fullyPaid) {
 					$combination->settle($invoice, $invoiceData["paid_time"], $invoice_logic);
 					$invoice_logic->recordPaidInvoiceDispatch($id);
 				}
 				return ["status" => 200, "uid" => $uid, "paid" => $fullyPaid];
-			});
+			}, 3);
+		} catch (\DomainException $e) {
+			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
 		} catch (\Throwable $e) {
 			report($e);
 			return jsonrule(["status" => 400, "msg" => lang("ADD FAIL")]);
 		}
-		if ($result["status"] !== 200) {
+		if (!isset($result["uid"])) {
 			return jsonrule($result);
 		}
 
@@ -160,14 +176,19 @@ final class InvoiceWalletApplications
 	 * @method POST
 	 * @param .name:id type:int require:1  other: desc:账单ID
 	 * @param .name:amount type:int require:1  other: desc:金额
+	 * @param .name:request_id type:string require:0  other: desc:同一笔余额操作重试使用相同编号
 	 * @return
 	 */
 	public function deletePayInvoice()
 	{
-		$params = \request()->only(["id", "amount"]);
+		$params = \request()->only(["id", "amount", "request_id"]);
 		$id = (int) ($params["id"] ?? 0);
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$requestId = InvoiceWalletRequest::parse($params['request_id'] ?? '');
+		if ($requestId === null) {
+			return jsonrule(["status" => 400, "msg" => "余额参数错误"]);
 		}
 		$amount = InvoiceRefundAmount::parse($params['amount'] ?? null);
 		if ($amount === null) {
@@ -178,11 +199,15 @@ final class InvoiceWalletApplications
 			return jsonrule(["status" => 400, "msg" => "账单不存在或不可修改"]);
 		}
 		try {
-			$refund = function () use ($id, $amount): int {
+			$refund = function () use ($id, $amount, $requestId): ?int {
 				$current = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0);
 				$invoice = (clone $current)->lock()->find();
 				if (!$invoice || !(new \App\Services\Billing\Admin\InvoiceMutationSupport($this->context))->canEditInvoiceAccounting($invoice)) {
 					throw new \DomainException("账单不存在或不可修改");
+				}
+				$removed = bcsub("0", $amount, 2);
+				if (InvoiceWalletRequest::replay($id, (int) $invoice["uid"], $requestId, $removed)) {
+					return null;
 				}
 				if (bccomp((string) $invoice["credit"], $amount, 2) < 0) {
 					throw new \DomainException(lang("账单余额不足"));
@@ -196,7 +221,7 @@ final class InvoiceWalletApplications
 					throw new \RuntimeException("Invoice credit could not be returned");
 				}
 				$this->context->credit_log(["uid" => $invoice["uid"], "desc" => "Credit Removed from Invoice #" . $id, "operation_type" => "invoice_remove", "invoice_id" => $id,
-					"amount" => bcsub("0", $amount, 2), "relid" => $id]);
+					"amount" => $removed, "relid" => $id, "wallet_request_id" => $requestId]);
 				return (int) $invoice["uid"];
 			};
 			$uid = app(\App\Services\Logic\InvoiceFulfillmentLock::class)->refund($id,
@@ -209,8 +234,10 @@ final class InvoiceWalletApplications
 			report($e);
 			return jsonrule(["status" => 400, "msg" => lang("ADD FAIL")]);
 		}
-		(new \App\Services\Billing\Admin\InvoiceRefunds($this->context))->reconcileAffiliateRefunds([$id]);
-		$this->context->active_log_final(sprintf($this->context->lang()["Invoice_admin_deletePayInvoice"], $uid, $id), $uid, 6, $id);
+		if ($uid !== null) {
+			(new InvoiceRefunds($this->context))->reconcileAffiliateRefunds([$id]);
+			$this->context->active_log_final(sprintf($this->context->lang()["Invoice_admin_deletePayInvoice"], $uid, $id), $uid, 6, $id);
+		}
 		return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
 	}
 

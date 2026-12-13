@@ -23,13 +23,13 @@ final class PaidInvoicePublication
 			return false;
 		}
 		if (\Illuminate\Support\Facades\DB::transactionLevel() > 0) {
-			\Illuminate\Support\Facades\DB::afterCommit(fn () => $this->publishPaidInvoice($dispatches, $dispatchId));
+			\Illuminate\Support\Facades\DB::afterCommit(fn () => self::publishPaidInvoice($dispatches, $dispatchId));
 			return true;
 		}
-		return $this->publishPaidInvoice($dispatches, $dispatchId);
+		return self::publishPaidInvoice($dispatches, $dispatchId);
 	}
 
-	public function publishPaidInvoice(\App\Services\Logic\PaidInvoiceDispatches $dispatches, int $dispatchId): bool
+	public static function publishPaidInvoice(\App\Services\Logic\PaidInvoiceDispatches $dispatches, int $dispatchId): bool
 	{
 		if (configuration("shd_process_paid_invoice")) {
 			$dispatches->publish($dispatchId);

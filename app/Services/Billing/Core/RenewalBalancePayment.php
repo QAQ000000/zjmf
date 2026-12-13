@@ -2,6 +2,8 @@
 
 namespace App\Services\Billing\Core;
 
+use App\Services\Logic\InvoiceBalance;
+
 final class RenewalBalancePayment
 {
     public function __construct(private readonly InvoiceContext $context) {}
@@ -54,8 +56,7 @@ final class RenewalBalancePayment
 					return $invalid;
 				}
 
-				$netGateway = \Illuminate\Support\Facades\DB::table("accounts")->where("invoice_id", $invoice_id)->where("delete_time", 0)
-					->selectRaw("COALESCE(SUM(amount_in - amount_out), 0) AS net")->value("net");
+				$netGateway = app(InvoiceBalance::class)->netReceipts((int) $invoice_id, lock: true);
 				$debited = (string) $invoice["credit"];
 				$charge = bcsub(bcsub((string) $invoice["subtotal"], $debited, 2), (string) $netGateway, 2);
 				if (bccomp($charge, "0", 2) < 0) {

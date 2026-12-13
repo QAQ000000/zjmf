@@ -253,7 +253,7 @@
       <el-button type="primary" :loading="tabBtnLoading" @click="refundHandleClick">{{ $lang.confirm }}</el-button>
     </span>
   </el-dialog>
-  <el-dialog :title="$lang.refund" :visible="refundDelShow" width="30%" @update:visible="refundDelShow = $event">
+  <el-dialog :title="$lang.refund" :visible="refundDelShow" width="30%" @update:visible="!tabBtnLoading && (refundDelShow = $event)">
     <el-form :model="refundFormData" label-width="80px">
       <el-row :gutter="100">
         <el-col :xs="24" :span="24">
@@ -268,11 +268,11 @@
       </el-row>
     </el-form>
     <span class="dialog-footer" slot="footer">
-      <el-button @click="refundDelShow = false">{{ $lang.cancel }}</el-button>
+      <el-button :disabled="tabBtnLoading" @click="refundDelShow = false">{{ $lang.cancel }}</el-button>
       <el-button type="primary" :loading="tabBtnLoading" @click="deletePay">{{ $lang.confirm }}</el-button>
     </span>
   </el-dialog>
-  <el-dialog :title="$lang.use + payText + $lang.payment" :visible="payShow" width="30%" @update:visible="payShow = $event">
+  <el-dialog :title="$lang.use + payText + $lang.payment" :visible="payShow" width="30%" @update:visible="!tabBtnLoading && (payShow = $event)">
     <p>
       <span>{{ $lang.usable }}{{ payText }}：</span>
       <span v-if="!($valIsNull(invoiceSummaryData) || $valIsNull(invoiceSummaryData.exists_pay))">{{ "余额" == payText ? invoiceSummaryData.exists_pay.credit.money : invoiceSummaryData.exists_pay.credit_limit.money }}</span>
@@ -282,7 +282,7 @@
       <el-input-number :style='{   width: "50%" }' size="small" :disabled='"信用额" == payText' placeholder="" :controls="false" :precision="2" :max="billInfo.surplus" v-model="addPayAmount"></el-input-number>
     </p>
     <span class="dialog-footer" slot="footer">
-      <el-button @click="payShow = false">{{ $lang.cancel }}</el-button>
+      <el-button :disabled="tabBtnLoading" @click="payShow = false">{{ $lang.cancel }}</el-button>
       <el-button type="primary" :loading="tabBtnLoading" @click="addPayInvoice(payText)">{{ $lang.confirm }}</el-button>
     </span>
   </el-dialog>
@@ -390,6 +390,7 @@ export default function (t, e, a) {
             email: !1
           },
           refundRequest: null,
+          walletRequest: null,
           transOptions: [],
           refundTypeOptions: [{
             label: this.$lang.refund_to_balance,

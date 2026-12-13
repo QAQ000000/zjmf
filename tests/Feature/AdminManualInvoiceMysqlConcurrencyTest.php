@@ -175,10 +175,20 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
         }
     }
 
-    public function test_gateway_reference_can_be_booked_to_only_one_invoice(): void
+    public static function gatewayReceiptOwners(): iterable
     {
+        yield 'same customer' => [7];
+        yield 'different customers' => [8];
+    }
+
+    #[DataProvider('gatewayReceiptOwners')]
+    public function test_gateway_reference_can_be_booked_to_only_one_invoice(int $secondOwner): void
+    {
+        if ($secondOwner !== 7) {
+            DB::table('clients')->insert(['id' => $secondOwner, 'credit' => '20.00', 'currency' => 1, 'status' => 1]);
+        }
         DB::table('invoices')->insert([
-            'id' => 72, 'uid' => 7, 'type' => 'product', 'status' => 'Unpaid', 'payment_status' => 'Unpaid',
+            'id' => 72, 'uid' => $secondOwner, 'type' => 'product', 'status' => 'Unpaid', 'payment_status' => 'Unpaid',
             'subtotal' => '10.00', 'total' => '7.00', 'payment' => 'fixture',
         ]);
         $receipt = [
@@ -186,8 +196,8 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
             'trans_id' => 'fixture-shared-receipt', 'paid_time' => '2026-11-29 10:00:00',
         ];
 
-        $workers = DB::transaction(function () use ($receipt): array {
-            DB::table('clients')->where('id', 7)->lockForUpdate()->first();
+        $workers = DB::transaction(function () use ($receipt, $secondOwner): array {
+            DB::table('clients')->whereIn('id', [7, $secondOwner])->orderBy('id')->lockForUpdate()->get();
             $workers = [
                 $this->startWorker('gateway', ['invoice_id' => 71] + $receipt),
                 $this->startWorker('gateway', ['invoice_id' => 72] + $receipt),
@@ -206,7 +216,11 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
         $this->assertSame($receipt['trans_id'], $booked->trans_id);
         $this->assertDatabaseHas('invoices', ['id' => $booked->invoice_id, 'status' => 'Paid', 'payment_status' => 'Paid']);
         $this->assertSame(1, DB::table('invoices')->where('status', 'Unpaid')->count());
-        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '17.00']);
+        $this->assertDatabaseHas('clients', ['id' => $booked->uid, 'credit' => '17.00']);
+        if ($secondOwner !== 7) {
+            $losingOwner = (int) $booked->uid === 7 ? $secondOwner : 7;
+            $this->assertDatabaseHas('clients', ['id' => $losingOwner, 'credit' => '20.00']);
+        }
         $this->assertDatabaseCount('paid_invoice_dispatches', 1);
     }
 
@@ -375,6 +389,47 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
         $this->assertNotSame('', DB::table('invoices')->where('id', 71)->value('invoice_num'));
     }
 
+    public function test_concurrent_replays_apply_partial_wallet_payment_once(): void
+    {
+        $payload = ['id' => 71, 'amount' => '2.00', 'request_id' => 'wallet-apply'];
+        $workers = DB::transaction(function () use ($payload): array {
+            DB::table('invoices')->where('id', 71)->lockForUpdate()->first();
+            $workers = [$this->startWorker('apply-wallet', $payload), $this->startWorker('apply-wallet', $payload)];
+            foreach ($workers as $worker) {
+                $this->assertWaitingForLock($worker);
+            }
+            return $workers;
+        });
+
+        $this->assertSame([200, 200], array_map($this->finishWorker(...), $workers));
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'credit' => '2.00']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '18.00']);
+        $this->assertDatabaseHas('credit', ['relid' => 71, 'wallet_request_id' => 'wallet-apply', 'amount' => '2.00']);
+        $this->assertDatabaseCount('credit', 1);
+        $this->assertSame(400, $this->finishWorker($this->startWorker('return-credit', $payload)));
+        $second = array_replace($payload, ['request_id' => 'wallet-apply-next']);
+        $this->assertSame(200, $this->finishWorker($this->startWorker('apply-wallet', $second)));
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'credit' => '4.00']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '16.00']);
+        $this->assertDatabaseCount('credit', 2);
+    }
+
+    public function test_partial_wallet_refund_replay_and_distinct_requests(): void
+    {
+        $payload = array_replace($this->prepareRefundRace('return-credit', null), ['amount' => '2.00']);
+        $refund = $this->pauseWorker('return-credit', $payload, 'update `shd_invoices`');
+        $this->assertSame(409, $this->finishWorker($this->startWorker('return-credit', $payload)));
+        $this->resumeWorker($refund);
+        $this->assertSame(200, $this->finishWorker($this->startWorker('return-credit', $payload)));
+        $this->assertSame(400, $this->finishWorker($this->startWorker('return-credit', array_replace($payload, ['amount' => '1.00']))));
+        $this->assertSame(200, $this->finishWorker($this->startWorker('return-credit', array_replace($payload, ['request_id' => 'wallet-second']))));
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'credit' => '3.00']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '24.00']);
+        $this->assertDatabaseCount('credit', 2);
+        $this->assertDatabaseCount('accounts', 0);
+    }
+
     private function prepareRefundRace(string $operation, ?string $type): array
     {
         $wallet = $operation === 'return-credit';
@@ -383,7 +438,7 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
             'credit' => $wallet ? '7.00' : '0.00', 'total' => $wallet ? '0.00' : '7.00',
         ]);
         if ($wallet) {
-            return ['id' => 71, 'amount' => '7.00'];
+            return ['id' => 71, 'amount' => '7.00', 'request_id' => 'wallet-refund-race'];
         }
         DB::table('accounts')->insert([
             'id' => 25, 'uid' => 7, 'invoice_id' => 71, 'amount_in' => '7.00',
@@ -396,7 +451,7 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
     {
         $cash = $operation === 'refund';
         $wallet = $type !== 'only';
-        $this->assertSame($cash ? 200 : 400, $this->finishWorker($this->startWorker($operation, $payload)));
+        $this->assertSame(200, $this->finishWorker($this->startWorker($operation, $payload)));
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Refunded', 'credit' => '0.00']);
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => $wallet ? '27.00' : '20.00']);
         $this->assertDatabaseCount('credit', (int) $wallet);
@@ -525,5 +580,6 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
             (require database_path('migrations/2026_11_28_'.$migration.'.php'))->up();
         }
         (require database_path('migrations/2026_12_13_000001_add_invoice_refund_requests.php'))->up();
+        (require database_path('migrations/2026_12_13_000002_add_invoice_wallet_requests.php'))->up();
     }
 }

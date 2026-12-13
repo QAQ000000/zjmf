@@ -26,6 +26,7 @@ try {
         'recharge' => ['POST', '/recharge-concurrency-fixture'],
         'fulfill' => ['POST', '/fulfill-concurrency-fixture'],
         'refund' => ['POST', '/admin/invoice/refund'],
+        'apply-wallet' => ['POST', '/admin/invoice/add_pay_invoice'],
         'return-credit' => ['POST', '/admin/invoice/delete_pay_invoice'],
         'gateway' => ['POST', '/gateway/fixture/index/notifyHandle'],
         'mark' => ['POST', '/admin/invoice/paid'],

@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Billing\Core\PaidInvoicePublication;
 use App\Services\Logic\Currencies;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
-use App\Services\Logic\Invoices;
+use App\Services\Logic\PaidInvoiceDispatches;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\DB;
 
@@ -56,7 +57,7 @@ class OrderController extends CommonController
 		}
 
 		try {
-			$invoice = DB::transaction(function () use ($invoiceId, $received, $gateway, $currency, $paidTime, $transactionId) {
+			return DB::transaction(function () use ($invoiceId, $received, $gateway, $currency, $paidTime, $transactionId): bool {
 				$invoice = ThinkDbBridge::name("invoices")->where("id", $invoiceId)->where("delete_time", 0)->lock()->find();
 				if (!$invoice) {
 					return false;
@@ -93,7 +94,7 @@ class OrderController extends CommonController
 				}
 				$gatewayAmount = $received;
 				$received = $conversion["amount"];
-				$remaining = app(InvoiceBalance::class)->unpaidAmount($invoice);
+				$remaining = app(InvoiceBalance::class)->unpaidAmount($invoice, lock: true);
 				$bookedCredit = (string) $invoice["credit"];
 				$subtotal = (string) $invoice["subtotal"];
 				$selectedCredit = bcsub($subtotal, (string) $invoice["total"], 2);
@@ -132,23 +133,27 @@ class OrderController extends CommonController
 					]);
 					ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->where("delete_time", 0)->update(["payment" => $selectedGateway]);
 					$combination->settle($invoice, $paidTime);
-					(new Invoices())->recordPaidInvoiceDispatch($invoiceId);
+					$dispatches = app(PaidInvoiceDispatches::class);
+					$dispatchId = $dispatches->record($invoiceId, email: true, isAdmin: false)
+						?? throw new \RuntimeException("Paid invoice dispatch could not be recorded");
+					DB::afterCommit(fn () => $this->finishGatewayPayment($invoice, $transactionId, $dispatches, $dispatchId));
 				}
 
-				return $settled ? $invoice : true;
+				return true;
 			}, 3);
 		} catch (\Throwable $e) {
 			\think\facade\Log::error("保存支付流水失败，账单 ID: {$invoiceId}，" . $e->getMessage());
 			return false;
 		}
+	}
 
-		if (!is_array($invoice)) {
-			return $invoice;
-		}
-
-		request()->attributes->set("uid", $invoice["uid"]);
+	private function finishGatewayPayment(array $invoice, string $transactionId, PaidInvoiceDispatches $dispatches, int $dispatchId): void
+	{
+		$invoiceId = (int) $invoice["id"];
 		try {
-			(new Invoices())->processPaidInvoice($invoiceId);
+			request()->attributes->set("uid", $invoice["uid"]);
+			session_write_close();
+			PaidInvoicePublication::publishPaidInvoice($dispatches, $dispatchId);
 		} catch (\Throwable $e) {
 			report($e);
 		}
@@ -168,7 +173,6 @@ class OrderController extends CommonController
 				report($e);
 			}
 		}
-		return true;
 	}
 	public function checkOrder()
 	{

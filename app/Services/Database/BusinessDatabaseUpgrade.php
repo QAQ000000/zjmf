@@ -20,7 +20,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'invoice-refund-requests-20261213';
+    public const VERSION = 'invoice-wallet-requests-20261213';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
@@ -66,6 +66,7 @@ final class BusinessDatabaseUpgrade
                 $run('permissions_structure', $schema->permissions(...));
                 $run('credit_structure', $schema->credit(...));
                 $run('invoice_refund_requests', InvoiceRefundRequestSchema::ensure(...));
+                $run('invoice_wallet_requests', InvoiceRefundRequestSchema::ensureWallet(...));
                 $run('business_constraints', $schema->lookups(...));
                 $run('catalog_publications', app(\App\Services\Catalog\CatalogPublicationSchema::class)->ensure(...));
                 $run('alternative_logins', app(\App\Services\Security\AlternativeLoginSchema::class)->ensure(...));

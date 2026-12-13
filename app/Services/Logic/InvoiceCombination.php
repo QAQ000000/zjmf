@@ -76,11 +76,12 @@ final class InvoiceCombination
                 return null;
             }
 
+            $receipts = $this->balance->netReceiptsByInvoice($sourceIds, lock: true);
             $now = time();
             $total = '0.00';
             $items = [];
             foreach ($sources as $source) {
-                $amount = $this->balance->unpaidAmount((array) $source);
+                $amount = $this->balance->unpaidAmountWithReceipts((array) $source, $receipts[$source->id] ?? '0.00');
                 $total = bcadd($total, $amount, 2);
                 $items[] = [
                     'uid' => $uid, 'type' => 'combine', 'rel_id' => $source->id,
@@ -203,10 +204,12 @@ final class InvoiceCombination
         if (count($children) !== count($ids)) {
             return null;
         }
+        $receipts = $this->balance->netReceiptsByInvoice($ids, lock: true);
         $total = '0.00';
         foreach ($children as $index => $child) {
             $amount = (string) $links[$index]->amount;
-            $comparison = bccomp($amount, $this->balance->unpaidAmount((array) $child), 2);
+            $due = $this->balance->unpaidAmountWithReceipts((array) $child, $receipts[$child->id] ?? '0.00');
+            $comparison = bccomp($amount, $due, 2);
             if (($comparison !== 0 && !($allowLegacyOverage && $comparison > 0))
                 || $this->parentId((array) $child) !== (int) $parent['id']) {
                 return null;
@@ -247,8 +250,12 @@ final class InvoiceCombination
     {
         $uid = (int) $invoice['uid'];
         $parent = (int) ($invoice['combined_into'] ?? 0);
-        if ($parent !== 0 && $this->liveParent($uid, $parent)->exists()) {
-            return $parent;
+        if ($parent !== 0) {
+            $query = $this->liveParent($uid, $parent);
+            // A locked source may reveal a marker committed after the transaction's snapshot.
+            if ($query->exists() || (DB::transactionLevel() > 0 && $query->sharedLock()->first(['id']))) {
+                return $parent;
+            }
         }
 
         // Legacy reservations have no marker. Scope the relation to the same owner.

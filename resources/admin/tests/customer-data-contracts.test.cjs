@@ -423,6 +423,33 @@ test('editing a rejected refund or reopening after cancel creates a new request 
     assert.deepEqual(errors, Array(3).fill('Refund rejected'));
 });
 
+for (const [apiMethod, action, open, amount, dialog] of [
+    ['b', 'addPayInvoice', page => page.showPayModal('余额'), 'addPayAmount', 'payShow'],
+    ['k', 'deletePay', page => page.refund({id: 0, diff_amount: 10}), 'deletePayAmount', 'refundDelShow'],
+]) {
+    test(`wallet ${action} reuses its request after a lost response`, async () => {
+        const sent = [];
+        const {page} = mount('BillDetail', {'8879': {[apiMethod]: async payload => {
+            sent.push(payload);
+            if (sent.length === 1) throw new Error('Wallet response lost');
+            return response({msg: 'Success'});
+        }}}, {$message: {error() {}, success() {}}});
+        page.getBilldSummary = page.getLogListData = page.optionPage = page.balancePage = () => {};
+        open(page);
+        page[amount] = 2;
+        await page[action]('余额');
+        assert.equal(page[dialog], true);
+        assert.equal(page[amount], 2);
+        await page[action]('余额');
+        assert.deepEqual(sent[1], sent[0]);
+        assert.equal(page[dialog], false);
+        open(page);
+        page[amount] = 2;
+        await page[action]('余额');
+        assert.notEqual(sent[2].request_id, sent[1].request_id);
+    });
+}
+
 test('direct server editing fills its selector from the nested groups response', async () => {
     const groups = [{id: 9, name: 'Fixture group'}];
     const {page} = mount('AddServer', {bdf0: {

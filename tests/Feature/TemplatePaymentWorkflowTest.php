@@ -489,6 +489,8 @@ class TemplatePaymentWorkflowTest extends TestCase
         Schema::create('host', function (Blueprint $table): void {
             $table->id();
             $table->integer('productid')->default(0);
+            $table->string('domain')->default('');
+            $table->text('dedicatedip')->nullable();
         });
     }
 }

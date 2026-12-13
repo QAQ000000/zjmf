@@ -175,6 +175,22 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertSame('already_current', $this->apply()['status']);
     }
 
+    public function test_previous_refund_upgrade_adds_wallet_requests_preserving_existing_credit_rows(): void
+    {
+        $this->apply();
+        DB::table('database_upgrade_history')->update(['version' => 'invoice-refund-requests-20261213']);
+        InvoiceRefundRequestSchema::removeWallet();
+        $existing = DB::table('credit')->get()->map(static fn ($row): array => (array) $row)->all();
+
+        $this->assertFalse(app(BusinessDatabaseUpgrade::class)->preview()['completed']);
+        $this->assertSame('completed', $this->apply()['status']);
+        $this->assertTrue(InvoiceRefundRequestSchema::isWalletReady());
+        foreach ($existing as $row) {
+            $this->assertDatabaseHas('credit', $row + ['wallet_request_id' => null]);
+        }
+        $this->assertSame('already_current', $this->apply()['status']);
+    }
+
     #[TestWith(['laravel_jobs'])]
     #[TestWith(['paid_invoice_dispatches'])]
     #[TestWith(['paid_invoice_effects'])]

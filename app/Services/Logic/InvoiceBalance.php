@@ -37,9 +37,9 @@ class InvoiceBalance
         return $amounts;
     }
 
-    public function unpaidAmount(array $invoice): string
+    public function unpaidAmount(array $invoice, bool $lock = false): string
     {
-        return $this->unpaidAmountWithReceipts($invoice, $this->netReceipts($invoice['id']));
+        return $this->unpaidAmountWithReceipts($invoice, $this->netReceipts($invoice['id'], $lock));
     }
 
     public function unpaidAmountWithReceipts(array $invoice, string $receipts): string
@@ -56,7 +56,7 @@ class InvoiceBalance
             $current = $this->matchingInvoice($invoice)->lock()->find();
             $combination = app(InvoiceCombination::class);
             if (!$current || !$combination->canPay($current)
-                || bccomp($debit, $this->unpaidAmount($current), 2) !== 0) {
+                || bccomp($debit, $this->unpaidAmount($current, lock: true), 2) !== 0) {
                 return false;
             }
             $updated = $this->matchingInvoice($invoice)->update([
