@@ -60,10 +60,13 @@ class DcimAddOnOrderTest extends TestCase
     #[DataProvider('purchaseRoutes')]
     public function test_purchase_record_insert_failure_rolls_back_entire_bill(string $route, string $type): void
     {
-        DB::unprepared("CREATE TRIGGER reject_dcim_buy_record BEFORE INSERT ON dcim_buy_record BEGIN SELECT RAISE(ABORT, 'fixture insert failed'); END");
+        $this->rejectDatabaseWrite('reject_dcim_buy_record', 'INSERT', 'dcim_buy_record', 'fixture insert failed');
 
+        $message = $type === 'reinstall_times' && str_starts_with($route, '/openapi/')
+            ? 'Unable to create the invoice. Please try again'
+            : '生成支付账单失败，请稍后重试';
         $this->postJson($route, $this->payload($route), $this->identity())
-            ->assertOk()->assertJsonPath('status', 400);
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', $message);
 
         foreach (['invoices', 'invoice_items', 'orders', 'dcim_buy_record'] as $table) {
             $this->assertDatabaseEmpty($table);
@@ -190,8 +193,9 @@ class DcimAddOnOrderTest extends TestCase
             ->assertOk()->assertJsonPath('status', 403);
 
         DB::table('dcim_servers')->where('serverid', 11)->update(['auth' => '{"reinstall":"on"}']);
+        $price = DB::connection()->getDriverName() === 'mysql' ? '8.75' : 8.75;
         $this->postJson('/dcim/check_reinstall', ['id' => 41], $this->identity())
-            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('price', 8.75);
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('price', $price);
     }
 
     public function test_batches_use_single_host_channels_and_keep_their_legacy_output_shapes(): void
