@@ -43,7 +43,6 @@ final class AdminOrderCreation
 		$promo_used = 0;
 		$one_time = false;
 		$line_pricing = new AdminOrderLinePricing();
-		bcscale(2);
 		$all_product_pay_type = [];
 		$product_names = [];
 		foreach ($param["ops"] as $k => $v) {
@@ -67,9 +66,11 @@ final class AdminOrderCreation
 			$pay_type = AdminOrderBilling::payType($product["pay_type"]);
 			$timing = $pay_type ? AdminOrderBilling::cycleTiming($pay_type, $billingcycle) : null;
 			$product_price_type = config("price_type", [])[$billingcycle] ?? [];
-			$pricing = $billingcycle === "free" ? [] : (db("pricing")->where("type", "product")
-				->where("relid", $pid)->where("currency", $currency)->find() ?? []);
-			if (!$timing || !AdminOrderBilling::isCycleAvailable($pay_type, $pricing, $billingcycle)) {
+			if (!$timing) {
+				return jsonrule(["status" => 400, "msg" => lang("错误的购买周期")]);
+			}
+			$pricing = $billingcycle === "free" ? [] : AdminOrderBilling::productPricing($pid, $currency, $pay_type);
+			if (!AdminOrderBilling::isCycleAvailable($pay_type, $pricing, $billingcycle)) {
 				return jsonrule(["status" => 400, "msg" => lang("错误的购买周期")]);
 			}
 			if ($billingcycle === "ontrial") {
@@ -143,11 +144,9 @@ final class AdminOrderCreation
 				$item_description .= " (" . date("Y-m-d H", $nextduedate) . " - " . date("Y-m-d H", $next_time) . ") ";
 			}
 			$item_desc = $item_desc_home = [$item_description];
-			$catalog = $line_pricing->catalogPrices($product, $pricing, $product_price_type, $selected);
+			$catalog = $line_pricing->catalogPrices($product, $pricing, $product_price_type, $selected, $uid);
 			$price_setup = $catalog["setup"];
 			$price_cycle = $catalog["recurring"];
-			$product_prices = $catalog["product"];
-			$configoptions_base_sale = $catalog["options"];
 			foreach ($selected as $option) {
 				$name = $option["name"];
 				if (strpos($name, "|") !== false) {
@@ -167,66 +166,42 @@ final class AdminOrderCreation
 					$item_desc_home[] = $name;
 				}
 			}
-			$product_total_price = bcadd($price_setup, $price_cycle);
-			if ($product_total_price < 0) {
-				$product_total_price = 0;
-			}
 			$initialOverride = $line_pricing->override($v["interior_price"] ?? null);
 			$renewalOverride = $line_pricing->override($v["interior_price_renew"] ?? null);
 			if ($price_setup > 0 && $initialOverride === null) {
 				$product_item["invoices_items"][] = ["uid" => $uid, "type" => "setup", "description" => "初装费", "description2" => "初装费", "amount" => $price_setup, "due_time" => $nextduedate, "payment" => $payment];
 			}
 			$product_item["invoices_items"][] = ["uid" => $uid, "type" => "host", "description" => implode("\n", $item_desc), "description2" => implode("\n", $item_desc_home), "amount" => $initialOverride ?? $price_cycle, "due_time" => $nextduedate, "payment" => $payment];
-			$flag = getSaleProductUser($pid, $uid);
-			if ($flag && $initialOverride === null && $product_total_price > 0) {
-				$sale = $line_pricing->applyClientDiscount($flag, $product_total_price, $product_prices, $configoptions_base_sale, getEdition());
-				$product_prices = $sale["product"];
-				$configoptions_base_sale = $sale["options"];
-				$product_item["invoices_items"][] = ["uid" => $uid, "type" => "discount", "description" => "客戶折扣", "description2" => "客戶折扣", "amount" => "-" . $sale["discount"], "due_time" => $nextduedate, "payment" => $payment];
-				$product_item["flag"] = 1;
-				$product_item["flag_cycle"] = $billingcycle;
-				$product_total_price_sale = $sale["total"];
-				$product_total_price_sale_setupfee = $sale["setup"];
-				$product_total_price_sale_price = $sale["recurring"];
-				$total = $total + $product_total_price_sale * $qty;
-			} else {
-				$product_total_price = $initialOverride ?? $product_total_price;
-				$product_item["flag"] = 0;
-				$product_item["flag_cycle"] = $billingcycle;
-				$product_total_price_sale = $product_total_price;
-				$product_total_price_sale_setupfee = $price_setup;
-				$product_total_price_sale_price = $price_cycle;
-				$total = bcadd($total, $product_total_price * $qty);
+			$rule = getSaleProductUser($pid, $uid);
+			$sale = $line_pricing->sale($catalog, $rule, $initialOverride, $renewalOverride, $one_time ? null : ($promo ?? null));
+			$product_item["flag"] = $rule && $initialOverride === null && $sale["subtotal"] > 0 ? 1 : 0;
+			$product_item["flag_cycle"] = $billingcycle;
+			if ($sale["client_discount"] > 0) {
+				$product_item["invoices_items"][] = ["uid" => $uid, "type" => "discount", "description" => "客戶折扣", "description2" => "客戶折扣", "amount" => "-" . $sale["client_discount"], "due_time" => $nextduedate, "payment" => $payment];
 			}
-			$discount_pricing = 0;
+			$total = bcadd($total, bcmul($sale["total"], $qty, 2), 2);
+			$discount_pricing = $sale["promotion_discount"];
 			$product_item["promoid"] = 0;
-			if (!empty($promo) && $product_total_price_sale > 0 && $initialOverride === null && !$one_time) {
-				$promotion = $line_pricing->promotionDiscount($promo, $product_total_price_sale, $product_total_price_sale_setupfee, $product_prices, $configoptions_base_sale);
-				$discount_pricing = $promotion["amount"];
-				if ($discount_pricing > 0) {
-					$one_time = $promo["one_time"] == 1;
-					$uses = $one_time ? 1 : $qty;
-					$promo_used += $uses;
-					$total = bcsub($total, bcmul($discount_pricing, $uses, 2), 2);
-					$description = promoCodeDesc($promo);
-					$promo_item = ["uid" => $uid, "type" => "promo", "description" => $description, "description2" => $description, "amount" => "-" . $discount_pricing, "due_time" => $nextduedate, "payment" => $payment];
-					if ($one_time) {
-						$promo_item["one_time"] = 1;
-						$product_item["one_time_promo_remainder"] = [
-							"promoid" => 0,
-							"firstpaymentamount" => $product_total_price_sale,
-							"amount" => $renewalOverride ?? max(0, $product_total_price_sale_price),
-						];
-					}
-					if ($promotion["recurring"] > 0 && $promo["recurring"] > 0) {
-						$product_total_price_sale_price = $line_pricing->applyRecurringDiscount($product_total_price_sale_price, $promotion["recurring"]);
-					}
-					$product_item["invoices_items"][] = $promo_item;
-					$product_item["promoid"] = $promo["id"];
+			if ($discount_pricing > 0) {
+				$one_time = $promo["one_time"] == 1;
+				$uses = $one_time ? 1 : $qty;
+				$promo_used += $uses;
+				$total = bcsub($total, bcmul($discount_pricing, $uses, 2), 2);
+				$description = promoCodeDesc($promo);
+				$promo_item = ["uid" => $uid, "type" => "promo", "description" => $description, "description2" => $description, "amount" => "-" . $discount_pricing, "due_time" => $nextduedate, "payment" => $payment];
+				if ($one_time) {
+					$promo_item["one_time"] = 1;
+					$product_item["one_time_promo_remainder"] = [
+						"promoid" => 0,
+						"firstpaymentamount" => $sale["total"],
+						"amount" => $sale["ordinary_renewal"],
+					];
 				}
+				$product_item["invoices_items"][] = $promo_item;
+				$product_item["promoid"] = $promo["id"];
 			}
-			$product_item["firstpaymentamount"] = $initialOverride ?? max(0, bcsub($product_total_price_sale, $discount_pricing, 2));
-			$product_item["amount"] = $renewalOverride ?? max(0, $product_total_price_sale_price);
+			$product_item["firstpaymentamount"] = bcsub($sale["total"], $discount_pricing, 2);
+			$product_item["amount"] = $sale["renewal"];
 			$product_items[] = $product_item;
 		}
 		if (!empty($product_error)) {

@@ -293,6 +293,7 @@ class CurrencyController extends AdminBaseController
 			\App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->update(["default" => 0]);
 			\App\Support\ThinkDbBridge::name("currencies")->where("id", intval($id))->update(["default" => 1]);
 			\App\Support\ThinkDbBridge::commit();
+			(new \App\Services\Logic\Product())->deleteListCache();
 			active_log(sprintf($this->lang["Currency_admin_default"], $id));
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();

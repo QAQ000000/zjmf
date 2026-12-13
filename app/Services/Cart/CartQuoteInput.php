@@ -2,6 +2,7 @@
 
 namespace App\Services\Cart;
 
+use App\Services\Pricing\CustomerPriceMultiplier;
 use Illuminate\Support\Facades\DB;
 
 /** A fresh, call-local snapshot for displaying an existing cart, never for committing an order. */
@@ -22,7 +23,7 @@ final class CartQuoteInput
     private array $activities = [];
     private array $operatingSystems = [];
     private array $projectedOptions = [];
-    private array $resourceMultipliers = [];
+    private array $priceMultipliers = [];
     private bool $activitiesLoaded = false;
     private bool $shopsLoaded = false;
 
@@ -207,16 +208,7 @@ final class CartQuoteInput
             }
             $this->activitiesLoaded = true;
         }
-        $multiplier = 100;
-        if ($product['api_type'] === 'zjmf_api' && $product['upstream_version'] > 0 && $product['upstream_price_type'] === 'percent') {
-            $multiplier = $product['upstream_price_value'];
-        } elseif ($product['api_type'] === 'resource' && function_exists('resourceUserGradePercent')) {
-            if (!array_key_exists($pid, $this->resourceMultipliers)) {
-                $percent = resourceUserGradePercent($uid, $pid);
-                $this->resourceMultipliers[$pid] = is_numeric($percent) ? $percent : 100;
-            }
-            $multiplier = $this->resourceMultipliers[$pid];
-        }
+        $multiplier = $this->priceMultipliers[$uid][$pid] ??= CustomerPriceMultiplier::forProduct($product, $uid);
 
         return ['options' => $this->projectedOptions[$pid][$cycle], 'stage_prices' => $this->stages,
             'rule' => $this->discounts[$pid] ?? false, 'multiplier' => $multiplier,

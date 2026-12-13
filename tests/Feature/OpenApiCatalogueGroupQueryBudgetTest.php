@@ -108,7 +108,7 @@ final class OpenApiCatalogueGroupQueryBudgetTest extends TestCase
             $counts[] = count($queries);
             fwrite(STDERR, "OpenAPI $action first=$manyFirstGroups cold=$coldProducts n=$size SQL ".count($oldQueries).' -> '.count($queries)."\n");
         }
-        $budget = ($action === 'products' ? 8 : 7) + ($coldProducts ? 5 : 0);
+        $budget = 8 + ($coldProducts ? 5 : 0);
         $this->assertSame([$budget, $budget, $budget], $counts);
     }
 
@@ -189,22 +189,43 @@ final class OpenApiCatalogueGroupQueryBudgetTest extends TestCase
         $this->product(101, 11);
         Cache::forever('shd_all_products_list', json_encode([$this->cachedProduct(101, 11)]));
         foreach (['products', 'goods'] as $action) {
-            foreach ([7, 8, 0] as $uid) {
+            foreach ([8, 0] as $uid) {
                 [$actual] = $this->read($action, ['uid' => $uid === 7 ? 8 : 7], uid: $uid);
                 [$before] = $this->read($action, ['uid' => $uid === 7 ? 8 : 7], before: true, uid: $uid);
                 $this->assertSame($before, $actual);
                 $tree = $actual['data'][$action === 'products' ? 'first_group' : 'fgs'];
                 $product = $tree[0]['group'][0]['products'][0];
-                if ($uid === 7) {
-                    $this->assertSame('9.17', $product['sale_price']);
-                } elseif ($uid === 8) {
+                if ($uid === 8) {
                     $this->assertSame('8.41', $product['sale_price']);
                 } else {
                     $this->assertArrayNotHasKey('sale_price', $product);
                 }
                 if ($action === 'products') {
-                    $this->assertSame($uid === 7 ? 2 : 1, $actual['data']['currency']['id']);
+                    $this->assertSame(1, $actual['data']['currency']['id']);
                 }
+            }
+        }
+    }
+
+    public function test_customer_currency_prices_do_not_reuse_or_overwrite_the_default_catalogue(): void
+    {
+        $this->firstGroup(1, 1);
+        $this->group(11, 1, 1);
+        $this->product(101, 11);
+        DB::table('pricing')->insert(array_replace($this->price('product', 101, ['monthly' => '9.99', 'msetupfee' => '0.02']), ['currency' => 2]));
+        $cached = json_encode([$this->cachedProduct(101, 11)]);
+        Cache::forever('shd_all_products_list', $cached);
+
+        foreach (['products' => 'first_group', 'goods' => 'fgs'] as $action => $field) {
+            [$body, $queries] = $this->read($action, uid: 7);
+            $product = $body['data'][$field][0]['group'][0]['products'][0];
+            $this->assertSame('10.01', $product['product_price']);
+            $this->assertSame('8.00', $product['sale_price']);
+            $this->assertSame('0.02', $product['setup_fee']);
+            $this->assertCount(1, $this->reads($queries, 'pricing'));
+            $this->assertSame($cached, Cache::get('shd_all_products_list'));
+            if ($action === 'products') {
+                $this->assertSame(2, $body['data']['currency']['id']);
             }
         }
     }
@@ -342,7 +363,7 @@ final class OpenApiCatalogueGroupQueryBudgetTest extends TestCase
         return $ids;
     }
 
-    private function read(string $action, array $input = [], bool $before = false, bool $coldProducts = false, int $uid = 7): array
+    private function read(string $action, array $input = [], bool $before = false, bool $coldProducts = false, int $uid = 8): array
     {
         $uri = $action === 'products' ? 'openapi/products' : 'openapi/goods/{fgid?}/{gid?}/{pid?}';
         $route = collect(Route::getRoutes()->getRoutes())->first(static fn ($route): bool => $route->uri() === $uri);

@@ -163,24 +163,22 @@ class CheckoutPricingCalculator
         $productItem["firstpaymentamount"] = $quote["sale_total"];
         $productItem["amount"] = $quote["sale_cycle"];
         $productItem["promoid"] = 0;
-        $total = bcadd($total, bcmul($quote["sale_total"], $qty, 2), 2);
-
-        $discount = $linePricing->promotion($quote, $promo, $item["pid"], $item["billingcycle"], $oneTimeApplied, $zeroRecurringOnFreePromo);
-        if ($discount["amount"] > 0) {
+        $purchase = $linePricing->purchase($quote, $promo, $item, $oneTimeApplied, $zeroRecurringOnFreePromo);
+        $total = bcadd($total, $purchase["total"], 2);
+        if ($purchase["promo_unit"] > 0) {
             $oneTime = !empty($promo["one_time"]);
             if ($oneTime && $qty > 1) {
                 $productItem["one_time_promo_remainder"] = [
                     "firstpaymentamount" => $productItem["firstpaymentamount"], "amount" => $productItem["amount"], "promoid" => 0,
                 ];
             }
-            $productItem["firstpaymentamount"] = bcsub($productItem["firstpaymentamount"], $discount["amount"], 2);
-            $productItem["amount"] = $discount["recurring"];
+            $productItem["firstpaymentamount"] = $purchase["firstpayment"];
+            $productItem["amount"] = $purchase["recurring"];
             $productItem["promoid"] = $promo["id"];
-            $total = bcsub($total, bcmul($discount["amount"], $oneTime ? 1 : $qty, 2), 2);
             $description = promoCodeDesc($promo);
             $line = [
                 "uid" => $uid, "type" => "promo", "description" => $description, "description2" => $description,
-                "amount" => "-".$discount["amount"], "due_time" => $nextduedate, "payment" => $payment,
+                "amount" => "-".$purchase["promo_unit"], "due_time" => $nextduedate, "payment" => $payment,
             ];
             if ($oneTime) {
                 $line["one_time"] = 1;

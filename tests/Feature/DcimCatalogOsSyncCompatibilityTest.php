@@ -18,8 +18,9 @@ final class DcimCatalogOsSyncCompatibilityTest extends TestCase
     {
         $this->createProductEditTables([
             'products', 'pricing', 'product_config_options', 'product_config_groups', 'product_config_links',
-            'user_product_bates', 'user_products', 'clients', 'configuration',
+            'user_product_bates', 'user_products', 'clients', 'configuration', 'currencies',
         ]);
+        DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'default' => 1]);
         $products = [
             1 => null,
             2 => '"recurring"',

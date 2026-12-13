@@ -111,6 +111,34 @@ final class ApiOptionalDefaultsTest extends TestCase
             ->assertJsonPath('data.product.customfields', []);
     }
 
+    public function test_product_list_and_detail_price_in_the_announced_default_currency(): void
+    {
+        DB::table('currencies')->where('id', 1)->update(['default' => 0]);
+        DB::table('currencies')->insert(['id' => 2, 'code' => 'USD', 'default' => 1]);
+        DB::table('products')->insert([
+            'id' => 11, 'type' => 'dcim', 'name' => 'Fixture', 'api_type' => 'zjmf_api', 'upstream_version' => 1,
+            'upstream_price_type' => 'percent', 'upstream_price_value' => '123.47',
+            'pay_type' => '{"pay_type":"recurring","pay_ontrial_status":1,"pay_ontrial_cycle":2}',
+        ]);
+        $price = ['relid' => 11, 'type' => 'product'];
+        foreach (config('price_type') as [$amount, $setup]) {
+            $price[$amount] = -1;
+            $price[$setup] = 0;
+        }
+        DB::table('pricing')->insert([
+            array_replace($price, ['currency' => 1, 'monthly' => '99.00']),
+            array_replace($price, ['currency' => 2, 'monthly' => '10.17', 'msetupfee' => '0.13', 'ontrialfee' => '1.00']),
+        ]);
+        Cache::forever('shd_all_products_detail_11', json_encode([11 => ['customfields' => []]]));
+
+        foreach (['/api/product/11' => 'product', '/api/product/list' => 'list.0'] as $url => $path) {
+            $this->getJson($url)->assertOk()->assertJsonPath('status', 200)
+                ->assertJsonPath("data.$path.price", '12.71')
+                ->assertJsonPath("data.$path.setup_fee", '0.16')
+                ->assertJsonPath("data.$path.ontrial_price", '-1.00');
+        }
+    }
+
     public function test_login_options_use_the_request_domain_for_oauth_urls(): void
     {
         DB::table('plugin')->insert([

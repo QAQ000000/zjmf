@@ -3,6 +3,11 @@
 namespace App\Services\Orders;
 
 use App\Models\Product;
+use App\Services\Pricing\CustomerPriceMultiplier;
+use App\Services\Pricing\PriceDecimal;
+use App\Services\Pricing\PriceFixedAllocation;
+use App\Services\Pricing\PricePercentageAllocation;
+use App\Services\Pricing\PurchasePromotion;
 use InvalidArgumentException;
 
 final class AdminOrderLinePricing
@@ -42,10 +47,7 @@ final class AdminOrderLinePricing
         if (!is_numeric($value) || !is_finite((float) $value) || $value < 0) {
             return null;
         }
-        if (is_float($value) || stripos((string) $value, 'e') !== false) {
-            $value = sprintf('%.14F', (float) $value);
-        }
-        return bcadd(trim((string) $value), '0', 2);
+        return (float) $value == 0.0 ? '0.00' : bcadd(PriceDecimal::normalize($value), '0', 2);
     }
 
     public function setupFee(mixed $value): int|float|string
@@ -53,50 +55,29 @@ final class AdminOrderLinePricing
         return is_numeric($value) && $value > 0 ? $value : 0;
     }
 
-    public function catalogPrices(array $product, array $pricing, array $priceColumns, array $selected): array
+    public function catalogPrices(array $product, array $pricing, array $priceColumns, array $selected, int $uid): array
     {
-        $productSetup = $this->setupFee($pricing[$priceColumns[1] ?? ''] ?? null);
-        $productRecurring = $pricing[$priceColumns[0] ?? ''] ?? 0;
-        $setup = $productSetup;
-        $recurring = $productRecurring;
-        $options = [];
-        $multiplier = ($product['api_type'] ?? '') === 'zjmf_api' && ($product['upstream_pid'] ?? 0) > 0
-            && ($product['upstream_price_type'] ?? '') === 'percent'
-            ? bcdiv($product['upstream_price_value'], 100, 8)
-            : null;
-        foreach ($selected as $option) {
-            $setup = bcadd($setup, $option['setup'], 2);
-            $recurring = bcadd($recurring, $option['recurring'], 2);
-            $optionSetup = $option['setup'];
-            $optionTotal = bcadd($optionSetup, $option['recurring'], 2);
-            if ($multiplier !== null) {
-                $option['setup'] = bcmul($optionSetup, $multiplier, 4);
-                $option['recurring'] = bcmul($option['recurring'], $multiplier, 4);
-                $optionTotal = bcmul($optionTotal, $multiplier, 4);
-            }
-            $option['config_base_sale'] = $optionTotal;
-            $option['config_base_sale_setupfee'] = $option['setup'];
-            $options[] = $option;
+        $parts = ['product' => [
+            'setup' => $this->setupFee($pricing[$priceColumns[1] ?? ''] ?? null),
+            'cycle' => $pricing[$priceColumns[0] ?? ''] ?? 0,
+            'eligible' => true,
+        ]];
+        foreach ($selected as $index => $option) {
+            $parts[$index] = ['setup' => $option['setup'], 'cycle' => $option['recurring'], 'eligible' => true];
         }
+        $percent = $priceColumns ? CustomerPriceMultiplier::forProduct($product, $uid) : 100;
+        $payable = PricePercentageAllocation::apply($parts, $percent);
+        foreach ($selected as $index => &$option) {
+            $option['setup'] = $payable[$index]['setup'];
+            $option['recurring'] = $payable[$index]['cycle'];
+        }
+        unset($option);
 
-        $productTotal = bcadd($productSetup, $productRecurring, 2);
-        if ($multiplier !== null) {
-            $setup = bcmul($setup, $multiplier, 4);
-            $recurring = bcmul($recurring, $multiplier, 4);
-            $productSetup = bcmul($productSetup, $multiplier, 4);
-            $productRecurring = bcmul($productRecurring, $multiplier, 4);
-            $productTotal = bcmul($productTotal, $multiplier, 4);
-        }
-        $total = bcadd($setup, $recurring, 2);
-        $setup = bcadd($setup, 0, 2);
         return [
-            'setup' => $setup,
-            'recurring' => bcsub($total, $setup, 2),
-            'product' => [
-                'total' => $productTotal, 'setup' => $productSetup,
-                'recurring' => $productRecurring, 'rebate' => $productTotal,
-            ],
-            'options' => $options,
+            'setup' => $this->sum($payable, 'setup'),
+            'recurring' => $this->sum($payable, 'cycle'),
+            'product' => ['setup' => $payable['product']['setup'], 'recurring' => $payable['product']['cycle']],
+            'options' => $selected,
         ];
     }
 
@@ -162,120 +143,69 @@ final class AdminOrderLinePricing
                 'is_rebate' => $option['is_rebate'],
             ];
         }
-        return $selected;
+        $selectedById = array_column($selected, null, 'id');
+
+        return array_values(array_replace(array_intersect_key($catalog, $selectedById), $selectedById));
     }
 
-    /**
-     * @param array{type: int|string, bates: int|float|string} $rule
-     * @param array{total: int|float|string, setup: int|float|string, recurring: int|float|string, rebate: int|float|string} $product
-     * @param list<array{config_base_sale: int|float|string, config_base_sale_setupfee: int|float|string, is_rebate: mixed, is_discount: mixed}> $options
-     */
-    public function applyClientDiscount(array $rule, string $lineTotal, array $product, array $options, bool $edition): array
+    public function sale(array $catalog, array|false $rule, ?string $initialOverride, ?string $renewalOverride, ?array $promo): array
     {
-        $isPercentage = $rule['type'] == 1;
-        $isFixed = $rule['type'] == 2;
-        $optionTotal = $optionSetup = $optionRecurring = 0;
-        $discount = 0;
-
-        if ($isPercentage || $isFixed) {
-            if ($isPercentage) {
-                $scale = $rule['bates'] / 100;
-                $discount = (1 - $scale) * $product['rebate'];
-            } else {
-                $eligible = $lineTotal;
-                foreach ($options as $option) {
-                    if ($edition && !$option['is_rebate']) {
-                        $eligible = bcsub($eligible, $option['config_base_sale'], 2);
-                    }
+        $catalogTotal = bcadd($catalog['setup'], $catalog['recurring'], 2);
+        $subtotal = $initialOverride ?? $catalogTotal;
+        $total = $subtotal;
+        $setup = $catalog['setup'];
+        $recurring = $catalog['recurring'];
+        $parts = ['product' => ['cycle' => $catalog['product']['recurring'], 'setup' => $catalog['product']['setup'], 'eligible' => true]];
+        $edition = getEdition();
+        foreach ($catalog['options'] as $index => $option) {
+            $parts[$index] = [
+                'cycle' => $option['recurring'], 'setup' => $option['setup'], 'eligible' => !$edition || (bool) $option['is_rebate'],
+            ];
+        }
+        $clientDiscount = '0.00';
+        $promotionDiscount = '0.00';
+        $type = (int) ($rule['type'] ?? 0);
+        if (in_array($type, [1, 2], true) && $initialOverride === null && bccomp($subtotal, '0', 2) > 0) {
+            $parts = $type === 1
+                ? PricePercentageAllocation::apply($parts, PriceDecimal::clamp($rule['bates'], '100', 8))
+                : PriceFixedAllocation::apply($parts, $rule['bates']);
+            $setup = $this->sum($parts, 'setup');
+            $recurring = $this->sum($parts, 'cycle');
+            $total = bcadd($setup, $recurring, 2);
+            $clientDiscount = bcsub($subtotal, $total, 2);
+        }
+        $renewal = $renewalOverride ?? $recurring;
+        $ordinaryRenewal = $renewal;
+        if ($promo && $initialOverride === null && bccomp($total, '0', 2) > 0) {
+            $eligibleSetup = $parts['product']['setup'];
+            $eligibleRecurring = $parts['product']['cycle'];
+            foreach ($catalog['options'] as $index => $option) {
+                if ($option['is_discount'] == 1) {
+                    $eligibleSetup = bcadd($eligibleSetup, $parts[$index]['setup'], 2);
+                    $eligibleRecurring = bcadd($eligibleRecurring, $parts[$index]['cycle'], 2);
                 }
-                $discount = $this->discountAmount($rule['bates'], $eligible);
-                $scale = $eligible > 0 ? bcsub($eligible, $discount, 2) / $eligible : 1;
             }
-
-            $product['total'] = $this->scaleClientPrice($isPercentage, $scale, $product['total']);
-            $product['setup'] = $this->scaleClientPrice($isPercentage, $scale, $product['setup']);
-            $product['recurring'] = $product['total'] - $product['setup'];
-            foreach ($options as &$option) {
-                if ($option['is_rebate'] || !$edition) {
-                    if ($isPercentage) {
-                        $discount += (1 - $scale) * $option['config_base_sale'];
-                    }
-                    $option['config_base_sale'] = $this->scaleClientPrice($isPercentage, $scale, $option['config_base_sale']);
-                    $option['config_base_sale_setupfee'] = $this->scaleClientPrice($isPercentage, $scale, $option['config_base_sale_setupfee']);
-                }
-                $optionTotal += $option['config_base_sale'];
-                $optionSetup += $option['config_base_sale_setupfee'];
-                $optionRecurring += $option['config_base_sale'] - $option['config_base_sale_setupfee'];
+            $reductions = PurchasePromotion::reductions($promo, $total, $recurring, $setup, $eligibleRecurring, $eligibleSetup);
+            $promotionDiscount = $reductions['first'];
+            if ($renewalOverride === null && bccomp($promotionDiscount, '0', 2) > 0 && $promo['recurring'] > 0) {
+                $renewal = bcsub($renewal, $reductions['recurring'], 2);
             }
-            unset($option);
         }
 
         return [
-            'total' => $isFixed ? bcsub($lineTotal, $discount, 2) : bcadd($product['total'], $optionTotal, 2),
-            'setup' => bcadd($product['setup'], $optionSetup, 2),
-            'recurring' => bcadd($product['recurring'], $optionRecurring, 2),
-            'discount' => $discount > 0 ? $discount : 0,
-            'product' => $product,
-            'options' => $options,
+            'subtotal' => $subtotal, 'total' => $total, 'client_discount' => $clientDiscount,
+            'promotion_discount' => $promotionDiscount, 'renewal' => $renewal,
+            'ordinary_renewal' => $ordinaryRenewal,
         ];
     }
 
-    /**
-     * @param array{type: string, value: int|float|string} $promotion
-     * @param array{total: int|float|string, recurring: int|float|string} $product
-     * @param list<array{config_base_sale: int|float|string, config_base_sale_setupfee: int|float|string, is_discount: mixed}> $options
-     * @return array{amount: string, recurring: int|float}
-     */
-    public function promotionDiscount(
-        array $promotion,
-        int|float|string $lineTotal,
-        int|float|string $setupFee,
-        array $product,
-        array $options,
-    ): array {
-        $recurring = 0;
-        switch ($promotion['type']) {
-            case 'percent':
-                $fraction = 1 - min(100, max(0, $promotion['value'])) / 100;
-                $amount = $product['total'] * $fraction;
-                $recurring = $product['recurring'] * $fraction;
-                foreach ($options as $option) {
-                    if ($option['is_discount'] == 1) {
-                        $amount += $option['config_base_sale'] * $fraction;
-                        $recurring += ($option['config_base_sale'] - $option['config_base_sale_setupfee']) * $fraction;
-                    }
-                }
-                break;
-            case 'fixed':
-                $amount = $promotion['value'];
-                break;
-            case 'override':
-                $amount = $lineTotal < $promotion['value'] ? $lineTotal : $lineTotal - $promotion['value'];
-                break;
-            case 'free':
-                $amount = $setupFee;
-                break;
-            default:
-                $amount = 0;
-                break;
+    private function sum(array $parts, string $component): string
+    {
+        $total = '0.00';
+        foreach ($parts as $part) {
+            $total = bcadd($total, $part[$component], 2);
         }
 
-        return ['amount' => $this->discountAmount($amount, $lineTotal), 'recurring' => $recurring];
-    }
-
-    public function applyRecurringDiscount(int|float|string $price, int|float $discount): string
-    {
-        return bcsub($price, $this->discountAmount($discount, $price), 2);
-    }
-
-    private function scaleClientPrice(bool $isPercentage, int|float $scale, int|float|string $price): int|float|string
-    {
-        return $isPercentage ? bcmul($scale, $price, 2) : $price * $scale;
-    }
-
-    private function discountAmount(int|float|string $amount, int|float|string $maximum): string
-    {
-        $limited = max(0, min($amount, $maximum));
-        return bcadd(is_float($limited) ? sprintf('%.10F', $limited) : $limited, 0, 2);
+        return $total;
     }
 }

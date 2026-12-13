@@ -4,6 +4,8 @@ namespace App\Services\Logic;
 
 use App\Models\Product;
 use App\Services\Orders\AdminOrderBilling;
+use App\Services\Pricing\PriceDecimal;
+use App\Services\Products\Catalogue\ProductDisplayPrice;
 use Illuminate\Support\Facades\DB;
 
 class Cart
@@ -239,60 +241,51 @@ class Cart
 
 	public function catalogueDefaultConfigPrice(array $catalogue, $pid, $currency, $billingcycle, &$rebate_total, &$setupfee_total = 0)
 	{
-		$options = $this->catalogueDefaultOptions($catalogue, $pid);
-		$cyclePriceColumns = config("price_type")[$billingcycle] ?? [];
-		$config_total = 0;
-		$edition = getEdition();
-		foreach ($options as $option) {
-			$pricing = $catalogue["option_prices"][$option["id"]] ?? [];
-			$qty_min = $pricing["qty_minimum"] ?? 0;
-			$cyclePrice = $pricing[$cyclePriceColumns[0] ?? ""] ?? 0;
-			$setupPrice = $pricing[$cyclePriceColumns[1] ?? ""] ?? 0;
-			if (judgeQuantity($option["option_type"])) {
-				if (judgeQuantityStage($option["option_type"])) {
-					$sum = array_key_exists("stage_prices", $catalogue)
-						? $this->catalogueStagePrice($catalogue["stage_prices"][$option["id"]] ?? [], $qty_min, $cyclePriceColumns)
-						: quantityStagePrice($option["id"], $currency, $qty_min, $billingcycle);
-					$config_total += $sum[0];
-					$config_total += $sum[1];
-					if ($option["is_rebate"] || !$edition) {
-						$rebate_total += $sum[0];
-						$rebate_total += $sum[1];
-					}
-					$setupfee_total += $sum[1];
-				} else {
-					$config_total += $cyclePrice * ($qty_min < 0 ? 0 : intval($qty_min));
-					if ($option["is_rebate"] || !$edition) {
-						$rebate_total += $cyclePrice * ($qty_min < 0 ? 0 : intval($qty_min));
-					}
-					if ($qty_min > 0) {
-						$config_total += $setupPrice;
-						if ($option["is_rebate"] || !$edition) {
-							$rebate_total += $setupPrice;
-						}
-						$setupfee_total += $setupPrice;
-					}
-				}
-			} else {
-				if (judgeYesNo($option["option_type"])) {
-					$config_total += 0;
-					$setupfee_total += 0;
-					if ($option["is_rebate"] || !$edition) {
-						$rebate_total += 0;
-					}
-				} else {
-					$config_total += $cyclePrice;
-					$config_total += $setupPrice;
-					if ($option["is_rebate"] || !$edition) {
-						$rebate_total += $cyclePrice;
-						$rebate_total += $setupPrice;
-					}
-					$setupfee_total += $setupPrice;
-				}
-			}
-		}
-		return $config_total;
-	}
+        $config_total = '0.00';
+        foreach ($this->catalogueDefaultConfigParts($catalogue, $pid, $currency, $billingcycle) as $part) {
+            $total = bcadd($part['cycle'], $part['setup'], 2);
+            $config_total = bcadd($config_total, $total, 2);
+            $setupfee_total = bcadd(PriceDecimal::normalize($setupfee_total), $part['setup'], 2);
+            if ($part['eligible']) {
+                $rebate_total = bcadd(PriceDecimal::normalize($rebate_total), $total, 2);
+            }
+        }
+
+        return $config_total;
+    }
+
+    public function catalogueDefaultConfigParts(array $catalogue, int $pid, int $currency, string $billingcycle): array
+    {
+        if ($billingcycle === 'free') {
+            return [];
+        }
+        $options = $this->catalogueDefaultOptions($catalogue, $pid);
+        usort($options, static fn ($first, $second) => $first['order'] <=> $second['order']);
+        $cyclePriceColumns = config('price_type')[$billingcycle] ?? [];
+        $parts = [];
+        $edition = getEdition();
+        foreach ($options as $option) {
+            if (judgeYesNo($option['option_type'])) {
+                continue;
+            }
+            $pricing = $catalogue['option_prices'][$option['id']] ?? [];
+            $minimum = max(0, (int) ($pricing['qty_minimum'] ?? 0));
+            $cyclePrice = $pricing[$cyclePriceColumns[0] ?? ''] ?? 0;
+            $setupPrice = $pricing[$cyclePriceColumns[1] ?? ''] ?? 0;
+            if (judgeQuantityStage($option['option_type'])) {
+                [$cyclePrice, $setupPrice] = array_key_exists('stage_prices', $catalogue)
+                    ? $this->catalogueStagePrice($catalogue['stage_prices'][$option['id']] ?? [], $minimum, $cyclePriceColumns)
+                    : quantityStagePrice($option['id'], $currency, $minimum, $billingcycle);
+            } elseif (judgeQuantity($option['option_type'])) {
+                $cyclePrice = bcmul(PriceDecimal::normalize($cyclePrice), (string) $minimum, 2);
+                $setupPrice = $minimum > 0 ? $setupPrice : 0;
+            }
+            $parts[] = ['cycle' => PriceDecimal::normalize($cyclePrice), 'setup' => PriceDecimal::normalize($setupPrice),
+                'eligible' => $option['is_rebate'] || !$edition];
+        }
+
+        return $parts;
+    }
 	public function catalogueDefaultOptions(array $catalogue, $pid): array
 	{
 		$options = $catalogue["options"][$pid] ?? [];
@@ -313,7 +306,7 @@ class Cart
 		// The legacy range walk sorts by minimum then maximum, and charges only the final tier's setup fee.
 		array_multisort($ranges, array_column($ranges, "qty_maximum"));
 		usort($prices, static fn ($first, $second) => $first["relid"] <=> $second["relid"]);
-		$charges = [];
+		$charges = '0.00';
 		$setup = null;
 		while ($quantity !== 0) {
 			foreach ($ranges as $index => $range) {
@@ -325,8 +318,8 @@ class Cart
 					if ($price["qty_minimum"] <= $quantity && $quantity <= $price["qty_maximum"]) {
 						$minimum = $price["qty_minimum"];
 						$units = $minimum == 0 ? $quantity : $quantity - $minimum + 1;
-						$setup ??= (float) $price[$cycle[1]];
-						$charges[] = $price[$cycle[0]] * $units;
+						$setup ??= $price[$cycle[1]];
+						$charges = bcadd($charges, bcmul(PriceDecimal::normalize($price[$cycle[0]]), (string) $units, 2), 2);
 						break;
 					}
 				}
@@ -337,7 +330,7 @@ class Cart
 			break;
 		}
 
-		return [array_sum(array_reverse($charges)), $setup ?? 0];
+		return [$charges, $setup ?? 0];
 	}
 
 	public function optionHandleLinkAgeLevel($data, ?array $linkages = null)
@@ -387,76 +380,11 @@ class Cart
 		if (!$v) {
 			return [];
 		}
-		$paytype = (array) json_decode($v["pay_type"], true);
-		$paytype["pay_type"] ??= "";
-		$currencyid = getDefaultCurrencyId();
-		$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $v["id"])->where("currency", $currencyid)->find();
-		if (!empty($paytype["pay_ontrial_status"])) {
-			if (isset($pricing["ontrial"]) && $pricing["ontrial"] >= 0) {
-				$v["product_price"] = $pricing["ontrial"];
-				$v["setup_fee"] = $pricing["ontrialfee"];
-				$v["billingcycle"] = "ontrial";
-				$v["billingcycle_zh"] = lang("ONTRIAL");
-			} else {
-				$v["product_price"] = 0;
-				$v["setup_fee"] = 0;
-				$v["billingcycle"] = "";
-				$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
-			}
-		}
-		if ($paytype["pay_type"] == "free") {
-			$v["product_price"] = 0;
-			$v["setup_fee"] = 0;
-			$v["billingcycle"] = "free";
-			$v["billingcycle_zh"] = lang("FREE");
-		} elseif ($paytype["pay_type"] == "onetime") {
-			if (isset($pricing["onetime"]) && $pricing["onetime"] >= 0) {
-				$v["product_price"] = $pricing["onetime"];
-				$v["setup_fee"] = $pricing["osetupfee"];
-				$v["billingcycle"] = "onetime";
-				$v["billingcycle_zh"] = lang("ONETIME");
-			} else {
-				$v["product_price"] = 0;
-				$v["setup_fee"] = 0;
-				$v["billingcycle"] = "";
-				$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
-			}
-		} else {
-			if (!empty($pricing) && $paytype["pay_type"] == "recurring") {
-				$displayPrice = ProductDisplayCycle::select($pricing, includeShortCycles: true);
-				if ($displayPrice !== null) {
-					$v = array_replace($v, $displayPrice);
-				} else {
-					$v["product_price"] = 0;
-					$v["setup_fee"] = 0;
-					$v["billingcycle"] = "";
-					$v["billingcycle_zh"] = lang("PRICE_CONFIG_ERROR");
-				}
-			} else {
-				$v["product_price"] = 0;
-				$v["setup_fee"] = 0;
-				$v["billingcycle"] = "";
-				$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
-			}
-		}
-		if ($paytype["pay_type"] == "recurring" && in_array($v["type"], array_keys(config("developer_app_product_type")))) {
-			if (($pricing["annually"] ?? -1) > 0) {
-				$v["product_price"] = $pricing["annually"];
-				$v["setup_fee"] = $pricing["asetupfee"];
-				$v["billingcycle"] = "annually";
-				$v["billingcycle_zh"] = lang("ANNUALLY");
-			}
-		}
-		$v["product_price"] = bcadd($v["setup_fee"], $v["product_price"], 2);
-		$cart_logic = new Cart();
-		$rebate_total = 0;
-		$config_total = $v["billingcycle"] !== "" ? $cart_logic->getProductDefaultConfigPrice($v["id"], $currencyid, $v["billingcycle"], $rebate_total) : 0;
-		$v["product_price"] = $v["product_count"] = bcadd($v["product_price"], $config_total, 2);
-		if ($v["api_type"] == "zjmf_api" && $v["upstream_version"] > 0 && $v["upstream_price_type"] == "percent") {
-			$v["product_price"] = bcmul($v["product_price"], $v["upstream_price_value"], 2) / 100;
-		}
-		$v["product_price"] = bcsub($v["product_price"], 0, 2);
-		return [$v["product_price"], $v["billingcycle_zh"]];
+        $currencyid = (int) getDefaultCurrencyId();
+        $catalogue = $this->cataloguePricing([$v], $currencyid, 0);
+        $display = ProductDisplayPrice::forProduct($this, $catalogue, $v, $currencyid, 0);
+
+        return [$display['product_price'], $display['billingcycle_zh']];
 	}
 	public function getProductPriceArea1($pid)
 	{

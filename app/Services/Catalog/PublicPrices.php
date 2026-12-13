@@ -6,6 +6,8 @@ use App\Models\Product;
 use App\Services\Logic\BillingCycleTiming;
 use App\Services\Logic\Cart;
 use App\Services\Logic\Currencies;
+use App\Services\Pricing\CustomerPriceMultiplier;
+use App\Services\Products\Catalogue\ProductDisplayPrice;
 use Illuminate\Support\Facades\DB;
 
 /** Guest catalogue prices, independent of the browsing customer's account and selections. */
@@ -33,7 +35,7 @@ final class PublicPrices
             $options = $cart->catalogueDefaultOptions($catalogue, $pid);
             $projection = ['offers' => [], 'trial' => null, 'default_offer' => null,
                 'configuration' => $this->configuration($options, $catalogue, ($payType['pay_type'] ?? '') === 'free')];
-            $multiplier = $this->multiplier($product);
+            $multiplier = CustomerPriceMultiplier::forProduct($product, 0);
             foreach (array_unique(['free', 'onetime', ...array_keys(config('price_type'))]) as $cycle) {
                 if ($cycle === 'ontrial' || !$currency || !Product::isPurchaseCycleAvailable($payType, $prices, $cycle)
                     || !$this->configurationAvailable($options, $catalogue, $cycle)) {
@@ -55,7 +57,9 @@ final class PublicPrices
                     $projection['trial'] = null;
                 }
             }
-            $projection['default_offer'] = $projection['offers'][0] ?? null;
+            $annual = ProductDisplayPrice::prefersAnnual($product, $payType, $prices)
+                ? array_column($projection['offers'], null, 'cycle')['annually'] ?? null : null;
+            $projection['default_offer'] = $annual ?? $projection['offers'][0] ?? null;
             $result['products'][$pid] = $projection;
         }
 
@@ -67,37 +71,16 @@ final class PublicPrices
         $columns = config('price_type')[$cycle] ?? [];
         $base = $cycle === 'free' ? '0.00' : $prices[$columns[0]];
         $setup = $cycle === 'free' ? '0.00' : $prices[$columns[1]];
-        $rebate = $configSetup = 0;
-        $configuration = $cycle === 'free' ? 0 : $cart->catalogueDefaultConfigPrice($catalogue, $product['id'], $currencyId, $cycle, $rebate, $configSetup);
-        // Preserve the existing catalogue's addition and multiplier rounding stages.
-        $total = bcadd(bcadd($setup, $base, 2), $configuration, 2);
-        $price = $this->scale($total, $multiplier);
-        $setup = $this->scale(bcadd($setup, $configSetup, 2), $multiplier);
+        $amounts = ProductDisplayPrice::amounts($cart, $catalogue, $product['id'], $currencyId, $cycle, $base, $setup, $multiplier);
+        $price = $amounts['total'];
+        $setup = $amounts['setup'];
         $label = config('billing_cycle')[$cycle] ?? $cycle;
         if (in_array($cycle, ['hour', 'day'], true)) {
             $label = ($payType['pay_'.$cycle.'_cycle'] ?? 1).$label;
         }
 
         return ['cycle' => $cycle, 'cycle_label' => $label, 'price' => $price, 'setup_fee' => $setup,
-            'recurring_price' => bcsub($price, $setup, 2), 'configuration_price' => $this->scale($configuration, $multiplier)];
-    }
-
-    private function multiplier(array $product): int|float|string
-    {
-        if (($product['api_type'] ?? '') === 'zjmf_api' && ($product['upstream_version'] ?? 0) > 0
-            && ($product['upstream_price_type'] ?? '') === 'percent') {
-            return $product['upstream_price_value'];
-        }
-        if (($product['api_type'] ?? '') === 'resource' && function_exists('resourceUserGradePercent')) {
-            return resourceUserGradePercent(0, (int) $product['id']);
-        }
-
-        return 100;
-    }
-
-    private function scale(int|float|string $amount, int|float|string $multiplier): string
-    {
-        return bcmul((string) $amount, (string) ($multiplier / 100), 2);
+            'recurring_price' => bcsub($price, $setup, 2), 'configuration_price' => $amounts['configuration']];
     }
 
     private function configurationAvailable(array $options, array $catalogue, string $cycle): bool

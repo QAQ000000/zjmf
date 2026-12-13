@@ -18,7 +18,7 @@ class Product
 	/** @see Catalogue\ProductCatalogue::getProducts() */
 	public function getProducts($pids = [])
 	{
-		return (new Catalogue\ProductCatalogue($this->catalogueContext()))->getProducts($pids);
+		return (new Catalogue\ProductCatalogue())->getProducts($pids);
 	}
 	/** @see Catalogue\ProductCache::updateDetailCache() */
 	public function updateDetailCache($pids = [])
@@ -559,7 +559,7 @@ class Product
 	/** @see Catalogue\ProductCatalogue::getList() */
 	public function getList($pids = [])
 	{
-		return (new Catalogue\ProductCatalogue($this->catalogueContext()))->getList($pids);
+		return (new Catalogue\ProductCatalogue())->getList($pids);
 	}
 	/** @see Catalogue\ProductCache::updateListCache() */
 	public function updateListCache($pids = [], $force = false)

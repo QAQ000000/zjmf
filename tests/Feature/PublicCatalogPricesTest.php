@@ -336,8 +336,8 @@ final class PublicCatalogPricesTest extends TestCase
         $this->assertSame('12.55', $percent['recurring_price']);
         $resource = $actual['products'][2]['default_offer'];
         $this->assertSame('8.24', $resource['price']);
-        $this->assertSame('0.10', $resource['setup_fee']);
-        $this->assertSame('8.14', $resource['recurring_price']);
+        $this->assertSame('0.11', $resource['setup_fee']);
+        $this->assertSame('8.13', $resource['recurring_price']);
         $this->assertNotEmpty($GLOBALS['public_catalog_resource_calls']);
         foreach ($GLOBALS['public_catalog_resource_calls'] as [$uid, $pid]) {
             $this->assertSame(0, $uid);

@@ -332,18 +332,16 @@ class Shop
 		$selected = array_intersect_key($selected, $priced);
 		$code = $this->cart_data["promo"] ?? "";
 		$promo = app(CheckoutPricingCalculator::class)->resolveCartPromo($this->uid, ["products" => $selected, "promo" => $code], 0);
-		$total = $subtotal = $promoAmount = "0.00";
+		$groupDiscount = $promoAmount = $payable = "0.00";
 		$once = false;
 		foreach ($selected as $position => $item) {
-			$line = $priced[$position];
-			$discount = $calculator->promotion($line, $promo, $item["pid"], $item["billingcycle"], $once);
-			$discountUnits = !empty($promo["one_time"]) ? 1 : $item["qty"];
-			$promoAmount = bcadd($promoAmount, bcmul($discount["amount"], $discountUnits, 2), 2);
-			$subtotal = bcadd($subtotal, bcmul($line["sale_total"], $item["qty"], 2), 2);
-			$total = bcadd($total, bcmul($line["total"], $item["qty"], 2), 2);
+			$purchase = $calculator->purchase($priced[$position], $promo, $item, $once);
+			$groupDiscount = bcadd($groupDiscount, $purchase["group_discount"], 2);
+			$promoAmount = bcadd($promoAmount, $purchase["promo_total"], 2);
+			$payable = bcadd($payable, $purchase["total"], 2);
 		}
-		$page["saleproducts"] = bcsub($total, $subtotal, 2);
-		$page["total_price"] = bcsub($subtotal, $promoAmount, 2);
+		$page["saleproducts"] = $groupDiscount;
+		$page["total_price"] = $payable;
 		if (!$openApi) {
 			$page["total_desc"] = $prefix.$page["total_price"].$suffix;
 		}

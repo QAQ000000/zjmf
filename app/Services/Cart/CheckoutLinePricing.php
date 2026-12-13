@@ -3,6 +3,11 @@
 namespace App\Services\Cart;
 
 use App\Models\Product;
+use App\Services\Pricing\CustomerPriceMultiplier;
+use App\Services\Pricing\PriceDecimal;
+use App\Services\Pricing\PriceFixedAllocation;
+use App\Services\Pricing\PricePercentageAllocation;
+use App\Services\Pricing\PurchasePromotion;
 use App\Support\ThinkDbBridge;
 
 final class CheckoutLinePricing
@@ -31,45 +36,33 @@ final class CheckoutLinePricing
             }
         }
 
-        $multiplier = $preloaded['multiplier'] ?? $this->multiplier($product, $uid);
+        $multiplier = $preloaded['multiplier'] ?? CustomerPriceMultiplier::forProduct($product, $uid);
         $edition = getEdition();
         $rule = $preloaded === null ? getSaleProductUser($product['id'], $uid) : $preloaded['rule'];
-        $setup = $recurring = $eligible = '0.00';
-        $rawAmount = $scaledAmount = '0.00';
-        foreach ($parts as &$part) {
-            foreach (['cycle', 'setup'] as $key) {
-                $rawAmount = bcadd($rawAmount, $this->decimal($part[$key]), 8);
-                $scaled = $this->scale($rawAmount, $multiplier);
-                $part[$key] = bcsub($scaled, $scaledAmount, 2);
-                $scaledAmount = $scaled;
-            }
+        $setup = $recurring = '0.00';
+        $scaled = PricePercentageAllocation::apply(array_map(fn (array $part): array => [
+            'cycle' => $this->decimal($part['cycle']), 'setup' => $this->decimal($part['setup']), 'eligible' => true,
+        ], $parts), is_numeric($multiplier) && $multiplier >= 0 ? $multiplier : 100);
+        foreach ($parts as $index => &$part) {
+            $part = array_replace($part, $scaled[$index]);
             $part['is_rebate'] = $part['is_rebate'] || !$edition;
             $setup = bcadd($setup, $part['setup'], 2);
             $recurring = bcadd($recurring, $part['cycle'], 2);
-            if ($part['is_rebate']) {
-                $eligible = bcadd($eligible, bcadd($part['setup'], $part['cycle'], 2), 2);
-            }
         }
         unset($part);
 
         $saleSetup = $saleCycle = '0.00';
-        $allocated = $eligibleSoFar = '0.00';
-        $type = (int) ($rule['type'] ?? 0);
-        $target = bcsub($eligible, min($eligible, max(0, $rule['bates'] ?? 0)), 2);
-        foreach ($parts as &$part) {
-            // Allocate the fixed reduction to the eligible base, preserving the last cent.
-            foreach (['cycle', 'setup'] as $key) {
-                $sale = $part[$key];
-                if ($part['is_rebate'] && $type === 1) {
-                    $sale = $this->scale($sale, min(100, max(0, $rule['bates'])));
-                } elseif ($part['is_rebate'] && $type === 2 && $eligible > 0) {
-                    $eligibleSoFar = bcadd($eligibleSoFar, $sale, 2);
-                    $newAllocation = bcdiv(bcmul($eligibleSoFar, $target, 4), $eligible, 2);
-                    $sale = bcsub($newAllocation, $allocated, 2);
-                    $allocated = $newAllocation;
-                }
-                $part['sale_'.$key] = $sale;
-            }
+        $discountParts = array_map(static fn (array $part): array => [
+            'cycle' => $part['cycle'], 'setup' => $part['setup'], 'eligible' => $part['is_rebate'],
+        ], $parts);
+        $payable = match ((int) ($rule['type'] ?? 0)) {
+            1 => PricePercentageAllocation::apply($discountParts, PriceDecimal::clamp($rule['bates'], 100, 8)),
+            2 => PriceFixedAllocation::apply($discountParts, $rule['bates']),
+            default => $discountParts,
+        };
+        foreach ($parts as $index => &$part) {
+            $part['sale_cycle'] = $payable[$index]['cycle'];
+            $part['sale_setup'] = $payable[$index]['setup'];
             $saleSetup = bcadd($saleSetup, $part['sale_setup'], 2);
             $saleCycle = bcadd($saleCycle, $part['sale_cycle'], 2);
         }
@@ -85,6 +78,24 @@ final class CheckoutLinePricing
         ];
     }
 
+    public function purchase(array $line, array $promo, array $item, bool &$oneTimeApplied, bool $zeroRecurringOnFree = false): array
+    {
+        $discount = $this->promotion($line, $promo, $item['pid'], $item['billingcycle'], $oneTimeApplied, $zeroRecurringOnFree);
+        $quantity = $item['qty'];
+        $promoQuantity = empty($promo['one_time']) ? $quantity : 1;
+        $subtotal = bcmul($line['sale_total'], $quantity, 2);
+        $promoTotal = bcmul($discount['amount'], $promoQuantity, 2);
+
+        return [
+            'total' => bcsub($subtotal, $promoTotal, 2),
+            'group_discount' => bcmul(bcsub($line['total'], $line['sale_total'], 2), $quantity, 2),
+            'promo_total' => $promoTotal,
+            'promo_unit' => $discount['amount'],
+            'firstpayment' => bcsub($line['sale_total'], $discount['amount'], 2),
+            'recurring' => $discount['recurring'],
+        ];
+    }
+
     public function promotion(array $line, array $promo, int $pid, string $cycle, bool &$oneTimeApplied, bool $zeroRecurringOnFree = false): array
     {
         $result = ['amount' => '0.00', 'recurring' => $line['sale_cycle']];
@@ -95,45 +106,28 @@ final class CheckoutLinePricing
             return $result;
         }
 
-        $value = max(0, $promo['value']);
-        $first = $line['sale_total'];
-        $recurring = $line['sale_cycle'];
+        $eligibleSetup = $line['base']['sale_setup'];
+        $eligibleCycle = $line['base']['sale_cycle'];
         if ($promo['type'] === 'percent') {
-            $eligibleSetup = $line['base']['sale_setup'];
-            $eligibleCycle = $line['base']['sale_cycle'];
             foreach ($line['options'] as $part) {
                 if ($part['is_discount']) {
                     $eligibleSetup = bcadd($eligibleSetup, $part['sale_setup'], 2);
                     $eligibleCycle = bcadd($eligibleCycle, $part['sale_cycle'], 2);
                 }
             }
-            $percent = bcsub(100, min(100, $value), 8);
-            $amount = $this->scale(bcadd($eligibleSetup, $eligibleCycle, 2), $percent);
-            $recurring = bcsub($recurring, $this->scale($eligibleCycle, $percent), 2);
-        } elseif ($promo['type'] === 'fixed') {
-            $amount = min($first, $value);
-            $recurring = bcsub($recurring, min($recurring, $value), 2);
-        } elseif ($promo['type'] === 'override') {
-            $amount = $first < $value ? $first : bcsub($first, $value, 2);
-            $recurring = min($first, $value);
-        } elseif ($promo['type'] === 'free') {
-            $amount = $line['sale_setup'];
-            if ($zeroRecurringOnFree) {
-                $recurring = '0.00';
-            }
-        } else {
-            return $result;
         }
-
-        if ($amount <= 0) {
+        $reduction = PurchasePromotion::reductions(
+            $promo, $line['sale_total'], $line['sale_cycle'], $line['sale_setup'], $eligibleCycle, $eligibleSetup,
+        );
+        if ($reduction['first'] <= 0) {
             return $result;
         }
         $oneTimeApplied = (bool) $promo['one_time'];
+        $recurring = $zeroRecurringOnFree && $promo['type'] === 'free'
+            ? '0.00'
+            : bcsub($line['sale_cycle'], $reduction['recurring'], 2);
 
-        return [
-            'amount' => bcadd(min($first, $amount), 0, 2),
-            'recurring' => $promo['recurring'] ? bcadd($recurring, 0, 2) : $result['recurring'],
-        ];
+        return ['amount' => $reduction['first'], 'recurring' => $promo['recurring'] ? $recurring : $result['recurring']];
     }
 
     private function optionPart(array $option, int|float|string $value, string $cycle, int $currencyId, ?array $preloaded): array
@@ -159,7 +153,7 @@ final class CheckoutLinePricing
                     $preloaded === null ? null : ($preloaded['stage_prices'][$option['id']] ?? []));
             } elseif ($quantityOption) {
                 $setup = $quantity > 0 ? $sub['price_setup'] : 0;
-                $recurring = max(0, $sub['price_cycle'] ?? 0) * $quantity;
+                $recurring = bcmul($this->decimal($sub['price_cycle']), $this->decimal($quantity), 8);
             } else {
                 $setup = $sub['price_setup'];
                 $recurring = $sub['price_cycle'];
@@ -176,35 +170,20 @@ final class CheckoutLinePricing
         ];
     }
 
-    private function multiplier(array $product, int $uid): int|float|string
-    {
-        if (($product['api_type'] ?? '') === 'zjmf_api' && ($product['upstream_version'] ?? 0) > 0
-            && ($product['upstream_price_type'] ?? '') === 'percent') {
-            return $product['upstream_price_value'];
-        }
-        if (($product['api_type'] ?? '') === 'resource' && function_exists('resourceUserGradePercent')) {
-            $percent = resourceUserGradePercent($uid, $product['id']);
-
-            return is_numeric($percent) ? $percent : 100;
-        }
-
-        return 100;
-    }
-
     private function scale(mixed $price, mixed $percent): string
     {
         $percent = is_numeric($percent) && $percent >= 0 ? $this->decimal($percent) : 100;
 
-        return bcdiv(bcmul($this->decimal($price), $percent, 8), 100, 2);
+        return PriceDecimal::percent($this->decimal($price), $percent);
     }
 
-    private function decimal(mixed $value): int|string
+    private function decimal(mixed $value): string
     {
         if (!is_numeric($value) || $value <= 0) {
-            return 0;
+            return '0';
         }
 
-        return is_float($value) ? sprintf('%.8F', $value) : $value;
+        return PriceDecimal::normalize($value);
     }
 
     private function developerPrice(int|float|string $price, array $product, int $hostId, int $uid, ?array $preloaded): int|float|string

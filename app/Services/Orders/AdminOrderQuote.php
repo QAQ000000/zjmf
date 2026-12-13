@@ -131,8 +131,7 @@ final class AdminOrderQuote
 		$billing_cycle = config("billing_cycle");
 		$total = $discount = $saleproduct = $subtotal = 0;
 		$one_time = false;
-		$promo = \App\Support\ThinkDbBridge::name("promo_code")->where("code", $promo_code)->find();
-		bcscale(2);
+		$promo = $promo_code === "" ? null : ThinkDbBridge::name("promo_code")->where("code", $promo_code)->find();
 		if (!is_array($pids) || empty($pids)) {
 			return jsonrule(["status" => 400, "msg" => lang("参数错误")]);
 		}
@@ -154,8 +153,7 @@ final class AdminOrderQuote
 				return jsonrule(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
 			}
 			$priceColumns = config("price_type", [])[$billingcycle] ?? [];
-			$pricing = $billingcycle === "free" ? [] : (db("pricing")->where("type", "product")
-				->where("relid", $pid)->where("currency", $currencyid)->find() ?? []);
+			$pricing = $billingcycle === "free" ? [] : AdminOrderBilling::productPricing($pid, $currencyid, $pay_type);
 			if (!AdminOrderBilling::isCycleAvailable($pay_type, $pricing, $billingcycle)) {
 				$primaryPrice = $pricing[$priceColumns[0] ?? ""] ?? null;
 				if (AdminOrderBilling::supportsCycle($pay_type, $billingcycle) && (!is_numeric($primaryPrice) || $primaryPrice < 0)) {
@@ -179,10 +177,8 @@ final class AdminOrderQuote
 			} catch (\InvalidArgumentException $e) {
 				return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
 			}
-			$catalog = $line_pricing->catalogPrices($product, $pricing, $priceColumns, $selected);
+			$catalog = $line_pricing->catalogPrices($product, $pricing, $priceColumns, $selected, $uid);
 			$product_prices = $catalog["product"];
-			$price_setup = $catalog["setup"];
-			$price_cycle = $catalog["recurring"];
 			$configoptions_base_sale = $catalog["options"];
 			$product_filter = [
 				"name" => $product["name"], "billingcycle" => $billingcycle,
@@ -210,43 +206,21 @@ final class AdminOrderQuote
 				}
 				$all_option[] = $option_filter;
 			}
-			$product_total_price = bcadd($price_setup, $price_cycle);
-			$product_total_price = $price_override ?? $product_total_price;
-			$flag = getSaleProductUser($pid, $uid);
-			if ($flag && $price_override === null && $product_total_price > 0) {
-				$sale = $line_pricing->applyClientDiscount($flag, $product_total_price, $product_prices, $configoptions_base_sale, getEdition());
-				$product_prices = $sale["product"];
-				$configoptions_base_sale = $sale["options"];
-				$product_total_price_sale = $sale["total"];
-				$product_total_price_sale_setupfee = $sale["setup"];
-				$product_total_price_sale_price = $sale["recurring"];
-				$total = $total + $product_total_price_sale * $qty;
-			} else {
-				$product_total_price_sale = $product_total_price;
-				$product_total_price_sale_setupfee = $price_setup;
-				$product_total_price_sale_price = $price_cycle;
-				$total = bcadd($total, $product_total_price_sale * $qty);
-			}
-			$current_product_price_total = $price_override_renew ?? $product_total_price_sale_price;
-			if (!empty($promo) && $product_total_price_sale > 0 && $price_override === null && !$one_time) {
-				$promotion = $line_pricing->promotionDiscount($promo, $product_total_price_sale, $product_total_price_sale_setupfee, $product_prices, $configoptions_base_sale);
-				$discount_pricing = $promotion["amount"];
-				if ($discount_pricing > 0) {
-					if ($price_override_renew === null && $promotion["recurring"] > 0 && $promo["recurring"] > 0) {
-						$current_product_price_total = $line_pricing->applyRecurringDiscount($current_product_price_total, $promotion["recurring"]);
-					}
-					$one_time = $promo["one_time"] == 1;
-					$line_discount = bcmul($discount_pricing, $one_time ? 1 : $qty, 2);
-					$discount = bcadd($discount, $line_discount, 2);
-					$total = bcsub($total, $line_discount, 2);
-				}
+			$sale = $line_pricing->sale($catalog, getSaleProductUser($pid, $uid), $price_override, $price_override_renew, $one_time ? null : $promo);
+			$current_product_price_total = $sale["renewal"];
+			$total = bcadd($total, bcmul($sale["total"], $qty, 2), 2);
+			if ($sale["promotion_discount"] > 0) {
+				$one_time = $promo["one_time"] == 1;
+				$line_discount = bcmul($sale["promotion_discount"], $one_time ? 1 : $qty, 2);
+				$discount = bcadd($discount, $line_discount, 2);
+				$total = bcsub($total, $line_discount, 2);
 			}
 			$product_filter["product_price_total_recurring"] = in_array($billingcycle, ["free", "onetime"], true)
 				? "0.00" : bcadd($current_product_price_total, 0, 2);
 			$product_filter["child"] = $all_option;
 			$res["products"][] = $product_filter;
-			$subtotal += $product_total_price * $qty;
-			$saleproduct += ($product_total_price - $product_total_price_sale) * $qty;
+			$subtotal = bcadd($subtotal, bcmul($sale["subtotal"], $qty, 2), 2);
+			$saleproduct = bcadd($saleproduct, bcmul($sale["client_discount"], $qty, 2), 2);
 		}
 		$res["subtotal"] = $subtotal > 0 ? bcsub($subtotal, 0, 2) : bcsub(0, 0, 2);
 		$res["discount"] = $discount > 0 ? bcsub($discount, 0, 2) : bcsub(0, 0, 2);

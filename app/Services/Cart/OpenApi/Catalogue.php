@@ -2,19 +2,19 @@
 
 namespace App\Services\Cart\OpenApi;
 
+use App\Services\Logic\Currencies;
+use App\Services\Logic\Product;
+use App\Services\Products\Catalogue\ProductCatalogue;
+
 final class Catalogue
 {
     public function products($request)
     {
         $param = $request->param();
-        $uid = request()->uid;
-        $logic = new \app\common\logic\Product();
-        $lists = $logic->getListCache();
-        if (empty($lists)) {
-            $logic->updateListCache();
-            $lists = $logic->getListCache();
-        }
-        $lists = is_array($lists) ? $lists : [];
+        $uid = (int) $request->uid;
+        $currencies = app(Currencies::class);
+        $currency = $currencies->getUserCurrency($uid);
+        $lists = $this->productPrices($currency['id'] ?? null, $currencies->getDefaultCurrencyId());
         $pid = null;
         $group_id = null;
         $fgid = null;
@@ -81,21 +81,17 @@ final class Catalogue
             }
             $fg["group"] = $gs;
         }
-        $data = ["first_group" => $fgs, "currency" => getUserCurrency($uid)];
+        $data = ["first_group" => $fgs, "currency" => $currency];
         return json(["status" => 200, "msg" => "Success message", "data" => $data]);
     }
 
     public function goods($request)
     {
         $param = $request->param();
-        $uid = request()->uid;
-        $logic = new \app\common\logic\Product();
-        $lists = $logic->getListCache();
-        if (empty($lists)) {
-            $logic->updateListCache();
-            $lists = $logic->getListCache();
-        }
-        $lists = is_array($lists) ? $lists : [];
+        $uid = (int) $request->uid;
+        $currencies = app(Currencies::class);
+        $default = $currencies->getDefaultCurrencyId();
+        $lists = $this->productPrices($currencies->getUserCurrency($uid)['id'] ?? null, $default);
         $gid = 0;
         if ($uid) {
             $gid = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("groupid");
@@ -140,6 +136,22 @@ final class Catalogue
         }
         $data = ["fgs" => $fgs];
         return json(["status" => 200, "msg" => "请求成功", "data" => $data]);
+    }
+
+    private function productPrices(?int $currencyId, ?int $defaultCurrencyId): array
+    {
+        if ($currencyId !== null && $currencyId !== $defaultCurrencyId) {
+            return (new ProductCatalogue())->getList(currencyid: $currencyId);
+        }
+
+        $logic = new Product();
+        $lists = $logic->getListCache();
+        if (empty($lists)) {
+            $logic->updateListCache();
+            $lists = $logic->getListCache();
+        }
+
+        return is_array($lists) ? $lists : [];
     }
 
     private function groupTree(array $firstGroups, mixed $groupId, bool $goods = false): array

@@ -93,6 +93,13 @@ final class HomeCartGlobalSearchQueryBudgetTest extends TestCase
             DB::table('products')->where('id', '<=', $size)->update(['hidden' => 0]);
             [$actual, $queries] = $this->read();
             [$before, $oldQueries] = $this->read(before: true);
+            if ($discount === 1) {
+                foreach ($before['products'] as &$row) {
+                    $row['sale_price'] = '10.67';
+                    $row['bates'] = '1.48';
+                }
+                unset($row);
+            }
             $this->assertSame($before, $actual);
             $this->assertSame($size, $actual['count']);
             $this->assertCount($size, $actual['products']);
@@ -178,7 +185,7 @@ final class HomeCartGlobalSearchQueryBudgetTest extends TestCase
 
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
-    public function test_resource_grade_upstream_percentage_float_types_and_discount_rounding_match_search_before_batch(): void
+    public function test_resource_and_upstream_prices_apply_the_multiplier_once_and_keep_discount_separate(): void
     {
         require __DIR__.'/../Fixtures/cart-resource-pricing.php';
         config(['developer_app_product_type' => ['fixture_app' => 'Fixture app']]);
@@ -193,14 +200,12 @@ final class HomeCartGlobalSearchQueryBudgetTest extends TestCase
         foreach ([['type' => 1, 'bates' => '87.67'], ['type' => 2, 'bates' => '999.99']] as $discount) {
             DB::table('user_product_bates')->where('id', 1)->update($discount);
             [$actual] = $this->read();
-            [$before] = $this->read(before: true);
-            $this->assertSame($before, $actual);
+            $rows = array_column($actual['products'], null, 'id');
+            $this->assertSame('8.24', $rows[1]['product_price']);
+            $this->assertSame('12.71', $rows[2]['product_price']);
+            $this->assertSame('0.16', $rows[2]['setup_fee']);
+            $this->assertSame($discount['type'] === 1 ? '11.14' : '0.00', $rows[2]['sale_price']);
         }
-        $rows = array_column($actual['products'], null, 'id');
-        $this->assertIsString($rows[1]['product_price']);
-        $this->assertIsFloat($rows[2]['product_price']); // Search's multiply then divide differs from index's BC-only result.
-        $this->assertSame('12.7174', (string) $rows[2]['product_price']);
-        $this->assertSame('0.00', $rows[2]['sale_price']);
         $this->assertSame('annually', $rows[4]['billingcycle']);
     }
 
@@ -215,7 +220,7 @@ final class HomeCartGlobalSearchQueryBudgetTest extends TestCase
         [$after] = $this->read();
         $this->assertNotSame($before, $after);
         $this->assertSame('20.37', $after['products'][0]['product_price']);
-        $this->assertSame('10.19', $after['products'][0]['sale_price']);
+        $this->assertSame('10.18', $after['products'][0]['sale_price']);
         $this->withHeader('Authorization', '');
         [$guest] = $this->read(['uid' => 7]);
         [$guestBefore] = $this->read(['uid' => 7], before: true);

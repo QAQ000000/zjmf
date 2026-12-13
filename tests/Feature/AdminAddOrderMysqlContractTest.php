@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\OrderController;
+use App\Services\Cart\CheckoutLinePricing;
 use App\Services\Logic\Invoices;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -15,16 +16,24 @@ final class AdminAddOrderMysqlContractTest extends TestCase
     public function test_currency_cycle_quote_and_persisted_order_agree_with_legacy_mysql_schema(): void
     {
         $socket = getenv('ZJMF_INSTALL_TEST_MYSQL_SOCKET');
-        if (!$socket) {
-            $this->markTestSkipped('Set ZJMF_INSTALL_TEST_MYSQL_SOCKET to a disposable MySQL 5.7 instance.');
+        if ($socket) {
+            $socket = realpath($socket);
+            $this->assertIsString($socket);
+            $this->assertStringNotContainsString(';', $socket);
+            $this->assertSame('socket', filetype($socket));
+            $server = ['unix_socket' => $socket];
+            $dsn = 'unix_socket='.$socket;
+            $user = getenv('ZJMF_INSTALL_TEST_MYSQL_USER') ?: 'root';
+            $password = getenv('ZJMF_INSTALL_TEST_MYSQL_PASSWORD') ?: '';
+        } elseif (getenv('ZJMF_TEST_MYSQL') === '1') {
+            $server = ['host' => config('database.connections.mysql.host'), 'port' => config('database.connections.mysql.port')];
+            $dsn = 'host='.$server['host'].';port='.$server['port'];
+            $user = config('database.connections.mysql.username');
+            $password = config('database.connections.mysql.password');
+        } else {
+            $this->markTestSkipped('Run scripts/test-mysql57.sh or set a disposable MySQL 5.7 socket.');
         }
-        $socket = realpath($socket);
-        $this->assertIsString($socket);
-        $this->assertStringNotContainsString(';', $socket);
-        $this->assertSame('socket', filetype($socket));
-        $user = getenv('ZJMF_INSTALL_TEST_MYSQL_USER') ?: 'root';
-        $password = getenv('ZJMF_INSTALL_TEST_MYSQL_PASSWORD') ?: '';
-        $mysql = new PDO('mysql:unix_socket='.$socket.';charset=utf8mb4', $user, $password);
+        $mysql = new PDO('mysql:'.$dsn.';charset=utf8mb4', $user, $password);
         $this->assertStringStartsWith('5.7.', $mysql->query('SELECT VERSION()')->fetchColumn());
         $database = 'zjmf_test_'.bin2hex(random_bytes(12));
         $connection = 'admin_add_order_mysql';
@@ -34,11 +43,11 @@ final class AdminAddOrderMysqlContractTest extends TestCase
             config([
                 'database.default' => $connection,
                 'database.connections.'.$connection => [
-                    'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $database,
+                    'driver' => 'mysql', 'database' => $database,
                     'username' => $user, 'password' => $password, 'charset' => 'utf8mb4',
                     'collation' => 'utf8mb4_unicode_ci', 'prefix' => 'shd_', 'strict' => true,
                     'modes' => ['STRICT_TRANS_TABLES', 'ONLY_FULL_GROUP_BY', 'NO_ENGINE_SUBSTITUTION'],
-                ],
+                ] + $server,
             ]);
             $mysql->exec('USE '.$database);
             $dump = $mysql->query(file_get_contents(database_path('legacy/mysql-schema.sql')));
@@ -54,6 +63,8 @@ final class AdminAddOrderMysqlContractTest extends TestCase
             $this->seedOrderCatalogue();
             $this->bindOrderController();
             $this->exerciseAddOrder();
+            $this->exerciseDiscountedInvoice();
+            $this->exercisePromotionPrices();
         } finally {
             DB::purge($connection);
             config(['database.default' => $original]);
@@ -182,4 +193,87 @@ final class AdminAddOrderMysqlContractTest extends TestCase
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/order/create', $order)->assertOk()->assertJsonPath('status', 400);
         $this->assertSame(2, DB::table('orders')->count());
     }
+    private function exerciseDiscountedInvoice(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['groupid' => 678]);
+        DB::table('products')->where('id', 11)->update([
+            'api_type' => 'zjmf_api', 'upstream_pid' => 801, 'upstream_version' => 0,
+            'upstream_price_type' => 'percent', 'upstream_price_value' => '200.00',
+        ]);
+        DB::table('user_products')->insert(['pid' => 11, 'gid' => 789]);
+        DB::table('user_product_bates')->insert(['type' => 1, 'bates' => '50.00', 'products' => 789, 'user' => 678]);
+        DB::table('product_config_options')->where('id', 41)->update(['is_rebate' => 1, 'is_discount' => 1]);
+        DB::table('pricing')->where('currency', 2)->whereIn('relid', [11, 51])->update(['fourly' => '0.03', 'foursetupfee' => '0.00']);
+        $promotion = ['code' => 'CENTS', 'type' => 'percent', 'value' => '50.00', 'one_time' => 1, 'recurring' => 1,
+            'cycles' => '', 'appliesto' => '', 'requires' => '', 'upgrade_config' => '', 'notes' => ''];
+        $promotionId = DB::table('promo_code')->insertGetId($promotion);
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/get_total', [
+            'uid' => 7, 'pid' => [11], 'billingcycle' => ['fourly'], 'qty' => [2], 'configoption' => [[41 => 51]], 'code' => 'CENTS',
+        ])->assertOk()->assertJsonPath('status', 200)->assertJsonPath('subtotal', '0.12')
+            ->assertJsonPath('saleproducts', '0.06')->assertJsonPath('discount', '0.01')->assertJsonPath('total', '0.05')
+            ->assertJsonPath('products.0.product_price_total_recurring', '0.02');
+
+        $checkout = new CheckoutLinePricing();
+        $line = $checkout->calculate((array) DB::table('products')->find(11), ['fourly' => '0.03', 'foursetupfee' => '0.00'], 'fourly', 2, 7, [41 => 51]);
+        $oneTimeApplied = false;
+        $frontPromo = $checkout->promotion($line, $promotion + ['is_discount' => 1], 11, 'fourly', $oneTimeApplied);
+        $this->assertSame('0.03', $line['sale_total']);
+        $this->assertSame(['amount' => '0.01', 'recurring' => '0.02'], $frontPromo);
+
+        $saved = $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/order/create', [
+            'uid' => 7, 'payment' => 'FixturePay', 'status' => 'Pending', 'admingenerateinvoice' => 1, 'promo_code' => 'CENTS',
+            'ops' => [['pid' => 11, 'billingcycle' => 'fourly', 'qty' => 2, 'configoptions' => [41 => 51]]],
+        ])->assertOk();
+        $this->assertSame(200, $saved->json('status'), (string) $saved->json('msg'));
+        $order = DB::table('orders')->find($saved->json('data.orderid'));
+        $invoice = DB::table('invoices')->find($order->invoiceid);
+        $hosts = DB::table('host')->where('orderid', $order->id)->orderBy('id')->get();
+        $this->assertSame('0.05', $order->amount);
+        $this->assertSame('0.05', $invoice->subtotal);
+        $this->assertSame('0.05', $invoice->total);
+        $this->assertSame('0.05', DB::table('invoice_items')->where('invoice_id', $invoice->id)->sum('amount'));
+        $this->assertSame(['0.02', '0.03'], $hosts->pluck('firstpaymentamount')->all());
+        $this->assertSame(['0.02', '0.03'], $hosts->pluck('amount')->all());
+        $this->assertSame(1, DB::table('promo_code')->where('id', $promotionId)->value('used'));
+    }
+
+    private function exercisePromotionPrices(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['groupid' => 0]);
+        DB::table('pricing')->where('currency', 2)->where('relid', 11)->where('type', 'product')
+            ->update(['fourly' => '100.00', 'foursetupfee' => '15.00']);
+
+        foreach ([
+            ['fixed', '20.00', '95.00', '80.00', 1],
+            ['override', '120.00', '115.00', '100.00', 0],
+            ['override', '80.00', '80.00', '80.00', 1],
+        ] as $index => [$type, $value, $first, $renewal, $used]) {
+            $code = 'PROMO-'.$index;
+            $promotion = DB::table('promo_code')->insertGetId([
+                'code' => $code, 'type' => $type, 'value' => $value, 'recurring' => 1,
+                'cycles' => '', 'appliesto' => '', 'requires' => '', 'upgrade_config' => '', 'notes' => '',
+            ]);
+            $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/get_total', [
+                'uid' => 7, 'pid' => [11], 'billingcycle' => ['fourly'], 'qty' => [1], 'code' => $code,
+            ])->assertOk()->assertJsonPath('status', 200)->assertJsonPath('total', $first)
+                ->assertJsonPath('products.0.product_price_total_recurring', $renewal);
+
+            $saved = $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/order/create', [
+                'uid' => 7, 'payment' => 'FixturePay', 'status' => 'Pending', 'admingenerateinvoice' => 1, 'promo_code' => $code,
+                'ops' => [['pid' => 11, 'billingcycle' => 'fourly', 'qty' => 1]],
+            ])->assertOk();
+            $this->assertSame(200, $saved->json('status'), (string) $saved->json('msg'));
+            $order = DB::table('orders')->find($saved->json('data.orderid'));
+            $host = DB::table('host')->where('orderid', $order->id)->sole();
+            $this->assertSame($first, $order->amount);
+            $this->assertSame($first, $host->firstpaymentamount);
+            $this->assertSame($renewal, $host->amount);
+            $this->assertSame($used ? $promotion : 0, $host->promoid);
+            $this->assertSame($used, DB::table('promo_code')->where('id', $promotion)->value('used'));
+            $this->assertSame($first, DB::table('invoices')->where('id', $order->invoiceid)->value('total'));
+            $this->assertSame($first, DB::table('invoice_items')->where('invoice_id', $order->invoiceid)->sum('amount'));
+        }
+    }
+
 }

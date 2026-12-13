@@ -108,7 +108,7 @@ async function main() {
             await page.waitForLoadState('networkidle');
         }
     } catch (error) {
-        fs.writeFileSync(path.join(output, 'failure.json'), JSON.stringify({error: error.stack, responses: guard?.responses, violations: guard?.violations,
+        fs.writeFileSync(path.join(output, 'failure.json'), JSON.stringify({error: error.stack, url: page?.url(), responses: guard?.responses, violations: guard?.violations,
             text: await page?.locator('body').innerText()}, null, 2));
         if (page) {fs.writeFileSync(path.join(output, 'failure.html'), await page.content());await page.screenshot({path: path.join(output, 'failure.png'), fullPage: true});}
         throw error;

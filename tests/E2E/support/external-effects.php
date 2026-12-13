@@ -54,3 +54,10 @@ namespace App\Services\Security {
         return \App\Http\Controllers\Admin\asyncCurlMulti($data, $timeout);
     }
 }
+
+namespace App\Services\Orders {
+    function asyncCurlMulti($data, $timeout = 5)
+    {
+        return \App\Http\Controllers\Admin\asyncCurlMulti($data, $timeout);
+    }
+}

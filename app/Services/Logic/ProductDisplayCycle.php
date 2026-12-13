@@ -29,10 +29,10 @@ final class ProductDisplayCycle
     {
         $cycles = $includeShortCycles ? self::SHORT_CYCLES + self::MONTHLY_AND_LONGER : self::MONTHLY_AND_LONGER;
         foreach ($cycles as $cycle => [$setupFee, $label]) {
-            if ($pricing[$cycle] >= 0) {
+            if (is_numeric($pricing[$cycle] ?? null) && $pricing[$cycle] >= 0) {
                 return [
                     'product_price' => $pricing[$cycle],
-                    'setup_fee' => $pricing[$setupFee],
+                    'setup_fee' => $pricing[$setupFee] ?? 0,
                     'billingcycle' => $cycle,
                     'billingcycle_zh' => lang($label),
                 ];
