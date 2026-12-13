@@ -26,7 +26,7 @@ final class AdminAddOrderMysqlContractTest extends TestCase
         $password = getenv('ZJMF_INSTALL_TEST_MYSQL_PASSWORD') ?: '';
         $mysql = new PDO('mysql:unix_socket='.$socket.';charset=utf8mb4', $user, $password);
         $this->assertStringStartsWith('5.7.', $mysql->query('SELECT VERSION()')->fetchColumn());
-        $database = 'zjmf_admin_add_order_'.bin2hex(random_bytes(8));
+        $database = 'zjmf_test_'.bin2hex(random_bytes(12));
         $connection = 'admin_add_order_mysql';
         $original = config('database.default');
         $mysql->exec('CREATE DATABASE '.$database.' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');

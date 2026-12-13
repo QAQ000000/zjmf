@@ -7,6 +7,27 @@ use InvalidArgumentException;
 
 final class AdminOrderLinePricing
 {
+    public function customFieldValues(mixed $input, int $pid): ?array
+    {
+        if (!is_array($input) || !$input) {
+            return [];
+        }
+        $fields = db("customfields")->where("relid", $pid)->where("type", "product")
+            ->order("sortorder", "asc")->select()->toArray();
+        $values = [];
+        foreach ($fields as $field) {
+            $id = $field["id"];
+            if (!isset($input[$id])) {
+                continue;
+            }
+            if (!is_scalar($input[$id])) {
+                return null;
+            }
+            $values[] = ["fieldid" => $id, "value" => $input[$id]];
+        }
+        return $values;
+    }
+
     public function quantity(mixed $value): ?int
     {
         if (!is_scalar($value) && $value !== null) {

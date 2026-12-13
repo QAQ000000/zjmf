@@ -1,6 +1,16 @@
 <?php
 
 namespace App\Http\Controllers\Admin {
+    function installOptionalOsOrderLog(): void
+    {
+        function active_log(...$arguments): void
+        {
+            \App\Services\Orders\OptionalOsOrderEffects::$logs[] = $arguments;
+        }
+    }
+}
+
+namespace App\Services\Orders {
     final class OptionalOsOrderEffects
     {
         public static array $requests = [];
@@ -11,10 +21,7 @@ namespace App\Http\Controllers\Admin {
         public static function install(): void
         {
             // Install only inside isolated test processes, after discovery.
-            function active_log(...$arguments): void
-            {
-                OptionalOsOrderEffects::$logs[] = $arguments;
-            }
+            \App\Http\Controllers\Admin\installOptionalOsOrderLog();
 
             function check_type_is_use(...$arguments): array|false
             {
@@ -32,8 +39,8 @@ namespace App\Http\Controllers\Admin {
 }
 
 namespace Tests\Feature {
-    use App\Http\Controllers\Admin\OptionalOsOrderEffects;
     use App\Http\Controllers\Admin\OrderController;
+    use App\Services\Orders\OptionalOsOrderEffects;
     use Illuminate\Database\Schema\Blueprint;
     use Illuminate\Http\Request;
     use Illuminate\Support\Facades\DB;
