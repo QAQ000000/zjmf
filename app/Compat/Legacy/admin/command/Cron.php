@@ -2,6 +2,7 @@
 
 namespace app\admin\command;
 
+use App\Services\Cron\DailyCronStepState;
 use App\Services\Logic\PaidInvoiceDispatches;
 use App\Services\Logic\ScheduledDatabaseBackup;
 use App\Services\Upstream\ExpiryMonitor;
@@ -19,14 +20,18 @@ class Cron extends \think\console\Command
 	}
 	public function execute(\think\console\Input $input, \think\console\Output $output): int
 	{
+		$retry = $input->getOption('retry-daily-step');
 		$lock = Cache::lock("zjmf:cron", 3600);
 		if (!$lock->get()) {
 			$output->writeln("跳过自动任务，已有任务正在运行");
-			return 0;
+			return $retry === null ? 0 : 1;
 		}
 
 		try {
 			$this->failedSteps = [];
+			if ($retry !== null) {
+				return $this->retryDailyStep($retry, $output);
+			}
 			$output->writeln("自动任务开始:" . date("Y-m-d H:i:s"));
 			$config = $this->getCronConfig();
 			updateConfiguration("cron_last_run_time", time());
@@ -115,7 +120,43 @@ class Cron extends \think\console\Command
 		}
 		// Record the attempt before sending reminders or calling upstream modules.
 		updateConfiguration("last_dailycron_invocation_time", $now->timestamp);
-		$steps = [
+		$date = $now->toDateString();
+		$state = [];
+		foreach ($this->dailySteps($config) as $step => $operation) {
+			$this->runDailyStep($date, $state, $step, $operation);
+		}
+	}
+
+	private function retryDailyStep(string $step, \think\console\Output $output): int
+	{
+		$date = now(config('app.timezone'))->toDateString();
+		$state = app(DailyCronStepState::class)->read($date);
+		$steps = $this->dailySteps($this->getCronConfig());
+		if (($state[$step] ?? null) !== 'failed' || !isset($steps[$step])) {
+			$output->writeln('指定步骤没有当天可重试的失败记录');
+			return 1;
+		}
+		$success = $this->runDailyStep($date, $state, $step, $steps[$step]);
+		$output->writeln(($success ? '每日任务步骤重试成功 ' : '每日任务步骤重试失败 ') . $step);
+
+		return $success ? 0 : 1;
+	}
+
+	private function runDailyStep(string $date, array &$steps, string $step, callable $operation): bool
+	{
+		$storage = app(DailyCronStepState::class);
+		$steps[$step] = 'running';
+		$storage->write($date, $steps);
+		$success = $this->runCronStep('daily:' . $step, $operation);
+		$steps[$step] = $success ? 'succeeded' : 'failed';
+		$storage->write($date, $steps);
+
+		return $success;
+	}
+
+	private function dailySteps(array $config): array
+	{
+		return [
 			"invoice" => fn () => $this->invoice($config),
 			"bot-reminders" => fn () => app(\App\Services\Bots\BotReminders::class)->run($config),
 			"ticket" => fn () => $this->ticket($config),
@@ -131,9 +172,6 @@ class Cron extends \think\console\Command
 			"creditLimitInvoice" => fn () => $this->creditLimitInvoice($config),
 			"creditLimit" => fn () => $this->creditLimit($config),
 		];
-		foreach ($steps as $step => $operation) {
-			$this->runCronStep("daily:" . $step, $operation);
-		}
 	}
 	public function onlyOnce()
 	{

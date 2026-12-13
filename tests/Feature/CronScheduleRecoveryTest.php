@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Cron\DailyCronStepState;
 use app\admin\command\Cron;
 use app\admin\lib\Backup;
 use App\Services\Logic\DatabaseBackupFtp;
@@ -21,7 +22,11 @@ class CronScheduleRecoveryTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        if (getenv('ZJMF_TEST_MYSQL') === '1') {
+            $this->assertIsolatedTestDatabase();
+        } else {
+            $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        }
         $this->assertSame('array', config('cache.default'));
         config(['app.timezone' => 'Asia/Shanghai']);
         Schema::create('configuration', function (Blueprint $table) {
@@ -92,6 +97,52 @@ class CronScheduleRecoveryTest extends TestCase
         } finally {
             $lock->release();
         }
+    }
+
+    public function test_only_the_named_failed_daily_step_can_be_retried_under_the_cron_lock(): void
+    {
+        $this->travelTo($this->localTime('2026-11-28 07:06'));
+        $this->setting('cron_day_start_time', '3');
+        $cron = $this->scheduledProbe();
+        $cron->shouldReceive('invoice')->twice()->ordered()->andThrow(new \RuntimeException('Synthetic invoice failure'));
+        $cron->shouldReceive('invoice')->once()->ordered();
+        $cron->shouldReceive('ticket')->once();
+        $state = app(DailyCronStepState::class);
+
+        $this->artisan('zjmf:cron')->assertExitCode(1);
+        $this->assertSame(['invoice'], $state->failedSteps());
+        $this->artisan('zjmf:cron')->assertSuccessful();
+        $this->assertSame(['invoice'], $state->failedSteps());
+
+        foreach (['ticket', '', 'unknown'] as $step) {
+            $this->artisan('zjmf:cron', ['--retry-daily-step' => $step])->assertExitCode(1);
+        }
+        $lock = Cache::lock('zjmf:cron', 30);
+        $this->assertTrue($lock->get());
+        try {
+            $this->artisan('zjmf:cron', ['--retry-daily-step' => 'invoice'])->assertExitCode(1);
+        } finally {
+            $lock->release();
+        }
+
+        $this->artisan('zjmf:cron', ['--retry-daily-step' => 'invoice'])->assertExitCode(1);
+        $this->assertSame(['invoice'], $state->failedSteps());
+        $this->artisan('zjmf:cron', ['--retry-daily-step' => 'invoice'])->assertSuccessful();
+        $this->assertSame([], $state->failedSteps());
+        $this->artisan('zjmf:cron', ['--retry-daily-step' => 'invoice'])->assertExitCode(1);
+    }
+
+    public function test_daily_retry_refuses_interrupted_steps_and_previous_day_failures(): void
+    {
+        $this->travelTo($this->localTime('2026-11-28 22:00'));
+        $state = app(DailyCronStepState::class);
+        $state->write('2026-11-28', ['invoice' => 'running', 'ticket' => 'failed']);
+        $this->artisan('zjmf:cron', ['--retry-daily-step' => 'invoice'])->assertExitCode(1);
+        $this->assertSame(['ticket'], $state->failedSteps());
+
+        $this->travelTo($this->localTime('2026-11-29 00:01'));
+        $this->artisan('zjmf:cron', ['--retry-daily-step' => 'ticket'])->assertExitCode(1);
+        $this->assertSame([], $state->failedSteps());
     }
 
     public function test_dcim_initialization_is_independent_of_the_hot_order_marker_and_retries_on_failure(): void

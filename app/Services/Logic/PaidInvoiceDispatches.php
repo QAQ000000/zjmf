@@ -103,6 +103,15 @@ final class PaidInvoiceDispatches
         return $success;
     }
 
+    public function stalledQueued(?int $invoiceId = null): Builder
+    {
+        $retryAfter = (int) config('queue.connections.'.config('queue.default').'.retry_after', 120);
+
+        return DB::table('paid_invoice_dispatches')->where('status', 'queued')
+            ->where('next_dispatch_at', '<=', now()->timestamp - max(120, $retryAfter))
+            ->when($invoiceId !== null, fn (Builder $query) => $query->where('invoice_id', $invoiceId));
+    }
+
     public function start(int $id, string $token, bool $inline = false): ?object
     {
         $dispatch = $this->currentDispatch($id, $token);

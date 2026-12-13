@@ -141,6 +141,8 @@ chmod -R 775 storage bootstrap/cache
 
   默认应用时区为 `Asia/Shanghai`，可用 `APP_TIMEZONE` 覆盖。调整时区后，常驻 Worker 需重启才能读取新配置。同一部署的调度进程应使用相同的 Laravel 缓存和前缀，供 `zjmf:cron` 获取互斥锁。
 
+  每日任务记录站点当天各步骤的结果。常规调度不会重试失败步骤。核对日志并确认外部操作结果后，可用站点 PHP 以 `www` 执行 `artisan zjmf:cron --retry-daily-step=invoice`，其中 `invoice` 替换为日志中 `daily:` 后的步骤名。命令使用同一互斥锁，仅执行当天明确记录为失败的指定步骤。已成功、执行中断仍标为运行中的步骤和往日记录均不可通过该参数重试。
+
   后台启用邮件或 FTP 备份后，Cron 从每日起始时间起为当前连接生成 MySQL ZIP 归档，默认保存在 `downloads/database/`。FTP 的加密选项使用 FTPS，并独立读取被动模式设置。失败的目的地在 5 分钟后可随下一轮 Cron 重试，同一天已记录成功的目的地跳过，优先重用现存归档。`database-backup` 失败会使命令返回非零。归档含 `DROP TABLE`，恢复演练应将解压得到的 SQL 导入隔离数据库，并核对数据、表前缀和外键。
 
   日志保留天数读取后台的 `deletelogtime`，未配置有效天数时为 15 天。任务只清理 `storage/logs/laravel-YYYY-MM-DD.log` 中日期和最后写入时间都超过保留期限的文件。Laravel 可配置 `LOG_CHANNEL=daily` 和 `LOG_DAILY_DAYS` 输出并保留按日轮换的日志。`storage/logs/laravel.log` 和 crontab 重定向写入的 `storage/logs/cron.log` 可由系统 logrotate 单独轮换。
