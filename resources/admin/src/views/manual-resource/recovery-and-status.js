@@ -1,16 +1,6 @@
-        reinstallDcim: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function r() {
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  t.$eventBus.$emit("reinstall", e), t.reinstallVis = !0;
-                case 2:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        reinstallDcim: async function (id) {
+          this.$eventBus.$emit("reinstall", id);
+          this.reinstallVis = true;
         },
         reinstallDcimSuc: function (e) {
           e && (this.reinstallVis = !1, this.getData());
@@ -24,51 +14,19 @@
         refreshStatus: function (e) {
           "dcim_client" === e.control_mode ? this.dcimRefreshRow(e) : "ipmi" === e.control_mode && this.refreshRow(e);
         },
-        refreshRow: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function r() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return e.loading = !0, r.next = 3, Object(c["A"])(e.id);
-                case 3:
-                  if (a = r.sent, n = a.data, 200 === n.status) {
-                    r.next = 10;
-                    break;
-                  }
-                  return t.$message.error(n.msg), e.power_status = n.power_status ? n.power_status : "", e.loading = !1, r.abrupt("return");
-                case 10:
-                  e.power_status = n.power_status ? n.power_status : "", e.loading = !1;
-                case 12:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        refreshRow: async function (row) {
+          row.loading = true;
+          const { data } = await Object(c["A"])(row.id);
+          if (data.status !== 200) this.$message.error(data.msg);
+          row.power_status = data.power_status ? data.power_status : "";
+          row.loading = false;
         },
-        dcimRefreshRow: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function r() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return e.loading = !0, r.next = 3, Object(c["i"])(e.id);
-                case 3:
-                  if (a = r.sent, n = a.data, 200 === n.status) {
-                    r.next = 10;
-                    break;
-                  }
-                  return t.$message.error(n.msg), e.power_status = n.power_status ? n.power_status : "", e.loading = !1, r.abrupt("return");
-                case 10:
-                  e.power_status = n.power_status ? n.power_status : "", e.loading = !1;
-                case 12:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        dcimRefreshRow: async function (row) {
+          row.loading = true;
+          const { data } = await Object(c["i"])(row.id);
+          if (data.status !== 200) this.$message.error(data.msg);
+          row.power_status = data.power_status ? data.power_status : "";
+          row.loading = false;
         },
         onCopy: Object(o["b"])(function (e) {
           this.$message({

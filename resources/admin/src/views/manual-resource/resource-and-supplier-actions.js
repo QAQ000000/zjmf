@@ -51,92 +51,50 @@
             }
           });
         },
-        deleteResourceManageData: function (e) {
-          var t = this;
+        deleteResourceManageData: function (row) {
           this.$confirm("此操作将永久删除该资源, 是否继续?", "提示", {
             confirmButtonText: "确定",
             cancelButtonText: "取消",
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function r() {
-            var a, n, s;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return a = {
-                    id: e.id
-                  }, r.next = 3, Object(c["k"])(a);
-                case 3:
-                  if (n = r.sent, s = n.data, 200 === s.status) {
-                    r.next = 10;
-                    break;
-                  }
-                  return t.$message.error(s.msg), r.abrupt("return", !1);
-                case 10:
-                  t.$message.success(s.msg), t.getData(t.search);
-                case 12:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))).catch(function () {});
+          }).then(async () => {
+            const { data } = await Object(c["k"])({ id: row.id });
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              return false;
+            }
+            this.$message.success(data.msg);
+            this.getData(this.search);
+          }).catch(function () {});
         },
-        deleteResource: function (e) {
-          var t = this;
+        deleteResource: function (row) {
           this.$confirm(this.$lang.action_permanent_delete_resource, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function r() {
-            var a, n, s;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return a = {
-                    id: e.id
-                  }, r.next = 3, Object(c["k"])(a);
-                case 3:
-                  if (n = r.sent, s = n.data, 200 === s.status) {
-                    r.next = 10;
-                    break;
-                  }
-                  return t.$message.error(s.msg), r.abrupt("return", !1);
-                case 10:
-                  t.$message.success(s.msg), t.getData(t.search);
-                case 12:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))).catch(function () {});
+          }).then(async () => {
+            const { data } = await Object(c["k"])({ id: row.id });
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              return false;
+            }
+            this.$message.success(data.msg);
+            this.getData(this.search);
+          }).catch(function () {});
         },
-        deleteUpStream: function (e) {
-          var t = this;
+        deleteUpStream: function (row) {
           this.$confirm("此操作将永久删除该上游, 是否继续?", "提示", {
             confirmButtonText: "确定",
             cancelButtonText: "取消",
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function r() {
-            var a, n, s;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return a = {
-                    id: e.id
-                  }, r.next = 3, Object(c["l"])(a);
-                case 3:
-                  if (n = r.sent, s = n.data, 200 === s.status) {
-                    r.next = 10;
-                    break;
-                  }
-                  return t.$message.error(s.msg), r.abrupt("return", !1);
-                case 10:
-                  t.$message.success(s.msg), t.getData2(t.search2);
-                case 12:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))).catch(function () {});
+          }).then(async () => {
+            const { data } = await Object(c["l"])({ id: row.id });
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              return false;
+            }
+            this.$message.success(data.msg);
+            this.getData2(this.search2);
+          }).catch(function () {});
         },
         clearSearchHandleClick: function () {
           this.search.page = 1, this.search.limit = 50, this.search.in_ip = void 0, this.search.pid = void 0;

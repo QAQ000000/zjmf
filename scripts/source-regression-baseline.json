@@ -147,10 +147,5 @@
   "resources/admin/src/views/WorkOrderStatus.vue": {"regeneratorRuntime":10},
   "resources/admin/src/views/ZjmfApi.vue": {"regeneratorRuntime":12},
   "resources/admin/src/views/Zjmfcloud.vue": {"regeneratorRuntime":10},
-  "resources/admin/src/views/ZjmfcloudProduct.vue": {"regeneratorRuntime":16},
-  "resources/admin/src/views/manual-resource/power-and-console.js": {"regeneratorRuntime":34},
-  "resources/admin/src/views/manual-resource/recovery-and-status.js": {"regeneratorRuntime":6},
-  "resources/admin/src/views/manual-resource/resource-and-supplier-actions.js": {"regeneratorRuntime":6},
-  "resources/admin/src/views/manual-resource/resource-list.js": {"regeneratorRuntime":12},
-  "resources/admin/src/views/manual-resource/task-progress-and-operations.js": {"regeneratorRuntime":4}
+  "resources/admin/src/views/ZjmfcloudProduct.vue": {"regeneratorRuntime":16}
 }

@@ -1,106 +1,63 @@
-        getData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var r, a, n, s, i, o, u, l, p, d, m, h, g, f, b, w;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.$urlUpdate(e.search, location.href, e.$route.query), e.tableLoading = !0, r = e.search, e.$route.query.id && (r.api_id = e.$route.query.id), t.next = 6, Object(c["r"])(r);
-                case 6:
-                  if (a = t.sent, n = a.data, 200 !== n.status) e.$message.error(n.msg);else {
-                    for (s = 0; s < n.data.length; s++) i = n.data[s], i.loading = !1, i.timer = null, i.result = null, o = Math.abs(e.$moment(1e3 * i.nextduedate).diff(e.$moment(1e3 * i.paid_time), "days") || 0), i.nextColor = o > 10 && 0 !== o ? "red" : "", (i.button.includes("reinstall") || i.button.includes("crackPass")) && (i.reinstallObj = {});
-                    for (e.typeSelectOption = n.apis, e.tableData = n.data, e.pageInfo.total = n.total, e.tableLoading = !1, u = 0; u < n.data.length; u++) l = n.data[u], l.button.includes("reinstall") || l.button.includes("crackPass");
-                    for (p = 0; p < n.data.length; p++) d = n.data[p], d.button.includes("reinstall") || d.button.includes("crackPass");
-                    if (e.$route.params.id) {
-                      for (m = e.$route.params.type, h = e.$route.params.id, g = n.data, f = {}, b = 0; b < g.length; b++) w = g[b], w.id === h && (f = w);
-                      "ipmi" === m ? e.refreshRow(f) : "dcim_client" === m && e.dcimRefreshRow(f);
-                    }
-                  }
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          this.tableLoading = true;
+          const search = this.search;
+          if (this.$route.query.id) search.api_id = this.$route.query.id;
+          const { data } = await Object(c["r"])(search);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          for (let index = 0; index < data.data.length; index++) {
+            const row = data.data[index];
+            row.loading = false;
+            row.timer = null;
+            row.result = null;
+            const days = Math.abs(this.$moment(1000 * row.nextduedate).diff(this.$moment(1000 * row.paid_time), "days") || 0);
+            row.nextColor = days > 10 ? "red" : "";
+            if (row.button.includes("reinstall") || row.button.includes("crackPass")) row.reinstallObj = {};
+          }
+          this.typeSelectOption = data.apis;
+          this.tableData = data.data;
+          this.pageInfo.total = data.total;
+          this.tableLoading = false;
+          if (this.$route.params.id) {
+            const { type, id } = this.$route.params;
+            let row = {};
+            for (let index = 0; index < data.data.length; index++) {
+              const candidate = data.data[index];
+              if (candidate.id === id) row = candidate;
+            }
+            if (type === "ipmi") this.refreshRow(row);
+            else if (type === "dcim_client") this.dcimRefreshRow(row);
+          }
         },
-        getData2: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function r() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return e || (t.search2.type = "all"), r.next = 3, Object(c["s"])(t.search2);
-                case 3:
-                  if (a = r.sent, n = a.data, 200 === n.status) {
-                    r.next = 8;
-                    break;
-                  }
-                  return n.msg && t.$message.error(n.msg), r.abrupt("return");
-                case 8:
-                  e || (t.typeSelectOption = n.data), t.tableData02 = n.data, t.pageInfo2.total02 = n.total;
-                case 11:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        getData2: async function (keepType) {
+          if (!keepType) this.search2.type = "all";
+          const { data } = await Object(c["s"])(this.search2);
+          if (data.status !== 200) {
+            if (data.msg) this.$message.error(data.msg);
+            return;
+          }
+          if (!keepType) this.typeSelectOption = data.data;
+          this.tableData02 = data.data;
+          this.pageInfo2.total02 = data.total;
         },
-        handleSizeChange: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function r() {
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  t.search.limit = e, t.getData(t.search);
-                case 2:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        handleSizeChange: async function (limit) {
+          this.search.limit = limit;
+          this.getData(this.search);
         },
-        handleSizeChange02: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function r() {
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  t.search2.limit = e, t.getData2();
-                case 2:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        handleSizeChange02: async function (limit) {
+          this.search2.limit = limit;
+          this.getData2();
         },
-        currentChange: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function r() {
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  t.search.page = e, t.getData(t.search);
-                case 2:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        currentChange: async function (page) {
+          this.search.page = page;
+          this.getData(this.search);
         },
-        currentChange02: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function r() {
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  t.search2.page = e, t.getData2();
-                case 2:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        currentChange02: async function (page) {
+          this.search2.page = page;
+          this.getData2();
         },
         onOpen: function () {},
         onClose: function () {

@@ -8,8 +8,7 @@ export default function (e, t, r) {
   // @include ./manual-resource/resource-search-render.js
         // @include ./manual-resource/resource-list-render.js
     s = [],
-    i = (r("99af"), r("caad"), r("b0c0"), r("a9e3"), r("ac1f"), r("2532"), r("841c"), r("1276"), r("96cf"), r("1da1")),
-    c = r("4e25"),
+    c = (r("99af"), r("caad"), r("b0c0"), r("a9e3"), r("ac1f"), r("2532"), r("841c"), r("1276"), r("4e25")),
     o = r("dc57"),
     u = r("0aab"),
     l = r("bd52"),
