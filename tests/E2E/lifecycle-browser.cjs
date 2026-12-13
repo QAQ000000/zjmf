@@ -82,12 +82,7 @@ async function main() {
         assert.deepEqual(await app.scenario('lifecycle', {step: 'snapshot'}), snapshot, 'Empty worker must not repeat upgrade or ledger effects');
         await guard.checkpoint(page);guard.step('real billing UI refunds a non-integer amount to credit');
         await page.reload();await page.waitForLoadState('networkidle');
-        await page.locator('.el-table').first().locator('.el-table__row').filter({hasText: 'e2e-upgrade'}).locator('button').filter({hasText: '退款'}).click();
-        const dialog = page.locator('.el-dialog__wrapper:visible');
-        await dialog.locator('.el-input-number input').fill('3.34');
-        const refunded = page.waitForResponse(response => new URL(response.url()).pathname === '/admin/invoice/refund' && response.request().method() === 'POST');
-        await dialog.getByRole('button', {name: '确定', exact: true}).click();
-        assert.equal((await (await refunded).json()).status, 200);await dialog.waitFor({state: 'hidden'});await page.waitForLoadState('networkidle');
+        const partialRequest = await refundToCredit('3.34');
         snapshot = await app.scenario('lifecycle', {step: 'snapshot'});
         assert.equal(snapshot.client_credit, '3.34');assert.equal(snapshot.credit.length, 1);
         assert.equal(snapshot.credit[0].operation_type, 'refund_to_credit');assert.equal(snapshot.credit[0].amount, '3.34');
@@ -95,8 +90,17 @@ async function main() {
         const receipt = snapshot.accounts.find(row => row.trans_id === 'e2e-upgrade');
         const refund = snapshot.accounts.find(row => row.refund === receipt.id);
         assert.equal(refund.amount_out, '3.34');assert.equal(refund.invoice_id, upgradeId);
+        assert.equal(snapshot.invoices.find(row => row.id === upgradeId).status, 'Paid');
+        fs.writeFileSync(path.join(output, 'partially-refunded.json'), JSON.stringify(snapshot, null, 2));
+        guard.step('real billing UI refunds the remaining amount to credit');
+        const remainingRequest = await refundToCredit('4.98');
+        assert.notEqual(remainingRequest, partialRequest);
+        snapshot = await app.scenario('lifecycle', {step: 'snapshot'});
+        assert.equal(snapshot.client_credit, '8.32');
+        assert.deepEqual(snapshot.credit.map(row => row.amount), ['3.34', '4.98']);
+        assert.deepEqual(snapshot.accounts.filter(row => row.refund === receipt.id).map(row => row.amount_out), ['3.34', '4.98']);
         assert.equal(snapshot.invoices.find(row => row.id === upgradeId).status, 'Refunded');
-        assert.equal(snapshot.hosts[1].productid, fixture.new_product, 'Refund does not silently reverse an already fulfilled upgrade');
+        assert.equal(snapshot.hosts[1].productid, fixture.new_product, 'Refund preserves an already fulfilled upgrade');
         assert.equal(snapshot.jobs, 0);assert.equal(snapshot.failed_jobs, 0);
         fs.writeFileSync(path.join(output, 'refunded.json'), JSON.stringify(snapshot, null, 2));
         await guard.checkpoint(page);guard.step('CLI production downgrade returns negative price difference to credit');
@@ -108,8 +112,8 @@ async function main() {
         assert.equal(snapshot.hosts[2].productid, 8812);assert.equal(snapshot.hosts[2].amount, '12.34');
         assert.equal(snapshot.hosts[1].productid, fixture.new_product, 'Independent downgrade must preserve the already upgraded host');
         assert.equal(snapshot.upgrades[1].status, 'Completed');assert.equal(snapshot.upgrades[1].amount, '-8.32');
-        assert.equal(snapshot.client_credit, '11.66');assert.equal(snapshot.credit.length, 2);
-        assert.equal(snapshot.credit[1].amount, '8.32');assert.equal(snapshot.credit[1].relid, snapshot.upgrades[1].id);
+        assert.equal(snapshot.client_credit, '16.64');assert.equal(snapshot.credit.length, 3);
+        assert.equal(snapshot.credit[2].amount, '8.32');assert.equal(snapshot.credit[2].relid, snapshot.upgrades[1].id);
         const downgradedBill = snapshot.invoices.find(row => row.id !== renewalId && row.id !== upgradeId);
         assert.equal(downgradedBill.status, 'Refunded');assert.equal(downgradedBill.subtotal, '8.32');
         const downgradeAccounts = snapshot.accounts.filter(row => row.invoice_id === downgradedBill.id);
@@ -126,7 +130,26 @@ async function main() {
         fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({status: 'Pass', fixture, workers,
             renewal_entry: 'authenticated production HTTP', upgrade_entry: 'CLI production Upgrade use case', downgrade_entry: 'CLI production Upgrade use case on independent historical high-tier host', payments_refund: 'real compiled admin UI',
             external_notifications: 'disabled in isolated fixture; delivery not tested', real_queue_worker: true, real_mysql: true}, null, 2));
-        console.log('PASS lifecycle: unpaid renewal → UI receipt → real worker → renewal dates; CLI upgrade → UI receipt → real worker → product change; UI refund → credit; independent historical host downgrade → credit');
+        console.log('PASS lifecycle: unpaid renewal → UI receipt → real worker → renewal dates; CLI upgrade → UI receipt → real worker → product change; partial and full UI refund → credit; independent historical host downgrade → credit');
+        async function refundToCredit(amount) {
+            const receiptRow = page.locator('.el-table').first().locator('.el-table__row').filter({hasText: 'e2e-upgrade'});
+            await receiptRow.locator('button').filter({hasText: '退款'}).click();
+            const dialog = page.locator('.el-dialog__wrapper:visible');
+            const amountInput = dialog.locator('.el-input-number input');
+            await amountInput.fill(amount);
+            await amountInput.blur();
+            const posted = page.waitForResponse(response => new URL(response.url()).pathname === '/admin/invoice/refund' && response.request().method() === 'POST');
+            await dialog.getByRole('button', {name: '确定', exact: true}).click();
+            const refundResponse = await posted;
+            const payload = refundResponse.request().postDataJSON();
+            assert.equal(Number(payload.amount), Number(amount));
+            assert.match(payload.request_id, /^(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/);
+            const result = await refundResponse.json();
+            assert.equal(result.status, 200, JSON.stringify(result));
+            await dialog.waitFor({state: 'hidden'});
+            await page.waitForLoadState('networkidle');
+            return payload.request_id;
+        }
         async function pay(invoiceId, amount, reference) {
             const ready = Promise.all([
                 page.waitForResponse(response => new URL(response.url()).pathname === `/admin/invoice/summary/${invoiceId}` && response.request().method() === 'GET'),

@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const {webcrypto} = require('node:crypto');
 const {readFileSync} = require('node:fs');
 const path = require('node:path');
 const {test} = require('node:test');
@@ -24,7 +25,9 @@ function mount(name, services, props = {}) {
         __adminRender0() {}, __adminStaticRenderFns0: [], regeneratorRuntime,
         __adminRender1() {}, __adminStaticRenderFns1: [],
         document: {getElementsByTagName: () => [{style: {}}]},
-        window: {zjmf_cw_lang: {}, document: {body: {clientWidth: 1440}}},
+        window: {zjmf_cw_lang: {}, document: {body: {clientWidth: 1440}}, crypto: {
+            getRandomValues: webcrypto.getRandomValues.bind(webcrypto),
+        }},
         localStorage: {getItem: () => '10'}, location: {href: '/admin/#/fixture?id=7'}, history,
     });
     const modules = {
@@ -348,6 +351,66 @@ test('manual validation and transport failures preserve the draft and release su
         let error;page.validateManualPaymentAmount(value, result => {error=result;});assert.ok(error);
     }
     let error;page.validateManualPaymentAmount('12.34', result => {error=result;});assert.equal(error,undefined);
+});
+
+test('refund retries the same operation after transport failure and refreshes the bill', async () => {
+    const sent = [], errors = [], refreshed = [];
+    let reject;
+    const {page} = mount('BillDetail', {'8879': {u: form => {
+        sent.push(form);
+        if (sent.length === 1) return new Promise((_, fail) => { reject = fail; });
+        return Promise.resolve(response({msg: 'Refunded'}));
+    }}}, {$message: {error: message => errors.push(message), success() {}}});
+    page.$refs = {refundForm: {resetFields() {}}};
+    for (const name of ['getBilldSummary', 'getLogListData', 'optionPage']) {
+        page[name] = async () => {
+            refreshed.push(name);
+            if (name === 'optionPage') throw new Error('Refresh failed');
+        };
+    }
+    page.refund({id: 24, diff_amount: 10});
+    const pending = page.refundHandleClick();
+    assert.equal(page.tabBtnLoading, true);
+    await page.refundHandleClick();
+    page.closeRefund();
+    assert.equal(sent.length, 1);
+    assert.equal(page.refundShow, true);
+    assert.match(sent[0].request_id, /^[a-f0-9]{32}$/);
+    reject(new Error('Refund response lost'));
+    await pending;
+    assert.equal(page.tabBtnLoading, false);
+    assert.equal(page.refundShow, true);
+    assert.equal(page.refundFormData.amount, 10);
+    assert.deepEqual(refreshed, ['getBilldSummary', 'getLogListData', 'optionPage']);
+    assert.deepEqual(errors, ['Request failed']);
+    await page.refundHandleClick();
+    assert.deepEqual(sent[1], sent[0]);
+    assert.equal(page.refundShow, false);
+    assert.equal(page.tabBtnLoading, false);
+    page.refund({id: 24, diff_amount: 10});
+    await page.refundHandleClick();
+    assert.notEqual(sent[2].request_id, sent[1].request_id);
+});
+
+test('editing a rejected refund or reopening after cancel creates a new request ID', async () => {
+    const sent = [], errors = [];
+    const {page} = mount('BillDetail', {'8879': {u: async form => {
+        sent.push(form);
+        return response({status: 400, msg: 'Refund rejected'});
+    }}}, {$message: {error: message => errors.push(message)}});
+    page.getBilldSummary = page.getLogListData = page.optionPage = () => {};
+    page.refund({id: 24, diff_amount: 10});
+    await page.refundHandleClick();
+    assert.equal(page.refundShow, true);
+    page.refundFormData.amount = 5;
+    await page.refundHandleClick();
+    assert.equal(sent[1].amount, 5);
+    assert.notEqual(sent[1].request_id, sent[0].request_id);
+    page.closeRefund();
+    page.refund({id: 24, diff_amount: 5});
+    await page.refundHandleClick();
+    assert.notEqual(sent[2].request_id, sent[1].request_id);
+    assert.deepEqual(errors, Array(3).fill('Refund rejected'));
 });
 
 test('direct server editing fills its selector from the nested groups response', async () => {

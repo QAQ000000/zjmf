@@ -222,8 +222,8 @@
       <el-button type="primary" :loading="tabBtnLoading" @click="newPayHandleClick">{{ $lang.confirm }}</el-button>
     </span>
   </el-dialog>
-  <el-dialog :title="$lang.refund" :visible="refundShow" width="30%" @update:visible="refundShow = $event">
-    <el-form ref="refundForm" :model="refundFormData" :rules="refundRules" label-width="80px">
+  <el-dialog :title="$lang.refund" :visible="refundShow" width="30%" @update:visible="closeRefund">
+    <el-form ref="refundForm" :model="refundFormData" :disabled="tabBtnLoading" label-width="80px">
       <el-row :gutter="100">
         <el-col :xs="24" :span="24">
           <el-form-item :label="$lang.refund_type" prop="type">
@@ -249,12 +249,12 @@
       </el-row>
     </el-form>
     <span class="dialog-footer" slot="footer">
-      <el-button @click="refundShow = false">{{ $lang.cancel }}</el-button>
+      <el-button :disabled="tabBtnLoading" @click="closeRefund">{{ $lang.cancel }}</el-button>
       <el-button type="primary" :loading="tabBtnLoading" @click="refundHandleClick">{{ $lang.confirm }}</el-button>
     </span>
   </el-dialog>
   <el-dialog :title="$lang.refund" :visible="refundDelShow" width="30%" @update:visible="refundDelShow = $event">
-    <el-form ref="refundForm" :model="refundFormData" :rules="refundRules" label-width="80px">
+    <el-form :model="refundFormData" label-width="80px">
       <el-row :gutter="100">
         <el-col :xs="24" :span="24">
           <el-form-item :label="$lang.sum" prop="amount">
@@ -391,12 +391,7 @@ export default function (t, e, a) {
             type: "addascredit",
             email: !1
           },
-          refundRules: {
-            id: [],
-            amount: [],
-            type: [],
-            email: []
-          },
+          refundRequest: null,
           transOptions: [],
           refundTypeOptions: [{
             label: this.$lang.refund_to_balance,
@@ -742,41 +737,37 @@ export default function (t, e, a) {
             }, e);
           }))();
         },
-        refundPage: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["t"])({
-                    id: t.id
-                  });
-                case 2:
-                  a = e.sent, n = a.data, 200 === n.status ? (t.getLogListData(), t.transOptions = n.accounts) : t.$message.error(n.msg);
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async refundPage() {
+          const {data} = await o.t({id: this.id});
+          if (data.status !== 200) return this.$message.error(data.msg);
+          this.getLogListData();
+          this.transOptions = data.accounts;
         },
-        refundHandleClick: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tabBtnLoading = !0, e.next = 3, Object(o["u"])(t.refundFormData);
-                case 3:
-                  a = e.sent, n = a.data, 200 === n.status ? (t.optionPage(), t.getLogListData(), t.$refs.refundForm.resetFields(), t.getBilldSummary(), t.$message.success(n.msg)) : t.$message.error(n.msg), t.tabBtnLoading = !1, t.refundShow = !1;
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async refundHandleClick() {
+          if (this.tabBtnLoading) return;
+          this.tabBtnLoading = true;
+          try {
+            const payload = {...this.refundFormData};
+            const signature = JSON.stringify(payload);
+            if (this.refundRequest?.signature !== signature) {
+              const crypto = window.crypto;
+              const id = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)),
+                byte => byte.toString(16).padStart(2, '0')).join('');
+              this.refundRequest = {signature, id};
+            }
+            payload.request_id = this.refundRequest.id;
+            const {data} = await o.u(payload);
+            if (data.status !== 200) return this.$message.error(data.msg);
+            this.refundRequest = null;
+            this.refundShow = false;
+            this.$refs.refundForm.resetFields();
+            this.$message.success(data.msg);
+          } catch (error) {
+            if (!error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
+          } finally {
+            await Promise.allSettled([this.getBilldSummary(), this.getLogListData(), this.optionPage()]);
+            this.tabBtnLoading = false;
+          }
         },
         remarkPage: function () {
           var t = this;
@@ -950,7 +941,13 @@ export default function (t, e, a) {
             }, e);
           }))();
         },
+        closeRefund() {
+          if (this.tabBtnLoading) return;
+          this.refundRequest = null;
+          this.refundShow = false;
+        },
         refund: function (t) {
+          if (this.tabBtnLoading) return;
           this.refundFormData.id = t.id, this.diff_amount = t.diff_amount, t.id ? (this.refundShow = !0, this.refundFormData.amount = t.diff_amount) : this.refundDelShow = !0;
         },
         showPayModal: function (t) {
