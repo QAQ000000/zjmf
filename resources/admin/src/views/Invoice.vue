@@ -30,7 +30,6 @@ export default function (e, n, t) {
   t.r(n);
   var r = __adminRender0,
     a = __adminStaticRenderFns0,
-    o = (t("96cf"), t("1da1")),
     u = t("a494"),
     c = {
       data: function () {
@@ -58,69 +57,22 @@ export default function (e, n, t) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function n() {
-            var t, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(u["g"])();
-                case 2:
-                  if (t = n.sent, r = t.data, 200 === r.status) {
-                    n.next = 6;
-                    break;
-                  }
-                  return n.abrupt("return", !1);
-                case 6:
-                  e.generalInvoiceFormData = r.data.config_value;
-                case 7:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async getData() {
+          const { data } = await Object(u["g"])();
+          if (data.status !== 200) return false;
+          this.generalInvoiceFormData = data.data.config_value;
         },
         submitForm: function () {
-          var e = this;
-          this.$refs.generalInvoiceForm.validate(function () {
-            var n = Object(o["a"])(regeneratorRuntime.mark(function n(t) {
-              var r, a;
-              return regeneratorRuntime.wrap(function (n) {
-                while (1) switch (n.prev = n.next) {
-                  case 0:
-                    if (!t) {
-                      n.next = 12;
-                      break;
-                    }
-                    return n.next = 3, Object(u["s"])(e.generalInvoiceFormData);
-                  case 3:
-                    if (r = n.sent, a = r.data, 200 === a.status) {
-                      n.next = 8;
-                      break;
-                    }
-                    return e.$message({
-                      message: a.msg,
-                      type: "error"
-                    }), n.abrupt("return", !1);
-                  case 8:
-                    e.$message({
-                      message: a.msg,
-                      type: "success"
-                    }), e.getData(), n.next = 13;
-                    break;
-                  case 12:
-                    return n.abrupt("return", !1);
-                  case 13:
-                  case "end":
-                    return n.stop();
-                }
-              }, n);
-            }));
-            return function (e) {
-              return n.apply(this, arguments);
-            };
-          }());
+          this.$refs.generalInvoiceForm.validate(async (valid) => {
+            if (!valid) return false;
+            const { data } = await Object(u["s"])(this.generalInvoiceFormData);
+            if (data.status !== 200) {
+              this.$message({ message: data.msg, type: "error" });
+              return false;
+            }
+            this.$message({ message: data.msg, type: "success" });
+            this.getData();
+          });
         },
         resetForm: function () {
           this.$refs.generalInvoiceForm.resetFields(), this.getData();

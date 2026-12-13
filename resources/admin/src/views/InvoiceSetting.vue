@@ -58,9 +58,9 @@ export default function (e, t, a) {
 
   a.r(t);
   var n = __adminRender0,
-    r = __adminStaticRenderFns0,
-    i = (a("caad"), a("b0c0"), a("a9e3"), a("ac1f"), a("2532"), a("841c"), a("96cf"), a("1da1")),
-    s = a("06c70"),
+    r = __adminStaticRenderFns0;
+  a("caad"), a("b0c0"), a("a9e3"), a("ac1f"), a("2532"), a("841c");
+  var s = a("06c70"),
     o = a("7ded"),
     c = a("51bf"),
     u = {
@@ -108,90 +108,51 @@ export default function (e, t, a) {
           license_type: 1
         };
       },
-      created: function () {
-        var e = this;
-        return Object(i["a"])(regeneratorRuntime.mark(function t() {
-          var a, n;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return t.next = 2, e.getRate();
-              case 2:
-                return t.next = 4, e.getCommon();
-              case 4:
-                return t.next = 6, Object(c["c"])();
-              case 6:
-                a = t.sent, n = a.data, e.license_type = n.data.license_type, 0 == n.data.license_type && (e.invoiceFormData.voucher_manager = 0);
-              case 10:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      async created() {
+        await this.getRate();
+        await this.getCommon();
+        const { data } = await Object(c["c"])();
+        this.license_type = data.data.license_type;
+        if (data.data.license_type == 0) this.invoiceFormData.voucher_manager = 0;
       },
       mounted: function () {},
       methods: {
-        getRate: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["e"])();
-                case 2:
-                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : e.invoiceFormData = n.data;
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getRate() {
+          const { data } = await Object(s["e"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.invoiceFormData = data.data;
+          }
         },
         setRateSubmit: function () {
-          var e = this;
-          this.professionalFunc.includes("InvoiceContract") ? this.$refs.invoiceForm.validate(function () {
-            var t = Object(i["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, r;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    return e.btnLoading = !0, t.next = 5, Object(s["f"])(e.invoiceFormData);
-                  case 5:
-                    n = t.sent, r = n.data, e.btnLoading = !1, 200 !== r.status ? e.$message.error(r.msg) : (e.$message.success(r.msg), e.getRate());
-                  case 9:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }()) : this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+          if (!this.professionalFunc.includes("InvoiceContract")) {
+            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+            return;
+          }
+          this.$refs.invoiceForm.validate(async (valid) => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const { data } = await Object(s["f"])(this.invoiceFormData);
+            this.btnLoading = false;
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.getRate();
+            }
+          });
         },
-        getData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, Object(s["b"])(e.search);
-                case 3:
-                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : (e.tableData = n.data.express, e.total = n.data.total), e.tableLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          const { data } = await Object(s["b"])(this.search);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.tableData = data.data.express;
+            this.total = data.data.total;
+          }
+          this.tableLoading = false;
         },
         handleSizeChange: function (e) {
           this.search.page = 1, this.getData();
@@ -205,95 +166,59 @@ export default function (e, t, a) {
         editHandleClick: function (e) {
           this.professionalFunc.includes("InvoiceContract") ? (this.formData.id = e.id, this.dialogFormVisible = !0) : this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
         },
-        deleteHandleClick: function (e) {
-          var t = this;
-          this.professionalFunc.includes("InvoiceContract") ? this.$confirm(this.$lang.sure_del, this.$lang.hint, {
+        deleteHandleClick(row) {
+          if (!this.professionalFunc.includes("InvoiceContract")) {
+            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+            return;
+          }
+          this.$confirm(this.$lang.sure_del, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function a() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(s["a"])({
-                    id: e.id
-                  });
-                case 2:
-                  n = a.sent, r = n.data, 200 !== r.status ? t.$message.error(r.msg) : (t.$message.success(r.msg), t.getData());
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {}) : this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+          }).then(async () => {
+            const { data } = await Object(s["a"])({ id: row.id });
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.getData();
+            }
+          }).catch(function () {});
         },
-        dialogOpen: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["c"])({
-                    id: e.formData.id
-                  });
-                case 2:
-                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : (e.formData.name = n.data.express.name, e.formData.price = n.data.express.price);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async dialogOpen() {
+          const { data } = await Object(s["c"])({ id: this.formData.id });
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.formData.name = data.data.express.name;
+            this.formData.price = data.data.express.price;
+          }
         },
         dialogClose: function () {
           this.$refs.elForm.resetFields(), this.formData.id = void 0, this.formData.name = "", this.formData.price = void 0;
         },
         submitForm: function () {
-          var e = this;
-          this.professionalFunc.includes("InvoiceContract") ? this.$refs.elForm.validate(function () {
-            var t = Object(i["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, r;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    return e.btnLoading = !0, t.next = 5, Object(s["d"])(e.formData);
-                  case 5:
-                    n = t.sent, r = n.data, e.btnLoading = !1, 200 !== r.status ? e.$message.error(r.msg) : (e.$message.success(r.msg), e.dialogFormVisible = !1, e.getData());
-                  case 9:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }()) : this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+          if (!this.professionalFunc.includes("InvoiceContract")) {
+            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+            return;
+          }
+          this.$refs.elForm.validate(async (valid) => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const { data } = await Object(s["d"])(this.formData);
+            this.btnLoading = false;
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.dialogFormVisible = false;
+              this.getData();
+            }
+          });
         },
-        getCommon: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["b"])();
-                case 2:
-                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : void 0;
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getCommon() {
+          const { data } = await Object(o["b"])();
+          if (data.status !== 200) this.$message.error(data.msg);
         },
         managerChange: function () {
           1 == this.invoiceFormData.voucher_manager && 0 == this.license_type && (this.$message.warning(this.$lang.free_version_this_feature_is_not_available), this.invoiceFormData.voucher_manager = 0);

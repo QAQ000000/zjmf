@@ -198,9 +198,7 @@ export default function (t, e, a) {
     }
     return n;
   }
-  a("96cf");
-  var o = a("1da1"),
-    c = a("19d6"),
+  var c = a("19d6"),
     u = {
       data: function () {
         return {
@@ -284,37 +282,23 @@ export default function (t, e, a) {
         resetForm: function () {
           this.isEdit = !1, this.formData.id = void 0, this.$refs.elForm.resetFields();
         },
-        getTableData: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  if ("{}" === JSON.stringify(t.$store.state.flowList)) {
-                    e.next = 6;
-                    break;
-                  }
-                  t.tableData = t.$store.state.flowList.data, t.total = t.$store.state.flowList.page.total, t.totalMoneyArr = t.$store.state.flowList.count, e.next = 20;
-                  break;
-                case 6:
-                  return t.tableLoading = !0, e.next = 9, Object(c["g"])(t.search);
-                case 9:
-                  if (a = e.sent, r = a.data, 200 === r.status) {
-                    e.next = 16;
-                    break;
-                  }
-                  return t.$message.error(r.msg), e.abrupt("return", !1);
-                case 16:
-                  t.tableData = r.data, t.total = r.page.total, t.totalMoneyArr = r.count;
-                case 19:
-                  t.tableLoading = !1;
-                case 20:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getTableData() {
+          if (JSON.stringify(this.$store.state.flowList) !== "{}") {
+            this.tableData = this.$store.state.flowList.data;
+            this.total = this.$store.state.flowList.page.total;
+            this.totalMoneyArr = this.$store.state.flowList.count;
+            return;
+          }
+          this.tableLoading = true;
+          const { data } = await Object(c["g"])(this.search);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return false;
+          }
+          this.tableData = data.data;
+          this.total = data.page.total;
+          this.totalMoneyArr = data.count;
+          this.tableLoading = false;
         },
         sortChange: function (t, e, a) {
           this.search.order = t.prop, "ascending" === t.order ? this.search.sort = "AESC" : this.search.sort = "DESC", this.getTableData();
@@ -325,85 +309,58 @@ export default function (t, e, a) {
         handleCurrentChange: function () {
           this.getTableData();
         },
-        getAddPageInfo: function () {
-          var t = arguments,
-            e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var r, n, l;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return r = t.length > 0 && void 0 !== t[0] && t[0], a.next = 3, Object(c["e"])(e.id);
-                case 3:
-                  if (n = a.sent, l = n.data, 200 === l.status) {
-                    a.next = 8;
-                    break;
-                  }
-                  return e.$message.error(l.msg), a.abrupt("return");
-                case 8:
-                  e.invoiceOptions = l.data.users.length ? l.data.users[0].invoices : [], e.gatewayOptions = l.data.gateways, e.currencyOptions = l.data.currency, r || (e.formData.pay_time = Number(new Date().getTime().toString().substr(0, 10) + "000"), e.formData.currency = l.data.currency.length ? l.data.currency[0].code : void 0);
-                case 12:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getAddPageInfo(isEdit = false) {
+          const { data } = await Object(c["e"])(this.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.invoiceOptions = data.data.users.length ? data.data.users[0].invoices : [];
+          this.gatewayOptions = data.data.gateways;
+          this.currencyOptions = data.data.currency;
+          if (!isEdit) {
+            this.formData.pay_time = Number(new Date().getTime().toString().substr(0, 10) + "000");
+            this.formData.currency = data.data.currency.length ? data.data.currency[0].code : undefined;
+          }
         },
         submitForm: function () {
-          var t = this;
-          this.$refs.elForm.validate(function () {
-            var e = Object(o["a"])(regeneratorRuntime.mark(function e(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (a) {
-                      e.next = 2;
-                      break;
-                    }
-                    return e.abrupt("return", !1);
-                  case 2:
-                    if (t.formData.id) {
-                      e.next = 9;
-                      break;
-                    }
-                    return e.next = 5, Object(c["a"])(t.formData);
-                  case 5:
-                    r = e.sent, 200 === r.data.status ? (t.getTableData(), t.$message.success(r.data.msg), t.DialogVisiable = !1) : t.$message.error(r.data.msg), e.next = 13;
-                    break;
-                  case 9:
-                    return e.next = 11, Object(c["d"])(t.formData.id, t.formData);
-                  case 11:
-                    n = e.sent, 200 !== n.status ? t.$message.error(n.data.msg) : (t.getTableData(), t.$message.success(n.data.msg), t.editDialogVisiable = !1);
-                  case 13:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
-        },
-        editHandleClick: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var r, n, s, o;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return e.isEdit = !0, e.editDialogVisiable = !0, a.next = 4, Object(c["c"])(t);
-                case 4:
-                  r = a.sent, 200 !== r.status ? e.$message.error(r.data.msg) : (n = r.data.list, s = n.pay_time, o = i(n, ["pay_time"]), e.formData = Object(l["a"])({}, o, {
-                    pay_time: 10 === String(s).length ? 1e3 * s : s
-                  }));
-                case 6:
-                case "end":
-                  return a.stop();
+          this.$refs.elForm.validate(async (valid) => {
+            if (!valid) return false;
+            if (!this.formData.id) {
+              const response = await Object(c["a"])(this.formData);
+              if (response.data.status === 200) {
+                this.getTableData();
+                this.$message.success(response.data.msg);
+                this.DialogVisiable = false;
+              } else {
+                this.$message.error(response.data.msg);
               }
-            }, a);
-          }))();
+            } else {
+              const response = await Object(c["d"])(this.formData.id, this.formData);
+              if (response.status !== 200) {
+                this.$message.error(response.data.msg);
+              } else {
+                this.getTableData();
+                this.$message.success(response.data.msg);
+                this.editDialogVisiable = false;
+              }
+            }
+          });
+        },
+        async editHandleClick(id) {
+          this.isEdit = true;
+          this.editDialogVisiable = true;
+          const response = await Object(c["c"])(id);
+          if (response.status !== 200) {
+            this.$message.error(response.data.msg);
+            return;
+          }
+          const row = response.data.list;
+          const payTime = row.pay_time;
+          const fields = i(row, ["pay_time"]);
+          this.formData = Object(l["a"])({}, fields, {
+            pay_time: String(payTime).length === 10 ? 1e3 * payTime : payTime
+          });
         },
         deleteHandleClick: function (t) {
           var e = this;

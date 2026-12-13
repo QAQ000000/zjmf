@@ -301,6 +301,11 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
                 factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
             }
         }
+        // These billing and finance views use native async functions.
+        for (const id of ['2e73', '3d9c', '3f5b', '6dec', 'dde9', 'f0e8', 'f769', 'f844']) {
+            const [factory] = baselineFactories[id];
+            factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
+        }
         // SupplierRenewalOrder copies search parameters with native object spread.
         const supplierRenewalOrder = baselineFactories['035f'][0];
         supplierRenewalOrder.require = supplierRenewalOrder.require.filter(dependency => dependency !== '5530');

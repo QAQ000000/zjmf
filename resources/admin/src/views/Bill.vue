@@ -119,9 +119,9 @@ export default function (e, t, n) {
 
   n.r(t);
   var a = __adminRender0,
-    r = __adminStaticRenderFns0,
-    i = (n("4160"), n("d81d"), n("a9e3"), n("ac1f"), n("841c"), n("1276"), n("159b"), n("96cf"), n("1da1")),
-    s = n("f6b0"),
+    r = __adminStaticRenderFns0;
+  n("4160"), n("d81d"), n("a9e3"), n("ac1f"), n("841c"), n("1276"), n("159b");
+  var s = n("f6b0"),
     c = n("8879"),
     l = {
       data: function () {
@@ -164,49 +164,29 @@ export default function (e, t, n) {
         };
       },
       methods: {
-        searchPage: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(c["x"])();
-                case 2:
-                  n = t.sent, a = n.data, 200 === a.status ? (e.usernameOptions = a.user, e.paymentOptions = a.gateway, e.pay_statusOptions = a.invoice_payment_status) : e.$message.error(a.msg);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async searchPage() {
+          const { data } = await (0, c.x)();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.usernameOptions = data.user;
+          this.paymentOptions = data.gateway;
+          this.pay_statusOptions = data.invoice_payment_status;
         },
-        newBillHandleClick: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["c"])({
-                    uid: e.id
-                  });
-                case 2:
-                  n = t.sent, a = n.data, 200 !== a.status ? e.$message.error(a.msg) : (e.$message.success(a.msg), setTimeout(function () {
-                    e.$router.push({
-                      path: "/bill-detail",
-                      query: {
-                        id: a.invoice_id,
-                        uid: e.id
-                      }
-                    });
-                  }, 500));
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async newBillHandleClick() {
+          const { data } = await (0, s.c)({ uid: this.id });
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          setTimeout(() => {
+            this.$router.push({
+              path: "/bill-detail",
+              query: { id: data.invoice_id, uid: this.id }
+            });
+          }, 500);
         },
         async getData() {
           for (const field of ["create_time", "due_time", "paid_time", "lineitem_desc"]) {
@@ -279,189 +259,132 @@ export default function (e, t, n) {
             }
           });
         },
-        deleteBillHandleClick: function (e) {
-          var t = this;
+        deleteBillHandleClick(id) {
           this.$confirm(this.$lang.will_delete_data, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(c["j"])({
-                    ids: [e]
-                  });
-                case 2:
-                  a = n.sent, r = a.data, 200 === r.status ? (t.getData(), t.$message.success(r.msg)) : t.$message.warning(r.msg);
-                case 5:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))).catch(function () {});
+          }).then(async () => {
+            const { data } = await (0, c.j)({ ids: [id] });
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+          }).catch(() => {});
         },
-        markPaidHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.make_sure_mark_paid, this.$lang.hint, {
+        markPaidHandleClick() {
+          if (this.selectedTableDataIds.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.$confirm(this.$lang.make_sure_mark_paid, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(c["p"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 2:
-                  n = t.sent, a = n.data, 200 === a.status ? (e.getData(), e.$message.success(a.msg)) : e.$message.warning(a.msg);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            const { data } = await (0, c.p)({ ids: this.selectedTableDataIds });
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+          }).catch(() => {});
         },
-        markUnpaidHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.make_sure_mark_unpaid, this.$lang.hint, {
+        markUnpaidHandleClick() {
+          if (this.selectedTableDataIds.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.$confirm(this.$lang.make_sure_mark_unpaid, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(c["q"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 2:
-                  n = t.sent, a = n.data, 200 === a.status ? (e.getData(), e.$message.success(a.msg)) : e.$message.warning(a.msg);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            const { data } = await (0, c.q)({ ids: this.selectedTableDataIds });
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+          }).catch(() => {});
         },
-        markCancelledHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.make_sure_mark_cancelled, this.$lang.hint, {
+        markCancelledHandleClick() {
+          if (this.selectedTableDataIds.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.$confirm(this.$lang.make_sure_mark_cancelled, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(c["o"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 2:
-                  n = t.sent, a = n.data, 200 === a.status ? (e.getData(), e.$message.success(a.msg)) : e.$message.warning(a.msg);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            const { data } = await (0, c.o)({ ids: this.selectedTableDataIds });
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+          }).catch(() => {});
         },
-        copyBillHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.make_sure_copy, this.$lang.hint, {
+        copyBillHandleClick() {
+          if (this.selectedTableDataIds.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.$confirm(this.$lang.make_sure_copy, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(c["l"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 2:
-                  n = t.sent, a = n.data, 200 === a.status ? (e.getData(), e.$message.success(a.msg)) : e.$message.warning(a.msg);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            const { data } = await (0, c.l)({ ids: this.selectedTableDataIds });
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+          }).catch(() => {});
         },
-        deleteOrderHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.will_delete_data, this.$lang.hint, {
+        deleteOrderHandleClick() {
+          if (this.selectedTableDataIds.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.$confirm(this.$lang.will_delete_data, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(c["j"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 2:
-                  n = t.sent, a = n.data, 200 === a.status ? (e.getData(), e.$message.success(a.msg)) : e.$message.warning(a.msg);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            const { data } = await (0, c.j)({ ids: this.selectedTableDataIds });
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+          }).catch(() => {});
         },
-        getCombineInvoices: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["p"])({
-                    uid: e.id,
-                    ids: e.invoiceIds
-                  });
-                case 2:
-                  if (n = t.sent, a = n.data, 200 === a.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.combineInvoice = a.data;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getCombineInvoices() {
+          const { data } = await (0, s.p)({ uid: this.id, ids: this.invoiceIds });
+          if (data.status !== 200) return false;
+          this.combineInvoice = data.data;
         },
-        combineSubmit: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.btnLoading = !0, t.next = 3, Object(s["j"])({
-                    uid: e.id,
-                    ids: e.invoiceIds
-                  });
-                case 3:
-                  n = t.sent, a = n.data, e.btnLoading = !1, 200 !== a.status ? e.$message.error(a.msg) : (e.combineDialogVis = !1, e.$message.success(a.msg), e.getData());
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async combineSubmit() {
+          this.btnLoading = true;
+          const { data } = await (0, s.j)({ uid: this.id, ids: this.invoiceIds });
+          this.btnLoading = false;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.combineDialogVis = false;
+          this.$message.success(data.msg);
+          this.getData();
         }
       },
       created: function () {

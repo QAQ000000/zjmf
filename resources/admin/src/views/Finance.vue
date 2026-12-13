@@ -74,7 +74,6 @@ export default function (e, t, a) {
     r = __adminStaticRenderFns0,
     o = __adminRender1,
     i = __adminStaticRenderFns1,
-    c = (a("96cf"), a("1da1")),
     u = a("a494"),
     l = {
       data: function () {
@@ -94,63 +93,24 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(u["l"])();
-                case 2:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.generalRechargeFormData = n.data.config_value;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          const { data } = await Object(u["l"])();
+          if (data.status !== 200) return false;
+          this.generalRechargeFormData = data.data.config_value;
         },
         submitForm: function () {
-          var e = this;
-          this.$refs.generalRechargeForm.validate(function () {
-            var t = Object(c["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, r;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 10;
-                      break;
-                    }
-                    return e.btnLoading = !0, t.next = 4, Object(u["x"])(e.generalRechargeFormData);
-                  case 4:
-                    n = t.sent, r = n.data, 200 !== r.status ? e.$message({
-                      message: r.msg,
-                      type: "error"
-                    }) : (e.$message({
-                      message: r.msg,
-                      type: "success"
-                    }), e.getData()), e.btnLoading = !1, t.next = 11;
-                    break;
-                  case 10:
-                    return t.abrupt("return", !1);
-                  case 11:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.generalRechargeForm.validate(async (valid) => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const { data } = await Object(u["x"])(this.generalRechargeFormData);
+            if (data.status !== 200) {
+              this.$message({ message: data.msg, type: "error" });
+            } else {
+              this.$message({ message: data.msg, type: "success" });
+              this.getData();
+            }
+            this.btnLoading = false;
+          });
         },
         resetForm: function () {
           this.$refs.generalRechargeForm.resetFields(), this.getData();
@@ -178,51 +138,21 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(u["o"])();
-                case 2:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.formData = n.data;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          const { data } = await Object(u["o"])();
+          if (data.status !== 200) return false;
+          this.formData = data.data;
         },
-        submitForm: function () {
-          var e = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.btnLoading = !0, t.next = 3, Object(u["p"])(e.formData);
-                case 3:
-                  a = t.sent, n = a.data, 200 !== n.status ? e.$message({
-                    message: n.msg,
-                    type: "error"
-                  }) : (e.$message({
-                    message: n.msg,
-                    type: "success"
-                  }), e.getData()), e.btnLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async submitForm() {
+          this.btnLoading = true;
+          const { data } = await Object(u["p"])(this.formData);
+          if (data.status !== 200) {
+            this.$message({ message: data.msg, type: "error" });
+          } else {
+            this.$message({ message: data.msg, type: "success" });
+            this.getData();
+          }
+          this.btnLoading = false;
         },
         resetForm: function () {
           this.getData();

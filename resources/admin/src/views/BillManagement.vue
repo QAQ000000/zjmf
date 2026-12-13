@@ -143,9 +143,9 @@ export default function (e, t, a) {
 
   a.r(t);
   var n = __adminRender0,
-    r = __adminStaticRenderFns0,
-    i = (a("4160"), a("b0c0"), a("a9e3"), a("b680"), a("ac1f"), a("5319"), a("841c"), a("1276"), a("4c53"), a("159b"), a("96cf"), a("1da1")),
-    s = a("dd77"),
+    r = __adminStaticRenderFns0;
+  a("4160"), a("b0c0"), a("a9e3"), a("b680"), a("ac1f"), a("5319"), a("841c"), a("1276"), a("4c53"), a("159b");
+  var s = a("dd77"),
     c = a("af9c"),
     l = a("8879"),
     o = {
@@ -230,24 +230,19 @@ export default function (e, t, a) {
             }
           });
         },
-        adSearch: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, i, c;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return n = {}, Object.assign(n, t.$route.query), n.page = e, n.table = t.$route.query.type, n.limit = Number(localStorage.getItem("limit")) || 50, a.next = 7, Object(s["a"])(n);
-                case 7:
-                  r = a.sent, i = r.data, t.billTableData = i.data, t.vuexTotal = i.count, t.btnLoading = !1, c = JSON.parse(JSON.stringify(t.$route.query)), c.page = e, delete c.request_time, t.$router.replace({
-                    query: c
-                  });
-                case 16:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async adSearch(page) {
+          const params = Object.assign({}, this.$route.query);
+          params.page = page;
+          params.table = this.$route.query.type;
+          params.limit = Number(localStorage.getItem("limit")) || 50;
+          const { data } = await (0, s.a)(params);
+          this.billTableData = data.data;
+          this.vuexTotal = data.count;
+          this.btnLoading = false;
+          const query = JSON.parse(JSON.stringify(this.$route.query));
+          query.page = page;
+          delete query.request_time;
+          this.$router.replace({ query });
         },
         adSizeChange: function (e) {
           this.adSearch(e);
@@ -258,51 +253,29 @@ export default function (e, t, a) {
         handleSelect: function (e) {
           "notFound" !== e.type && (this.search.username = e.username, this.search.uid = e.id);
         },
-        querySearchAsync: function (e, t) {
-          var a = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var r, i, s;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(c["f"])(e);
-                case 2:
-                  if (r = n.sent, i = r.data, 200 === i.status) {
-                    n.next = 7;
-                    break;
-                  }
-                  return a.$message.error(i.msg), n.abrupt("return");
-                case 7:
-                  i.data.length ? t(i.data) : (s = [{
-                    username: a.$lang.no_relevant_data_could_be_found,
-                    type: "notFound"
-                  }], t(s));
-                case 8:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async querySearchAsync(query, callback) {
+          const { data } = await (0, c.f)(query);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          callback(data.data.length ? data.data : [{
+            username: this.$lang.no_relevant_data_could_be_found,
+            type: "notFound"
+          }]);
         },
-        searchPage: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n, r, i, s;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["x"])();
-                case 2:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    for (i in r = [], n.type_arr) s = {}, s.name = n.type_arr[i], s.value = i, r.push(s);
-                    e.typeOptions = r, e.usernameOptions = n.user, e.saleOptions = n.salelist, e.paymentOptions = n.gateway, e.pay_statusOptions = n.invoice_payment_status;
-                  }
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async searchPage() {
+          const { data } = await (0, l.x)();
+          if (data.status !== 200) return;
+          const typeOptions = [];
+          for (const value in data.type_arr) {
+            typeOptions.push({ name: data.type_arr[value], value });
+          }
+          this.typeOptions = typeOptions;
+          this.usernameOptions = data.user;
+          this.saleOptions = data.salelist;
+          this.paymentOptions = data.gateway;
+          this.pay_statusOptions = data.invoice_payment_status;
         },
         searchHandeClick: function () {
           var e = this;
@@ -317,38 +290,51 @@ export default function (e, t, a) {
         clearSearchHandleClick: function () {
           this.search.page = 1, this.search.limit = 50, this.search.order = "id", this.search.sort = "desc", this.search.username = void 0, this.search.payment = void 0, this.search.status = void 0, this.search.total_small = void 0, this.search.total_big = void 0, this.search.create_time = [], this.search.due_time = [], this.search.paid_time = [], this.search.create_time_bak = [], this.search.due_time_bak = [], this.search.paid_time_bak = [], this.search.type = void 0, this.search.uid = void 0, this.search.sale_id = void 0, this.search.invoice_id = void 0;
         },
-        getData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n, r, i, c;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (e.$urlUpdate(e.search, location.href, e.$route.query), !e.$route.query.type || e.OriginalSearch) {
-                    t.next = 22;
-                    break;
-                  }
-                  return e.tableLoading = !0, e.adPageFlag = !0, a = {}, Object.assign(a, e.$route.query), a.table = e.$route.query.type, a.limit = Number(localStorage.getItem("limit")) || 50, e.search.page = e.$route.query.page || 1, delete a.type, t.next = 12, Object(s["a"])(a);
-                case 12:
-                  n = t.sent, r = n.data, e.vuexTotal = r.count, e.billTableData = r.data, e.incomeArr = r.income, e.price = r.price ? Number(r.price).toFixed(2) : 0, e.totalPrice = r.totalprice ? Number(r.totalprice).toFixed(2) : 0, e.tableLoading = !1, t.next = 51;
-                  break;
-                case 22:
-                  if (!e.$store.state.adFlag || !e.first) {
-                    t.next = 33;
-                    break;
-                  }
-                  e.adPageFlag = e.$store.state.adFlag, e.vuexTotal = e.$store.state.searchObj.count, e.billTableData = e.$store.state.searchObj.data, e.incomeArr = e.$store.state.searchObj.income, e.price = e.$store.state.searchObj.price ? Number(e.$store.state.searchObj.price).toFixed(2) : 0, e.totalPrice = e.$store.state.searchObj.totalprice ? Number(e.$store.state.searchObj.totalprice).toFixed(2) : 0, e.first = !1, e.$store.commit("setAdFlag", !1), t.next = 51;
-                  break;
-                case 33:
-                  return e.billTableData = [], e.tableLoading = !0, e.search.username = e.search.username || void 0, e.search.payment = e.search.payment || void 0, e.search.status = e.search.status || void 0, e.search.total_small = e.search.total_small || void 0, e.search.total_big = e.search.total_big || void 0, e.search.create_time = e.search.create_time || void 0, e.search.due_time = e.search.due_time || void 0, e.search.paid_time = e.search.paid_time || void 0, e.search.invoice_id = e.search.invoice_id || void 0, t.next = 46, Object(l["f"])(e.search);
-                case 46:
-                  i = t.sent, c = i.data, 200 === c.status && (e.total = c.page.total, e.billTableData = c.data, e.incomeArr = c.income, e.price = c.price ? Number(c.price).toFixed(2) : 0, e.totalPrice = c.totalprice ? Number(c.totalprice).toFixed(2) : 0), e.btnLoading = !1, e.tableLoading = !1;
-                case 51:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          if (this.$route.query.type && !this.OriginalSearch) {
+            this.tableLoading = true;
+            this.adPageFlag = true;
+            const params = Object.assign({}, this.$route.query);
+            params.table = this.$route.query.type;
+            params.limit = Number(localStorage.getItem("limit")) || 50;
+            this.search.page = this.$route.query.page || 1;
+            delete params.type;
+            const { data } = await (0, s.a)(params);
+            this.vuexTotal = data.count;
+            this.billTableData = data.data;
+            this.incomeArr = data.income;
+            this.price = data.price ? Number(data.price).toFixed(2) : 0;
+            this.totalPrice = data.totalprice ? Number(data.totalprice).toFixed(2) : 0;
+            this.tableLoading = false;
+            return;
+          }
+          if (this.$store.state.adFlag && this.first) {
+            this.adPageFlag = this.$store.state.adFlag;
+            this.vuexTotal = this.$store.state.searchObj.count;
+            this.billTableData = this.$store.state.searchObj.data;
+            this.incomeArr = this.$store.state.searchObj.income;
+            this.price = this.$store.state.searchObj.price ? Number(this.$store.state.searchObj.price).toFixed(2) : 0;
+            this.totalPrice = this.$store.state.searchObj.totalprice ? Number(this.$store.state.searchObj.totalprice).toFixed(2) : 0;
+            this.first = false;
+            this.$store.commit("setAdFlag", false);
+            return;
+          }
+          this.billTableData = [];
+          this.tableLoading = true;
+          for (const field of ["username", "payment", "status", "total_small", "total_big", "create_time", "due_time", "paid_time", "invoice_id"]) {
+            this.search[field] = this.search[field] || undefined;
+          }
+          const { data } = await (0, l.f)(this.search);
+          if (data.status === 200) {
+            this.total = data.page.total;
+            this.billTableData = data.data;
+            this.incomeArr = data.income;
+            this.price = data.price ? Number(data.price).toFixed(2) : 0;
+            this.totalPrice = data.totalprice ? Number(data.totalprice).toFixed(2) : 0;
+          }
+          this.btnLoading = false;
+          this.tableLoading = false;
         },
         goToView: function (e) {
           this.$router.push({
@@ -376,149 +362,117 @@ export default function (e, t, a) {
         sortChange: function (e, t, a) {
           this.search.order = e.prop, "ascending" === e.order ? this.search.sort = "asc" : this.search.sort = "desc", this.getData();
         },
-        markPaidHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.make_sure_mark_paid, this.$lang.hint, {
+        markPaidHandleClick() {
+          if (this.selectedTableDataIds.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.$confirm(this.$lang.make_sure_mark_paid, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.paidLoading = !0, t.next = 3, Object(l["p"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 3:
-                  a = t.sent, n = a.data, 200 === n.status ? (e.getData(), e.$message.success(n.msg)) : e.$message.warning(n.msg), e.paidLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            this.paidLoading = true;
+            const { data } = await (0, l.p)({ ids: this.selectedTableDataIds });
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+            this.paidLoading = false;
+          }).catch(() => {});
         },
-        markUnpaidHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.make_sure_mark_unpaid, this.$lang.hint, {
+        markUnpaidHandleClick() {
+          if (this.selectedTableDataIds.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.$confirm(this.$lang.make_sure_mark_unpaid, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["q"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 2:
-                  a = t.sent, n = a.data, 200 === n.status ? (e.getData(), e.$message.success(n.msg)) : e.$message.warning(n.msg);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            const { data } = await (0, l.q)({ ids: this.selectedTableDataIds });
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+          }).catch(() => {});
         },
-        markCancelledHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.make_sure_mark_cancelled, this.$lang.hint, {
+        markCancelledHandleClick() {
+          if (this.selectedTableDataIds.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.$confirm(this.$lang.make_sure_mark_cancelled, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.cancelLoading = !0, t.next = 3, Object(l["o"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 3:
-                  a = t.sent, n = a.data, 200 === n.status ? (e.getData(), e.$message.success(n.msg)) : e.$message.warning(n.msg), e.cancelLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            this.cancelLoading = true;
+            const { data } = await (0, l.o)({ ids: this.selectedTableDataIds });
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+            this.cancelLoading = false;
+          }).catch(() => {});
         },
-        copyBillHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.make_sure_copy, this.$lang.hint, {
+        copyBillHandleClick() {
+          if (this.selectedTableDataIds.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.$confirm(this.$lang.make_sure_copy, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.copyLoading = !0, t.next = 3, Object(l["l"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 3:
-                  a = t.sent, n = a.data, 200 === n.status ? (e.getData(), e.$message.success(n.msg)) : e.$message.warning(n.msg), e.copyLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            this.copyLoading = true;
+            const { data } = await (0, l.l)({ ids: this.selectedTableDataIds });
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+            this.copyLoading = false;
+          }).catch(() => {});
         },
-        deleteOrderHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.will_delete_data, this.$lang.hint, {
+        deleteOrderHandleClick() {
+          if (this.selectedTableDataIds.length === 0) {
+            this.$message.warning(this.$lang.select_operate_data);
+            return;
+          }
+          this.$confirm(this.$lang.will_delete_data, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.deleteLoading = !0, t.next = 3, Object(l["j"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 3:
-                  a = t.sent, n = a.data, 200 === n.status ? (e.getData(), e.$message.success(n.msg)) : e.$message.warning(n.msg), e.deleteLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          }).then(async () => {
+            this.deleteLoading = true;
+            const { data } = await (0, l.j)({ ids: this.selectedTableDataIds });
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+            this.deleteLoading = false;
+          }).catch(() => {});
         },
         sendMessageHandleClick: function () {},
-        handleSizeChange: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.search.limit = e, t.getData();
-                case 2:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async handleSizeChange(limit) {
+          this.search.limit = limit;
+          this.getData();
         },
-        handleCurrentChange: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.search.page = e, t.getData();
-                case 2:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async handleCurrentChange(page) {
+          this.search.page = page;
+          this.getData();
         }
       },
       beforeDestroy: function () {

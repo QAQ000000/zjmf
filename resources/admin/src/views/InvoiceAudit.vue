@@ -147,9 +147,9 @@ export default function (t, e, a) {
 
   a.r(e);
   var i = __adminRender0,
-    s = __adminStaticRenderFns0,
-    l = (a("a9e3"), a("ac1f"), a("841c"), a("96cf"), a("1da1")),
-    n = a("06c70"),
+    s = __adminStaticRenderFns0;
+  a("a9e3"), a("ac1f"), a("841c");
+  var n = a("06c70"),
     r = {
       metaInfo: function () {
         return {
@@ -199,22 +199,17 @@ export default function (t, e, a) {
       },
       mounted: function () {},
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function e() {
-            var a, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableData = [], t.tableLoading = !0, e.next = 4, Object(n["h"])(t.search);
-                case 4:
-                  a = e.sent, i = a.data, 200 !== i.status ? t.$message.error(i.msg) : (t.tableData = i.data.voucher, t.total = i.data.total), t.tableLoading = !1;
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.tableData = [];
+          this.tableLoading = true;
+          const { data } = await Object(n["h"])(this.search);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.tableData = data.data.voucher;
+            this.total = data.data.total;
+          }
+          this.tableLoading = false;
         },
         handleSizeChange: function (t) {
           this.search.page = 1, this.getData();
@@ -226,54 +221,34 @@ export default function (t, e, a) {
           this.checkDialogVis = !0, this.formData.id = t.id;
         },
         submitForm: function () {
-          var t = this;
-          this.$refs.elForm.validate(function () {
-            var e = Object(l["a"])(regeneratorRuntime.mark(function e(a) {
-              var i, s;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (a) {
-                      e.next = 2;
-                      break;
-                    }
-                    return e.abrupt("return", !1);
-                  case 2:
-                    return t.btnLoading = !0, e.next = 5, Object(n["i"])(t.formData);
-                  case 5:
-                    i = e.sent, s = i.data, t.btnLoading = !1, 200 !== s.status ? t.$message.error(s.msg) : (t.$message.success(s.msg), t.getData(), t.checkDialogVis = !1);
-                  case 9:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async (valid) => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const { data } = await Object(n["i"])(this.formData);
+            this.btnLoading = false;
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.getData();
+              this.checkDialogVis = false;
+            }
+          });
         },
         checkDialogClose: function () {
           this.$refs.elForm.resetFields();
         },
-        getInvoiceDetail: function (t) {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function a() {
-            var i, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return e.formData.id = t, e.invoiceDetailDialog = !0, e.tableLoading = !0, a.next = 5, Object(n["g"])({
-                    id: t
-                  });
-                case 5:
-                  i = a.sent, s = i.data, e.tableLoading = !1, 200 !== s.status ? e.$message.error(s.msg) : e.invoiceDetail = s.data;
-                case 9:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getInvoiceDetail(id) {
+          this.formData.id = id;
+          this.invoiceDetailDialog = true;
+          this.tableLoading = true;
+          const { data } = await Object(n["g"])({ id });
+          this.tableLoading = false;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.invoiceDetail = data.data;
+          }
         },
         checkHandleClick: function () {
           this.invoiceDetailDialog = !1, this.checkDialogVis = !0;
