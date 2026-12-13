@@ -93,7 +93,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (a("a4d3"), a("e01a"), a("4160"), a("13d5"), a("a434"), a("b0c0"), a("159b"), a("96cf"), a("1da1")),
+    o = (a("a4d3"), a("e01a"), a("4160"), a("13d5"), a("a434"), a("b0c0"), a("159b")),
     i = a("22fc"),
     s = a("6a8e"),
     l = {
@@ -200,27 +200,15 @@ export default function (e, t, a) {
           sessionStorage.setItem("active-tab", e.name);
         },
         deleteFields: function (e) {
-          var t = this;
           this.$confirm(this.$lang.will_delete_file, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(i["c"])({
-                    fieldId: e
-                  });
-                case 2:
-                  r = a.sent, n = r.data, 200 === n.status ? (t.$message.success(n.msg), t.getFormInfoById()) : t.$message.error(n.msg);
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {});
+          }).then(async () => {
+            const response = await Object(i["c"])({fieldId: e});
+            const {data} = response;
+            200 === data.status ? (this.$message.success(data.msg), this.getFormInfoById()) : this.$message.error(data.msg);
+          }).catch(function () {});
         },
         updateFields: function (e) {
           this.$router.push({
@@ -239,108 +227,55 @@ export default function (e, t, a) {
             }
           });
         },
-        getFormInfo: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["g"])();
-                case 2:
-                  a = t.sent, r = a.data, 200 === r.status ? (e.adminsOptions = r.data.admin_list, e.financeOptions = r.data.zjmf_finance_api, e.getUpstreamConfigOptions()) : e.$message({
-                    message: r.msg,
-                    type: "error"
-                  });
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getFormInfo() {
+          const response = await Object(i["g"])();
+          const {data} = response;
+          200 === data.status ? (this.adminsOptions = data.data.admin_list, this.financeOptions = data.data.zjmf_finance_api, this.getUpstreamConfigOptions()) : this.$message({message: data.msg, type: "error"});
         },
-        getFormInfoById: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, Object(i["k"])(e.orderId);
-                case 3:
-                  a = t.sent, r = a.data, 200 === r.status ? ((r.data.customfields.list || []).forEach(function (e) {
-                    e.adminonly = Boolean(e.adminonly), e.required = Boolean(e.required);
-                  }), e.fieldsData = r.data.customfields.list || [], e.tableLoading = !1, e.formData = r.data) : (e.$message({
-                    message: r.msg,
-                    type: "error"
-                  }), e.tableLoading = !1);
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getFormInfoById() {
+          this.tableLoading = !0;
+          const response = await Object(i["k"])(this.orderId);
+          const {data} = response;
+          if (200 === data.status) {
+            (data.data.customfields.list || []).forEach(field => {
+              field.adminonly = Boolean(field.adminonly);
+              field.required = Boolean(field.required);
+            });
+            this.fieldsData = data.data.customfields.list || [];
+            this.tableLoading = !1;
+            this.formData = data.data;
+          } else {
+            this.$message({message: data.msg, type: "error"});
+            this.tableLoading = !1;
+          }
         },
         deleteCustomerField: function (e) {
           this.formData.customfields.splice(e, 1);
         },
         submitForm: function () {
-          var e = this;
-          this.$refs.elForm.validate(function () {
-            var t = Object(o["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n, o, s, l, c, u;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 5;
-                      break;
-                    }
-                    return e.$message.error(e.$lang.field_are_filled), t.abrupt("return", !1);
-                  case 5:
-                    if (1 === e.formData.is_related_upstream) for (r in e.formData.upstreams) Object.hasOwnProperty.call(e.formData.upstreams, r) && (n = e.formData.upstreams[r], n || delete e.formData.upstreams[r]);else delete e.formData.upstreams;
-                    if (e.orderId) {
-                      t.next = 16;
-                      break;
-                    }
-                    return e.btnLoading = !0, t.next = 10, Object(i["b"])(e.formData);
-                  case 10:
-                    o = t.sent, s = o.data, 200 === s.status ? (e.$message({
-                      message: s.msg,
-                      type: "success"
-                    }), e.$router.push({
-                      path: "/work-order-dept"
-                    })) : e.$message({
-                      message: s.msg,
-                      type: "error"
-                    }), e.btnLoading = !1, t.next = 34;
-                    break;
-                  case 16:
-                    return e.formData.customfieldname = [], e.formData.customsortorder = [], e.formData.customfieldtype = [], e.formData.customcfdesc = [], e.formData.customregexpr = [], e.formData.customfieldoptions = [], e.formData.customadminonly = [], e.formData.customrequired = [], (e.formData.customfields.list || []).forEach(function (t, a) {
-                      e.formData.customfieldname[t.id] = t.fieldname, e.formData.customsortorder[t.id] = t.sortorder, e.formData.customfieldtype[t.id] = t.fieldtype, e.formData.customcfdesc[t.id] = t.description, e.formData.customregexpr[t.id] = t.regexpr, e.formData.customfieldoptions[t.id] = t.fieldoptions, e.formData.customadminonly[t.id] = t.adminonly, e.formData.customrequired[t.id] = t.required;
-                    }), e.formData.customfields = [], l = e.$qs.stringify(e.formData, {
-                      arrayFormat: "indices"
-                    }), e.btnLoading = !0, t.next = 30, Object(i["f"])(l);
-                  case 30:
-                    c = t.sent, u = c.data, 200 === u.status ? (e.$message({
-                      message: u.msg,
-                      type: "success"
-                    }), e.$router.push({
-                      path: "/work-order-dept"
-                    })) : e.$message({
-                      message: u.msg,
-                      type: "error"
-                    }), e.btnLoading = !1;
-                  case 34:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return this.$message.error(this.$lang.field_are_filled);
+            if (1 === this.formData.is_related_upstream) for (const key in this.formData.upstreams) Object.hasOwnProperty.call(this.formData.upstreams, key) && (this.formData.upstreams[key] || delete this.formData.upstreams[key]);else delete this.formData.upstreams;
+            if (!this.orderId) {
+              this.btnLoading = !0;
+              const response = await Object(i["b"])(this.formData);
+              const {data} = response;
+              200 === data.status ? (this.$message({message: data.msg, type: "success"}), this.$router.push({path: "/work-order-dept"})) : this.$message({message: data.msg, type: "error"});
+              this.btnLoading = !1;
+              return;
+            }
+            this.formData.customfieldname = [], this.formData.customsortorder = [], this.formData.customfieldtype = [], this.formData.customcfdesc = [], this.formData.customregexpr = [], this.formData.customfieldoptions = [], this.formData.customadminonly = [], this.formData.customrequired = [];
+            (this.formData.customfields.list || []).forEach(field => {
+              this.formData.customfieldname[field.id] = field.fieldname, this.formData.customsortorder[field.id] = field.sortorder, this.formData.customfieldtype[field.id] = field.fieldtype, this.formData.customcfdesc[field.id] = field.description, this.formData.customregexpr[field.id] = field.regexpr, this.formData.customfieldoptions[field.id] = field.fieldoptions, this.formData.customadminonly[field.id] = field.adminonly, this.formData.customrequired[field.id] = field.required;
+            });
+            this.formData.customfields = [];
+            const formData = this.$qs.stringify(this.formData, {arrayFormat: "indices"});
+            this.btnLoading = !0;
+            const response = await Object(i["f"])(formData);
+            const {data} = response;
+            200 === data.status ? (this.$message({message: data.msg, type: "success"}), this.$router.push({path: "/work-order-dept"})) : this.$message({message: data.msg, type: "error"});
+            this.btnLoading = !1;
+          });
         },
         resetForm: function () {
           this.$refs.elForm.resetFields();
@@ -348,26 +283,17 @@ export default function (e, t, a) {
         goBack: function () {
           this.$router.go(-1);
         },
-        getUpstreamConfigOptions: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return a = e.financeOptions.reduce(function (e, t) {
-                    return e.push(t.id), e;
-                  }, []), t.next = 3, Object(s["i"])(a);
-                case 3:
-                  r = t.sent, n = r.data, (e.financeOptions || []).forEach(function (t) {
-                    e.$set(t, "children", n.upstream_ticket_departments[t.id] ? n.upstream_ticket_departments[t.id].data.data : []), e.$set(e.formData.upstreams, t.id, e.formData.upstreams[t.id] ? e.formData.upstreams[t.id] : null);
-                  });
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getUpstreamConfigOptions() {
+          const ids = this.financeOptions.reduce((result, option) => {
+            result.push(option.id);
+            return result;
+          }, []);
+          const response = await Object(s["i"])(ids);
+          const {data} = response;
+          (this.financeOptions || []).forEach(option => {
+            this.$set(option, "children", data.upstream_ticket_departments[option.id] ? data.upstream_ticket_departments[option.id].data.data : []);
+            this.$set(this.formData.upstreams, option.id, this.formData.upstreams[option.id] ? this.formData.upstreams[option.id] : null);
+          });
         }
       },
       mounted: function () {

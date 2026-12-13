@@ -33,7 +33,7 @@ export default function (t, e, a) {
   a.r(e);
   var n = __adminRender0,
     i = __adminStaticRenderFns0,
-    s = (a("a9e3"), a("96cf"), a("1da1")),
+    s = a("a9e3"),
     l = a("113a"),
     r = {
       metaInfo: {
@@ -50,25 +50,12 @@ export default function (t, e, a) {
         };
       },
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(l["c"])({
-                    page: t.currentPage,
-                    limit: t.limit
-                  });
-                case 3:
-                  a = e.sent, n = a.data, 200 !== n.status ? t.$message.error(n.msg) : (t.tableData = n.data.list, t.total = n.data.count), t.tableLoading = !1;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.tableLoading = !0;
+          const response = await Object(l["c"])({page: this.currentPage, limit: this.limit});
+          const {data} = response;
+          200 !== data.status ? this.$message.error(data.msg) : (this.tableData = data.data.list, this.total = data.data.count);
+          this.tableLoading = !1;
         },
         handleSizeChange: function (t) {
           this.limit = t, this.getData();
@@ -90,17 +77,13 @@ export default function (t, e, a) {
           });
         },
         delNews: function (t) {
-          var e = this;
           this.$confirm(this.$lang.delete_fields_confirm, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(function () {
-            Object(l["b"])({
-              id: t.id
-            }).then(function (t) {
-              200 !== t.data.status ? e.$message.error(t.data.msg) : (e.$message.success(t.data.msg), e.getData());
-            });
+          }).then(async () => {
+            const response = await Object(l["b"])({id: t.id});
+            200 !== response.data.status ? this.$message.error(response.data.msg) : (this.$message.success(response.data.msg), this.getData());
           }).catch(function () {});
         }
       },

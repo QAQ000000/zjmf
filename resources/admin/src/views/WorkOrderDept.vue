@@ -41,7 +41,6 @@ export default function (t, e, n) {
   n.r(e);
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    c = (n("96cf"), n("1da1")),
     i = n("22fc"),
     s = {
       metaInfo: {
@@ -54,28 +53,17 @@ export default function (t, e, n) {
         };
       },
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(i["l"])();
-                case 3:
-                  if (n = e.sent, a = n.data, 200 === a.status) {
-                    e.next = 9;
-                    break;
-                  }
-                  return t.$message.error(a.msg), t.tableLoading = !1, e.abrupt("return");
-                case 9:
-                  t.workOrderDeptTableData = a.data, t.tableLoading = !1;
-                case 11:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.tableLoading = !0;
+          const response = await Object(i["l"])();
+          const {data} = response;
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            this.tableLoading = !1;
+            return;
+          }
+          this.workOrderDeptTableData = data.data;
+          this.tableLoading = !1;
         },
         newDeptHandleClick: function () {
           this.$router.push({
@@ -91,65 +79,25 @@ export default function (t, e, n) {
           });
         },
         deleteHandleClick: function (t) {
-          var e = this;
           this.$confirm(this.$lang.will_delete_file, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(c["a"])(regeneratorRuntime.mark(function n() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(i["d"])({
-                    id: t
-                  });
-                case 2:
-                  a = n.sent, r = a.data, 200 === r.status ? (e.$message.success(r.msg), e.getData()) : e.$message.error(r.msg);
-                case 5:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))).catch(function () {});
+          }).then(async () => {
+            const response = await Object(i["d"])({id: t});
+            const {data} = response;
+            200 === data.status ? (this.$message.success(data.msg), this.getData()) : this.$message.error(data.msg);
+          }).catch(function () {});
         },
-        moveUpHandleClick: function (t) {
-          var e = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function n() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(i["n"])({
-                    id: t
-                  });
-                case 2:
-                  a = n.sent, r = a.data, 200 === r.status ? (e.$message.success(r.msg), e.getData()) : e.$message.error(r.msg);
-                case 5:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async moveUpHandleClick(t) {
+          const response = await Object(i["n"])({id: t});
+          const {data} = response;
+          200 === data.status ? (this.$message.success(data.msg), this.getData()) : this.$message.error(data.msg);
         },
-        moveDownHandleClick: function (t) {
-          var e = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function n() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(i["m"])({
-                    id: t
-                  });
-                case 2:
-                  a = n.sent, r = a.data, 200 === r.status ? (e.$message.success(r.msg), e.getData()) : e.$message.error(r.msg);
-                case 5:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async moveDownHandleClick(t) {
+          const response = await Object(i["m"])({id: t});
+          const {data} = response;
+          200 === data.status ? (this.$message.success(data.msg), this.getData()) : this.$message.error(data.msg);
         }
       },
       mounted: function () {

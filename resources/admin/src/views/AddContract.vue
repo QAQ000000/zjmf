@@ -109,7 +109,7 @@ export default function (t, e, a) {
   a.r(e);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (a("d81d"), a("b0c0"), a("a9e3"), a("d3b7"), a("25f0"), a("ddb0"), a("96cf"), a("1da1")),
+    o = (a("d81d"), a("b0c0"), a("a9e3"), a("d3b7"), a("25f0"), a("ddb0")),
     s = a("ade3"),
     c = a("f32a"),
     i = {
@@ -185,62 +185,51 @@ export default function (t, e, a) {
           }
         };
       },
-      created: function () {
-        var t = this;
-        return Object(o["a"])(regeneratorRuntime.mark(function e() {
-          var a, r;
-          return regeneratorRuntime.wrap(function (e) {
-            while (1) switch (e.prev = e.next) {
-              case 0:
-                if (!t.$route.query.id) {
-                  e.next = 27;
-                  break;
-                }
-                return t.addContractForm.id = t.$route.query.id, e.next = 4, Object(c["f"])(t.addContractForm.id);
-              case 4:
-                if (a = e.sent, r = a.data, 200 === r.status) {
-                  e.next = 8;
-                  break;
-                }
-                return e.abrupt("return", t.$message.error(r.msg));
-              case 8:
-                t.addContractForm.notes = Number(r.data.contract.notes) || 0;
-                t.addContractForm.name = r.data.contract.name, t.addContractForm.status = r.data.contract.status, t.addContractForm.force = r.data.contract.force, t.addContractForm.suspended = r.data.contract.suspended, t.addContractForm.suspended_type = r.data.contract.suspended_type, t.addContractForm.base = r.data.contract.base, t.$valIsNull(r.data.contract.product_id) || r.data.contract.product_id.map(function (e) {
-                  e && t.addContractForm.pids.push(Number(e));
-                }), t.addContractForm.remark = r.data.contract.remark, t.addContractForm.inscribe_custom = r.data.contract.inscribe_custom, 1 == t.addContractForm.inscribe_custom && (t.addContractForm.represent = r.data.contract.represent, t.addContractForm.phonenumber = r.data.contract.phonenumber, t.addContractForm.email = r.data.contract.email), t.addContractForm.content = t.$safeEditorHtml(r.data.contract.content), t.$valIsNull(r.data.products) ? t.productList = [] : t.productList = r.data.products, t.clintTableData = r.data.contract_args[0], t.productTableData = r.data.contract_args[1], t.email = r.data.contract.email, t.represent = r.data.contract.represent, t.phonenumber = r.data.contract.phonenumber, e.next = 28;
-                break;
-              case 27:
-                t.getAddContractData();
-              case 28:
-              case "end":
-                return e.stop();
-            }
-          }, e);
-        }))();
+      async created() {
+        if (!this.$route.query.id) {
+          this.getAddContractData();
+          return;
+        }
+        this.addContractForm.id = this.$route.query.id;
+        const response = await Object(c["f"])(this.addContractForm.id);
+        const {data} = response;
+        if (200 !== data.status) return this.$message.error(data.msg);
+        this.addContractForm.notes = Number(data.data.contract.notes) || 0;
+        this.addContractForm.name = data.data.contract.name;
+        this.addContractForm.status = data.data.contract.status;
+        this.addContractForm.force = data.data.contract.force;
+        this.addContractForm.suspended = data.data.contract.suspended;
+        this.addContractForm.suspended_type = data.data.contract.suspended_type;
+        this.addContractForm.base = data.data.contract.base;
+        this.$valIsNull(data.data.contract.product_id) || data.data.contract.product_id.map(e => {
+          e && this.addContractForm.pids.push(Number(e));
+        });
+        this.addContractForm.remark = data.data.contract.remark;
+        this.addContractForm.inscribe_custom = data.data.contract.inscribe_custom;
+        if (1 == this.addContractForm.inscribe_custom) {
+          this.addContractForm.represent = data.data.contract.represent;
+          this.addContractForm.phonenumber = data.data.contract.phonenumber;
+          this.addContractForm.email = data.data.contract.email;
+        }
+        this.addContractForm.content = this.$safeEditorHtml(data.data.contract.content);
+        this.$valIsNull(data.data.products) ? this.productList = [] : this.productList = data.data.products;
+        this.clintTableData = data.data.contract_args[0];
+        this.productTableData = data.data.contract_args[1];
+        this.email = data.data.contract.email;
+        this.represent = data.data.contract.represent;
+        this.phonenumber = data.data.contract.phonenumber;
       },
       methods: {
-        getAddContractData: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(c["c"])();
-                case 2:
-                  if (a = e.sent, r = a.data, 200 === r.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", t.$message.error(r.msg));
-                case 6:
-                  t.productList = r.data.products, t.clintTableData = r.data.contract_args[0], t.productTableData = r.data.contract_args[1], t.email = r.data.contract.email, t.represent = r.data.contract.represent, t.phonenumber = r.data.contract.phonenumber;
-                case 12:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getAddContractData() {
+          const response = await Object(c["c"])();
+          const {data} = response;
+          if (200 !== data.status) return this.$message.error(data.msg);
+          this.productList = data.data.products;
+          this.clintTableData = data.data.contract_args[0];
+          this.productTableData = data.data.contract_args[1];
+          this.email = data.data.contract.email;
+          this.represent = data.data.contract.represent;
+          this.phonenumber = data.data.contract.phonenumber;
         },
         handleChange: function () {
           1 == this.addContractForm.inscribe_custom && (this.addContractForm.email = this.email, this.addContractForm.represent = this.represent, this.addContractForm.phonenumber = this.phonenumber);
@@ -248,109 +237,26 @@ export default function (t, e, a) {
         argHandleClick: function (t) {
           this.insertTxt = t;
         },
-        handleSubmitContract: function (t) {
-          var e = this;
-          1 == this.addContractForm.base && (this.addContractForm.pids = void 0), 0 == this.addContractForm.inscribe_custom && (this.addContractForm.email = this.email, this.addContractForm.represent = this.represent, this.addContractForm.phonenumber = this.phonenumber), this.addContractForm.id ? this.$refs[t].validate(function () {
-            var t = Object(o["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n, o, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 11;
-                      break;
-                    }
-                    return t.next = 3, Object(c["e"])(e.addContractForm.id, e.addContractForm);
-                  case 3:
-                    if (r = t.sent, n = r.data, 200 === n.status) {
-                      t.next = 7;
-                      break;
-                    }
-                    return t.abrupt("return", e.$message.error(n.msg));
-                  case 7:
-                    e.$message({
-                      message: e.$lang.contract_template_modified_successful,
-                      type: "success"
-                    }), e.$router.push({
-                      path: "/contracts_setting",
-                      query: {
-                        active: "second"
-                      }
-                    }), t.next = 21;
-                    break;
-                  case 11:
-                    t.t0 = regeneratorRuntime.keys(e.addContractRules);
-                  case 12:
-                    if ((t.t1 = t.t0()).done) {
-                      t.next = 20;
-                      break;
-                    }
-                    return o = t.t1.value, s = e.$refs[o], "[object Object]" !== Object.prototype.toString.call(s) && (s = s[0]), s.$el.scrollIntoView({
-                      block: "center",
-                      behavior: "smooth"
-                    }), t.abrupt("break", 20);
-                  case 20:
-                    return t.abrupt("return", !1);
-                  case 21:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }()) : this.$refs[t].validate(function () {
-            var t = Object(o["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n, o, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 11;
-                      break;
-                    }
-                    return t.next = 3, Object(c["a"])(e.addContractForm);
-                  case 3:
-                    if (r = t.sent, n = r.data, 200 === n.status) {
-                      t.next = 7;
-                      break;
-                    }
-                    return t.abrupt("return", e.$message.error(n.msg));
-                  case 7:
-                    e.$message({
-                      message: e.$lang.contract_template_created_successful,
-                      type: "success"
-                    }), e.$router.push({
-                      path: "/contracts_setting",
-                      query: {
-                        active: "second"
-                      }
-                    }), t.next = 21;
-                    break;
-                  case 11:
-                    t.t0 = regeneratorRuntime.keys(e.addContractRules);
-                  case 12:
-                    if ((t.t1 = t.t0()).done) {
-                      t.next = 20;
-                      break;
-                    }
-                    return o = t.t1.value, s = e.$refs[o], "[object Object]" !== Object.prototype.toString.call(s) && (s = s[0]), s.$el.scrollIntoView({
-                      block: "center",
-                      behavior: "smooth"
-                    }), t.abrupt("break", 20);
-                  case 20:
-                    return t.abrupt("return", !1);
-                  case 21:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+        handleSubmitContract(t) {
+          1 == this.addContractForm.base && (this.addContractForm.pids = void 0);
+          0 == this.addContractForm.inscribe_custom && (this.addContractForm.email = this.email, this.addContractForm.represent = this.represent, this.addContractForm.phonenumber = this.phonenumber);
+          const validate = async valid => {
+            if (!valid) {
+              for (const key of Object.keys(this.addContractRules)) {
+                let ref = this.$refs[key];
+                "[object Object]" !== Object.prototype.toString.call(ref) && (ref = ref[0]);
+                ref.$el.scrollIntoView({block: "center", behavior: "smooth"});
+                break;
+              }
+              return !1;
+            }
+            const response = this.addContractForm.id ? await Object(c["e"])(this.addContractForm.id, this.addContractForm) : await Object(c["a"])(this.addContractForm);
+            const {data} = response;
+            if (200 !== data.status) return this.$message.error(data.msg);
+            this.$message({message: this.addContractForm.id ? this.$lang.contract_template_modified_successful : this.$lang.contract_template_created_successful, type: "success"});
+            this.$router.push({path: "/contracts_setting", query: {active: "second"}});
+          };
+          this.$refs[t].validate(validate);
         },
         goBack: function () {
           this.$router.push({

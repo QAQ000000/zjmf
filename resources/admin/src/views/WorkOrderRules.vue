@@ -65,7 +65,7 @@ export default function (t, e, r) {
   r.r(e);
   var a = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (r("99af"), r("4de4"), r("4160"), r("caad"), r("d81d"), r("13d5"), r("45fc"), r("a434"), r("b0c0"), r("d3b7"), r("ac1f"), r("6062"), r("2532"), r("3ca3"), r("1276"), r("159b"), r("ddb0"), r("96cf"), r("1da1")),
+    o = (r("99af"), r("4de4"), r("4160"), r("caad"), r("d81d"), r("13d5"), r("45fc"), r("a434"), r("b0c0"), r("d3b7"), r("ac1f"), r("6062"), r("2532"), r("3ca3"), r("1276"), r("159b"), r("ddb0")),
     i = r("2909"),
     c = r("a27e");
   function s() {
@@ -189,50 +189,27 @@ export default function (t, e, r) {
         addHandleClick: function () {
           this.dialogFormVisible = !0, this.rulesId = "";
         },
-        getData: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var r, a, n, o;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, s();
-                case 3:
-                  if (r = e.sent, a = r.data, 200 === a.status) {
-                    e.next = 9;
-                    break;
-                  }
-                  return t.$message.error(a.msg), t.tableLoading = !1, e.abrupt("return");
-                case 9:
-                  for (t.tableLoading = !1, n = 0; n < a.data.length; n++) o = a.data[n], o.isEdit = !1;
-                  t.workOrderRulesTableData = a.data;
-                case 12:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.tableLoading = !0;
+          const response = await s();
+          const {data} = response;
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            this.tableLoading = !1;
+            return;
+          }
+          this.tableLoading = !1;
+          for (let index = 0; index < data.data.length; index++) data.data[index].isEdit = !1;
+          this.workOrderRulesTableData = data.data;
         },
-        getFormInfoById: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(f["i"])();
-                case 2:
-                  return r = e.sent, 200 === r.data.status && (t.departmentList = r.data.data.department), e.next = 6, Object(m["f"])();
-                case 6:
-                  a = e.sent, 200 === a.data.status && (t.productList = a.data.client_groups.map(function (t) {
-                    return t.choose = !1, t;
-                  }));
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getFormInfoById() {
+          const departmentsResponse = await Object(f["i"])();
+          200 === departmentsResponse.data.status && (this.departmentList = departmentsResponse.data.data.department);
+          const productsResponse = await Object(m["f"])();
+          200 === productsResponse.data.status && (this.productList = productsResponse.data.client_groups.map(group => {
+            group.choose = !1;
+            return group;
+          }));
         },
         editHandleClick: function (t) {
           this.rulesId = t.id, this.dialogFormVisible = !0, this.formData.id = t.id, this.formData.departments = t.departments.map(function (t) {
@@ -242,77 +219,25 @@ export default function (t, e, r) {
           }), this.formData.is_open_auto_reply = t.is_open_auto_reply, this.formData.bz = t.bz, this.formData.mask_keywords = t.mask_keywords;
         },
         submitForm: function () {
-          var t = this;
-          this.$refs.elForm.validate(function () {
-            var e = Object(o["a"])(regeneratorRuntime.mark(function e(r) {
-              var a, n, o, i;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (r) {
-                      e.next = 3;
-                      break;
-                    }
-                    e.next = 20;
-                    break;
-                  case 3:
-                    if ("" !== t.rulesId) {
-                      e.next = 13;
-                      break;
-                    }
-                    return t.btnLoading = !0, e.next = 7, u(t.formData);
-                  case 7:
-                    a = e.sent, n = a.data, 200 === n.status ? (t.$message({
-                      message: n.msg,
-                      type: "success"
-                    }), t.getData(), t.dialogFormVisible = !1) : t.$message({
-                      message: n.msg,
-                      type: "error"
-                    }), t.btnLoading = !1, e.next = 20;
-                    break;
-                  case 13:
-                    return t.btnLoading = !0, e.next = 16, l(t.formData);
-                  case 16:
-                    o = e.sent, i = o.data, 200 === i.status ? (t.$message({
-                      message: i.msg,
-                      type: "success"
-                    }), t.getData(), t.dialogFormVisible = !1) : t.$message({
-                      message: i.msg,
-                      type: "error"
-                    }), t.btnLoading = !1;
-                  case 20:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return;
+            this.btnLoading = !0;
+            const response = "" === this.rulesId ? await u(this.formData) : await l(this.formData);
+            const {data} = response;
+            200 === data.status ? (this.$message({message: data.msg, type: "success"}), this.getData(), this.dialogFormVisible = !1) : this.$message({message: data.msg, type: "error"});
+            this.btnLoading = !1;
+          });
         },
         deleteHandleClick: function (t) {
-          var e = this;
           this.$confirm(this.$lang.action_remove_rule, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(o["a"])(regeneratorRuntime.mark(function r() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return r.next = 2, d({
-                    id: t
-                  });
-                case 2:
-                  a = r.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : (e.$message.success(n.msg), e.getData());
-                case 5:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))).catch(function () {});
+          }).then(async () => {
+            const response = await d({id: t});
+            const {data} = response;
+            200 !== data.status ? this.$message.error(data.msg) : (this.$message.success(data.msg), this.getData());
+          }).catch(function () {});
         },
         dialogClosed: function () {
           this.$refs.elForm.resetFields();

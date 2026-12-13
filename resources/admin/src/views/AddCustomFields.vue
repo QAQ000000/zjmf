@@ -41,7 +41,7 @@ export default function (e, t, a) {
   a.r(t);
   var i = __adminRender0,
     n = __adminStaticRenderFns0,
-    d = (a("a4d3"), a("e01a"), a("96cf"), a("1da1")),
+    d = (a("a4d3"), a("e01a")),
     r = a("22fc"),
     s = {
       metaInfo: {
@@ -67,100 +67,39 @@ export default function (e, t, a) {
         this.getFieldsList(), this.fieldId && this.getDetail();
       },
       methods: {
-        getDetail: function () {
-          var e = this;
-          return Object(d["a"])(regeneratorRuntime.mark(function t() {
-            var a, i;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(r["j"])({
-                    fieldId: e.fieldId
-                  });
-                case 2:
-                  a = t.sent, i = a.data, 200 === i.status ? (e.addFieldsData.fieldname = i.data.fieldname, e.addFieldsData.fieldtype = i.data.fieldtype, e.addFieldsData.description = i.data.description, e.addFieldsData.fieldoptions = i.data.fieldoptions, e.addFieldsData.required = Boolean(i.data.required)) : e.$message({
-                    message: i.msg,
-                    type: "error"
-                  });
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getDetail() {
+          const response = await Object(r["j"])({fieldId: this.fieldId});
+          const {data} = response;
+          200 === data.status ? (this.addFieldsData.fieldname = data.data.fieldname, this.addFieldsData.fieldtype = data.data.fieldtype, this.addFieldsData.description = data.data.description, this.addFieldsData.fieldoptions = data.data.fieldoptions, this.addFieldsData.required = Boolean(data.data.required)) : this.$message({
+            message: data.msg,
+            type: "error"
+          });
         },
-        saveFields: function () {
-          var e = this;
-          return Object(d["a"])(regeneratorRuntime.mark(function t() {
-            var a, i, n, d, s, l, o, c, u, p;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (e.btnLoading = !0, a = e.addFieldsData, i = a.fieldname, n = a.fieldtype, d = a.description, s = a.fieldoptions, l = {}, !e.fieldId) {
-                    t.next = 13;
-                    break;
-                  }
-                  return l = {
-                    ticketId: e.$route.query.ticketId,
-                    fieldId: e.fieldId,
-                    fieldname: i,
-                    fieldtype: n,
-                    description: d,
-                    fieldoptions: s,
-                    required: e.addFieldsData.required ? "1" : "0"
-                  }, t.next = 7, Object(r["e"])(l);
-                case 7:
-                  o = t.sent, c = o.data, 200 === c.status ? (e.$message({
-                    message: c.msg,
-                    type: "success"
-                  }), e.$router.back()) : e.$message({
-                    message: c.msg,
-                    type: "error"
-                  }), e.btnLoading = !1, t.next = 20;
-                  break;
-                case 13:
-                  return l = {
-                    ticketId: e.$route.query.ticketId,
-                    fieldname: i,
-                    fieldtype: n,
-                    description: d,
-                    fieldoptions: s,
-                    required: e.addFieldsData.required ? "1" : "0"
-                  }, t.next = 16, Object(r["a"])(l);
-                case 16:
-                  u = t.sent, p = u.data, 200 === p.status ? (e.$message({
-                    message: p.msg,
-                    type: "success"
-                  }), e.$router.back()) : e.$message({
-                    message: p.msg,
-                    type: "error"
-                  }), e.btnLoading = !1;
-                case 20:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async saveFields() {
+          this.btnLoading = !0;
+          const {fieldname, fieldtype, description, fieldoptions} = this.addFieldsData;
+          let payload = {};
+          if (this.fieldId) {
+            payload = {ticketId: this.$route.query.ticketId, fieldId: this.fieldId, fieldname, fieldtype, description, fieldoptions, required: this.addFieldsData.required ? "1" : "0"};
+            const response = await Object(r["e"])(payload);
+            const {data} = response;
+            200 === data.status ? (this.$message({message: data.msg, type: "success"}), this.$router.back()) : this.$message({message: data.msg, type: "error"});
+            this.btnLoading = !1;
+          } else {
+            payload = {ticketId: this.$route.query.ticketId, fieldname, fieldtype, description, fieldoptions, required: this.addFieldsData.required ? "1" : "0"};
+            const response = await Object(r["a"])(payload);
+            const {data} = response;
+            200 === data.status ? (this.$message({message: data.msg, type: "success"}), this.$router.back()) : this.$message({message: data.msg, type: "error"});
+            this.btnLoading = !1;
+          }
         },
-        getFieldsList: function () {
-          var e = this;
-          return Object(d["a"])(regeneratorRuntime.mark(function t() {
-            var a, i;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(r["h"])();
-                case 2:
-                  a = t.sent, i = a.data, 200 === i.status ? e.fieldOptions = e.objToArr(i.data) : e.$message({
-                    message: i.msg,
-                    type: "error"
-                  });
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getFieldsList() {
+          const response = await Object(r["h"])();
+          const {data} = response;
+          200 === data.status ? this.fieldOptions = this.objToArr(data.data) : this.$message({
+            message: data.msg,
+            type: "error"
+          });
         },
         cancel: function () {
           this.$router.back();

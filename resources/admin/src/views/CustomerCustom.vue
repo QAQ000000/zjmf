@@ -121,7 +121,7 @@ export default function (e, t, l) {
   l.r(t);
   var a = __adminRender0,
     o = __adminStaticRenderFns0,
-    r = (l("a4d3"), l("e01a"), l("4160"), l("159b"), l("96cf"), l("1da1")),
+    r = (l("a4d3"), l("e01a"), l("4160"), l("159b")),
     s = l("a27e");
   function d() {
     return Object(s["a"])({
@@ -166,109 +166,76 @@ export default function (e, t, l) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            var l, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, d();
-                case 2:
-                  if (l = t.sent, a = l.data, 200 === a.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.type_list = a.data.type_list, e.customfields = a.data.customfields;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          const response = await d();
+          const {data} = response;
+          if (200 !== data.status) return !1;
+          this.type_list = data.data.type_list;
+          this.customfields = data.data.customfields;
         },
-        editCustom: function () {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            var l, a, o, r, s;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (!e.form.addfieldname) {
-                    t.next = 10;
-                    break;
-                  }
-                  return e.btnLoading = !0, t.next = 4, i(e.form);
-                case 4:
-                  l = t.sent, a = l.data, 200 !== a.status ? e.$message.error(a.msg) : (e.$message({
-                    message: a.msg,
-                    type: "success"
-                  }), e.getData(), e.form = {
-                    addfieldname: void 0,
-                    addfieldtype: "dropdown",
-                    addcustomfielddesc: void 0,
-                    addregexpr: void 0,
-                    addfieldoptions: void 0,
-                    addsortorder: void 0,
-                    addadminonly: 0,
-                    addrequired: 0,
-                    addshoworder: 0,
-                    addshowinvoice: 0
-                  }), e.btnLoading = !1, t.next = 29;
-                  break;
-                case 10:
-                  return e.form.customfieldname = [], e.form.customfieldtype = [], e.form.customfielddesc = [], e.form.customfieldregexpr = [], e.form.customfieldoptions = [], e.form.customsortorder = [], e.form.customadminonly = [], e.form.customrequired = [], e.form.customshoworder = [], e.form.customshowinvoice = [], (e.customfields || []).forEach(function (t) {
-                    e.form.customfieldname[t.id] = t.fieldname, e.form.customfieldtype[t.id] = t.fieldtype, e.form.customfielddesc[t.id] = t.description, e.form.customfieldregexpr[t.id] = t.regexpr, e.form.customfieldoptions[t.id] = t.fieldoptions, e.form.customsortorder[t.id] = t.sortorder, e.form.customadminonly[t.id] = t.adminonly, e.form.customrequired[t.id] = t.required, e.form.customshoworder[t.id] = t.showorder, e.form.customshowinvoice[t.id] = t.showinvoice;
-                  }), o = e.$qs.stringify(e.form, {
-                    arrayFormat: "indices"
-                  }), e.btnLoading = !0, t.next = 25, i(o);
-                case 25:
-                  r = t.sent, s = r.data, 200 !== s.status ? e.$message.error(s.msg) : (e.$message({
-                    message: s.msg,
-                    type: "success"
-                  }), e.getData()), e.btnLoading = !1;
-                case 29:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async editCustom() {
+          if (this.form.addfieldname) {
+            this.btnLoading = !0;
+            const response = await i(this.form);
+            const {data} = response;
+            200 !== data.status ? this.$message.error(data.msg) : (this.$message({message: data.msg, type: "success"}), this.getData(), this.form = {
+              addfieldname: void 0,
+              addfieldtype: "dropdown",
+              addcustomfielddesc: void 0,
+              addregexpr: void 0,
+              addfieldoptions: void 0,
+              addsortorder: void 0,
+              addadminonly: 0,
+              addrequired: 0,
+              addshoworder: 0,
+              addshowinvoice: 0
+            });
+            this.btnLoading = !1;
+            return;
+          }
+          this.form.customfieldname = [];
+          this.form.customfieldtype = [];
+          this.form.customfielddesc = [];
+          this.form.customfieldregexpr = [];
+          this.form.customfieldoptions = [];
+          this.form.customsortorder = [];
+          this.form.customadminonly = [];
+          this.form.customrequired = [];
+          this.form.customshoworder = [];
+          this.form.customshowinvoice = [];
+          (this.customfields || []).forEach(field => {
+            this.form.customfieldname[field.id] = field.fieldname;
+            this.form.customfieldtype[field.id] = field.fieldtype;
+            this.form.customfielddesc[field.id] = field.description;
+            this.form.customfieldregexpr[field.id] = field.regexpr;
+            this.form.customfieldoptions[field.id] = field.fieldoptions;
+            this.form.customsortorder[field.id] = field.sortorder;
+            this.form.customadminonly[field.id] = field.adminonly;
+            this.form.customrequired[field.id] = field.required;
+            this.form.customshoworder[field.id] = field.showorder;
+            this.form.customshowinvoice[field.id] = field.showinvoice;
+          });
+          const payload = this.$qs.stringify(this.form, {arrayFormat: "indices"});
+          this.btnLoading = !0;
+          const response = await i(payload);
+          const {data} = response;
+          200 !== data.status ? this.$message.error(data.msg) : (this.$message({message: data.msg, type: "success"}), this.getData());
+          this.btnLoading = !1;
         },
         deleteCustom: function (e, t) {
-          var l = this;
           this.$confirm(this.$lang.will_delete_custom_field, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(r["a"])(regeneratorRuntime.mark(function a() {
-            var o, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, n({
-                    id: e,
-                    type: t
-                  });
-                case 2:
-                  if (o = a.sent, r = o.data, 200 === r.status) {
-                    a.next = 6;
-                    break;
-                  }
-                  return a.abrupt("return", !1);
-                case 6:
-                  l.$message({
-                    type: "success",
-                    message: l.$lang.successfully_delete
-                  }), l.getData();
-                case 8:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {});
+          }).then(async () => {
+            const response = await n({id: e, type: t});
+            const {data} = response;
+            if (200 !== data.status) return !1;
+            this.$message({type: "success", message: this.$lang.successfully_delete});
+            this.getData();
+          }).catch(function () {});
         }
+
       },
       created: function () {
         this.getData();

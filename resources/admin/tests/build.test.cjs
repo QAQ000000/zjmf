@@ -431,6 +431,24 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
             factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
         }
+        // These work-order, contract and custom-field views no longer use the async helpers.
+        for (const [id, chunk] of [
+            ['40ef', 'NewWorkOrderDept~31ecd969'],
+            ['e653', 'WorkOrderDept~f71cff67'],
+            ['47bf', 'WorkOrderRules~31ecd969'],
+            ['5a4e', 'WorkOrderStatus~f71cff67'],
+            ['780a', 'taskQueue~31ecd969'],
+            ['4cdc', 'taskQueue~31ecd969'],
+            ['4e28', 'taskQueue~31ecd969'],
+            ['a505', 'CustomerAnnex~31ecd969'],
+            ['d0fe', 'AddCustomFields~f71cff67'],
+            ['e2e3', 'AddCustomTemplateFields~f71cff67'],
+            ['0f2a', 'CustomTemplateFields~f71cff67'],
+            ['9094', 'CustomerCustom~f71cff67'],
+        ]) {
+            const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
+            factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
+        }
         // SupplierRenewalOrder copies search parameters with native object spread.
         const supplierRenewalOrder = baselineFactories['035f'][0];
         supplierRenewalOrder.require = supplierRenewalOrder.require.filter(dependency => dependency !== '5530');

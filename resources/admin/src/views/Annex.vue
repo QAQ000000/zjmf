@@ -58,7 +58,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    s = (a("b0c0"), a("a9e3"), a("ac1f"), a("841c"), a("96cf"), a("1da1")),
+    s = (a("b0c0"), a("a9e3"), a("ac1f"), a("841c")),
     i = a("a27e");
   function o(e) {
     return Object(i["a"])({
@@ -143,19 +143,8 @@ export default function (e, t, a) {
             e.$refs.elForm.resetFields();
           }), this.addDiaVis = !0;
         },
-        download: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  open(t.$baseUrl + "/downloads/getuserfile?id=" + e + "&uid=" + t.$route.query.id);
-                case 1:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async download(e) {
+          open(this.$baseUrl + "/downloads/getuserfile?id=" + e + "&uid=" + this.$route.query.id);
         },
         delRow: function (e) {
           var t = this;
@@ -172,72 +161,35 @@ export default function (e, t, a) {
             });
           }).catch(function () {});
         },
-        editRow: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var r, n, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.isEdit = !0, t.addDiaVis = !0, r = {
-                    id: e
-                  }, a.next = 5, u(r);
-                case 5:
-                  if (n = a.sent, s = n.data, 200 === s.status) {
-                    a.next = 10;
-                    break;
-                  }
-                  return t.$message.error(s.msg), a.abrupt("return");
-                case 10:
-                  t.formData.name = s.data.name, t.formData.remarks = s.data.remarks, t.formData.id = e;
-                case 13:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async editRow(e) {
+          this.isEdit = !0;
+          this.addDiaVis = !0;
+          const response = await u({id: e});
+          const {data} = response;
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.formData.name = data.data.name;
+          this.formData.remarks = data.data.remarks;
+          this.formData.id = e;
         },
-        handleSizeChange: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  e.search.page = 1, e.getUserDown();
-                case 2:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        handleSizeChange() {
+          this.search.page = 1;
+          this.getUserDown();
         },
         changeSort: function (e) {
           "amount_in" !== e.prop && ("descending" === e.order ? (this.search.order = e.prop, this.search.sort = "DESC") : (this.search.order = e.prop, this.search.sort = "AESC"), this.getUserDown());
         },
-        getUserDown: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return a = {
-                    uid: e.$route.query.id
-                  }, t.next = 3, o(a);
-                case 3:
-                  if (r = t.sent, n = r.data, 200 === n.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return e.$message.error(n.msg), t.abrupt("return");
-                case 8:
-                  e.tableData = n.data, e.total = n.total;
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getUserDown() {
+          const response = await o({uid: this.$route.query.id});
+          const {data} = response;
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.tableData = data.data;
+          this.total = data.total;
         },
         onExceed: function () {
           this.$message.warning("单次文件最多上传一个");
@@ -264,54 +216,23 @@ export default function (e, t, a) {
             e.$refs.elForm.resetFields();
           }), this.isEdit = !1;
         },
-        handelConfirm: function () {
-          var e = this;
-          this.$refs.elForm.validate(function () {
-            var t = Object(s["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n, s, i;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return");
-                  case 2:
-                    if (!e.isEdit) {
-                      t.next = 15;
-                      break;
-                    }
-                    return t.next = 5, c(e.formData);
-                  case 5:
-                    if (r = t.sent, n = r.data, 200 === n.status) {
-                      t.next = 10;
-                      break;
-                    }
-                    return e.$message.error(n.data), t.abrupt("return");
-                  case 10:
-                    e.$message.success(n.data), e.getUserDown(), e.close(), t.next = 25;
-                    break;
-                  case 15:
-                    return t.next = 17, l(e.formData);
-                  case 17:
-                    if (s = t.sent, i = s.data, 200 === i.status) {
-                      t.next = 22;
-                      break;
-                    }
-                    return e.$message.error(i.data), t.abrupt("return");
-                  case 22:
-                    e.$message.success(i.data), e.getUserDown(), e.close();
-                  case 25:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+        handelConfirm() {
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return;
+            if (this.isEdit) {
+              const response = await c(this.formData);
+              const {data} = response;
+              if (200 !== data.status) return this.$message.error(data.data);
+              this.$message.success(data.data);
+            } else {
+              const response = await l(this.formData);
+              const {data} = response;
+              if (200 !== data.status) return this.$message.error(data.data);
+              this.$message.success(data.data);
+            }
+            this.getUserDown();
+            this.close();
+          });
         },
         field105BeforeUpload: function (e) {
           this.upList.length && this.$message.warning(this.$lang.upload_one);

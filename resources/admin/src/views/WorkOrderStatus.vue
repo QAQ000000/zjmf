@@ -64,7 +64,6 @@ export default function (t, e, a) {
   a.r(e);
   var r = __adminRender0,
     s = __adminStaticRenderFns0,
-    n = (a("96cf"), a("1da1")),
     o = a("5394"),
     i = {
       metaInfo: {
@@ -99,151 +98,62 @@ export default function (t, e, a) {
         };
       },
       methods: {
-        saveRowEdit: function (t) {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(o["c"])(t);
-                case 2:
-                  if (r = a.sent, s = r.data, 200 === s.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return e.$message.error(s.msg), a.abrupt("return");
-                case 7:
-                  e.$message.success(s.msg), t.isEdit = !1, e.getData();
-                case 10:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async saveRowEdit(t) {
+          const response = await Object(o["c"])(t);
+          const {data} = response;
+          if (200 !== data.status) return this.$message.error(data.msg);
+          this.$message.success(data.msg);
+          t.isEdit = !1;
+          this.getData();
         },
         addHandleClick: function () {
           this.dialogFormVisible = !0, this.statusId = "";
         },
-        getData: function () {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function e() {
-            var a, r, s, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(o["e"])();
-                case 3:
-                  if (a = e.sent, r = a.data, 200 === r.status) {
-                    e.next = 9;
-                    break;
-                  }
-                  return t.$message.error(r.msg), t.tableLoading = !1, e.abrupt("return");
-                case 9:
-                  for (t.tableLoading = !1, s = 0; s < r.data.length; s++) n = r.data[s], n.isEdit = !1;
-                  t.workOrderStatusTableData = r.data;
-                case 12:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.tableLoading = !0;
+          const response = await Object(o["e"])();
+          const {data} = response;
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            this.tableLoading = !1;
+            return;
+          }
+          this.tableLoading = !1;
+          for (let index = 0; index < data.data.length; index++) data.data[index].isEdit = !1;
+          this.workOrderStatusTableData = data.data;
         },
-        getFormInfoById: function () {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function e() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["d"])(t.statusId);
-                case 2:
-                  a = e.sent, r = a.data, 200 === r.status ? (r.data.show_active = Boolean(r.data.show_active), r.data.show_await = Boolean(r.data.show_await), r.data.auto_close = Boolean(r.data.auto_close), t.formData = r.data) : t.$message({
-                    message: r.msg,
-                    type: "error"
-                  });
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getFormInfoById() {
+          const response = await Object(o["d"])(this.statusId);
+          const {data} = response;
+          200 === data.status ? (data.data.show_active = Boolean(data.data.show_active), data.data.show_await = Boolean(data.data.show_await), data.data.auto_close = Boolean(data.data.auto_close), this.formData = data.data) : this.$message({
+            message: data.msg,
+            type: "error"
+          });
         },
         editHandleClick: function (t) {
           this.statusId = t, this.getFormInfoById(), this.dialogFormVisible = !0;
         },
         submitForm: function () {
-          var t = this;
-          this.$refs.elForm.validate(function () {
-            var e = Object(n["a"])(regeneratorRuntime.mark(function e(a) {
-              var r, s, n, i;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (a) {
-                      e.next = 3;
-                      break;
-                    }
-                    e.next = 20;
-                    break;
-                  case 3:
-                    if ("" !== t.statusId) {
-                      e.next = 13;
-                      break;
-                    }
-                    return t.btnLoading = !0, e.next = 7, Object(o["a"])(t.formData);
-                  case 7:
-                    r = e.sent, s = r.data, 200 === s.status ? (t.$message({
-                      message: s.msg,
-                      type: "success"
-                    }), t.getData(), t.dialogFormVisible = !1) : t.$message({
-                      message: s.msg,
-                      type: "error"
-                    }), t.btnLoading = !1, e.next = 20;
-                    break;
-                  case 13:
-                    return t.btnLoading = !0, e.next = 16, Object(o["c"])(t.formData);
-                  case 16:
-                    n = e.sent, i = n.data, 200 === i.status ? (t.$message({
-                      message: i.msg,
-                      type: "success"
-                    }), t.getData(), t.dialogFormVisible = !1) : t.$message({
-                      message: i.msg,
-                      type: "error"
-                    }), t.btnLoading = !1;
-                  case 20:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return;
+            let response;
+            this.btnLoading = !0;
+            response = "" === this.statusId ? await Object(o["a"])(this.formData) : await Object(o["c"])(this.formData);
+            const {data} = response;
+            200 === data.status ? (this.$message({message: data.msg, type: "success"}), this.getData(), this.dialogFormVisible = !1) : this.$message({message: data.msg, type: "error"});
+            this.btnLoading = !1;
+          });
         },
         deleteHandleClick: function (t) {
-          var e = this;
           this.$confirm(this.$lang.will_delete_file, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(o["b"])({
-                    id: t
-                  });
-                case 2:
-                  r = a.sent, s = r.data, 200 !== s.status ? e.$message.error(s.msg) : (e.$message.success(s.msg), e.getData());
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {});
+          }).then(async () => {
+            const response = await Object(o["b"])({id: t});
+            const {data} = response;
+            200 !== data.status ? this.$message.error(data.msg) : (this.$message.success(data.msg), this.getData());
+          }).catch(function () {});
         },
         dialogClosed: function () {
           this.$refs.elForm.resetFields();

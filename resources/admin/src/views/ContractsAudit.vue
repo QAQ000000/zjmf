@@ -115,7 +115,7 @@ export default function (t, e, a) {
   a.r(e);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (a("99af"), a("d81d"), a("b0c0"), a("a9e3"), a("ac1f"), a("1276"), a("96cf"), a("1da1")),
+    o = (a("99af"), a("d81d"), a("b0c0"), a("a9e3"), a("ac1f"), a("1276")),
     s = a("a27e");
   function c(t) {
     return Object(s["a"])({
@@ -259,65 +259,22 @@ export default function (t, e, a) {
             return t.id;
           });
         },
-        handleView: function (t, e) {
-          var a = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function r() {
-            var n, o, s, c, d, m;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  if (1 != e && 3 != e && 4 != e && 5 != e) {
-                    r.next = 10;
-                    break;
-                  }
-                  return r.next = 3, i(t);
-                case 3:
-                  if (n = r.sent, o = n.data, 200 === o.status) {
-                    r.next = 7;
-                    break;
-                  }
-                  return r.abrupt("return", a.$message.error(o.msg));
-                case 7:
-                  window.open(o.data.pdf), r.next = 27;
-                  break;
-                case 10:
-                  return r.next = 12, l({
-                    id: t
-                  });
-                case 12:
-                  if (s = r.sent, c = s.data, 200 === c.status) {
-                    r.next = 16;
-                    break;
-                  }
-                  return r.abrupt("return", a.$message.error(c.msg));
-                case 16:
-                  return r.next = 18, u(t, {
-                    id: t,
-                    type: 1,
-                    content: c.data.contract.content
-                  });
-                case 18:
-                  if (d = r.sent, 200 === d.data.status) {
-                    r.next = 21;
-                    break;
-                  }
-                  return r.abrupt("return", a.$message.error(d.data.msg));
-                case 21:
-                  return r.next = 23, i(t);
-                case 23:
-                  if (m = r.sent, 200 === m.data.status) {
-                    r.next = 26;
-                    break;
-                  }
-                  return r.abrupt("return", a.$message.error(m.data.msg));
-                case 26:
-                  window.open(m.data.data.pdf);
-                case 27:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        async handleView(t, e) {
+          if (1 == e || 3 == e || 4 == e || 5 == e) {
+            const response = await i(t);
+            const {data} = response;
+            if (200 !== data.status) return this.$message.error(data.msg);
+            window.open(data.data.pdf);
+            return;
+          }
+          const detailResponse = await l({id: t});
+          const detail = detailResponse.data;
+          if (200 !== detail.status) return this.$message.error(detail.msg);
+          const pageResponse = await u(t, {id: t, type: 1, content: detail.data.contract.content});
+          if (200 !== pageResponse.data.status) return this.$message.error(pageResponse.data.msg);
+          const pdfResponse = await i(t);
+          if (200 !== pdfResponse.data.status) return this.$message.error(pdfResponse.data.msg);
+          window.open(pdfResponse.data.data.pdf);
         },
         getData: function () {
           var t = this;
@@ -343,39 +300,16 @@ export default function (t, e, a) {
         handleIsMail: function (t) {
           this.mailDialogForm.id = t.id, this.mailDialogForm.name = t.name + " " + (t.domain ? t.domain : "") + " " + (t.dedicatedip ? t.dedicatedip : ""), this.mailDialogForm.username = t.username, this.mailDialogForm.phone = t.phone, this.mailDialogForm.detail = t.detail, this.mailDialogForm.is_post = t.is_post, this.mailDialogForm.express_company = t.express_company, this.mailDialogForm.express_order = t.express_order, this.mailDialogVisible = !0;
         },
-        handleInvalid: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, e.$confirm(e.$lang.are_you_sure_to_void_contract, e.$lang.hint, {
-                    confirmButtonText: e.$lang.confirm,
-                    cancelButtonText: e.$lang.cancel,
-                    type: "warning"
-                  }).catch(function (t) {
-                    return t;
-                  });
-                case 2:
-                  if (r = a.sent, "confirm" != r) {
-                    a.next = 7;
-                    break;
-                  }
-                  d({
-                    ids: [t]
-                  }).then(function (t) {
-                    200 == t.data.status ? (e.$message.success(t.data.msg), e.getData()) : e.$message.error(t.data.msg);
-                  }), a.next = 8;
-                  break;
-                case 7:
-                  return a.abrupt("return", e.$message.info(e.$lang.canceled));
-                case 8:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async handleInvalid(t) {
+          const result = await this.$confirm(this.$lang.are_you_sure_to_void_contract, this.$lang.hint, {
+            confirmButtonText: this.$lang.confirm,
+            cancelButtonText: this.$lang.cancel,
+            type: "warning"
+          }).catch(t => t);
+          if ("confirm" != result) return this.$message.info(this.$lang.canceled);
+          d({ids: [t]}).then(response => {
+            200 == response.data.status ? (this.$message.success(response.data.msg), this.getData()) : this.$message.error(response.data.msg);
+          });
         },
         handleSelectable: function (t) {
           return 2 == t.status && 0 == t.force;

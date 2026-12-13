@@ -155,7 +155,6 @@ export default function (t, e, a) {
     o = (a("b0c0"), __adminRender1),
     s = __adminStaticRenderFns1,
     c = (a("ac1f"), a("1276"), a("5530")),
-    i = (a("96cf"), a("1da1")),
     l = a("ce3c"),
     u = {
       name: "systemSet",
@@ -278,70 +277,31 @@ export default function (t, e, a) {
         freeChange: function (t) {
           1 == t && 0 == sessionStorage.getItem("zjmf_cw_license_type") && (this.formData.contract_open = "0", this.$message.warning(this.$lang.free_version_this_feature_is_not_available));
         },
-        getDetail: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var a, r, n, o;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(l["e"])();
-                case 2:
-                  if (a = e.sent, 200 == a.data.status) {
-                    e.next = 5;
-                    break;
-                  }
-                  return e.abrupt("return", t.$message.error(a.data.msg));
-                case 5:
-                  for (r in t.currency = a.data.data.currency, a.data.data) t.formData[r] = a.data.data[r];
-                  n = a.data.data.contract_pdf_logo.split("/"), o = a.data.data.contract_company_logo.split("/"), t.$valIsNull(a.data.data.contract_pdf_logo) || (t.fileList = [{
-                    name: n[n.length - 1],
-                    url: a.data.data.contract_pdf_logo
-                  }]), t.$valIsNull(a.data.data.contract_company_logo) || (t.fileListTwo = [{
-                    name: o[o.length - 1],
-                    url: a.data.data.contract_company_logo
-                  }]), t.contract_pdf_logo = a.data.data.contract_pdf_logo, t.contract_company_logo = a.data.data.contract_company_logo;
-                case 13:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getDetail() {
+          const response = await Object(l["e"])();
+          const {data} = response;
+          if (200 != data.status) return this.$message.error(data.msg);
+          this.currency = data.data.currency;
+          for (const key in data.data) this.formData[key] = data.data[key];
+          const pdf = data.data.contract_pdf_logo.split("/");
+          const company = data.data.contract_company_logo.split("/");
+          this.$valIsNull(data.data.contract_pdf_logo) || (this.fileList = [{name: pdf[pdf.length - 1], url: data.data.contract_pdf_logo}]);
+          this.$valIsNull(data.data.contract_company_logo) || (this.fileListTwo = [{name: company[company.length - 1], url: data.data.contract_company_logo}]);
+          this.contract_pdf_logo = data.data.contract_pdf_logo;
+          this.contract_company_logo = data.data.contract_company_logo;
         },
-        submit: function () {
-          var t = this;
-          this.$refs.elFormEdit.validate(function () {
-            var e = Object(i["a"])(regeneratorRuntime.mark(function e(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (!a) {
-                      e.next = 12;
-                      break;
-                    }
-                    return r = Object(c["a"])({}, t.formData), t.formData.contract_company_logo == t.contract_company_logo && (r.contract_company_logo = void 0), t.formData.contract_pdf_logo == t.contract_pdf_logo && (r.contract_pdf_logo = void 0), t.btnLoading = !0, e.next = 7, Object(l["i"])(r);
-                  case 7:
-                    if (n = e.sent, t.btnLoading = !1, 200 == n.data.status) {
-                      e.next = 11;
-                      break;
-                    }
-                    return e.abrupt("return", t.$message.error(n.data.msg));
-                  case 11:
-                    t.$message({
-                      message: t.$lang.save_successfully,
-                      type: "success"
-                    });
-                  case 12:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+        async submit() {
+          this.$refs.elFormEdit.validate(async valid => {
+            if (!valid) return;
+            const formData = Object(c["a"])({}, this.formData);
+            this.formData.contract_company_logo == this.contract_company_logo && (formData.contract_company_logo = void 0);
+            this.formData.contract_pdf_logo == this.contract_pdf_logo && (formData.contract_pdf_logo = void 0);
+            this.btnLoading = !0;
+            const response = await Object(l["i"])(formData);
+            this.btnLoading = !1;
+            if (200 != response.data.status) return this.$message.error(response.data.msg);
+            this.$message({message: this.$lang.save_successfully, type: "success"});
+          });
         },
         attachmentSuccessUpload: function (t, e, a) {
           200 == t.status ? (this.formData.contract_pdf_logo = t.savename, this.fileList = [{
@@ -393,28 +353,15 @@ export default function (t, e, a) {
         this.getData();
       },
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.$urlUpdate(t.formData, location.href, t.$route.query), t.tableLoading = !0, e.next = 4, Object(b["d"])(t.formData);
-                case 4:
-                  if (a = e.sent, r = a.data, 200 === r.status) {
-                    e.next = 8;
-                    break;
-                  }
-                  return e.abrupt("return", t.$message.error(r.msg));
-                case 8:
-                  t.tableData = r.data.contracts, t.total = r.data.total, t.tableLoading = !1;
-                case 11:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.$urlUpdate(this.formData, location.href, this.$route.query);
+          this.tableLoading = !0;
+          const response = await Object(b["d"])(this.formData);
+          const {data} = response;
+          if (200 !== data.status) return this.$message.error(data.msg);
+          this.tableData = data.data.contracts;
+          this.total = data.data.total;
+          this.tableLoading = !1;
         },
         handleCurrentChange: function (t) {
           this.formData.page = t, this.getData();
@@ -422,47 +369,19 @@ export default function (t, e, a) {
         handleSizeChange: function (t) {
           this.formData.limit = t, this.getData();
         },
-        handleDeleteContract: function (t) {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function a() {
-            var r, n, o;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, e.$confirm(e.$lang.operation_will_permanent_delete_contract, e.$lang.hint, {
-                    cancelButtonText: e.$lang.cancel,
-                    confirmButtonText: e.$lang.confirm,
-                    cancelButtonClass: "btn-custom-cancel",
-                    type: "warning"
-                  }).catch(function (t) {
-                    return t;
-                  });
-                case 2:
-                  if (r = a.sent, "confirm" != r) {
-                    a.next = 14;
-                    break;
-                  }
-                  return a.next = 6, Object(b["b"])(t);
-                case 6:
-                  if (n = a.sent, o = n.data, 200 === o.status) {
-                    a.next = 10;
-                    break;
-                  }
-                  return a.abrupt("return", e.$message.error(o.msg));
-                case 10:
-                  e.$message({
-                    message: e.$lang.successfully_delete,
-                    type: "success"
-                  }), e.getData(), a.next = 15;
-                  break;
-                case 14:
-                  e.$message(e.$lang.operation_cancelled);
-                case 15:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async handleDeleteContract(t) {
+          const result = await this.$confirm(this.$lang.operation_will_permanent_delete_contract, this.$lang.hint, {
+            cancelButtonText: this.$lang.cancel,
+            confirmButtonText: this.$lang.confirm,
+            cancelButtonClass: "btn-custom-cancel",
+            type: "warning"
+          }).catch(t => t);
+          if ("confirm" != result) return this.$message(this.$lang.operation_cancelled);
+          const response = await Object(b["b"])(t);
+          const {data} = response;
+          if (200 !== data.status) return this.$message.error(data.msg);
+          this.$message({message: this.$lang.successfully_delete, type: "success"});
+          this.getData();
         },
         handleEditContract: function (t) {
           this.$router.push({
