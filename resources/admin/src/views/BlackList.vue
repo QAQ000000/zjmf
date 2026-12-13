@@ -32,7 +32,6 @@ export default function (t, e, a) {
   a.r(e);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    l = (a("96cf"), a("1da1")),
     c = a("c9da"),
     i = {
       metaInfo: {
@@ -45,22 +44,15 @@ export default function (t, e, a) {
         };
       },
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(c["f"])();
-                case 3:
-                  a = e.sent, n = a.data, 200 !== n.status ? t.$message.error(n.msg) : t.tableData = n.data.list, t.tableLoading = !1;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.tableLoading = !0;
+          const { data } = await Object(c["f"])();
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+          } else {
+            this.tableData = data.data.list;
+          }
+          this.tableLoading = !1;
         },
         removeBlack: function (t) {
           var e = this;

@@ -47,7 +47,6 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    l = (a("96cf"), a("1da1")),
     s = a("c2b8"),
     c = {
       metaInfo: {
@@ -85,67 +84,33 @@ export default function (e, t, a) {
             if (!error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
           }
         },
-        getData: function () {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["e"])();
-                case 2:
-                  a = t.sent, n = a.data, e.tableData = n.data;
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          const { data } = await Object(s["e"])();
+          this.tableData = data.data;
         },
-        getCancelData: function () {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["d"])();
-                case 2:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(n.msg), t.abrupt("return");
-                case 7:
-                  e.tableData = n.data;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getCancelData() {
+          const { data } = await Object(s["d"])();
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.tableData = data.data;
         },
-        deleteRequest: function (e) {
-          var t = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.$confirm(t.$lang.delete_continue, t.$lang.hint, {
-                    confirmButtonText: t.$lang.confirm,
-                    cancelButtonText: t.$lang.cancel,
-                    type: "warning"
-                  }).then(function () {
-                    Object(s["b"])(e.id).then(function (e) {
-                      200 !== e.data.status ? t.$message.error(e.msg) : (t.$message.success(e.msg), t.getData());
-                    });
-                  }).catch(function () {});
-                case 1:
-                case "end":
-                  return a.stop();
+        async deleteRequest(row) {
+          this.$confirm(this.$lang.delete_continue, this.$lang.hint, {
+            confirmButtonText: this.$lang.confirm,
+            cancelButtonText: this.$lang.cancel,
+            type: "warning"
+          }).then(() => {
+            Object(s["b"])(row.id).then(response => {
+              if (200 !== response.data.status) {
+                this.$message.error(response.msg);
+                return;
               }
-            }, a);
-          }))();
+              this.$message.success(response.msg);
+              this.getData();
+            });
+          }).catch(function () {});
         }
       },
       computed: {

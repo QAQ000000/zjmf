@@ -118,7 +118,7 @@ export default function (module, exports, requireModule) {
   requireModule.r(exports);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (requireModule("b0c0"), requireModule("a9e3"), requireModule("ac1f"), requireModule("1276"), requireModule("96cf"), requireModule("1da1")),
+    o = (requireModule("b0c0"), requireModule("a9e3"), requireModule("ac1f"), requireModule("1276")),
     s = requireModule("2fd6"),
     l = {
       metaInfo: {
@@ -235,22 +235,13 @@ export default function (module, exports, requireModule) {
         promotionSortChange: function (t, e, a) {
           this.promotionSearch.order = t.prop, "ascending" === t.order ? this.promotionSearch.sort = "asc" : this.promotionSearch.sort = "desc", this.getPromotionList();
         },
-        getpayType: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(s["b"])();
-                case 2:
-                  a = e.sent, r = a.data, 200 === r.status ? t.paymentOptions = r.gateway : t.$message.error(r.msg);
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getpayType() {
+          const { data } = await Object(s["b"])();
+          if (200 === data.status) {
+            this.paymentOptions = data.gateway;
+          } else {
+            this.$message.error(data.msg);
+          }
         },
         changeTypeOption: function (t) {
           3 === t && (this.paymentOptions = [], this.getpayType());
@@ -301,35 +292,28 @@ export default function (module, exports, requireModule) {
           this.$emit("update:visible", !1), this.withdrawDepositVis = !1, this.isReject = !1, this.isPass = !1;
         },
         promotionSubmit: function () {
-          var t = this;
-          this.$refs.elLadderForm.validate(function () {
-            var e = Object(o["a"])(regeneratorRuntime.mark(function e(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (a) {
-                      e.next = 2;
-                      break;
-                    }
-                    return e.abrupt("return");
-                  case 2:
-                    return t.btnLoading = !0, e.prev = 3, t.isPass ? t.withdrawDepositData.status = 2 : t.isReject && (t.withdrawDepositData.status = 3), e.next = 7, Object(s["h"])(t.withdrawDepositData);
-                  case 7:
-                    r = e.sent, n = r.data, t.btnLoading = !1, 200 !== n.status ? t.$message.error(n.msg) : (t.$message.success(n.msg), t.getPromotionList(), t.promotionDialogClose()), e.next = 16;
-                    break;
-                  case 13:
-                    e.prev = 13, e.t0 = e["catch"](3), t.btnLoading = !1;
-                  case 16:
-                  case "end":
-                    return e.stop();
-                }
-              }, e, null, [[3, 13]]);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+          this.$refs.elLadderForm.validate(async valid => {
+            if (!valid) return;
+            this.btnLoading = !0;
+            try {
+              if (this.isPass) {
+                this.withdrawDepositData.status = 2;
+              } else if (this.isReject) {
+                this.withdrawDepositData.status = 3;
+              }
+              const { data } = await Object(s["h"])(this.withdrawDepositData);
+              this.btnLoading = !1;
+              if (200 !== data.status) {
+                this.$message.error(data.msg);
+                return;
+              }
+              this.$message.success(data.msg);
+              this.getPromotionList();
+              this.promotionDialogClose();
+            } catch {
+              this.btnLoading = !1;
+            }
+          });
         }
       },
       created: function () {

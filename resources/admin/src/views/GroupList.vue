@@ -61,7 +61,7 @@ export default function (t, e, n) {
   n.r(e);
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    s = (n("4160"), n("159b"), n("96cf"), n("1da1")),
+    s = (n("4160"), n("159b")),
     i = n("bdf0"),
     o = {
       data: function () {
@@ -93,59 +93,30 @@ export default function (t, e, n) {
             t.getSingleStatus(e);
           });
         },
-        getSingleStatus: function (t) {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function n() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return t.statusLoading = !0, e.$forceUpdate(), n.next = 4, Object(i["a"])(t.id);
-                case 4:
-                  a = n.sent, r = a.data, 200 !== r.status ? t.msg = r.msg : (t.link_status = r.data.server_status, 0 === r.data.server_status ? t.msg = r.data.msg : t.msg = e.$lang.connection_succeed), t.statusLoading = !1, e.$forceUpdate();
-                case 9:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async getSingleStatus(server) {
+          server.statusLoading = true;
+          this.$forceUpdate();
+          const {data} = await Object(i["a"])(server.id);
+          if (data.status !== 200) {
+            server.msg = data.msg;
+          } else {
+            server.link_status = data.data.server_status;
+            server.msg = data.data.server_status === 0 ? data.data.msg : this.$lang.connection_succeed;
+          }
+          server.statusLoading = false;
+          this.$forceUpdate();
         },
-        deleteServer: function (t) {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function n() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, e.$confirm(e.$lang.to_delete_operation, e.$lang.hint, {
-                    confirmButtonText: e.$lang.confirm,
-                    cancelButtonText: e.$lang.cancel,
-                    type: "warning"
-                  }).catch(function (t) {
-                    return t;
-                  });
-                case 2:
-                  if (a = n.sent, "confirm" === a) {
-                    n.next = 5;
-                    break;
-                  }
-                  return n.abrupt("return", e.$message.info(e.$lang.cancel_del_text));
-                case 5:
-                  return n.next = 7, Object(i["g"])(t.id);
-                case 7:
-                  if (r = n.sent, 200 === r.data.status) {
-                    n.next = 10;
-                    break;
-                  }
-                  return n.abrupt("return", e.$message.error(r.data.msg));
-                case 10:
-                  e.$message.success(r.data.msg), e.getInterface();
-                case 12:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async deleteServer(server) {
+          const action = await this.$confirm(this.$lang.to_delete_operation, this.$lang.hint, {
+            confirmButtonText: this.$lang.confirm,
+            cancelButtonText: this.$lang.cancel,
+            type: "warning"
+          }).catch(reason => reason);
+          if (action !== "confirm") return this.$message.info(this.$lang.cancel_del_text);
+          const {data} = await Object(i["g"])(server.id);
+          if (data.status !== 200) return this.$message.error(data.msg);
+          this.$message.success(data.msg);
+          this.getInterface();
         },
         toEdit: function (t) {
           this.$router.push({

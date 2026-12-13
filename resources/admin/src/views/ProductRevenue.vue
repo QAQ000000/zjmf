@@ -52,7 +52,7 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    o = (a("4160"), a("159b"), a("96cf"), a("1da1")),
+    o = (a("4160"), a("159b")),
     l = a("2118"),
     s = a("48fb"),
     u = {
@@ -110,40 +110,35 @@ export default function (e, t, a) {
         handleSizeChange: function (e) {
           this.query.limit = e, this.getProduct();
         },
-        getProduct: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, n, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, Object(s["c"])(e.query);
-                case 3:
-                  if (a = t.sent, n = a.data, e.total = n.total, r = [], 200 === n.status) {
-                    t.next = 9;
-                    break;
-                  }
-                  return e.tableLoading = !1, t.abrupt("return", !1);
-                case 9:
-                  (n.data || []).forEach(function (e) {
-                    e.uid = Object(l["a"])(), r.push(e), e.products ? (e.products || []).forEach(function (e) {
-                      e.uid = Object(l["a"])(), r.push(e);
-                    }) : e.products = [];
-                  });
-                  e.total = n.groups_count;
-                  e.yearOptions = n.years || [];
-                  if (!e.query.year && e.yearOptions.length) {
-                    e.query.year = e.yearOptions[e.yearOptions.length - 1].value;
-                    e.getMonth();
-                  }
-                  e.tableData = r;
-                  e.tableLoading = !1;
-                case 15:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getProduct() {
+          this.tableLoading = true;
+          const {data} = await Object(s["c"])(this.query);
+          this.total = data.total;
+          if (data.status !== 200) {
+            this.tableLoading = false;
+            return false;
+          }
+          const rows = [];
+          (data.data || []).forEach(group => {
+            group.uid = Object(l["a"])();
+            rows.push(group);
+            if (group.products) {
+              (group.products || []).forEach(product => {
+                product.uid = Object(l["a"])();
+                rows.push(product);
+              });
+            } else {
+              group.products = [];
+            }
+          });
+          this.total = data.groups_count;
+          this.yearOptions = data.years || [];
+          if (!this.query.year && this.yearOptions.length) {
+            this.query.year = this.yearOptions[this.yearOptions.length - 1].value;
+            this.getMonth();
+          }
+          this.tableData = rows;
+          this.tableLoading = false;
         }
       },
       computed: {},

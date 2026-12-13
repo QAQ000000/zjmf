@@ -63,7 +63,7 @@ export default function (t, e, n) {
   n.r(e);
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    u = (n("a9e3"), n("ac1f"), n("841c"), n("96cf"), n("1da1")),
+    u = (n("a9e3"), n("ac1f"), n("841c")),
     o = n("db75"),
     i = {
       data: function () {
@@ -89,39 +89,24 @@ export default function (t, e, n) {
         this.getData(1);
       },
       methods: {
-        getData: function (t) {
-          var e = this;
-          return Object(u["a"])(regeneratorRuntime.mark(function n() {
-            var a, r, u;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return e.tableLoading = !0, a = {
-                    page: e.search.page,
-                    limit: e.search.limit,
-                    order: "",
-                    sort: "",
-                    keywords: e.search.keywords,
-                    status: e.search.status
-                  }, n.next = 4, Object(o["y"])(a);
-                case 4:
-                  if (r = n.sent, e.tableLoading = !1, 200 == r.data.status) {
-                    n.next = 8;
-                    break;
-                  }
-                  return n.abrupt("return", e.$message.error(r.data.msg));
-                case 8:
-                  if (1 == t) for (u in r.data.data.status) e.searchOptions.push({
-                    type: u,
-                    obj: r.data.data.status[u]
-                  });
-                  e.tableList = r.data.data.rows, e.total = r.data.data.count;
-                case 11:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async getData(initial) {
+          this.tableLoading = true;
+          const response = await Object(o["y"])({
+            page: this.search.page,
+            limit: this.search.limit,
+            order: "",
+            sort: "",
+            keywords: this.search.keywords,
+            status: this.search.status
+          });
+          this.tableLoading = false;
+          if (response.data.status != 200) return this.$message.error(response.data.msg);
+          const data = response.data.data;
+          if (initial == 1) {
+            for (const type in data.status) this.searchOptions.push({type, obj: data.status[type]});
+          }
+          this.tableList = data.rows;
+          this.total = data.count;
         },
         handleSizeChange: function () {
           this.search.page = 1, this.getData();

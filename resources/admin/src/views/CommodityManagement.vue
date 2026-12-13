@@ -8,7 +8,7 @@ export default function (t, e, r) {
   // @include ./commodity-management/commodity-list-and-profit-render.js
         // @include ./commodity-management/new-group-render.js
     a = [],
-    o = (r("4160"), r("b0c0"), r("ac1f"), r("841c"), r("159b"), r("96cf"), r("1da1")),
+    o = (r("4160"), r("b0c0"), r("ac1f"), r("841c"), r("159b")),
     u = r("2118"),
     i = r("db75"),
     s = r("f421"),
@@ -97,115 +97,43 @@ export default function (t, e, r) {
         this.getlist();
       },
       methods: {
-        getGroupDialogData: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(s["w"])();
-                case 2:
-                  if (r = e.sent, n = r.data, 200 === n.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", t.$message.error(n.msg));
-                case 6:
-                  t.resourceFirstGroups = n.data.resourceFirstGroups, t.cart_themes = n.data.cart_themes, t.resource = n.data.resource;
-                case 9:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getGroupDialogData() {
+          const {data} = await Object(s["w"])();
+          if (data.status !== 200) return this.$message.error(data.msg);
+          this.resourceFirstGroups = data.data.resourceFirstGroups;
+          this.cart_themes = data.data.cart_themes;
+          this.resource = data.data.resource;
         },
-        bmVerify: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var r, n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  if (!t.addGroupForm.alias) {
-                    e.next = 10;
-                    break;
-                  }
-                  return t.bmVerifyLoding = !0, r = {}, r = "1" === t.createType ? {
-                    alias: t.addGroupForm.alias,
-                    id: t.addGroupForm.id
-                  } : {
-                    alias: t.addGroupForm.alias
-                  }, e.next = 6, Object(c["a"])(r);
-                case 6:
-                  n = e.sent, a = n.data, 200 !== a.status ? t.$message.error(a.msg) : (t.isUsed = a.data, t.bmVerifyLoding = !1), t.bmVerifyLoding = !1;
-                case 10:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async bmVerify() {
+          if (!this.addGroupForm.alias) return;
+          this.bmVerifyLoding = true;
+          const query = {alias: this.addGroupForm.alias};
+          if (this.createType === "1") query.id = this.addGroupForm.id;
+          const {data} = await Object(c["a"])(query);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.isUsed = data.data;
+            this.bmVerifyLoding = false;
+          }
+          this.bmVerifyLoding = false;
         },
-        addGroupSubmit: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function r() {
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  e.$refs[t].validate(function () {
-                    var t = Object(o["a"])(regeneratorRuntime.mark(function t(r) {
-                      var n, a, o, u;
-                      return regeneratorRuntime.wrap(function (t) {
-                        while (1) switch (t.prev = t.next) {
-                          case 0:
-                            if (r) {
-                              t.next = 2;
-                              break;
-                            }
-                            return t.abrupt("return", !1);
-                          case 2:
-                            if ("default" === e.addGroupForm.tpl_type && (e.addGroupForm.order_frm_tpl = "default"), "1" != e.createType) {
-                              t.next = 16;
-                              break;
-                            }
-                            return e.addGroupForm.zjfm_api_id = e.resource, e.addGroupForm.is_upstream = "1", e.btnLoading = !0, t.next = 9, Object(s["p"])(e.addGroupForm);
-                          case 9:
-                            if (n = t.sent, a = n.data, 200 === a.status) {
-                              t.next = 13;
-                              break;
-                            }
-                            return t.abrupt("return", e.$message.error(a.msg));
-                          case 13:
-                            e.$message.success(a.msg), t.next = 26;
-                            break;
-                          case 16:
-                            return e.addGroupForm.zjmf_api_id = e.resource, e.addGroupForm.is_upstream = "1", e.btnLoading = !0, t.next = 21, Object(s["B"])(e.addGroupForm);
-                          case 21:
-                            if (o = t.sent, u = o.data, 200 === u.status) {
-                              t.next = 25;
-                              break;
-                            }
-                            return t.abrupt("return", e.$message.error(u.msg));
-                          case 25:
-                            e.$message.success(u.msg);
-                          case 26:
-                            e.getlist(), e.btnLoading = !1, e.addGroupDialogVisible = !1;
-                          case 29:
-                          case "end":
-                            return t.stop();
-                        }
-                      }, t);
-                    }));
-                    return function (e) {
-                      return t.apply(this, arguments);
-                    };
-                  }());
-                case 1:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        async addGroupSubmit(formRef) {
+          this.$refs[formRef].validate(async valid => {
+            if (!valid) return false;
+            const form = this.addGroupForm;
+            if (form.tpl_type === "default") form.order_frm_tpl = "default";
+            const isProduct = this.createType == "1";
+            form[isProduct ? "zjfm_api_id" : "zjmf_api_id"] = this.resource;
+            form.is_upstream = "1";
+            this.btnLoading = true;
+            const {data} = await (isProduct ? Object(s["p"])(form) : Object(s["B"])(form));
+            if (data.status !== 200) return this.$message.error(data.msg);
+            this.$message.success(data.msg);
+            this.getlist();
+            this.btnLoading = false;
+            this.addGroupDialogVisible = false;
+          });
         },
         addGroupClose: function (t) {
           this.isUsed = null, this.bmVerifyLoding = !1, this.createType = "1", this.addGroupForm.name = "", this.addGroupForm.alias = "", this.addGroupForm.zjmf_api_id = void 0, this.addGroupForm.zjfm_api_id = void 0, this.$refs[t].resetFields();
@@ -220,42 +148,40 @@ export default function (t, e, r) {
           });
         },
         resetForm: function () {},
-        getlist: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function r() {
-            var n, a, o, s, c, l, d;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return e.tableList = [], e.tableLoading = !0, n = {
-                    keyword: e.search.keywords
-                  }, e.id && (n.id = e.id), r.next = 6, Object(i["f"])(n);
-                case 6:
-                  if (a = r.sent, e.tableLoading = !1, o = [], 200 == a.data.status) {
-                    for (s in e.prefix = a.data.data.prefix, a.data.data.products) {
-                      for (l in c = {
-                        name: s,
-                        groups: []
-                      }, a.data.data.products[s]) d = {
-                        name: l,
-                        products: a.data.data.products[s][l]
-                      }, c.groups.push(d);
-                      o.push(c);
-                    }
-                    o.forEach(function (r) {
-                      r.children = r.groups, r.guid = Object(u["a"])(), e.expandRows.push(r.guid), (r.groups || []).forEach(function (n) {
-                        n.children = n.products, n.guid = Object(u["a"])(), (r.groups.length <= 15 || n.id === t) && e.expandRows.push(n.guid), n.products.forEach(function (t) {
-                          t.guid = Object(u["a"])();
-                        });
-                      });
-                    }), e.tableList = o;
-                  } else e.tableLoading = !1, e.$message.error(a.data.msg);
-                case 10:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        async getlist(expandedGroupId) {
+          this.tableList = [];
+          this.tableLoading = true;
+          const query = {keyword: this.search.keywords};
+          if (this.id) query.id = this.id;
+          const response = await Object(i["f"])(query);
+          this.tableLoading = false;
+          if (response.data.status != 200) {
+            this.tableLoading = false;
+            this.$message.error(response.data.msg);
+            return;
+          }
+          this.prefix = response.data.data.prefix;
+          const products = response.data.data.products;
+          const shops = [];
+          for (const shopName in products) {
+            const groups = [];
+            for (const name in products[shopName]) groups.push({name, products: products[shopName][name]});
+            shops.push({name: shopName, groups});
+          }
+          shops.forEach(shop => {
+            shop.children = shop.groups;
+            shop.guid = Object(u["a"])();
+            this.expandRows.push(shop.guid);
+            shop.groups.forEach(group => {
+              group.children = group.products;
+              group.guid = Object(u["a"])();
+              if (shop.groups.length <= 15 || group.id === expandedGroupId) this.expandRows.push(group.guid);
+              group.products.forEach(product => {
+                product.guid = Object(u["a"])();
+              });
+            });
+          });
+          this.tableList = shops;
         },
         getData: function () {
           this.getlist();
@@ -266,20 +192,15 @@ export default function (t, e, r) {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(o["a"])(regeneratorRuntime.mark(function r() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return r.next = 2, Object(s["m"])(t);
-                case 2:
-                  n = r.sent, a = n.data, 200 !== a.status ? e.$message.error(a.msg) : (e.$message.success(a.msg), e.getData());
-                case 5:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))).catch(function () {});
+          }).then(async function () {
+            const {data} = await Object(s["m"])(t);
+            if (data.status !== 200) {
+              e.$message.error(data.msg);
+            } else {
+              e.$message.success(data.msg);
+              e.getData();
+            }
+          }).catch(function () {});
         }
       }
     },

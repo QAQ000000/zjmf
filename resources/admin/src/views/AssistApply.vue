@@ -112,7 +112,7 @@ export default function (t, e, a) {
   a.r(e);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (a("d81d"), a("96cf"), a("1da1")),
+    o = a("d81d"),
     l = a("db75"),
     i = {
       data: function () {
@@ -169,33 +169,26 @@ export default function (t, e, a) {
         };
       },
       methods: {
-        inputBlur: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  if (t.formData.orderid = "", t.alertText = !0, t.alertShow = !1, "" == t.formData.ip) {
-                    e.next = 11;
-                    break;
-                  }
-                  return e.next = 6, Object(l["c"])({
-                    ip: t.formData.ip
-                  });
-                case 6:
-                  a = e.sent, 200 != a.data.status && t.$message.error(a.data.msg), 0 == a.data.data.orders.length ? (t.alert = !1, t.alertShow = !0) : (t.tableList = a.data.data.orders.map(function (t) {
-                    return t.selection = !1, t;
-                  }), t.DialogVisiable = !0), e.next = 12;
-                  break;
-                case 11:
-                  t.alertShow = !1;
-                case 12:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        inputBlur: async function () {
+          this.formData.orderid = "";
+          this.alertText = true;
+          this.alertShow = false;
+          if ("" == this.formData.ip) {
+            this.alertShow = false;
+            return;
+          }
+          const response = await Object(l["c"])({ ip: this.formData.ip });
+          if (200 != response.data.status) this.$message.error(response.data.msg);
+          if (0 == response.data.data.orders.length) {
+            this.alert = false;
+            this.alertShow = true;
+          } else {
+            this.tableList = response.data.data.orders.map(function (order) {
+              order.selection = false;
+              return order;
+            });
+            this.DialogVisiable = true;
+          }
         },
         closed: function () {
           this.tableList = [], "" == this.formData.orderid && (this.alert = !1, this.alertShow = !0, this.alertText = !1);
@@ -219,33 +212,24 @@ export default function (t, e, a) {
           };
         },
         submit: function () {
-          var t = this;
-          return "" == this.formData.police_card ? this.$message.error("请上传警官证") : "" == this.formData.law ? this.$message.error("请上传法律文书") : void (this.alert && (this.btnLoading = !0, this.$refs.dataForm.validate(function () {
-            var e = Object(o["a"])(regeneratorRuntime.mark(function e(a) {
-              var r;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (!a) {
-                      e.next = 8;
-                      break;
-                    }
-                    return e.next = 3, Object(l["z"])(t.formData);
-                  case 3:
-                    r = e.sent, t.btnLoading = !1, 200 == r.data.status ? (t.$message.success(r.data.msg), t.$router.go(-1)) : t.$message.error(r.data.msg), e.next = 9;
-                    break;
-                  case 8:
-                    t.btnLoading = !1;
-                  case 9:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }())));
+          if ("" == this.formData.police_card) return this.$message.error("请上传警官证");
+          if ("" == this.formData.law) return this.$message.error("请上传法律文书");
+          if (!this.alert) return;
+          this.btnLoading = true;
+          this.$refs.dataForm.validate(async (valid) => {
+            if (!valid) {
+              this.btnLoading = false;
+              return;
+            }
+            const response = await Object(l["z"])(this.formData);
+            this.btnLoading = false;
+            if (200 == response.data.status) {
+              this.$message.success(response.data.msg);
+              this.$router.go(-1);
+            } else {
+              this.$message.error(response.data.msg);
+            }
+          });
         },
         goBack: function () {
           this.$router.go(-1);

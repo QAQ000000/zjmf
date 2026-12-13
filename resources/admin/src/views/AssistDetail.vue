@@ -175,7 +175,6 @@ export default function (t, a, s) {
   s.r(a);
   var e = __adminRender0,
     n = __adminStaticRenderFns0,
-    l = (s("96cf"), s("1da1")),
     c = s("db75"),
     r = {
       components: {},
@@ -196,24 +195,15 @@ export default function (t, a, s) {
         this.getData();
       },
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function a() {
-            var s, e;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(c["l"])({
-                    id: t.id
-                  });
-                case 2:
-                  s = a.sent, e = s.data, 200 === e.status && (t.inspection = e.data.inspection, t.client = e.data.client, t.agent = e.data.agent, t.order = e.data.order, t.login = e.data.login);
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        getData: async function () {
+          const response = await Object(c["l"])({ id: this.id });
+          const result = response.data;
+          if (200 !== result.status) return;
+          this.inspection = result.data.inspection;
+          this.client = result.data.client;
+          this.agent = result.data.agent;
+          this.order = result.data.order;
+          this.login = result.data.login;
         },
         back: function () {
           this.$router.back();

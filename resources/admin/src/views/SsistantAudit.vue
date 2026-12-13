@@ -43,7 +43,7 @@ export default function (t, e, n) {
   n.r(e);
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    u = (n("a9e3"), n("ac1f"), n("841c"), n("96cf"), n("1da1")),
+    u = (n("a9e3"), n("ac1f"), n("841c")),
     i = n("db75"),
     o = {
       data: function () {
@@ -64,28 +64,13 @@ export default function (t, e, n) {
         this.getData();
       },
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(u["a"])(regeneratorRuntime.mark(function e() {
-            var n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(i["d"])(t.search);
-                case 3:
-                  if (n = e.sent, t.tableLoading = !1, 200 == n.data.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return e.abrupt("return", t.$message.error(n.data.msg));
-                case 7:
-                  t.tableList = n.data.data.lists, t.total = n.data.data.count;
-                case 9:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getData: async function () {
+          this.tableLoading = true;
+          const response = await Object(i["d"])(this.search);
+          this.tableLoading = false;
+          if (200 != response.data.status) return this.$message.error(response.data.msg);
+          this.tableList = response.data.data.lists;
+          this.total = response.data.data.count;
         },
         handleSizeChange: function () {
           this.search.page = 1, this.getData();

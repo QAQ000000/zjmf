@@ -119,7 +119,6 @@ export default function (t, e, n) {
   n.r(e);
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    s = (n("96cf"), n("1da1")),
     o = n("db75"),
     i = {
       name: "aftersale",
@@ -139,28 +138,12 @@ export default function (t, e, n) {
       mounted: function () {},
       computed: {},
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["a"])(t.id);
-                case 2:
-                  if (n = e.sent, a = n.data, 200 === a.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", t.$message.error(a.msg));
-                case 6:
-                  t.afterSaleInfo = a.data.after_sale, t.afterSaleRecord = a.data.consultList;
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getData: async function () {
+          const response = await Object(o["a"])(this.id);
+          const result = response.data;
+          if (200 !== result.status) return this.$message.error(result.msg);
+          this.afterSaleInfo = result.data.after_sale;
+          this.afterSaleRecord = result.data.consultList;
         }
       }
     },
