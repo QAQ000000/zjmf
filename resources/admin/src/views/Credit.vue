@@ -56,8 +56,7 @@ export default function (e, t, i) {
   i.r(t);
   var a = __adminRender0,
     n = __adminStaticRenderFns0,
-    r = (i("a9e3"), i("96cf"), i("1da1")),
-    l = i("c600"),
+    l = (i("a9e3"), i("c600")),
     s = __adminRender1,
     o = __adminStaticRenderFns1,
     c = (i("4160"), i("d81d"), i("b0c0"), i("b680"), i("ac1f"), i("5319"), i("841c"), i("4c53"), i("159b"), i("dd77")),
@@ -197,24 +196,19 @@ export default function (e, t, i) {
             }
           });
         },
-        adSearch: function (e) {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function i() {
-            var a, n, r, l;
-            return regeneratorRuntime.wrap(function (i) {
-              while (1) switch (i.prev = i.next) {
-                case 0:
-                  return a = {}, Object.assign(a, t.$route.query), a.page = e, a.table = t.$route.query.type, a.limit = Number(localStorage.getItem("limit")) || 50, i.next = 7, Object(c["a"])(a);
-                case 7:
-                  n = i.sent, r = n.data, t.billTableData = r.data, t.vuexTotal = r.count, t.btnLoading = !1, l = JSON.parse(JSON.stringify(t.$route.query)), l.page = e, delete l.request_time, t.$router.replace({
-                    query: l
-                  });
-                case 16:
-                case "end":
-                  return i.stop();
-              }
-            }, i);
-          }))();
+        adSearch: async function (page) {
+          const params = Object.assign({}, this.$route.query);
+          params.page = page;
+          params.table = this.$route.query.type;
+          params.limit = Number(localStorage.getItem("limit")) || 50;
+          const {data} = await Object(c["a"])(params);
+          this.billTableData = data.data;
+          this.vuexTotal = data.count;
+          this.btnLoading = false;
+          const query = JSON.parse(JSON.stringify(this.$route.query));
+          query.page = page;
+          delete query.request_time;
+          this.$router.replace({query});
         },
         adSizeChange: function (e) {
           this.adSearch(e);
@@ -225,51 +219,30 @@ export default function (e, t, i) {
         handleSelect: function (e) {
           "notFound" !== e.type && (this.search.username = e.username, this.search.uid = e.id);
         },
-        querySearchAsync: function (e, t) {
-          var i = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, l;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(d["f"])(e);
-                case 2:
-                  if (n = a.sent, r = n.data, 200 === r.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return i.$message.error(r.msg), a.abrupt("return");
-                case 7:
-                  r.data.length ? t(r.data) : (l = [{
-                    username: i.$lang.no_relevant_data_could_be_found,
-                    type: "notFound"
-                  }], t(l));
-                case 8:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        querySearchAsync: async function (query, callback) {
+          const {data} = await Object(d["f"])(query);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          callback(data.data.length ? data.data : [{
+            username: this.$lang.no_relevant_data_could_be_found,
+            type: "notFound"
+          }]);
         },
-        searchPage: function () {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            var i, a, n, r, l;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(u["x"])();
-                case 2:
-                  if (i = t.sent, a = i.data, 200 === a.status) {
-                    for (r in n = [], a.type_arr) l = {}, l.name = a.type_arr[r], l.value = r, n.push(l);
-                    e.typeOptions = n, e.usernameOptions = a.user, e.saleOptions = a.salelist, e.paymentOptions = a.gateway, e.pay_statusOptions = a.invoice_payment_status;
-                  }
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        searchPage: async function () {
+          const {data} = await Object(u["x"])();
+          if (data.status === 200) {
+            const types = [];
+            for (const value in data.type_arr) {
+              types.push({name: data.type_arr[value], value});
+            }
+            this.typeOptions = types;
+            this.usernameOptions = data.user;
+            this.saleOptions = data.salelist;
+            this.paymentOptions = data.gateway;
+            this.pay_statusOptions = data.invoice_payment_status;
+          }
         },
         searchLog: function () {
           this.limitLogData = "", this.limitLogLoading = !0, this.logSearch.start_time = this.logSearch.selectTime[0] / 1e3, this.logSearch.end_time = this.logSearch.selectTime[1] / 1e3, this.showSearchArea = !1, this.creditLimitLog();
@@ -297,22 +270,22 @@ export default function (e, t, i) {
         clearSearchHandleClick: function () {
           this.search.page = 1, this.search.uid = this.$parent.uid, this.search.limit = 50, this.search.order = "id", this.search.sort = "desc", this.search.payment = void 0, this.search.status = void 0, this.search.total_small = void 0, this.search.total_big = void 0, this.search.create_time = void 0, this.chuyicreate_time = [], this.chuyidue_time = [], this.search.due_time = void 0, this.search.paid_time = void 0, this.search.subtotal_small = void 0, this.search.subtotal_big = void 0, this.getData();
         },
-        getData: function () {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            var i, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.billTableData = [], e.tableLoading = !0, e.search.payment = e.search.payment || void 0, e.search.status = e.search.status || void 0, e.search.total_small = e.search.total_small || void 0, e.search.total_big = e.search.total_big || void 0, e.search.create_time = e.search.create_time || void 0, e.search.due_time = e.search.due_time || void 0, e.search.paid_time = e.search.paid_time || void 0, t.next = 11, Object(l["g"])(e.search);
-                case 11:
-                  i = t.sent, a = i.data, 200 === a.status && (e.total = a.count, e.billTableData = a.invoices, e.incomeArr = a.income, e.price = a.price ? Number(a.price).toFixed(2) : 0, e.totalPrice = a.totalprice ? Number(a.totalprice).toFixed(2) : 0), e.btnLoading = !1, e.tableLoading = !1;
-                case 16:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          this.billTableData = [];
+          this.tableLoading = true;
+          for (const field of ["payment", "status", "total_small", "total_big", "create_time", "due_time", "paid_time"]) {
+            this.search[field] = this.search[field] || undefined;
+          }
+          const {data} = await Object(l["g"])(this.search);
+          if (data.status === 200) {
+            this.total = data.count;
+            this.billTableData = data.invoices;
+            this.incomeArr = data.income;
+            this.price = data.price ? Number(data.price).toFixed(2) : 0;
+            this.totalPrice = data.totalprice ? Number(data.totalprice).toFixed(2) : 0;
+          }
+          this.btnLoading = false;
+          this.tableLoading = false;
         },
         goToView: function (e) {
           this.$router.push({
@@ -323,19 +296,9 @@ export default function (e, t, i) {
           });
         },
         // @include ./Credit/bill-actions.js
-        handleSizeChange: function (e) {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function i() {
-            return regeneratorRuntime.wrap(function (i) {
-              while (1) switch (i.prev = i.next) {
-                case 0:
-                  t.search.limit = e, t.getData();
-                case 2:
-                case "end":
-                  return i.stop();
-              }
-            }, i);
-          }))();
+        handleSizeChange: async function (limit) {
+          this.search.limit = limit;
+          this.getData();
         },
         handleSizeChangeAr: function (e) {
           this.logsize = e, this.creditLimitLog();
@@ -343,47 +306,17 @@ export default function (e, t, i) {
         handleCurrentChangeAr: function (e) {
           this.logpage = e, this.creditLimitLog();
         },
-        handleSizeChange1: function (e) {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function i() {
-            return regeneratorRuntime.wrap(function (i) {
-              while (1) switch (i.prev = i.next) {
-                case 0:
-                  t.ordersize = e, t.showDialogOrderVisible(t.invoicedetail.invoice_id);
-                case 2:
-                case "end":
-                  return i.stop();
-              }
-            }, i);
-          }))();
+        handleSizeChange1: async function (limit) {
+          this.ordersize = limit;
+          this.showDialogOrderVisible(this.invoicedetail.invoice_id);
         },
-        handleCurrentChange: function (e) {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function i() {
-            return regeneratorRuntime.wrap(function (i) {
-              while (1) switch (i.prev = i.next) {
-                case 0:
-                  t.search.page = e, t.getData();
-                case 2:
-                case "end":
-                  return i.stop();
-              }
-            }, i);
-          }))();
+        handleCurrentChange: async function (page) {
+          this.search.page = page;
+          this.getData();
         },
-        handleCurrentChange1: function (e) {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function i() {
-            return regeneratorRuntime.wrap(function (i) {
-              while (1) switch (i.prev = i.next) {
-                case 0:
-                  t.orderpage = e, t.showDialogOrderVisible(t.invoicedetail.invoice_id);
-                case 2:
-                case "end":
-                  return i.stop();
-              }
-            }, i);
-          }))();
+        handleCurrentChange1: async function (page) {
+          this.orderpage = page;
+          this.showDialogOrderVisible(this.invoicedetail.invoice_id);
         }
       },
       beforeDestroy: function () {
@@ -451,84 +384,46 @@ export default function (e, t, i) {
         childClik: function () {
           this.creditLimit();
         },
-        creditLimit: function () {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            var i, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.pageloding = !0, t.next = 3, Object(l["c"])(Number(e.$route.query.id));
-                case 3:
-                  if (i = t.sent, a = i.data, 200 === a.status) {
-                    t.next = 9;
-                    break;
-                  }
-                  return e.$message({
-                    type: "error",
-                    message: a.msg
-                  }), e.pageloding = !1, t.abrupt("return");
-                case 9:
-                  a.user.this_month_bill && (a.user.this_month_bill.due_time = e.formatDate(1e3 * a.user.this_month_bill.due_time), a.user.this_month_bill.create_time = e.formatDate(1e3 * a.user.this_month_bill.create_time)), a.user && (e.pageloding = !1), e.creditLimitData = a.user, e.credit_limit_config = a.credit_limit_config, e.form.credit_line = a.credit_limit_config.shd_credit_limit_amount, e.form.term = a.credit_limit_config.shd_credit_limit_bill_repayment_period, e.form.days = Number(a.credit_limit_config.shd_credit_limit_bill_generation_date);
-                case 16:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        creditLimit: async function () {
+          this.pageloding = true;
+          const {data} = await Object(l["c"])(Number(this.$route.query.id));
+          if (data.status !== 200) {
+            this.$message({type: "error", message: data.msg});
+            this.pageloding = false;
+            return;
+          }
+          if (data.user.this_month_bill) {
+            data.user.this_month_bill.due_time = this.formatDate(1e3 * data.user.this_month_bill.due_time);
+            data.user.this_month_bill.create_time = this.formatDate(1e3 * data.user.this_month_bill.create_time);
+          }
+          if (data.user) this.pageloding = false;
+          this.creditLimitData = data.user;
+          this.credit_limit_config = data.credit_limit_config;
+          this.form.credit_line = data.credit_limit_config.shd_credit_limit_amount;
+          this.form.term = data.credit_limit_config.shd_credit_limit_bill_repayment_period;
+          this.form.days = Number(data.credit_limit_config.shd_credit_limit_bill_generation_date);
         },
-        getPersonDetail: function () {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            var i, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["b"])(Number(e.$route.query.id));
-                case 2:
-                  i = t.sent, a = i.data, 400 === a.status && e.$message({
-                    type: "error",
-                    message: a.msg
-                  }), e.certifiInfo = a.certifi_message;
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getPersonDetail: async function () {
+          const {data} = await Object(l["b"])(Number(this.$route.query.id));
+          if (data.status === 400) this.$message({type: "error", message: data.msg});
+          this.certifiInfo = data.certifi_message;
         },
         showdialogFormVisible: function () {
           this.dialogFormVisible = !1, this.open();
         },
-        MsgCreditLimit: function () {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            var i, a, n, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return i = e, a = {
-                    id: e.$route.query.id
-                  }, t.next = 4, Object(l["a"])({
-                    uid: a.id,
-                    credit_limit: e.form.credit_line,
-                    bill_generation_date: e.form.days,
-                    bill_repayment_period: e.form.term
-                  });
-                case 4:
-                  n = t.sent, r = n.data, 200 === r.status ? e.$message({
-                    type: "success",
-                    message: e.$lang.credit_enable_success
-                  }) : e.$message({
-                    type: "error",
-                    message: r.msg
-                  }), i.creditLimit();
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        MsgCreditLimit: async function () {
+          const {data} = await Object(l["a"])({
+            uid: this.$route.query.id,
+            credit_limit: this.form.credit_line,
+            bill_generation_date: this.form.days,
+            bill_repayment_period: this.form.term
+          });
+          if (data.status === 200) {
+            this.$message({type: "success", message: this.$lang.credit_enable_success});
+          } else {
+            this.$message({type: "error", message: data.msg});
+          }
+          this.creditLimit();
         },
         open: function () {
           var e = this;

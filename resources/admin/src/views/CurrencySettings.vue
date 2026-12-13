@@ -67,7 +67,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    c = (a("99af"), a("a9e3"), a("96cf"), a("1da1")),
+    unused = (a("99af"), a("a9e3")),
     l = a("a27e");
   function s(e, t) {
     return Object(l["a"])({
@@ -172,36 +172,16 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        editCurrency: function (e) {
-          var t = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function a() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.editFlag = !0, a.next = 3, u(e.id);
-                case 3:
-                  if (r = a.sent, n = r.data.currency, n) {
-                    a.next = 8;
-                    break;
-                  }
-                  return t.$message.error(t.$lang.there_an_error), a.abrupt("return");
-                case 8:
-                  t.formData = n, t.dialogVisible = !0;
-                case 10:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        editCurrency: async function (e) {
+          this.editFlag = !0;
+          var t = await u(e.id), a = t.data.currency;
+          if (!a) return this.$message.error(this.$lang.there_an_error);
+          this.formData = a;
+          this.dialogVisible = !0;
         },
         handleDelete: function (e) {
           var t = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.$confirm(t.$lang.del_currency_go_on, t.$lang.hint, {
+          t.$confirm(t.$lang.del_currency_go_on, t.$lang.hint, {
                     confirmButtonText: t.$lang.confirm,
                     cancelButtonText: t.$lang.cancel,
                     type: "warning"
@@ -212,36 +192,15 @@ export default function (e, t, a) {
                   }).catch(function () {
                     t.reload();
                   });
-                case 1:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
         },
-        getCurrencyList: function () {
-          var e = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, s();
-                case 3:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(e.$lang.request_failed) : e.tableData = r.currencies, e.tableLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getCurrencyList: async function () {
+          this.tableLoading = !0;
+          var e = await s(), t = e.data;
+          200 !== t.status ? this.$message.error(this.$lang.request_failed) : this.tableData = t.currencies;
+          this.tableLoading = !1;
         },
         setDefault: function (e) {
           var t = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
                   t.$confirm("".concat(t.$lang.yaoba).concat(e.code).concat(t.$lang.setting_default_curreny_go_on), t.$lang.hint, {
                     confirmButtonText: t.$lang.confirm,
                     cancelButtonText: t.$lang.cancel,
@@ -251,12 +210,6 @@ export default function (e, t, a) {
                       200 !== e.data.status ? t.$message.error(e.data.msg) : (t.$message.success(e.data.msg), t.reload());
                     });
                   }).catch(function () {});
-                case 1:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
         },
         onOpen: function () {},
         onClose: function () {
@@ -267,105 +220,52 @@ export default function (e, t, a) {
         },
         submitDialog: function () {
           var e = this;
-          this.editFlag ? this.$refs.elForm.validate(function () {
-            var t = Object(c["a"])(regeneratorRuntime.mark(function t(a) {
-              var r;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 4;
-                      break;
-                    }
-                    e.$message.error(e.$lang.please_fill_the_content_correctly), t.next = 8;
-                    break;
-                  case 4:
-                    return t.next = 6, d(e.formData);
-                  case 6:
-                    r = t.sent, 200 === r.status ? (e.$message.success(e.$lang.update_success), e.getCurrencyList(), setTimeout(function () {
-                      e.close();
-                    }, 500)) : e.$message.error(r.msg);
-                  case 8:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }()) : this.$refs.elForm.validate(function () {
-            var t = Object(c["a"])(regeneratorRuntime.mark(function t(a) {
-              var r;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 5;
-                      break;
-                    }
-                    return e.$message.error(e.$lang.please_fill_the_content_correctly), t.abrupt("return");
-                  case 5:
-                    return e.addData.code = e.formData.code, e.addData.prefix = e.formData.prefix, e.addData.suffix = e.formData.suffix, e.addData.format = e.formData.format, e.addData.rate = Number(e.formData.rate), e.btnLoading = !0, t.next = 13, o(e.formData);
-                  case 13:
-                    r = t.sent, 200 !== r.data.status ? e.$message.error(r.data.msg) : (e.$message.success(e.$lang.successfully_added), setTimeout(function () {
-                      e.getCurrencyList();
-                    }, 800)), e.btnLoading = !1;
-                  case 16:
-                    e.close();
-                  case 17:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          if (this.editFlag) return this.$refs.elForm.validate(async function (t) {
+            if (!t) return e.$message.error(e.$lang.please_fill_the_content_correctly);
+            var a = await d(e.formData);
+            if (200 === a.status) {
+              e.$message.success(e.$lang.update_success);
+              e.getCurrencyList();
+              setTimeout(function () { e.close(); }, 500);
+            } else e.$message.error(a.msg);
+          });
+          return this.$refs.elForm.validate(async function (t) {
+            if (!t) return e.$message.error(e.$lang.please_fill_the_content_correctly);
+            e.addData.code = e.formData.code;
+            e.addData.prefix = e.formData.prefix;
+            e.addData.suffix = e.formData.suffix;
+            e.addData.format = e.formData.format;
+            e.addData.rate = Number(e.formData.rate);
+            e.btnLoading = !0;
+            var a = await o(e.formData);
+            if (200 !== a.data.status) e.$message.error(a.data.msg);
+            else {
+              e.$message.success(e.$lang.successfully_added);
+              setTimeout(function () { e.getCurrencyList(); }, 800);
+            }
+            e.btnLoading = !1;
+            e.close();
+          });
         },
-        updateRate: function () {
-          var e = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function t() {
-            var a, r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.rateLoading = !0, t.next = 3, f();
-                case 3:
-                  if (a = t.sent, 200 !== a.data.status) e.$message.error(a.data.msg);else {
-                    for (r = function (t) {
-                      var r = a.data.data[t];
-                      setTimeout(function () {
-                        e.$message.success(r.msg);
-                      }, 800);
-                    }, n = 0; n < a.data.data.length; n++) r(n);
-                    e.reload();
-                  }
-                  e.rateLoading = !1;
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        updateRate: async function () {
+          this.rateLoading = !0;
+          var e = await f();
+          if (200 !== e.data.status) this.$message.error(e.data.msg);
+          else {
+            var a = this;
+            for (var t = 0; t < e.data.data.length; t++) {
+              var r = e.data.data[t];
+              setTimeout(function (message) { return function () { a.$message.success(message.msg); }; }(r), 800);
+            }
+            this.reload();
+          }
+          this.rateLoading = !1;
         },
-        updataPrice: function () {
-          var e = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function t() {
-            var a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.priceLoading = !0, t.next = 3, g();
-                case 3:
-                  a = t.sent, 200 !== a.data.status ? e.$message.error(a.data.msg) : (e.$message.success(a.data.msg), e.reload()), e.priceLoading = !1;
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        updataPrice: async function () {
+          this.priceLoading = !0;
+          var e = await g();
+          200 !== e.data.status ? this.$message.error(e.data.msg) : (this.$message.success(e.data.msg), this.reload());
+          this.priceLoading = !1;
         }
       },
       created: function () {

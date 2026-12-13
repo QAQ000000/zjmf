@@ -245,7 +245,6 @@ export default function (e, t, a) {
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
     i = (a("4de4"), a("d81d"), a("b0c0"), a("ac1f"), a("1276"), a("5530")),
-    s = (a("96cf"), a("1da1")),
     o = a("af9c"),
     c = a("48e5"),
     l = a("8879"),
@@ -313,27 +312,16 @@ export default function (e, t, a) {
         changePaymentSort: function (e) {
           e.order ? (this.paymentSearch.order = e.prop, this.paymentSearch.sort = "descending" == e.order ? "desc" : "asc") : (this.paymentSearch.order = "paid_time", this.paymentSearch.sort = "desc"), this.getPayment();
         },
-        searchPage: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, n, r, i, s;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["x"])();
-                case 2:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    for (i in r = [], n.type_arr) s = {}, s.name = n.type_arr[i], s.value = i, r.push(s);
-                    e.typeOptions = r.filter(function (e) {
-                      return "recharge" != e.value && "down" != e.value;
-                    }), e.saleOptions = n.salelist;
-                  }
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        searchPage: async function () {
+          const {data} = await Object(l["x"])();
+          if (data.status === 200) {
+            const types = [];
+            for (const value in data.type_arr) {
+              types.push({name: data.type_arr[value], value});
+            }
+            this.typeOptions = types.filter(type => type.value !== "recharge" && type.value !== "down");
+            this.saleOptions = data.salelist;
+          }
         },
         handleSelect: function (e) {
           "notFound" !== e.type && (this.paymentSearch.username = e.username, this.paymentSearch.uid = e.id);
@@ -347,31 +335,16 @@ export default function (e, t, a) {
         clearRepaymentUid: function () {
           this.paymentSearch.uid = "";
         },
-        querySearchAsync: function (e, t) {
-          var a = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function n() {
-            var r, i, s;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(o["f"])(e);
-                case 2:
-                  if (r = n.sent, i = r.data, 200 === i.status) {
-                    n.next = 7;
-                    break;
-                  }
-                  return a.$message.error(i.msg), n.abrupt("return");
-                case 7:
-                  i.data.length ? t(i.data) : (s = [{
-                    username: a.$lang.no_relevant_data_could_be_found,
-                    type: "notFound"
-                  }], t(s));
-                case 8:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        querySearchAsync: async function (query, callback) {
+          const {data} = await Object(o["f"])(query);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          callback(data.data.length ? data.data : [{
+            username: this.$lang.no_relevant_data_could_be_found,
+            type: "notFound"
+          }]);
         },
         handleClick: function () {
           switch (this.tableData = [], this.pageInfo = {

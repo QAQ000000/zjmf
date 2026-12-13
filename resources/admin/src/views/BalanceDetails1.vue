@@ -96,9 +96,11 @@ export default function (e, t, n) {
   "use strict";
 
   n.r(t);
+  n("a4d3");
+  n("e01a");
+  n("a9e3");
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    i = (n("a4d3"), n("e01a"), n("a9e3"), n("96cf"), n("1da1")),
     o = n("8879"),
     c = n("f6b0"),
     s = n("a27e");
@@ -208,155 +210,90 @@ export default function (e, t, n) {
         onCloseCz: function () {
           this.rechargeAmount = 0;
         },
-        getList: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, u(e.$route.query.id, e.currentPage, e.limit);
-                case 2:
-                  n = t.sent, e.userInfo = n.data.user, e.total = n.data.count, e.tableData = n.data.data;
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getList: async function () {
+          const response = await u(this.$route.query.id, this.currentPage, this.limit);
+          this.userInfo = response.data.user;
+          this.total = response.data.count;
+          this.tableData = response.data.data;
         },
-        markPaidHandleClick: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["p"])({
-                    ids: [e.invoiceid]
-                  });
-                case 2:
-                  n = t.sent, a = n.data, 200 === a.status ? (e.czDialogVisible = !1, e.getList(), e.$message.success(a.msg)) : e.$message.warning(a.msg);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        markPaidHandleClick: async function () {
+          const {data} = await Object(o["p"])({ids: [this.invoiceid]});
+          if (data.status === 200) {
+            this.czDialogVisible = false;
+            this.getList();
+            this.$message.success(data.msg);
+          } else {
+            this.$message.warning(data.msg);
+          }
         },
-        creatBillHandleClick: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.subLoading = !0, t.next = 3, Object(c["b"])({
-                    uid: Number(e.$route.query.id),
-                    amount: e.rechargeAmount,
-                    notes: e.rechargeNotes
-                  });
-                case 3:
-                  n = t.sent, a = n.data, 200 !== a.status ? (e.$message.error(a.msg), e.subLoading = !1) : !0 === e.alreadyPayChecked ? (e.invoiceid = a.invoiceid, e.$message.success(a.msg), e.markPaidHandleClick(), e.subLoading = !1) : (e.$router.push({
-                    path: "/customer-view/bill",
-                    query: {
-                      id: e.$route.query.id
-                    }
-                  }), e.$message.success(a.msg), e.czDialogVisible = !1, e.subLoading = !1);
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        creatBillHandleClick: async function () {
+          this.subLoading = true;
+          const {data} = await Object(c["b"])({
+            uid: Number(this.$route.query.id),
+            amount: this.rechargeAmount,
+            notes: this.rechargeNotes
+          });
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else if (this.alreadyPayChecked === true) {
+            this.invoiceid = data.invoiceid;
+            this.$message.success(data.msg);
+            this.markPaidHandleClick();
+          } else {
+            this.$router.push({path: "/customer-view/bill", query: {id: this.$route.query.id}});
+            this.$message.success(data.msg);
+            this.czDialogVisible = false;
+          }
+          this.subLoading = false;
         },
-        handleSizeChange: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var a;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return t.limit = e, n.next = 3, u(t.$route.query.id, t.currentPage, t.limit);
-                case 3:
-                  if (a = n.sent, 200 === a.status) {
-                    n.next = 7;
-                    break;
-                  }
-                  return t.$message.error(a.msg), n.abrupt("return");
-                case 7:
-                  t.userInfo = a.data.user, t.total = a.data.count, t.tableData = a.data.data;
-                case 10:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        handleSizeChange: async function (limit) {
+          this.limit = limit;
+          const response = await u(this.$route.query.id, this.currentPage, this.limit);
+          if (response.status !== 200) {
+            this.$message.error(response.msg);
+            return;
+          }
+          this.userInfo = response.data.user;
+          this.total = response.data.count;
+          this.tableData = response.data.data;
         },
-        currentChange: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var a;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return t.currentPage = e, n.next = 3, u(t.$route.query.id, t.currentPage, t.limit);
-                case 3:
-                  if (a = n.sent, 200 === a.status) {
-                    n.next = 7;
-                    break;
-                  }
-                  return t.$message.error(t.$lang.something_error), n.abrupt("return");
-                case 7:
-                  t.userInfo = a.data.user, t.total = a.data.count, t.tableData = a.data.data;
-                case 10:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        currentChange: async function (page) {
+          this.currentPage = page;
+          const response = await u(this.$route.query.id, this.currentPage, this.limit);
+          if (response.status !== 200) {
+            this.$message.error(this.$lang.something_error);
+            return;
+          }
+          this.userInfo = response.data.user;
+          this.total = response.data.count;
+          this.tableData = response.data.data;
         },
         forceModify: function () {
           this.modalTitle = this.$lang.forced_modification_balance, this.dialogVisible = !0, this.isDel = !0;
         },
-        editBalance: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return t.modalTitle = t.$lang.edit, t.isEdit = !0, t.dialogVisible = !0, n.next = 5, m(e.id);
-                case 5:
-                  a = n.sent, r = a.data, t.formData = r.data, Number(e.amount) >= 0 ? t.$set(t.formData, "selectOpeartion", 1) : t.$set(t.formData, "selectOpeartion", 2);
-                case 9:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        editBalance: async function (row) {
+          this.modalTitle = this.$lang.edit;
+          this.isEdit = true;
+          this.dialogVisible = true;
+          const {data} = await m(row.id);
+          this.formData = data.data;
+          this.$set(this.formData, "selectOpeartion", Number(row.amount) >= 0 ? 1 : 2);
         },
-        deleteBalance: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  t.$confirm(t.$lang.del_this_amount_tips_text, t.$lang.hint, {
-                    confirmButtonText: t.$lang.confirm,
-                    cancelButtonText: t.$lang.cancel,
-                    type: "warning"
-                  }).then(function () {
-                    p(e.id).then(function (e) {
-                      200 !== e.data.status ? (t.$message.error(e.data.msg), t.getList()) : (t.$message.success(e.data.msg), t.getList());
-                    });
-                  }).catch(function () {});
-                case 1:
-                case "end":
-                  return n.stop();
+        deleteBalance: async function (row) {
+          this.$confirm(this.$lang.del_this_amount_tips_text, this.$lang.hint, {
+            confirmButtonText: this.$lang.confirm,
+            cancelButtonText: this.$lang.cancel,
+            type: "warning"
+          }).then(() => {
+            p(row.id).then(({data}) => {
+              if (data.status !== 200) {
+                this.$message.error(data.msg);
+              } else {
+                this.$message.success(data.msg);
               }
-            }, n);
-          }))();
+              this.getList();
+            });
+          }).catch(function () {});
         },
         onClose: function () {
           this.$refs.elForm.resetFields(), this.dialogVisible = !1, this.isAdd = !1, this.isDel = !1, this.isEdit = !1;
@@ -365,66 +302,54 @@ export default function (e, t, n) {
         close: function () {
           this.$emit("update:visible", !1), this.dialogVisible = !1, this.isAdd = !1, this.isDel = !1, this.isEdit = !1;
         },
-        handelConfirm: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (!e.isEdit) {
-                    t.next = 10;
-                    break;
-                  }
-                  return e.temp.id = e.formData.id, e.temp.description = e.formData.description, e.subLoading = !0, t.next = 6, f(e.temp);
-                case 6:
-                  n = t.sent, 200 !== n.data.status ? (e.$message.error(n.data.msg), e.getList(), e.subLoading = !1) : (e.$message.success(n.data.msg), e.getList(), e.close(), e.subLoading = !1, e.isEdit = !1), t.next = 11;
-                  break;
-                case 10:
-                  e.$refs.elForm.validate(function () {
-                    var t = Object(i["a"])(regeneratorRuntime.mark(function t(n) {
-                      var a, r;
-                      return regeneratorRuntime.wrap(function (t) {
-                        while (1) switch (t.prev = t.next) {
-                          case 0:
-                            if (n) {
-                              t.next = 2;
-                              break;
-                            }
-                            return t.abrupt("return", !1);
-                          case 2:
-                            if (1 !== e.formData.selectOpeartion) {
-                              t.next = 10;
-                              break;
-                            }
-                            return e.subLoading = !0, t.next = 6, l(e.formData);
-                          case 6:
-                            a = t.sent, 200 !== a.data.status ? (e.$message.error(a.msg), e.subLoading = !1) : (e.$message.success(a.data.msg), e.getList(), e.isAdd = !1, e.close(), e.subLoading = !1), t.next = 16;
-                            break;
-                          case 10:
-                            if (2 !== e.formData.selectOpeartion) {
-                              t.next = 16;
-                              break;
-                            }
-                            return e.subLoading = !0, t.next = 14, d(e.formData);
-                          case 14:
-                            r = t.sent, 200 !== r.data.status ? (e.$message.error(r.data.msg), e.getList(), e.subLoading = !1) : (e.$message.success(r.data.msg), e.getList(), e.close(), e.isDel = !1, e.subLoading = !1);
-                          case 16:
-                          case "end":
-                            return t.stop();
-                        }
-                      }, t);
-                    }));
-                    return function (e) {
-                      return t.apply(this, arguments);
-                    };
-                  }());
-                case 11:
-                case "end":
-                  return t.stop();
+        handelConfirm: async function () {
+          if (this.isEdit) {
+            this.temp.id = this.formData.id;
+            this.temp.description = this.formData.description;
+            this.subLoading = true;
+            const {data} = await f(this.temp);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              this.getList();
+              this.subLoading = false;
+            } else {
+              this.$message.success(data.msg);
+              this.getList();
+              this.close();
+              this.subLoading = false;
+              this.isEdit = false;
+            }
+            return;
+          }
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return false;
+            if (this.formData.selectOpeartion === 1) {
+              this.subLoading = true;
+              const response = await l(this.formData);
+              if (response.data.status !== 200) {
+                this.$message.error(response.msg);
+              } else {
+                this.$message.success(response.data.msg);
+                this.getList();
+                this.isAdd = false;
+                this.close();
               }
-            }, t);
-          }))();
+              this.subLoading = false;
+            } else if (this.formData.selectOpeartion === 2) {
+              this.subLoading = true;
+              const {data} = await d(this.formData);
+              if (data.status !== 200) {
+                this.$message.error(data.msg);
+                this.getList();
+              } else {
+                this.$message.success(data.msg);
+                this.getList();
+                this.close();
+                this.isDel = false;
+              }
+              this.subLoading = false;
+            }
+          });
         }
       },
       created: function () {

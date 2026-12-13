@@ -389,6 +389,18 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
             factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
         }
+        // These credit, statement and payment factories use native async functions.
+        for (const [id, chunk] of [
+            ['65e9', 'BalanceDetails1~f71cff67'],
+            ['c9e0', 'BusinessStatement~31ecd969'],
+            ['f825', 'CreditManagement~31ecd969'],
+            ['faa5', 'CurrencySettings~31ecd969'],
+            ['6334', 'CustomerCredit~31ecd969'],
+            ['ae17', 'PaymentInterface~f71cff67'],
+        ]) {
+            const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
+            factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
+        }
         // SupplierRenewalOrder copies search parameters with native object spread.
         const supplierRenewalOrder = baselineFactories['035f'][0];
         supplierRenewalOrder.require = supplierRenewalOrder.require.filter(dependency => dependency !== '5530');
