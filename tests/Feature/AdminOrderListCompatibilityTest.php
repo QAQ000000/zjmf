@@ -145,6 +145,11 @@ final class AdminOrderListCompatibilityTest extends TestCase
         $this->getJson(self::ORDERS.'?uid=2')->assertOk()->assertJsonPath('count', 0);
         $this->postJson(self::COMMISSION, ['uid' => 2])->assertOk()
             ->assertJsonCount(0, 'list')->assertJsonPath('totalprice', 0);
+
+        $this->orders->str = [];
+        $this->getJson(self::ORDERS)->assertOk()->assertJsonPath('count', 0)->assertJsonCount(0, 'list');
+        $this->postJson(self::COMMISSION, [])->assertOk()
+            ->assertJsonCount(0, 'list')->assertJsonPath('totalprice', 0);
     }
 
     public function test_commission_batches_a_large_order_and_preserves_credit_and_payment_flags(): void

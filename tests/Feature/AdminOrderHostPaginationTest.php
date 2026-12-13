@@ -211,6 +211,19 @@ final class AdminOrderHostPaginationTest extends TestCase
             $this->assertSame($visibleIds, array_column($details->json('data.list'), 'hostid'));
             $this->assertSame($summary->json('list.0.hosts.0'), $details->json('data.list.0'));
         }
+
+    }
+
+    public function test_sales_with_no_customers_cannot_open_order_hosts(): void
+    {
+        DB::table('clients')->where('sale_id', 9)->update(['sale_id' => 10]);
+        DB::table('auth_access')->insert([
+            'role_id' => 3,
+            'rule_id' => DB::table('auth_rule')->where('name', AdminOrderHostAccess::ORDER_RULE)->value('id'),
+        ]);
+
+        $this->withSession(['ADMIN_ID' => 9])->getJson(self::ORDER_HOSTS.'?id=2')
+            ->assertOk()->assertJsonPath('status', 404);
     }
 
     private function migration(): \Illuminate\Database\Migrations\Migration
