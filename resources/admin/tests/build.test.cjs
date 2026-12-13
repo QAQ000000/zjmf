@@ -311,6 +311,11 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             const [factory] = baselineFactories[id];
             factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
         }
+        // The product detail page and its dialogs use native async functions.
+        for (const id of ['0aab', '1fae', '71bc', 'bd52']) {
+            const [factory] = baselineFactories[id];
+            factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
+        }
         // SupplierRenewalOrder copies search parameters with native object spread.
         const supplierRenewalOrder = baselineFactories['035f'][0];
         supplierRenewalOrder.require = supplierRenewalOrder.require.filter(dependency => dependency !== '5530');

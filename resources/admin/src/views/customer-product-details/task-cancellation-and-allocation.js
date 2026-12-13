@@ -1,48 +1,30 @@
-      productCancelTask: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                e.$confirm(e.$lang.will_cancel_operation, e.$lang.hint, {
-                  confirmButtonText: e.$lang.confirm,
-                  cancelButtonText: e.$lang.cancel,
-                  type: "warning"
-                }).then(function () {
-                  e.$message.success(e.$lang.wait_cancell_request);
-                  var t = {
-                    id: e.pageData.host_data.upper_reaches_res
-                  };
-                  Object(c["z"])(t).then(function (t) {
-                    200 !== t.data.status ? e.$message.error(t.data.msg) : (e.$message.success(t.data.msg), e.reinstallProgress = !1, e.getData());
-                  });
-                }).catch(function () {});
-              case 1:
-              case "end":
-                return t.stop();
+      async productCancelTask() {
+        this.$confirm(this.$lang.will_cancel_operation, this.$lang.hint, {
+          confirmButtonText: this.$lang.confirm,
+          cancelButtonText: this.$lang.cancel,
+          type: "warning"
+        }).then(() => {
+          this.$message.success(this.$lang.wait_cancell_request);
+          Object(c["z"])({id: this.pageData.host_data.upper_reaches_res}).then(({data}) => {
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              return;
             }
-          }, t);
-        }))();
+            this.$message.success(data.msg);
+            this.reinstallProgress = false;
+            this.getData();
+          });
+        }).catch(() => {});
       },
-      distributionSuccess: function (e) {
-        var t = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function a() {
-          return regeneratorRuntime.wrap(function (a) {
-            while (1) switch (a.prev = a.next) {
-              case 0:
-                if (!e) {
-                  a.next = 9;
-                  break;
-                }
-                return t.distributionVis = !1, Object.assign(t.$refs.distributionDia, t.$refs.distributionDia.$options.data()), a.next = 5, t.getData();
-              case 5:
-                t.getProductsList(), t.getPromo(), t.getGetways();
-              case 9:
-              case "end":
-                return a.stop();
-            }
-          }, a);
-        }))();
+      async distributionSuccess(success) {
+        if (!success) return;
+
+        this.distributionVis = false;
+        Object.assign(this.$refs.distributionDia, this.$refs.distributionDia.$options.data());
+        await this.getData();
+        this.getProductsList();
+        this.getPromo();
+        this.getGetways();
       },
       openDistribution: function () {
         this.$eventBus.$emit("busManualInfo", this.manualInfo), this.distributionVis = !0;
@@ -53,31 +35,16 @@
       handleSelect: function (e) {
         "notFound" !== e.type && (this.diaformData.username = e.username, this.diaformData.transfer_uid = e.id);
       },
-      querySearchAsync: function (e, t) {
-        var a = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function r() {
-          var n, s, i;
-          return regeneratorRuntime.wrap(function (r) {
-            while (1) switch (r.prev = r.next) {
-              case 0:
-                return r.next = 2, Object(d["f"])(e);
-              case 2:
-                if (n = r.sent, s = n.data, 200 === s.status) {
-                  r.next = 7;
-                  break;
-                }
-                return a.$message.error(s.msg), r.abrupt("return");
-              case 7:
-                s.data.length ? t(s.data) : (i = [{
-                  username: a.$lang.no_relevant_data_could_be_found,
-                  type: "notFound"
-                }], t(i));
-              case 8:
-              case "end":
-                return r.stop();
-            }
-          }, r);
-        }))();
+      async querySearchAsync(query, callback) {
+        const {data} = await Object(d["f"])(query);
+        if (data.status !== 200) {
+          this.$message.error(data.msg);
+          return;
+        }
+        callback(data.data.length ? data.data : [{
+          username: this.$lang.no_relevant_data_could_be_found,
+          type: "notFound"
+        }]);
       },
       searchFlow() {
         this.$store.commit("setFlow", {});

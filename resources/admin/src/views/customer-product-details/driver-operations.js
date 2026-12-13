@@ -8,71 +8,46 @@
       this.$eventBus.$emit("crackPass", this.pageData.host_data.upper_reaches_res), this.crackPassVis = !0;
     }), Object(n["a"])(r, "crackpassDcimSuc", function (e) {
       e && (this.crackPassVis = !1, this.getData(), this.getDcimProgress(), this.loopStatus());
-    }), Object(n["a"])(r, "getDcimProgress", function () {
-      var e = this;
-      return Object(s["a"])(regeneratorRuntime.mark(function t() {
-        var a, r, n;
-        return regeneratorRuntime.wrap(function (t) {
-          while (1) switch (t.prev = t.next) {
-            case 0:
-              return a = {
-                id: e.pageData.host_data.upper_reaches_res
-              }, t.next = 3, Object(c["q"])(a);
-            case 3:
-              if (r = t.sent, n = r.data, 200 === n.status) {
-                t.next = 8;
-                break;
-              }
-              return e.$message.error(n.msg), t.abrupt("return", !1);
-            case 8:
-              if (n.data.progress && (e.reinstallProgress = !0), e.reinstallObj = n.data, 0 !== n.data.length) {
-                t.next = 15;
-                break;
-              }
-              return e.reinstallObj.progress = 100, e.reinstallProgress = !1, clearInterval(e.reinstallTimer), t.abrupt("return", !0);
-            case 15:
-            case "end":
-              return t.stop();
-          }
-        }, t);
-      }))();
+    }), Object(n["a"])(r, "getDcimProgress", async function () {
+      const {data: result} = await Object(c["q"])({id: this.pageData.host_data.upper_reaches_res});
+      if (result.status !== 200) {
+        this.$message.error(result.msg);
+        return false;
+      }
+      if (result.data.progress) this.reinstallProgress = true;
+      this.reinstallObj = result.data;
+      if (result.data.length === 0) {
+        this.reinstallObj.progress = 100;
+        this.reinstallProgress = false;
+        clearInterval(this.reinstallTimer);
+        return true;
+      }
     }), Object(n["a"])(r, "randomPort", function () {
       var e = parseInt(65535 * Math.random() + 100);
       e >= 100 && e <= 65535 && (this.osReinstallFrom.port = e);
     }), Object(n["a"])(r, "osChange", function () {
       -1 !== this.osReinstallFrom.osSelected[0].indexOf("Win") ? this.osReinstallFrom.port = 3389 : this.osReinstallFrom.port = 22;
     }), Object(n["a"])(r, "saveReinstall", function () {
-      var e = this;
-      this.$refs.osReinstall.validate(function () {
-        var t = Object(s["a"])(regeneratorRuntime.mark(function t(a) {
-          var r, n;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                if (a) {
-                  t.next = 4;
-                  break;
-                }
-                return t.abrupt("return", !1);
-              case 4:
-                return e.submitLoading = !0, t.next = 7, Object(l["i"])({
-                  id: e.hid,
-                  func: "reinstall",
-                  os: e.osReinstallFrom.osSelected[1],
-                  port: e.osReinstallFrom.port
-                });
-              case 7:
-                r = t.sent, n = r.data, 200 !== n.status ? e.$message.error(n.msg) : (e.$message.success(n.msg), e.getData(), e.pageData.module_power_status && e.getPowerStatusCycle()), e.reinstallDialog = !1, e.submitLoading = !1;
-              case 12:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }));
-        return function (e) {
-          return t.apply(this, arguments);
-        };
-      }());
+      this.$refs.osReinstall.validate(async valid => {
+        if (!valid) return false;
+
+        this.submitLoading = true;
+        const {data} = await Object(l["i"])({
+          id: this.hid,
+          func: "reinstall",
+          os: this.osReinstallFrom.osSelected[1],
+          port: this.osReinstallFrom.port
+        });
+        if (data.status !== 200) {
+          this.$message.error(data.msg);
+        } else {
+          this.$message.success(data.msg);
+          this.getData();
+          if (this.pageData.module_power_status) this.getPowerStatusCycle();
+        }
+        this.reinstallDialog = false;
+        this.submitLoading = false;
+      });
     }), Object(n["a"])(r, "getPowerStatusCycle", function () {
       if (!this.hostTaskActive()) return;
       clearInterval(this.PowerStatusTimer);
@@ -131,94 +106,74 @@
         o = new RegExp(i);
       o.test(t) ? (this.crackFrom.password = t, this.rescueCloudForm.temp_pass = t) : this.creatCode(12);
     }), Object(n["a"])(r, "saveCrack", function () {
-      var e = this;
-      this.$refs.crackPassword.validate(function () {
-        var t = Object(s["a"])(regeneratorRuntime.mark(function t(a) {
-          var r, n;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                if (a) {
-                  t.next = 4;
-                  break;
-                }
-                return t.abrupt("return", !1);
-              case 4:
-                return e.submitLoading = !0, t.next = 7, Object(l["i"])({
-                  id: e.hid,
-                  func: "crack_pass",
-                  password: e.crackFrom.password
-                });
-              case 7:
-                r = t.sent, n = r.data, 200 !== n.status ? e.errorMsg = n.msg : (e.crackDialog = !1, e.$message.success(n.msg), e.getData(), e.scheduleHostAction(function () {
-                  e.getStatus();
-                }, 2e3)), e.submitLoading = !1;
-              case 11:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }));
-        return function (e) {
-          return t.apply(this, arguments);
-        };
-      }());
+      this.$refs.crackPassword.validate(async valid => {
+        if (!valid) return false;
+
+        this.submitLoading = true;
+        const {data} = await Object(l["i"])({
+          id: this.hid,
+          func: "crack_pass",
+          password: this.crackFrom.password
+        });
+        if (data.status !== 200) {
+          this.errorMsg = data.msg;
+        } else {
+          this.crackDialog = false;
+          this.$message.success(data.msg);
+          this.getData();
+          this.scheduleHostAction(() => {
+            this.getStatus();
+          }, 2000);
+        }
+        this.submitLoading = false;
+      });
     }), Object(n["a"])(r, "saveSuspend", function () {
-      var e = this;
-      this.$refs.suspendRef.validate(function () {
-        var t = Object(s["a"])(regeneratorRuntime.mark(function t(a) {
-          var r, n;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                if (a) {
-                  t.next = 4;
-                  break;
-                }
-                return t.abrupt("return", !1);
-              case 4:
-                return e.submitLoading = !0, t.next = 7, Object(l["i"])({
-                  id: e.hid,
-                  func: "suspend",
-                  reason: e.suspendFrom.reason,
-                  reason_type: e.suspendFrom.reason_type
-                });
-              case 7:
-                r = t.sent, n = r.data, 200 !== n.status ? e.$message.error(n.msg) : (e.suspendDialog = !1, e.$message.success(n.msg), e.getData(), e.pageData.module_power_status && e.getPowerStatusCycle()), e.submitLoading = !1;
-              case 11:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }));
-        return function (e) {
-          return t.apply(this, arguments);
-        };
-      }());
+      this.$refs.suspendRef.validate(async valid => {
+        if (!valid) return false;
+
+        this.submitLoading = true;
+        const {data} = await Object(l["i"])({
+          id: this.hid,
+          func: "suspend",
+          reason: this.suspendFrom.reason,
+          reason_type: this.suspendFrom.reason_type
+        });
+        if (data.status !== 200) {
+          this.$message.error(data.msg);
+        } else {
+          this.suspendDialog = false;
+          this.$message.success(data.msg);
+          this.getData();
+          if (this.pageData.module_power_status) this.getPowerStatusCycle();
+        }
+        this.submitLoading = false;
+      });
     }), Object(n["a"])(r, "applyToInterface", function () {
-      var e = this;
       this.$confirm(this.$lang.confirm_modify_configuration, this.$lang.hint, {
         confirmButtonText: this.$lang.confirm,
         cancelButtonText: this.$lang.cancel,
         type: "warning"
-      }).then(Object(s["a"])(regeneratorRuntime.mark(function t() {
-        var a, r, n;
-        return regeneratorRuntime.wrap(function (t) {
-          while (1) switch (t.prev = t.next) {
-            case 0:
-              return a = {
-                hid: e.hid,
-                configoption: []
-              }, e.configArray.forEach(function (e) {
-                5 === e.option_type || 12 === e.option_type ? a.configoption[e.id] = e.option_value[1] : 20 == e.option_type ? (a.configoption[e.id] = e.option_value, e.son.forEach(function (e) {
-                  a.configoption[e.id] = e.option_value;
-                })) : a.configoption[e.id] = e.option_value;
-              }), e.submitLoading = !0, t.next = 5, Object(m["j"])(e.$qs.stringify(a));
-            case 5:
-              r = t.sent, n = r.data, 200 !== n.status ? e.$message.error(n.msg) : (e.$message.success(n.msg), e.getData()), e.submitLoading = !1;
-            case 9:
-            case "end":
-              return t.stop();
+      }).then(async () => {
+        const payload = {hid: this.hid, configoption: []};
+        this.configArray.forEach(option => {
+          if (option.option_type === 5 || option.option_type === 12) {
+            payload.configoption[option.id] = option.option_value[1];
+          } else {
+            payload.configoption[option.id] = option.option_value;
+            if (option.option_type == 20) {
+              option.son.forEach(child => {
+                payload.configoption[child.id] = child.option_value;
+              });
+            }
           }
-        }, t);
-      }))).catch(function () {});
+        });
+        this.submitLoading = true;
+        const {data} = await Object(m["j"])(this.$qs.stringify(payload));
+        if (data.status !== 200) {
+          this.$message.error(data.msg);
+        } else {
+          this.$message.success(data.msg);
+          this.getData();
+        }
+        this.submitLoading = false;
+      }).catch(() => {});

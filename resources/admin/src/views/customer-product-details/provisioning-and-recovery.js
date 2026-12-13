@@ -1,20 +1,15 @@
       reinstallHandleClick: function () {
-        var e = this;
-        100 !== this.progress ? this.$confirm(this.$lang.execut_reload_system, this.$lang.hint, {
+        if (this.progress === 100) {
+          this.isReloadSystem = true;
+          return;
+        }
+        this.$confirm(this.$lang.execut_reload_system, this.$lang.hint, {
           confirmButtonText: this.$lang.confirm,
           cancelButtonText: this.$lang.cancel,
           type: "warning"
-        }).then(Object(s["a"])(regeneratorRuntime.mark(function t() {
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                e.isReloadSystem = !0;
-              case 1:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))).catch(function () {}) : this.isReloadSystem = !0;
+        }).then(async () => {
+          this.isReloadSystem = true;
+        }).catch(() => {});
       },
       onClosed: function () {
         this.$refs.reloadSystemDataRef.resetFields();
@@ -61,247 +56,179 @@
         });
         this.diskArray = e;
       },
-      portRandom: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                a = Math.floor(1e4 * Math.random()) + 1e4, e.reloadSystemData.port = a;
-              case 2:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      async portRandom() {
+        this.reloadSystemData.port = Math.floor(1e4 * Math.random()) + 1e4;
       },
-      saveReloadSystem: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                (e.versionsArray || []).forEach(function (t) {
-                  e.reloadSystemData.versionsVal === t.id && (e.reinstallOsName = t.name);
-                }), e.operationName = e.$lang.reinstall_the_system, e.progress = 0, a = {
-                  id: e.hid,
-                  os: e.reloadSystemData.versionsVal,
-                  password: e.reloadSystemData.rootPass,
-                  action: 0,
-                  port: e.reloadSystemData.port,
-                  part_type: e.reloadSystemData.subareaType,
-                  disk: e.reloadSystemData.disk,
-                  check_disk_size: 1
-                }, e.$refs.reloadSystemDataRef.validate(function () {
-                  var t = Object(s["a"])(regeneratorRuntime.mark(function t(r) {
-                    var n, s, i, o;
-                    return regeneratorRuntime.wrap(function (t) {
-                      while (1) switch (t.prev = t.next) {
-                        case 0:
-                          if (r) {
-                            t.next = 2;
-                            break;
-                          }
-                          return t.abrupt("return", !1);
-                        case 2:
-                          return e.submitLoading = !0, t.next = 5, Object(l["s"])(a);
-                        case 5:
-                          if (n = t.sent, s = n.data, 200 !== s.status) {
-                            t.next = 13;
-                            break;
-                          }
-                          e.$message.success(s.msg), e.isReloadSystem = !1, e.timerSet(), t.next = 23;
-                          break;
-                        case 13:
-                          if (!s.confirm) {
-                            t.next = 22;
-                            break;
-                          }
-                          return a.check_disk_size = 0, t.next = 17, Object(l["s"])(a);
-                        case 17:
-                          i = t.sent, o = i.innerdata, 200 !== o.status ? e.$message.error(o.msg) : (e.$message.success(o.msg), e.isReloadSystem = !1, e.timerSet()), t.next = 23;
-                          break;
-                        case 22:
-                          e.$message.error(s.msg);
-                        case 23:
-                          e.submitLoading = !1;
-                        case 24:
-                        case "end":
-                          return t.stop();
-                      }
-                    }, t);
-                  }));
-                  return function (e) {
-                    return t.apply(this, arguments);
-                  };
-                }());
-              case 6:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      async saveReloadSystem() {
+        (this.versionsArray || []).forEach(version => {
+          if (this.reloadSystemData.versionsVal === version.id) this.reinstallOsName = version.name;
+        });
+        this.operationName = this.$lang.reinstall_the_system;
+        this.progress = 0;
+        const payload = {
+          id: this.hid,
+          os: this.reloadSystemData.versionsVal,
+          password: this.reloadSystemData.rootPass,
+          action: 0,
+          port: this.reloadSystemData.port,
+          part_type: this.reloadSystemData.subareaType,
+          disk: this.reloadSystemData.disk,
+          check_disk_size: 1
+        };
+        this.$refs.reloadSystemDataRef.validate(async valid => {
+          if (!valid) return false;
+
+          this.submitLoading = true;
+          let {data} = await Object(l["s"])(payload);
+          let success = data.status === 200;
+          if (!success && data.confirm) {
+            payload.check_disk_size = 0;
+            ({innerdata: data} = await Object(l["s"])(payload));
+            success = data.status === 200;
+          }
+          if (success) {
+            this.$message.success(data.msg);
+            this.isReloadSystem = false;
+            this.timerSet();
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.submitLoading = false;
+        });
       },
-      getProgress: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return t.next = 2, Object(l["u"])({
-                  id: e.hid
-                });
-              case 2:
-                a = t.sent, r = a.data, 200 !== r.status ? (e.$message.error(r.msg), clearInterval(e.timer), e.reinstallOsName = "", e.reInstallOsInfo.host_data.os = "", e.operationStepInfo = "", e.operationName = "", e.progress = 100) : r.data.last_result ? r.data.last_result && "1" === r.data.last_result.status && (e.progress = 100, e.operationName = r.data.last_result.act, clearInterval(e.timer)) : (e.progress = Number(r.data.progress), e.isFinish = !r.data.task_type, e.operationStepInfo = r.data.step, "0" === r.data.task_type ? (e.operationName = e.$lang.reinstall_the_system, e.reinstallOsName = r.data.reinstall_msg) : "1" === r.data.task_type ? e.operationName = e.$lang.rescue_system : "2" === r.data.task_type && (e.operationName = e.$lang.cracking_password), 100 === e.progress && clearInterval(e.timer));
-              case 5:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      async getProgress() {
+        const {data: result} = await Object(l["u"])({id: this.hid});
+        if (result.status !== 200) {
+          this.$message.error(result.msg);
+          clearInterval(this.timer);
+          this.reinstallOsName = "";
+          this.reInstallOsInfo.host_data.os = "";
+          this.operationStepInfo = "";
+          this.operationName = "";
+          this.progress = 100;
+          return;
+        }
+        const {data} = result;
+        if (data.last_result) {
+          if (data.last_result.status === "1") {
+            this.progress = 100;
+            this.operationName = data.last_result.act;
+            clearInterval(this.timer);
+          }
+          return;
+        }
+        this.progress = Number(data.progress);
+        this.isFinish = !data.task_type;
+        this.operationStepInfo = data.step;
+        if (data.task_type === "0") {
+          this.operationName = this.$lang.reinstall_the_system;
+          this.reinstallOsName = data.reinstall_msg;
+        } else if (data.task_type === "1") {
+          this.operationName = this.$lang.rescue_system;
+        } else if (data.task_type === "2") {
+          this.operationName = this.$lang.cracking_password;
+        }
+        if (this.progress === 100) clearInterval(this.timer);
       },
-      initPageProgress: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return t.next = 2, Object(l["u"])({
-                  id: e.hid
-                });
-              case 2:
-                a = t.sent, r = a.data, 200 !== r.status ? (e.$message.error(r.msg), clearInterval(e.timer)) : r.data.task_type ? (e.timerSet(), "0" === r.data.task_type ? e.operationName = e.$lang.reinstall_the_system : "1" === r.data.task_type ? e.operationName = e.$lang.rescue_system : "2" === r.data.task_type && (e.operationName = e.$lang.cracking_password), e.operationStepInfo = r.data.step) : r.data.last_result && "1" === r.data.last_result.status && (e.progress = 100, e.operationName = r.data.last_result.act);
-              case 5:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      async initPageProgress() {
+        const {data: result} = await Object(l["u"])({id: this.hid});
+        if (result.status !== 200) {
+          this.$message.error(result.msg);
+          clearInterval(this.timer);
+          return;
+        }
+        const {data} = result;
+        if (data.task_type) {
+          this.timerSet();
+          if (data.task_type === "0") this.operationName = this.$lang.reinstall_the_system;
+          else if (data.task_type === "1") this.operationName = this.$lang.rescue_system;
+          else if (data.task_type === "2") this.operationName = this.$lang.cracking_password;
+          this.operationStepInfo = data.step;
+        } else if (data.last_result && data.last_result.status === "1") {
+          this.progress = 100;
+          this.operationName = data.last_result.act;
+        }
       },
-      cancelTask: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return t.next = 2, Object(l["c"])({
-                  id: e.hid
-                });
-              case 2:
-                a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : clearInterval(e.timer);
-              case 5:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      async cancelTask() {
+        const {data} = await Object(l["c"])({id: this.hid});
+        if (data.status !== 200) this.$message.error(data.msg);
+        else clearInterval(this.timer);
       },
-      cancelHandleClick: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                e.$confirm(e.$lang.sure_to_terminate, e.$lang.hint, {
-                  confirmButtonText: e.$lang.confirm,
-                  cancelButtonText: e.$lang.cancel,
-                  type: "warning"
-                }).then(Object(s["a"])(regeneratorRuntime.mark(function t() {
-                  var a, r;
-                  return regeneratorRuntime.wrap(function (t) {
-                    while (1) switch (t.prev = t.next) {
-                      case 0:
-                        return t.next = 2, Object(l["c"])({
-                          id: e.hid
-                        });
-                      case 2:
-                        a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.$message.success(r.msg), e.getData(), clearInterval(e.timer));
-                      case 5:
-                      case "end":
-                        return t.stop();
-                    }
-                  }, t);
-                }))).catch(function () {});
-              case 1:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
-      },
-      rescueHandleClick: function () {
-        var e = this;
-        100 !== this.progress ? this.$confirm(this.$lang.execute_rescue_system, this.$lang.hint, {
-          confirmButtonText: this.$lang.confirm,
-          cancelButtonText: this.$lang.cancel
-        }).then(Object(s["a"])(regeneratorRuntime.mark(function t() {
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                e.rescueDialogFormVisible = !0;
-              case 1:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))).catch(function () {}) : this.rescueDialogFormVisible = !0;
-      },
-      rescueSubmit: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return e.operationName = e.$lang.rescue_system, e.progress = 0, e.submitLoading = !0, t.next = 5, Object(l["t"])(e.rescueForm);
-              case 5:
-                a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.$message.success(r.msg), e.rescueDialogFormVisible = !1, e.getData()), e.submitLoading = !1;
-              case 9:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
-      },
-      crackPassHandleClick: function () {
-        var e = this;
-        100 !== this.progress ? this.$confirm(this.$lang.executing_crack_password, this.$lang.hint, {
+      async cancelHandleClick() {
+        this.$confirm(this.$lang.sure_to_terminate, this.$lang.hint, {
           confirmButtonText: this.$lang.confirm,
           cancelButtonText: this.$lang.cancel,
           type: "warning"
-        }).then(Object(s["a"])(regeneratorRuntime.mark(function t() {
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                e.isCrack = !0, e.crackPassObj.password = e.systemPwd(Number(e.passwordRules.len_num), Number(e.passwordRules.num), Number(e.passwordRules.upper), Number(e.passwordRules.lower), Number(e.passwordRules.special));
-              case 2:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))).catch(function () {}) : (this.isCrack = !0, this.crackPassObj.password = this.systemPwd(Number(this.passwordRules.len_num), Number(this.passwordRules.num), Number(this.passwordRules.upper), Number(this.passwordRules.lower), Number(this.passwordRules.special)));
+        }).then(async () => {
+          const {data} = await Object(l["c"])({id: this.hid});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          this.getData();
+          clearInterval(this.timer);
+        }).catch(() => {});
       },
-      crackSubmitBack: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return e.operationName = e.$lang.cracking_password, e.progress = 0, e.submitLoading = !0, t.next = 5, Object(l["d"])(e.crackPassObj);
-              case 5:
-                a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.$message.success(r.msg), e.isCrack = !1, e.getData()), e.submitLoading = !1;
-              case 9:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      rescueHandleClick: function () {
+        if (this.progress === 100) {
+          this.rescueDialogFormVisible = true;
+          return;
+        }
+        this.$confirm(this.$lang.execute_rescue_system, this.$lang.hint, {
+          confirmButtonText: this.$lang.confirm,
+          cancelButtonText: this.$lang.cancel
+        }).then(async () => {
+          this.rescueDialogFormVisible = true;
+        }).catch(() => {});
+      },
+      async rescueSubmit() {
+        this.operationName = this.$lang.rescue_system;
+        this.progress = 0;
+        this.submitLoading = true;
+        const {data} = await Object(l["t"])(this.rescueForm);
+        if (data.status !== 200) {
+          this.$message.error(data.msg);
+        } else {
+          this.$message.success(data.msg);
+          this.rescueDialogFormVisible = false;
+          this.getData();
+        }
+        this.submitLoading = false;
+      },
+      crackPassHandleClick: function () {
+        const openDialog = () => {
+          this.isCrack = true;
+          this.crackPassObj.password = this.systemPwd(
+            Number(this.passwordRules.len_num), Number(this.passwordRules.num), Number(this.passwordRules.upper),
+            Number(this.passwordRules.lower), Number(this.passwordRules.special)
+          );
+        };
+        if (this.progress === 100) {
+          openDialog();
+          return;
+        }
+        this.$confirm(this.$lang.executing_crack_password, this.$lang.hint, {
+          confirmButtonText: this.$lang.confirm,
+          cancelButtonText: this.$lang.cancel,
+          type: "warning"
+        }).then(async () => {
+          openDialog();
+        }).catch(() => {});
+      },
+      async crackSubmitBack() {
+        this.operationName = this.$lang.cracking_password;
+        this.progress = 0;
+        this.submitLoading = true;
+        const {data} = await Object(l["d"])(this.crackPassObj);
+        if (data.status !== 200) {
+          this.$message.error(data.msg);
+        } else {
+          this.$message.success(data.msg);
+          this.isCrack = false;
+          this.getData();
+        }
+        this.submitLoading = false;
       },
       crackSubmit: function () {
         var e = this;

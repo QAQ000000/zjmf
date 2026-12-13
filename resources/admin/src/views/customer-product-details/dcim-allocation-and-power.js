@@ -1,94 +1,49 @@
-      getDcimServerList: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return e.search.id = e.hid, t.next = 3, Object(l["h"])(e.search);
-              case 3:
-                a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.dcimTableData = r.data.list, e.total = r.data.count, e.server_groupOptions = r.data.server_group);
-              case 6:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      getDcimServerList: async function () {
+        this.search.id = this.hid;
+        const { data } = await Object(l["h"])(this.search);
+        if (data.status !== 200) {
+          this.$message.error(data.msg);
+        } else {
+          this.dcimTableData = data.data.list;
+          this.total = data.data.count;
+          this.server_groupOptions = data.data.server_group;
+        }
       },
-      handleSizeChange: function (e) {
-        var t = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function e() {
-          return regeneratorRuntime.wrap(function (e) {
-            while (1) switch (e.prev = e.next) {
-              case 0:
-                t.search.page = 1, t.getDcimServerList();
-              case 2:
-              case "end":
-                return e.stop();
-            }
-          }, e);
-        }))();
+      handleSizeChange: async function (_size) {
+        this.search.page = 1;
+        this.getDcimServerList();
       },
-      handleCurrentChange: function (e) {
-        var t = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function e() {
-          return regeneratorRuntime.wrap(function (e) {
-            while (1) switch (e.prev = e.next) {
-              case 0:
-                t.getDcimServerList();
-              case 1:
-              case "end":
-                return e.stop();
-            }
-          }, e);
-        }))();
+      handleCurrentChange: async function (_page) {
+        this.getDcimServerList();
       },
       toInnerPage: function (e, t) {
         this.preWindow && this.preWindow.close();
         this.preWindow = window.open("#/customer-view/product-innerpage?id=" + encodeURIComponent(e) + "&hid=" + encodeURIComponent(t));
       },
-      assignHandleClick: function (e) {
-        var t = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function a() {
-          var r, n;
-          return regeneratorRuntime.wrap(function (a) {
-            while (1) switch (a.prev = a.next) {
-              case 0:
-                return a.next = 2, Object(l["f"])({
-                  id: t.hid,
-                  dcimid: Number(e)
-                });
-              case 2:
-                r = a.sent, n = r.data, 200 !== n.status ? t.$message.error(n.msg) : (t.$message.success(n.msg), t.dcimAssignDialog = !1, t.getData());
-              case 5:
-              case "end":
-                return a.stop();
-            }
-          }, a);
-        }))();
+      assignHandleClick: async function (dcimId) {
+        const { data } = await Object(l["f"])({ id: this.hid, dcimid: Number(dcimId) });
+        if (data.status !== 200) {
+          this.$message.error(data.msg);
+        } else {
+          this.$message.success(data.msg);
+          this.dcimAssignDialog = false;
+          this.getData();
+        }
       },
       setFree: function () {
-        var e = this;
         this.$confirm(this.$lang.executing_idle, this.$lang.hint, {
           confirmButtonText: this.$lang.confirm,
           cancelButtonText: this.$lang.cancel,
           type: "warning"
-        }).then(Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return t.next = 2, Object(l["g"])({
-                  id: e.hid
-                });
-              case 2:
-                a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.$message.success(r.msg), e.getData());
-              case 5:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))).catch(function () {});
+        }).then(async () => {
+          const { data } = await Object(l["g"])({ id: this.hid });
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+            this.getData();
+          }
+        }).catch(() => {});
       },
       dcimDialogClosed: function () {
         this.search.page = 1, this.search.limit = 50;
@@ -101,24 +56,18 @@
           }
         });
       },
-      getPowerStatus: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return e.powerLoading = !0, t.next = 3, Object(l["r"])({
-                  id: e.hid
-                });
-              case 3:
-                a = t.sent, r = a.data, 200 !== r.status ? (e.$message.error(r.msg), e.powerStatus = "unknown", e.powerInfo.msg = r.msg) : (e.powerStatus = r.data.power, e.powerInfo = r.data), e.powerLoading = !1;
-              case 7:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      getPowerStatus: async function () {
+        this.powerLoading = true;
+        const { data } = await Object(l["r"])({ id: this.hid });
+        if (data.status !== 200) {
+          this.$message.error(data.msg);
+          this.powerStatus = "unknown";
+          this.powerInfo.msg = data.msg;
+        } else {
+          this.powerStatus = data.data.power;
+          this.powerInfo = data.data;
+        }
+        this.powerLoading = false;
       },
       timerSet: function () {
         if (!this.hostTaskActive()) return;

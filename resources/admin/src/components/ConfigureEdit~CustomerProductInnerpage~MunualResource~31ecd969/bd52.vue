@@ -41,8 +41,7 @@ export default function (t, e, r) {
 
   var n = __adminRender0,
     a = __adminStaticRenderFns0,
-    o = (r("4d63"), r("ac1f"), r("25f0"), r("96cf"), r("1da1")),
-    s = r("4e25"),
+    s = (r("4d63"), r("ac1f"), r("25f0"), r("4e25")),
     i = {
       data: function () {
         return {
@@ -92,38 +91,20 @@ export default function (t, e, r) {
           this.$emit("update:visible", !1);
         },
         handelConfirm: function () {
-          var t = this;
-          this.$refs.formData.validate(function () {
-            var e = Object(o["a"])(regeneratorRuntime.mark(function e(r) {
-              var n, a;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (r) {
-                      e.next = 2;
-                      break;
-                    }
-                    return e.abrupt("return");
-                  case 2:
-                    return t.loading = !0, e.next = 5, Object(s["e"])(t.formData);
-                  case 5:
-                    if (n = e.sent, a = n.data, 200 === a.status) {
-                      e.next = 11;
-                      break;
-                    }
-                    return t.$message.error(a.msg), t.loading = !1, e.abrupt("return");
-                  case 11:
-                    t.loading = !1, t.$message.success(a.msg), t.onClose(), t.$emit("crackpass-success", !0);
-                  case 15:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+          this.$refs.formData.validate(async valid => {
+            if (!valid) return;
+            this.loading = true;
+            const {data} = await (0, s.e)(this.formData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              this.loading = false;
+              return;
+            }
+            this.loading = false;
+            this.$message.success(data.msg);
+            this.onClose();
+            this.$emit("crackpass-success", true);
+          });
         }
       },
       computed: {},

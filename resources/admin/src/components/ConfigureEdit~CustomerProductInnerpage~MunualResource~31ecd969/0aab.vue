@@ -50,8 +50,7 @@ export default function (t, e, r) {
 
   var n = __adminRender0,
     a = __adminStaticRenderFns0,
-    o = (r("4d63"), r("ac1f"), r("25f0"), r("96cf"), r("1da1")),
-    s = r("4e25"),
+    s = (r("4d63"), r("ac1f"), r("25f0"), r("4e25")),
     i = {
       inheritAttrs: !1,
       components: {},
@@ -142,30 +141,13 @@ export default function (t, e, r) {
           }
           this.formData.port = r;
         },
-        reinstallDcim: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var r, n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return r = {
-                    id: e.formData.id
-                  }, t.next = 3, Object(s["p"])(r);
-                case 3:
-                  if (n = t.sent, a = n.data, 200 === a.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return e.$message.error(a.msg), t.abrupt("return");
-                case 8:
-                  e.pageData = a.os;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async reinstallDcim() {
+          const {data} = await (0, s.p)({id: this.formData.id});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.pageData = data.os;
         },
         onOpen: function () {
           this.reinstallDcim();
@@ -177,38 +159,20 @@ export default function (t, e, r) {
           this.$emit("update:visible", !1);
         },
         handelConfirm: function () {
-          var t = this;
-          this.$refs.elForm.validate(function () {
-            var e = Object(o["a"])(regeneratorRuntime.mark(function e(r) {
-              var n, a;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (r) {
-                      e.next = 2;
-                      break;
-                    }
-                    return e.abrupt("return");
-                  case 2:
-                    return t.loading = !0, e.next = 5, Object(s["B"])(t.formData);
-                  case 5:
-                    if (n = e.sent, a = n.data, 200 === a.status) {
-                      e.next = 11;
-                      break;
-                    }
-                    return t.$message.error(a.msg), t.loading = !1, e.abrupt("return");
-                  case 11:
-                    t.loading = !1, t.$message.success(a.msg), t.onClose(), t.$emit("reinstall-success", !0);
-                  case 15:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return;
+            this.loading = true;
+            const {data} = await (0, s.B)(this.formData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              this.loading = false;
+              return;
+            }
+            this.loading = false;
+            this.$message.success(data.msg);
+            this.onClose();
+            this.$emit("reinstall-success", true);
+          });
         }
       }
     },

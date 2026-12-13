@@ -6,8 +6,7 @@ export default function (e, t, a) {
 
   // @include ./server-distribution/distribution-render.js
     l = [],
-    o = (a("a9e3"), a("ac1f"), a("841c"), a("96cf"), a("1da1")),
-    r = a("dc57"),
+    r = (a("a9e3"), a("ac1f"), a("841c"), a("dc57")),
     i = a("4e25"),
     n = a("8605"),
     c = {
@@ -53,51 +52,17 @@ export default function (e, t, a) {
         refreshStatus: function (e) {
           "dcim_client" === e.control_mode ? this.dcimRefreshRow(e) : "ipmi" === e.control_mode ? this.refreshRow(e) : "not_support" === e.control_mode && this.$message.warning(this.$lang.refresh_not_supported);
         },
-        refreshRow: function (e) {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var s, l;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return e.loading = !0, a.next = 3, Object(i["A"])(e.id);
-                case 3:
-                  if (s = a.sent, l = s.data, 200 === l.status) {
-                    a.next = 9;
-                    break;
-                  }
-                  return t.$message.error(l.msg), e.loading = !1, a.abrupt("return");
-                case 9:
-                  e.loading = !1;
-                case 10:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async refreshRow(row) {
+          row.loading = true;
+          const {data} = await (0, i.A)(row.id);
+          if (data.status !== 200) this.$message.error(data.msg);
+          row.loading = false;
         },
-        dcimRefreshRow: function (e) {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var s, l;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return e.loading = !0, a.next = 3, Object(i["i"])(e.id);
-                case 3:
-                  if (s = a.sent, l = s.data, 200 === l.status) {
-                    a.next = 9;
-                    break;
-                  }
-                  return t.$message.error(l.msg), e.loading = !1, a.abrupt("return");
-                case 9:
-                  e.loading = !1;
-                case 10:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async dcimRefreshRow(row) {
+          row.loading = true;
+          const {data} = await (0, i.i)(row.id);
+          if (data.status !== 200) this.$message.error(data.msg);
+          row.loading = false;
         },
         goProduct: function (e) {
           var t = e.hostid;
@@ -113,106 +78,48 @@ export default function (e, t, a) {
         distributionCb: function () {
           this.$emit("distribution-success", !0);
         },
-        makeFree: function (e) {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var s, l;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(n["b"])(e.id);
-                case 2:
-                  if (s = a.sent, l = s.data, 200 === l.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return t.$message.error(l.msg), a.abrupt("return");
-                case 7:
-                  t.$message.success(l.msg), t.distributionCb();
-                case 9:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async makeFree(row) {
+          const {data} = await (0, n.b)(row.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          this.distributionCb();
         },
-        distribution: function (e) {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var s, l, o, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return s = t.$route.query.hid, l = {
-                    id: e.id,
-                    hid: s
-                  }, a.next = 4, Object(n["a"])(l);
-                case 4:
-                  if (o = a.sent, r = o.data, 200 === r.status) {
-                    a.next = 9;
-                    break;
-                  }
-                  return t.$message.error(r.msg), a.abrupt("return");
-                case 9:
-                  t.$message.success(r.msg), t.distributionCb();
-                case 11:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async distribution(row) {
+          const hid = this.$route.query.hid;
+          const {data} = await (0, n.a)({id: row.id, hid});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          this.distributionCb();
         },
         handleSizeChange: function (e) {
           this.search.page = 1, this.getupperTable();
         },
-        getupperTable: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, s, l, o;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, Object(n["d"])(e.search);
-                case 3:
-                  if (a = t.sent, s = a.data, 200 === s.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return e.$message.error(s.msg), t.abrupt("return");
-                case 8:
-                  for (l = 0; l < s.data.length; l++) o = s.data[l], o.loading = !1;
-                  e.tableLoading = !1, e.tableData = s.data, e.total = s.total, e.supplierSelect = e.search.pid;
-                case 13:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getupperTable() {
+          this.tableLoading = true;
+          const {data} = await (0, n.d)(this.search);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          for (let index = 0; index < data.data.length; index++) data.data[index].loading = false;
+          this.tableLoading = false;
+          this.tableData = data.data;
+          this.total = data.total;
+          this.supplierSelect = this.search.pid;
         },
-        getupperList: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, s, l;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return a = {
-                    type: "all"
-                  }, t.next = 3, Object(n["c"])(a);
-                case 3:
-                  if (s = t.sent, l = s.data, 200 === l.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return e.$message.error(l.msg), t.abrupt("return");
-                case 8:
-                  e.supplierOptions = l.data;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getupperList() {
+          const {data} = await (0, n.c)({type: "all"});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.supplierOptions = data.data;
         },
         changeSupplier: function (e) {
           this.search.pid = e, this.search.page = 1, this.tableData = [], this.getupperTable();
