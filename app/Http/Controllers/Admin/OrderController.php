@@ -2,21 +2,23 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Orders\LegacyOrderListActions;
 use App\Http\Requests\Admin\OrderHostsRequest;
-use App\Services\Cart\CheckoutCartInput;
-use App\Services\Orders\AdminOrderBilling;
-use App\Services\Orders\AdminOrderCreation;
 use App\Services\Orders\AdminOrderClosure;
+use App\Services\Orders\AdminOrderCreation;
+use App\Services\Orders\AdminOrderDetail;
 use App\Services\Orders\AdminOrderHosts;
-use App\Services\Orders\AdminOrderLinePricing;
+use App\Services\Orders\AdminOrderLifecycle;
 use App\Services\Orders\AdminOrderList;
-use App\Support\ThinkDbBridge;
+use App\Services\Orders\AdminOrderQuote;
 
 /**
  * @title 后台订单管理
  */
 class OrderController extends GetUserController
 {
+	use LegacyOrderListActions;
+
 	private $imageaddress;
 	private $allowSystem;
 	private $system;
@@ -122,195 +124,6 @@ class OrderController extends GetUserController
 		return jsonrule(["status" => 200, "data" => $hosts->page($order, $request->page(), $request->limit(), hostOwners: $hostOwners)]);
 	}
 	/**
-	 * @title 订单列表
-	 * @description 接口说明:
-	 * @param .name:page type:int require:0  other: desc:页码
-	 * @param .name:limit type:int require:0  other: desc:长度
-	 * @param .name:order type:string require:0  other: desc:排序字段
-	 * @param .name:sort type:string require:0  other: desc:排序规则(asc/desc)
-	 * @param .name:status type:string require:0  other: desc:状态(Pending待审核，Active已激活，Completed已完成,Suspend已暂停,Terminated被删除,Cancelled被取消,Fraud有欺诈)
-	 * @param .name:ordernum type:int require:0  other: desc:订单号
-	 * @param .name:start_time type:int require:0  other: desc:开始时间
-	 * @param .name:end_time type:int require:0  other: desc:结束时间
-	 * @param .name:amount type:int require:0  other: desc:金额
-	 * @param .name:uid type:int require:0  other: desc:用户
-	 * @param .name:payment type:int require:0  other: desc:支付方式
-	 * @param .name:pay_status type:int require:0  other: desc:1,
-	 * @param .name:sale_id type:int require:0  other: desc:1,
-	 * @return  list:列表@
-	 * @list  id:编号
-	 * @list  uid:用户id
-	 * @list  ordernum：订单号
-	 * @list  create_time:
-	 * @list  username:
-	 * @list  payment:付款方式
-	 * @list  amount:总计
-	 * @list  pay_status:付款状态
-	 * @list  status:状态
-	 * @author 上官🔪
-	 * @url admin/order/search
-	 * @method get
-	 */
-	public function index11()
-	{
-		session_write_close();
-		$page = input("page") ?? config("page");
-		$limit = input("limit") ?? config("limit");
-		$order = input("order");
-		$sort = input("sort") ?? "desc";
-		$params = $this->request->param();
-		$result = $this->validate(["page" => $page, "limit" => $limit, "order" => $order, "sort" => $sort], "app\\admin\\validate\\OrderValidate");
-		if ($result !== true) {
-			return jsonrule($result, 400);
-		}
-		$start_time = $params["start_time"] ?? 0;
-		$end_time = $params["end_time"] ?? time();
-		$fun = function (\think\db\Query $query) use($params) {
-			$str = $this->str;
-			$query->where("o.delete_time", 0);
-			if (isset($params["id"])) {
-				$id = $params["id"];
-				$query->where("o.id", "like", "%{$id}%");
-			}
-			if (isset($params["uid"])) {
-				$username = $params["uid"];
-				$query->where("c.id", $username);
-			}
-			if (isset($params["amount"])) {
-				$amount = $params["amount"];
-				$query->where("o.amount", "like", "%{$amount}%");
-			}
-			if (isset($params["ordernum"])) {
-				$ordernum = $params["ordernum"];
-				$query->where("o.ordernum", "like", "%{$ordernum}%");
-			}
-			if (isset($params["status"])) {
-				$status = $params["status"];
-				$query->where("o.status", "like", "%{$status}%");
-			}
-			if (isset($params["payment"]) && !empty($params["payment"])) {
-				if ($params["payment"] == "creditLimitPay") {
-					$query->where("i.use_credit_limit", 1);
-				} elseif ($params["payment"] == "creditPay") {
-					$query->where("i.credit", ">", 0);
-				} else {
-					$query->where("o.payment", $params["payment"]);
-				}
-			}
-			$sale_id = isset($params["sale_id"]) ? $params["sale_id"] : "";
-			if (!empty($sale_id)) {
-				$query->where("c.sale_id", "=", $sale_id);
-			}
-			if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-				$query->where("c.id", "in", $str);
-			}
-		};
-		$price_total = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->field("o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount")->where($fun)->whereBetweenTime("o.create_time", $start_time, $end_time)->sum("o.amount");
-		$gateways = gateway_list("gateways", 0);
-		$rows = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->field("c.username,c.companyname,o.id,o.uid,c.sale_id,o.status,o.ordernum,i.status as i_status,i.subtotal as sub,i.credit,i.use_credit_limit,o.create_time,o.invoiceid,o.amount,o.amount as am,o.payment,cu.prefix,cu.suffix,u.user_nickname")->withAttr("payment", function ($value, $data) use($gateways) {
-			if ($data["i_status"] == "Paid") {
-				if ($data["use_credit_limit"] == 1) {
-					return "信用额";
-				} else {
-					if ($data["sub"] == $data["credit"]) {
-						return "余额支付";
-					} else {
-						if ($data["sub"] > $data["credit"] && $data["credit"] > 0) {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return "部分余额支付+" . $v["title"];
-								}
-							}
-						} else {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return $v["title"];
-								}
-							}
-						}
-					}
-				}
-			} else {
-				foreach ($gateways as $v) {
-					if ($v["name"] == $value) {
-						return $v["title"];
-					}
-				}
-			}
-		})->withAttr("amount", function ($value, $data) {
-			return $data["prefix"] . $value . $data["suffix"];
-		})->where($fun)->whereBetweenTime("o.create_time", $start_time, $end_time)->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
-		$billingcycle = config("billing_cycle");
-		$order_status = config("order_status");
-		$invoice_payment_status = config("invoice_payment_status");
-		$price_total_page = 0;
-		foreach ($rows as $k => $row) {
-			$price_total_page = bcadd($row["am"], $price_total_page, 2);
-			$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("status,type,subtotal")->where("id", $row["invoiceid"])->where("delete_time", 0)->find();
-			$invoice_status = $invoices["status"];
-			$invoice_type = $invoices["type"];
-			$exist_upgrade_order = \App\Support\ThinkDbBridge::name("upgrades")->where("order_id", $row["id"])->find();
-			if (!empty($exist_upgrade_order)) {
-				$invoice_type = "upgrade";
-			}
-			$hosts = [];
-			if ($invoice_type == "zjmf_flow_packet") {
-				$hosts[] = ["hostid" => 0, "name" => "流量包", "firstpaymentamount" => $row["prefix"] . $invoices["subtotal"] . $row["suffix"], "billingcycle" => " -"];
-			} elseif ($invoice_type == "zjmf_reinstall_times") {
-				$hosts[] = ["hostid" => 0, "name" => "重装次数", "firstpaymentamount" => $row["prefix"] . $invoices["subtotal"] . $row["suffix"], "billingcycle" => " -"];
-			} else {
-				$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("upgrades u", "u.relid = a.id")->leftJoin("cancel_requests cr", "cr.relid = a.id")->field("cr.type,cr.reason,a.initiative_renew,a.id as hostid,b.id as invoice_type,b.name,a.domain,a.dedicatedip,a.billingcycle,a.firstpaymentamount,a.productid")->distinct(true)->where(function (\think\db\Query $query) use($row) {
-					$query->where("a.orderid", $row["id"]);
-					$query->whereOr("u.order_id", $row["id"]);
-				})->withAttr("billingcycle", function ($value) use($billingcycle) {
-					return $billingcycle[$value];
-				})->withAttr("firstpaymentamount", function ($value) use($row) {
-					return $row["prefix"] . $value . $row["suffix"];
-				})->withAttr("invoice_type", function ($value, $data) use($invoice_type) {
-					if ($invoice_type == "upgrade") {
-						return "upgrade";
-					} else {
-						return "";
-					}
-				})->order("a.id", "desc")->select()->toArray();
-				foreach ($hosts as $k1 => $v1) {
-					if (!empty($v1["type"])) {
-						if ($v1["type"] == "Immediate") {
-							$v1["type"] = "立即停用";
-						} else {
-							$v1["type"] = "到期时停用";
-						}
-						$hosts[$k1]["cancel_list"] = ["type" => $v1["type"], "reason" => $v1["reason"]];
-					}
-				}
-			}
-			$rows[$k]["hosts"] = $hosts;
-			$rows[$k]["order_status"] = $order_status[$row["status"]];
-			if (empty($row["invoiceid"]) || empty($invoice_status)) {
-				$rows[$k]["pay_status"] = ["name" => lang("NO_INVOICE"), "color" => "#2F4F4F"];
-				$rows[$k]["pay_status_tmp"] = "0";
-			} else {
-				$rows[$k]["pay_status"] = $invoice_payment_status[$invoice_status];
-				$rows[$k]["pay_status_tmp"] = $invoice_status;
-			}
-		}
-		$count = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->field("c.username,o.id")->where($fun)->whereBetweenTime("o.create_time", $start_time, $end_time)->count();
-		if (isset($params["pay_status"]) && $params["pay_status"]) {
-			$i = 0;
-			$row_filter = [];
-			foreach ($rows as $row) {
-				if ($params["pay_status"] === $row["pay_status_tmp"]) {
-					$row_filter[] = $row;
-					$i++;
-				}
-			}
-			$count = $i;
-			$rows = $row_filter;
-		}
-		session_write_close();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "list" => $rows, "count" => $count, "price_total" => $price_total, "price_total_page" => $price_total_page]);
-	}
-	/**
 	 * @title 订单提成
 	 * @description 接口说明:
 	 * @param .name:page type:int require:0  other: desc:页码
@@ -350,213 +163,6 @@ class OrderController extends GetUserController
 		return jsonrule($commission);
 	}
 	/**
-	 * @title 总提成
-	 * @description 接口说明:
-	 * @param .name:page type:int require:0  other: desc:页码
-	 * @param .name:limit type:int require:0  other: desc:长度
-	 * @param .name:order type:string require:0  other: desc:排序字段
-	 * @param .name:sort type:string require:0  other: desc:排序规则(asc/desc)
-	 * @param .name:status type:string require:0  other: desc:状态(Pending待审核，Active已激活，Completed已完成,Suspend已暂停,Terminated被删除,Cancelled被取消,Fraud有欺诈)
-	 * @param .name:ordernum type:int require:0  other: desc:订单号
-	 * @param .name:start_time type:int require:0  other: desc:开始时间
-	 * @param .name:end_time type:int require:0  other: desc:结束时间
-	 * @param .name:amount type:int require:0  other: desc:金额
-	 * @param .name:username type:int require:0  other: desc:用户
-	 * @param .name:payment type:int require:0  other: desc:支付方式
-	 * @param .name:pay_status type:int require:0  other: desc:1,
-	 * @return  rows:列表@
-	 * @list  sum:提成
-	 * @author 上官🔪
-	 * @url admin/order/saleorder
-	 * @method get
-	 */
-	public function indexSale()
-	{
-		session_write_close();
-		$page = input("page") ?? config("page");
-		$limit = input("limit") ?? config("limit");
-		$order = input("order");
-		$sort = input("sort") ?? "desc";
-		$params = $this->request->param();
-		$str = $this->str;
-		$result = $this->validate(["page" => $page, "limit" => $limit, "order" => $order, "sort" => $sort], "app\\admin\\validate\\OrderValidate");
-		if ($result !== true) {
-			return jsonrule($result, 400);
-		}
-		$where = ["o.delete_time" => 0];
-		$id = isset($params["id"]) ? $params["id"] : "";
-		$username = isset($params["username"]) ? $params["username"] : "";
-		$start_time = $params["start_time"] ?? 0;
-		$end_time = $params["end_time"] ?? time();
-		$amount = isset($params["amount"]) ? $params["amount"] : "";
-		$status = isset($params["status"]) ? $params["status"] : "";
-		$ordernum = isset($params["ordernum"]) ? $params["ordernum"] : "";
-		$rows = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("clients c", "o.uid=c.id")->join("currencies cu", "cu.id = c.currency")->join("user u", "u.id = c.sale_id")->field("o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount")->where($where)->where("o.id", "like", "%{$id}%")->where("c.username", "like", "%{$username}%")->whereBetweenTime("o.create_time", $start_time, $end_time)->where("o.ordernum", "like", "%{$ordernum}%")->where("o.amount", "like", "%{$amount}%")->where("o.status", "like", "%{$status}%")->where(function (\think\db\Query $query) use($params, $str) {
-			if (isset($params["payment"]) && !empty($params["payment"])) {
-				$query->where("o.payment", $params["payment"]);
-			}
-			if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-				$query->where("c.id", "in", $str);
-			}
-		})->select()->toArray();
-		$sum = 0;
-		foreach ($rows as $k => $row) {
-			$sum = bcadd($row["amount"], $sum, 2);
-		}
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "sum" => $sum]);
-		exit;
-		$sum = 0;
-		$sum1 = 0;
-		foreach ($rows as $k => $row) {
-			$invoice_status = $row["status"];
-			$invoice_type = $row["type"];
-			$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->leftJoin("upgrades u", "u.relid = a.id")->field("a.id as hostid,b.name,a.billingcycle,u.id as upid,a.firstpaymentamount,a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where(function (\think\db\Query $query) use($row) {
-				$query->where("a.orderid", $row["id"]);
-				$query->whereOr("u.order_id", $row["id"]);
-			})->order("a.id", "desc")->select()->toArray();
-			$refund = 0;
-			$refund1 = 0;
-			$wheres = [];
-			$ladder = [];
-			$rows[$k]["ladder"] = $ladder;
-			if ($invoice_status == "Paid") {
-				foreach ($hosts as $val) {
-					$wheres[] = ["type", "neq", "renew"];
-					if ($val["updategrade"] == 1 && !empty($val["upid"])) {
-						$nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["upid"])->where("type", "upgrade")->where($wheres)->sum("amount");
-						$sum = bcadd(bcmul($val["upgrade_bates"] / 100, $nums, 4), $sum, 4);
-					} else {
-						if (!empty($val["upid"])) {
-							$nums = 0.0;
-						} else {
-							$nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["hostid"])->where($wheres)->sum("amount");
-						}
-						$sum = bcadd(bcmul($val["bates"] / 100, $nums, 4), $sum, 4);
-					}
-					if (!empty($ladder["turnover"]["turnover"])) {
-						$sum1 = bcadd(bcmul($ladder["turnover"]["bates"] / 100, $nums, 4), $sum1, 4);
-					}
-				}
-				$amount_out = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_out")->where("invoice_id", $row["invoiceid"])->where("refund", ">", 0)->sum("amount_out");
-				$bates = 0;
-				foreach ($hosts as $vals) {
-					if ($vals["bates"] / 100 != 0) {
-						$bates = $vals["bates"] / 100;
-						continue;
-					}
-				}
-				$refund = bcmul($bates, $amount_out, 4);
-				if (!empty($ladder["turnover"]["turnover"])) {
-					$refund1 = bcmul($ladder["turnover"]["bates"] / 100, $amount_out, 4);
-				}
-				$sum = round(bcsub($sum, $refund, 4), 2);
-				if ($sum < 0) {
-					$sum = 0;
-				}
-				$sum1 = round(bcsub($sum1, $refund1, 4), 2);
-				if ($sum1 < 0) {
-					$sum1 = 0;
-				}
-			}
-		}
-		session_write_close();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "sum" => bcadd($sum, $sum1)]);
-	}
-	/**
-	 * @title 订单提成
-	 * @description 接口说明:
-	 * @param .name:invoiceid type:int require:0  other: desc:账单id
-	 * @param .name:prefix type:int require:0  other: desc:前缀
-	 * @param .name:suffix type:int require:0  other: desc:后缀
-	 * @param .name:sale_id type:int require:0  other: desc:销售id
-	 * @return  rows:列表@
-	 * @list  sum:提成
-	 * @list  lader:阶梯
-	 * @list  flag：是否有退款
-	 * @author 上官🔪
-	 * @url admin/order/searchpost
-	 * @method post
-	 */
-	public function indexPostone()
-	{
-		session_write_close();
-		$param = $this->request->param();
-		$rows = [];
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("status,type")->where("id", $param["invoiceid"])->where("delete_time", 0)->find();
-		$invoice_status = $invoices["status"];
-		$invoice_type = $invoices["type"];
-		$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->leftJoin("upgrades u", "u.relid = a.id")->field("a.id as hostid,b.name,a.billingcycle,u.id as upid,a.firstpaymentamount,a.productid,d.bates,d.is_renew,d.updategrade")->distinct(true)->where(function (\think\db\Query $query) use($param) {
-			$query->where("a.orderid", $param["id"]);
-			$query->whereOr("u.order_id", $param["id"]);
-		})->withAttr("billingcycle", function ($value) {
-			return config("billing_cycle")[$value];
-		})->withAttr("firstpaymentamount", function ($value) use($param) {
-			return $param["prefix"] . $value . $param["suffix"];
-		})->withAttr("name", function ($value, $data) use($invoice_type) {
-			if ($invoice_type == "upgrade") {
-				return "[升降级]" . $value;
-			} else {
-				return $value;
-			}
-		})->order("a.id", "desc")->select()->toArray();
-		$sum = 0;
-		$sum1 = 0;
-		$refund = 0;
-		$refund1 = 0;
-		$wheres = [];
-		$ladder = $this->getLadder($param["sale_id"]);
-		$rows["ladder"] = $ladder;
-		if ($invoice_status == "Paid") {
-			foreach ($hosts as $val) {
-				$wheres[] = ["type", "neq", "renew"];
-				if ($val["updategrade"] == 1 && !empty($val["upid"])) {
-					$nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["upid"])->where("type", "upgrade")->where($wheres)->sum("amount");
-				} else {
-					if (!empty($val["upid"])) {
-						$nums = 0.0;
-					} else {
-						$nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["hostid"])->where($wheres)->sum("amount");
-					}
-				}
-				$sum = bcadd(bcmul($val["bates"] / 100, $nums, 4), $sum, 4);
-				if (!empty($ladder["turnover"]["turnover"])) {
-					$sum1 = bcadd(bcmul($ladder["turnover"]["bates"] / 100, $nums, 4), $sum1, 4);
-				}
-			}
-			$amount_out = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_out")->where("invoice_id", $param["invoiceid"])->where("refund", ">", 0)->sum("amount_out");
-			$bates = 0;
-			foreach ($hosts as $vals) {
-				if ($vals["bates"] / 100 != 0) {
-					$bates = $vals["bates"] / 100;
-					continue;
-				}
-			}
-			$refund = bcmul($bates, $amount_out, 4);
-			if (!empty($ladder["turnover"]["turnover"])) {
-				$refund1 = bcmul($ladder["turnover"]["bates"] / 100, $amount_out, 4);
-			}
-			$sum = round(bcsub($sum, $refund, 4), 2);
-			if ($sum < 0) {
-				$sum = 0;
-			}
-			$sum1 = round(bcsub($sum1, $refund1, 4), 2);
-			if ($sum1 < 0) {
-				$sum1 = 0;
-			}
-			if ($sum1 > 0) {
-				$rows["flag"] = true;
-				$rows["sum"] = number_format($sum, 2, ".", "") . " + " . number_format($sum1, 2, ".", "");
-			} else {
-				$rows["flag"] = false;
-				$rows["sum"] = number_format($sum, 2, ".", "");
-			}
-		} else {
-			$rows["sum"] = "0.00";
-		}
-		session_write_close();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "list" => $rows]);
-	}
-	/**
 	 * @title 订单审核
 	 * @description 接口说明:订单审核，单个或批量审核
 	 * @author wyh
@@ -566,69 +172,9 @@ class OrderController extends GetUserController
 	 */
 	public function check($uid = null)
 	{
-		$ids = $this->orderIds();
-		if ($ids === []) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		try {
-			[$invoiceids, $hosts, $update] = ThinkDbBridge::transaction(function () use ($ids): array {
-				$orders = ThinkDbBridge::name("orders")->field("invoiceid,id,uid")
-					->where("delete_time", 0)->whereIn("id", $ids)->order("id")->lock()->select()->toArray();
-				$linkedInvoices = array_filter(array_column($orders, "invoiceid"));
-				$invoiceOwners = ThinkDbBridge::name("invoices")->whereIn("id", $linkedInvoices)->column("uid");
-				$hosts = ThinkDbBridge::name("invoice_items")->alias("a")->field("b.id,b.uid,c.auto_setup")
-					->join("host b", "a.rel_id = b.id")->leftJoin("products c", "b.productid = c.id")
-					->where("a.type", "host")->where("a.delete_time", 0)->whereIn("a.invoice_id", $linkedInvoices)
-					->order("b.id")->lock()->select()->toArray();
-				if (count($orders) !== count($ids) || !$this->mayAccessClientIds(array_merge(
-					array_column($orders, "uid"), $invoiceOwners, array_column($hosts, "uid"),
-				), true)) {
-					throw new \DomainException(lang("NOT_USER_ID"));
-				}
-				$updated = ThinkDbBridge::name("orders")->whereIn("id", $ids)
-					->where("delete_time", 0)->update(["status" => "Active"]);
-				return [$orders, $hosts, $updated];
-			});
-		} catch (\DomainException $e) {
-			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-		}
-		if ($update) {
-			foreach ($hosts as $host) {
-				if ($host["auto_setup"] == "on") {
-					$host_logic = new \app\common\logic\Host();
-					$host_logic->is_admin = true;
-					$result = $host_logic->create($host["id"]);
-					$logic_run_map = new \app\common\logic\RunMap();
-					$model_host = new \app\common\model\HostModel();
-					$data_i = [];
-					$data_i["host_id"] = $host["id"];
-					$data_i["active_type_param"] = [$host["id"], ""];
-					$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-					if ($result["status"] == 200) {
-						$data_i["description"] = " 手动审核后 - 开通 Host ID:{$data_i["host_id"]}的产品成功";
-						if ($is_zjmf) {
-							$logic_run_map->saveMap($data_i, 1, 400, 1, 1);
-						}
-						if (!$is_zjmf) {
-							$logic_run_map->saveMap($data_i, 1, 200, 1, 1);
-						}
-					} else {
-						$data_i["description"] = " 手动审核后 - 开通 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
-						if ($is_zjmf) {
-							$logic_run_map->saveMap($data_i, 0, 400, 1, 1);
-						}
-						if (!$is_zjmf) {
-							$logic_run_map->saveMap($data_i, 0, 200, 1, 1);
-						}
-					}
-				}
-			}
-		}
-		foreach ($invoiceids as $ids1) {
-			active_log(sprintf($this->lang["Order_admin_check_success"], $ids1["uid"], $ids1["id"]), $ids1["uid"]);
-		}
-		return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
+		return app(AdminOrderLifecycle::class)->check($this->orderIds(), $this->mayAccessClientIds(...), $this->lang["Order_admin_check_success"]);
 	}
+
 	/**
 	 * @title 取消订单
 	 * @description 接口说明:取消订单，单个或批量审核
@@ -641,6 +187,7 @@ class OrderController extends GetUserController
 	{
 		return $this->closeOrders(false);
 	}
+
 	/**
 	 * @title 删除订单(可批量)
 	 * @description 接口说明:
@@ -692,41 +239,9 @@ class OrderController extends GetUserController
 	public function createPage()
 	{
 		session_write_close();
-		$params = $this->request->param();
-		if (($params["flag"] ?? 0) == 1) {
-			$pid = filter_var($params["pid"] ?? null, FILTER_VALIDATE_INT);
-			$product_info = $pid && $pid > 0
-				? \App\Support\ThinkDbBridge::name("products")->field("pay_type")->where("id", $pid)->find()
-				: null;
-			if (!$product_info) {
-				return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
-			}
-			$payType = AdminOrderBilling::payType($product_info["pay_type"] ?? null);
-			if ($payType === null) {
-				return jsonrule(["status" => 400, "msg" => "产品计费配置无效"]);
-			}
-			[$currency, $error] = $this->configurationCurrency($params["uid"] ?? null);
-			if ($error !== null) {
-				return jsonrule(["status" => 400, "msg" => $error]);
-			}
-			$pricing = AdminOrderBilling::productPricing($pid, $currency["id"], $payType);
-			$product["cycle"] = [];
-			foreach (AdminOrderBilling::cycles($payType, $pricing) as $cycle => $label) {
-				$product["cycle"][] = ["value" => $cycle, "label" => $label];
-			}
-			$data = ["product" => $product];
-			return jsonrule(["data" => $data, "msg" => lang("SUCCESS MESSAGE")], 200);
-		}
-		if (!in_array($params["uid"] ?? null, [null, "", 0, "0"], true)) {
-			$uid = CheckoutCartInput::positiveInteger($params["uid"]);
-			if (!$uid || !$this->mayAccessClientId($uid)) {
-				return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
-			}
-		}
-		$users = [];
-		$data = ["users" => $users, "default" => $default ?? []];
-		return jsonrule(["data" => $data, "msg" => lang("SUCCESS MESSAGE")], 200);
+		return app(AdminOrderQuote::class)->createPage($this->request->param(), $this->mayAccessClientId(...));
 	}
+
 	/**
 	 * @title 选择配置页面
 	 * @description 接口说明:选择配置页面
@@ -738,52 +253,9 @@ class OrderController extends GetUserController
 	 */
 	public function setConfig()
 	{
-		$data = $this->request->param();
-		$pid = filter_var($data["pid"] ?? null, FILTER_VALIDATE_INT);
-		if (!$pid || $pid < 0 || !db("products")->where("id", $pid)->value("id")) {
-			return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
-		}
-		[$currency, $error] = $this->configurationCurrency($data["uid"] ?? null);
-		if ($error !== null) {
-			return jsonrule(["status" => 400, "msg" => $error]);
-		}
-		$currencyid = $currency["id"];
-		$requestedCycle = $data["billingcycle"] ?? "";
-		$billingcycle = $requestedCycle === "" ? "" : AdminOrderBilling::normalizeCycle($requestedCycle);
-		if ($billingcycle === null) {
-			return jsonrule(["status" => 400, "msg" => "错误的购买周期"]);
-		}
-		$fields = (new \app\common\logic\Customfields())->getCartCustomField($pid, 1);
-		$product = (new \app\common\logic\Cart())->getProductPricing($pid, $currencyid, null, $billingcycle);
-		if (!$product) {
-			return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
-		}
-		if (AdminOrderBilling::payType($product["pay_type"]) === null) {
-			return jsonrule(["status" => 400, "msg" => "产品计费配置无效"]);
-		}
-		if ($billingcycle !== "" && !in_array($billingcycle, array_column($product["child"][$currencyid] ?? [], "billingcycle"), true)) {
-			return jsonrule(["status" => 400, "msg" => "错误的购买周期"]);
-		}
-		$alloption = controller("home/Cart")->getOptions($pid, $currencyid, true, $billingcycle);
-		return jsonrule(["status" => 200, "msg" => "请求成功", "product" => $product, "option" => $alloption, "custom_fields" => $fields]);
+		return app(AdminOrderQuote::class)->setConfig($this->request->param(), $this->mayAccessClientId(...));
 	}
-	private function configurationCurrency(mixed $selectedUid): array
-	{
-		if (in_array($selectedUid, [null, "", 0, "0"], true)) {
-			$currency = AdminOrderBilling::currency(null);
-			return [$currency, $currency ? null : "默认货币未配置"];
-		}
-		$uid = CheckoutCartInput::positiveInteger($selectedUid);
-		if (!$uid || !$this->mayAccessClientId($uid)) {
-			return [null, lang("NOT_USER_ID")];
-		}
-		$client = ThinkDbBridge::name("clients")->field("id,currency")->where("id", $uid)->find();
-		if (!$client) {
-			return [null, lang("用户不存在")];
-		}
-		$currency = AdminOrderBilling::currency($client);
-		return [$currency, $currency ? null : "客户币种未配置"];
-	}
+
 	/**
 	 * @title 多产品--异步请求计算总价
 	 * @description 接口说明:多产品--异步请求计算总价
@@ -821,161 +293,7 @@ class OrderController extends GetUserController
 	public function getMultiTotal()
 	{
 		$params = $this->request->only(["pid", "billingcycle", "configoption", "price_override", "price_override_renew", "qty", "uid", "customfield", "code"]);
-		$line_pricing = new AdminOrderLinePricing();
-		$res = [];
-		$res["status"] = 200;
-		$res["msg"] = lang("SUCCESS MESSAGE");
-		$uid = CheckoutCartInput::positiveInteger($params["uid"] ?? null);
-		if (!$this->mayAccessClientId((int) $uid)) {
-			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
-		}
-		$client = \App\Support\ThinkDbBridge::name("clients")->field("id,currency,credit")->where("id", $uid)->find();
-		if (!$client) {
-			return jsonrule(["status" => 400, "msg" => lang("用户不存在")]);
-		}
-		$credit = $client["credit"];
-		if ($credit > 0) {
-			$res["credit"] = $credit;
-		}
-		$currency_client = AdminOrderBilling::currency($client);
-		if (!$currency_client) {
-			return jsonrule(["status" => 400, "msg" => "客户币种未配置"]);
-		}
-		$currencyid = $currency_client["id"];
-		$res["currency"] = $currency_client;
-		$pids = $params["pid"] ?? [];
-		// qs omits empty arrays and unfilled prices; keep the original product indexes.
-		$billingcycles = is_array($params["billingcycle"] ?? null) ? $params["billingcycle"] : [];
-		$price_overrides = is_array($params["price_override"] ?? null) ? $params["price_override"] : [];
-		$price_override_renews = is_array($params["price_override_renew"] ?? null) ? $params["price_override_renew"] : [];
-		$configoption = is_array($params["configoption"] ?? null) ? $params["configoption"] : [];
-		$qtys = is_array($params["qty"] ?? null) ? $params["qty"] : [];
-		$promo_code = trim((string) ($params["code"] ?? ""));
-		$billing_cycle = config("billing_cycle");
-		$total = $discount = $saleproduct = $subtotal = 0;
-		$one_time = false;
-		$promo = \App\Support\ThinkDbBridge::name("promo_code")->where("code", $promo_code)->find();
-		bcscale(2);
-		if (!is_array($pids) || empty($pids)) {
-			return jsonrule(["status" => 400, "msg" => lang("参数错误")]);
-		}
-		foreach ($pids as $kp => $pid) {
-			$price_override = $line_pricing->override($price_overrides[$kp] ?? null);
-			$price_override_renew = $line_pricing->override($price_override_renews[$kp] ?? null);
-			$pid = filter_var($pid, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
-			$product = $pid ? db("products")->where("id", $pid)->find() : null;
-			if (!$product) {
-				return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
-			}
-			$billingcycle = AdminOrderBilling::normalizeCycle($billingcycles[$kp] ?? null);
-			$qty = $line_pricing->quantity($qtys[$kp] ?? null);
-			if ($qty === null) {
-				return jsonrule(["status" => 400, "msg" => "产品数量必须为正整数"]);
-			}
-			$pay_type = AdminOrderBilling::payType($product["pay_type"]);
-			if (!$billingcycle || !$pay_type || !AdminOrderBilling::cycleTiming($pay_type, $billingcycle)) {
-				return jsonrule(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
-			}
-			$priceColumns = config("price_type", [])[$billingcycle] ?? [];
-			$pricing = $billingcycle === "free" ? [] : (db("pricing")->where("type", "product")
-				->where("relid", $pid)->where("currency", $currencyid)->find() ?? []);
-			if (!AdminOrderBilling::isCycleAvailable($pay_type, $pricing, $billingcycle)) {
-				$primaryPrice = $pricing[$priceColumns[0] ?? ""] ?? null;
-				if (AdminOrderBilling::supportsCycle($pay_type, $billingcycle) && (!is_numeric($primaryPrice) || $primaryPrice < 0)) {
-					return jsonrule(["status" => 400, "msg" => "请配置产品'" . $product["name"] . "'在货币'" . $currency_client["code"] . "'下的价格"]);
-				}
-				return jsonrule(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
-			}
-			if ($billingcycle === "ontrial" && !is_array($pay_type["pay_ontrial_condition"] ?? [])) {
-				return jsonrule(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
-			}
-			if ($billingcycle === "free") {
-				$price_override = $price_override_renew = null;
-			}
-			$custom_fields = $params["customfield"] ?? [];
-			$validation = $line_pricing->customFieldValues(is_array($custom_fields) ? ($custom_fields[$kp] ?? []) : [], $pid);
-			if ($validation === null) {
-				return jsonrule(["status" => 400, "msg" => lang("参数错误")]);
-			}
-			try {
-				$selected = $line_pricing->selectedOptions($pid, $currency_client, $billingcycle, $priceColumns, $configoption[$kp] ?? []);
-			} catch (\InvalidArgumentException $e) {
-				return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-			}
-			$catalog = $line_pricing->catalogPrices($product, $pricing, $priceColumns, $selected);
-			$product_prices = $catalog["product"];
-			$price_setup = $catalog["setup"];
-			$price_cycle = $catalog["recurring"];
-			$configoptions_base_sale = $catalog["options"];
-			$product_filter = [
-				"name" => $product["name"], "billingcycle" => $billingcycle,
-				"billingcycle_zh" => $billing_cycle[$billingcycle], "qty" => ($qtys[$kp] ?? null) ?: $qty,
-				"product_setup_fee" => $price_override === null ? bcadd($product_prices["setup"], 0, 2) : "0.00",
-				"product_price" => $price_override === null ? bcadd($product_prices["recurring"], 0, 2) : (float) $price_override,
-			];
-			$all_option = [];
-			foreach ($configoptions_base_sale as $option) {
-				$optionprice = $option["recurring"];
-				$optionupfee = $option["setup"];
-				$optionname = $option["name"];
-				$suboptionname = $option["child_name"];
-				$suboption_display = (explode("|", $suboptionname)[1] ?? "") ?: $suboptionname;
-				$option_filter = [
-					"option_name" => (explode("|", $optionname)[1] ?? "") ?: $optionname,
-					"suboption_name" => in_array($suboption_display, $this->allowSystem)
-						? implode(" ", explode("^", $suboption_display))
-						: $suboption_display,
-					"suboption_setup_fee" => $price_override === null ? (float) $optionupfee : "0.00",
-					"suboption_price" => $price_override === null ? (float) $optionprice : "0.00",
-				];
-				if ($option["quantity"] !== null) {
-					$option_filter["qty"] = $option["quantity"];
-				}
-				$all_option[] = $option_filter;
-			}
-			$product_total_price = bcadd($price_setup, $price_cycle);
-			$product_total_price = $price_override ?? $product_total_price;
-			$flag = getSaleProductUser($pid, $uid);
-			if ($flag && $price_override === null && $product_total_price > 0) {
-				$sale = $line_pricing->applyClientDiscount($flag, $product_total_price, $product_prices, $configoptions_base_sale, getEdition());
-				$product_prices = $sale["product"];
-				$configoptions_base_sale = $sale["options"];
-				$product_total_price_sale = $sale["total"];
-				$product_total_price_sale_setupfee = $sale["setup"];
-				$product_total_price_sale_price = $sale["recurring"];
-				$total = $total + $product_total_price_sale * $qty;
-			} else {
-				$product_total_price_sale = $product_total_price;
-				$product_total_price_sale_setupfee = $price_setup;
-				$product_total_price_sale_price = $price_cycle;
-				$total = bcadd($total, $product_total_price_sale * $qty);
-			}
-			$current_product_price_total = $price_override_renew ?? $product_total_price_sale_price;
-			if (!empty($promo) && $product_total_price_sale > 0 && $price_override === null && !$one_time) {
-				$promotion = $line_pricing->promotionDiscount($promo, $product_total_price_sale, $product_total_price_sale_setupfee, $product_prices, $configoptions_base_sale);
-				$discount_pricing = $promotion["amount"];
-				if ($discount_pricing > 0) {
-					if ($price_override_renew === null && $promotion["recurring"] > 0 && $promo["recurring"] > 0) {
-						$current_product_price_total = $line_pricing->applyRecurringDiscount($current_product_price_total, $promotion["recurring"]);
-					}
-					$one_time = $promo["one_time"] == 1;
-					$line_discount = bcmul($discount_pricing, $one_time ? 1 : $qty, 2);
-					$discount = bcadd($discount, $line_discount, 2);
-					$total = bcsub($total, $line_discount, 2);
-				}
-			}
-			$product_filter["product_price_total_recurring"] = in_array($billingcycle, ["free", "onetime"], true)
-				? "0.00" : bcadd($current_product_price_total, 0, 2);
-			$product_filter["child"] = $all_option;
-			$res["products"][] = $product_filter;
-			$subtotal += $product_total_price * $qty;
-			$saleproduct += ($product_total_price - $product_total_price_sale) * $qty;
-		}
-		$res["subtotal"] = $subtotal > 0 ? bcsub($subtotal, 0, 2) : bcsub(0, 0, 2);
-		$res["discount"] = $discount > 0 ? bcsub($discount, 0, 2) : bcsub(0, 0, 2);
-		$res["saleproducts"] = $saleproduct > 0 ? bcsub($saleproduct, 0, 2) : bcsub(0, 0, 2);
-		$res["total"] = $total > 0 ? bcsub($total, 0, 2) : bcsub(0, 0, 2);
-		return jsonrule($res);
+		return app(AdminOrderQuote::class)->getMultiTotal($params, $this->mayAccessClientId(...), $this->allowSystem);
 	}
 
 	/**
@@ -1059,116 +377,9 @@ class OrderController extends GetUserController
 	 */
 	public function read($id)
 	{
-		$id = filter_var($id, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
-		if (!$id) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		$gateways = gateway_list("gateways", 0);
-		$row = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("clients c", "c.id=o.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoices i", "o.invoiceid = i.id AND o.uid = i.uid")->field("o.notes as order_notes")->field("i.subtotal,i.status as i_status,i.subtotal as sub,i.credit,i.use_credit_limit,i.payment as i_payment,c.username,c.ip,c.country,o.id,o.uid,o.status,o.create_time,o.amount,o.promo_code,o.payment,i.id as invoiceid,cu.prefix,cu.suffix")->withAttr("amount", function ($value, $data) {
-			return $data["prefix"] . $value . $data["suffix"];
-		})->withAttr("payment", function ($value, $data) use($gateways) {
-			$i_value = $data["i_payment"] ?: $value;
-			if ($data["i_status"] == "Paid") {
-				if ($data["use_credit_limit"] == 1) {
-					return "信用额支付";
-				} else {
-					if ($data["sub"] == $data["credit"]) {
-						return "余额支付";
-					} else {
-						if ($data["sub"] > $data["credit"] && $data["credit"] > 0) {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $i_value) {
-									return "部分余额支付+" . $v["title"];
-								}
-							}
-						} else {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $i_value) {
-									return $v["title"];
-								}
-							}
-						}
-					}
-				}
-			} else {
-				foreach ($gateways as $v) {
-					if ($v["name"] == $i_value) {
-						return $v["title"];
-					}
-				}
-			}
-		})->where("o.delete_time", 0)->where("o.id", $id)->find();
-		if (!$row || !$this->mayAccessClientId((int) $row["uid"])) {
-			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
-		}
-		$row["invoiceid"] = (int) ($row["invoiceid"] ?? 0);
-		if ($row["invoiceid"] === 0) {
-			$row["invoiceid_zh"] = lang("NO_INVOICE");
-		} else {
-			$row["invoiceid_zh"] = $row["invoiceid"];
-		}
-		$row["order_notes"] = $row["order_notes"] ?: "";
-		$row["promo_code"] = promoShow($row["promo_code"]);
-		$currency = \App\Support\ThinkDbBridge::name("clients")->alias("a")->join("currencies b", "a.currency = b.id")->field("b.prefix,b.suffix")->where("a.id", $row["uid"])->find();
-		$servers = \App\Support\ThinkDbBridge::name("host")->alias("h")->join("products p", "p.id=h.productid")->join("orders o", "o.id = h.orderid")->distinct(true)->field("h.id,h.billingcycle,h.firstpaymentamount as amount,h.serverid,h.username,p.type,p.name,p.description,p.welcome_email,h.domainstatus,o.invoiceid as invoice_id")->withAttr("billingcycle", function ($value) {
-			return config("billing_cycle")[$value];
-		})->withAttr("description", function ($value) {
-			return "";
-		})->where("o.id", $id)->where("h.uid", $row["uid"])->select()->toArray();
-		$upgrades_product = \App\Support\ThinkDbBridge::name("upgrades")->alias("a")->leftJoin("orders b", "a.order_id = b.id")->leftJoin("host c", "a.relid = c.id")->leftJoin("products d", "a.new_value = d.id")->distinct(true)->field("d.type,d.welcome_email,a.type as up_type,c.id,b.invoiceid as invoice_id,a.amount,a.new_cycle as billingcycle,c.serverid,c.username,d.name,a.description,a.status as domainstatus")->where("b.id", $id)->where("c.uid", $row["uid"])->where("a.type", "product")->withAttr("name", function ($value, $data) {
-			if ($data["up_type"] == "product") {
-				return "升降级产品";
-			} elseif ($data["up_type"] == "configoptions") {
-				return "升降级可配置项";
-			} else {
-				return "";
-			}
-		})->withAttr("billingcycle", function ($value) {
-			if ($value) {
-				return config("billing_cycle")[$value];
-			} else {
-				return "";
-			}
-		})->select()->toArray();
-		$upgrades_configoptions = \App\Support\ThinkDbBridge::name("upgrades")->alias("a")->leftJoin("orders b", "a.order_id = b.id")->leftJoin("host c", "a.relid = c.id")->leftJoin("products d", "c.productid = d.id")->distinct(true)->field("d.type,d.welcome_email,a.type as up_type,c.id,b.invoiceid as invoice_id,a.amount,a.new_cycle as billingcycle,c.serverid,c.username,d.name,a.description,a.status as domainstatus")->where("b.id", $id)->where("c.uid", $row["uid"])->where("a.type", "configoptions")->withAttr("name", function ($value, $data) {
-			if ($data["up_type"] == "product") {
-				return "升降级产品";
-			} elseif ($data["up_type"] == "configoptions") {
-				return "升降级可配置项";
-			} else {
-				return "";
-			}
-		})->withAttr("billingcycle", function ($value) {
-			if ($value) {
-				return config("billing_cycle")[$value];
-			} else {
-				return "";
-			}
-		})->select()->toArray();
-		if (!empty($upgrades_product[0]) || !empty($upgrades_configoptions[0])) {
-			$servers = !empty($upgrades_product[0]) ? $upgrades_product : $upgrades_configoptions;
-		}
-		$total = 0;
-		foreach ($servers as $k => $v) {
-			$total = bcadd($total, $v["amount"], 2);
-			$servers[$k]["invoice_id"] = config("invoice_payment_status")[$row["i_status"] ?? ""]
-				?? ["name" => lang("NO_INVOICE"), "color" => "#000000"];
-			$servers[$k]["amount"] = $currency["prefix"] . $v["amount"] . $currency["suffix"];
-			$upgrad_status = ["Pending" => "待核验", "Completed" => "已完成"];
-			$servers[$k]["domainstatus"] = config("domainstatus")[$servers[$k]["domainstatus"]] ?? $upgrad_status[$servers[$k]["domainstatus"]];
-			$servers[$k]["runcreate"] = false;
-			$servers[$k]["sendwolcome"] = false;
-			if (empty($v["serverid"])) {
-				$servers[$k]["server_group"] = "";
-			} else {
-				$gid = \App\Support\ThinkDbBridge::name("servers")->where("id", $v["serverid"])->value("gid");
-				$servers[$k]["server_group"] = db("servers")->field("id,name")->where("gid", $gid)->select();
-			}
-		}
-		$row["server"] = $servers;
-		$row["total"] = $currency["prefix"] . $total . $currency["suffix"];
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $row, "currency" => $currency, "order_status" => config("order_status")]);
+		return app(AdminOrderDetail::class)->read($id, $this->mayAccessClientId(...));
 	}
+
 	/**
 	 * @title 添加备注
 	 * @description 接口说明:添加备注
@@ -1181,30 +392,9 @@ class OrderController extends GetUserController
 	 */
 	public function notes()
 	{
-		$params = $this->request->param();
-		$id = intval($params["id"] ?? 0);
-		if (!$id) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		$validate = new \app\admin\validate\OrderValidate();
-		if (!$validate->check($params)) {
-			return jsonrule($validate->getError(), 400);
-		}
-		if (!array_key_exists("notes", $params)) {
-			return jsonrule(["status" => 400, "msg" => "缺少备注参数"]);
-		}
-		$res = \App\Support\ThinkDbBridge::name("orders")->field("notes,uid")->where("id", $id)->where("delete_time", 0)->find();
-		if ($res && !$this->mayAccessClientId((int) $res["uid"])) {
-			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
-		}
-		if (!$res) {
-			return jsonrule(["status" => 400, "msg" => lang("订单不存在")]);
-		}
-		\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->where("delete_time", 0)->where("uid", $res["uid"])->update(["notes" => $params["notes"]]);
-		active_log(sprintf($this->lang["Order_admin_notes"], $id, $res["notes"], $params["notes"]), $res["uid"]);
-		active_log(sprintf($this->lang["Order_admin_notes"], $id, $res["notes"], $params["notes"]), $res["uid"], "", 2);
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "notes" => $params["notes"]]);
+		return app(AdminOrderDetail::class)->notes($this->request->param(), $this->mayAccessClientId(...), $this->lang["Order_admin_notes"]);
 	}
+
 	/**
 	 * @title 审核通过
 	 * @description 接口说明: 审核通过
@@ -1216,74 +406,9 @@ class OrderController extends GetUserController
 	 */
 	public function active()
 	{
-		$params = $this->request->param();
-		$order_status = $params["status"] ?? "";
-		if (!in_array($order_status, array_keys(config("domainstatus")))) {
-			return jsonrule(["status" => 400, "msg" => lang("订单状态有误")]);
-		}
-		$id = intval($params["id"] ?? 0);
-		$hosts = $params["host"] ?? [];
-		if (!$id) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		if (!is_array($hosts)) {
-			return jsonrule(["status" => 400, "msg" => "实例参数错误"]);
-		}
-		try {
-			[$order, $hostsToCreate] = \App\Support\ThinkDbBridge::transaction(function () use ($id, $hosts): array {
-				$order = \App\Support\ThinkDbBridge::name("orders")->where("id", $id)->where("delete_time", 0)->lock()->find();
-				if (!$order) {
-					throw new \DomainException(lang("订单不存在"));
-				}
-				if (!$this->mayAccessClientId((int) $order["uid"], true)) {
-					throw new \DomainException(lang("NOT_USER_ID"));
-				}
-				$hostsToCreate = [];
-				foreach ($hosts as $host) {
-					$hostId = is_array($host) ? filter_var($host["id"] ?? null, FILTER_VALIDATE_INT) : false;
-					if (!$hostId || $hostId < 0) {
-						throw new \DomainException("实例参数错误");
-					}
-					$ownership = ["id" => $hostId, "orderid" => $id, "uid" => $order["uid"]];
-					$hostData = \App\Support\ThinkDbBridge::name("host")->where($ownership)->lock()->find();
-					if (!$hostData) {
-						throw new \DomainException("实例不属于该订单");
-					}
-					$update = ["username" => $host["username"] ?? $hostData["username"], "serverid" => $host["server"] ?? $hostData["serverid"]];
-					if (isset($host["password"]) && is_string($host["password"])) {
-						$update["password"] = cmf_encrypt($host["password"]);
-					}
-					ThinkDbBridge::name("host")->where($ownership)->update($update);
-					if (!empty($host["runcreate"]) && \App\Support\ThinkDbBridge::name("products")->where("id", $hostData["productid"])->value("auto_setup") === "on") {
-						$hostsToCreate[$hostId] = $hostId;
-					}
-				}
-				\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->update(["status" => "Active", "update_time" => time()]);
-				return [$order, $hostsToCreate];
-			});
-		} catch (\DomainException $e) {
-			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-		}
-		$st = config("order_status");
-		active_log(sprintf($this->lang["Order_admin_active"], $id, $order["uid"], $st["Active"]["name"]), $order["uid"]);
-		active_log(sprintf($this->lang["Order_admin_active"], $id, $order["uid"], $st["Active"]["name"]), $order["uid"], "", 2);
-		foreach ($hostsToCreate as $hostId) {
-			$host_model = new \app\common\logic\Host();
-			$result = $host_model->create($hostId);
-			$logic_run_map = new \app\common\logic\RunMap();
-			$model_host = new \app\common\model\HostModel();
-			$data_i = ["host_id" => $hostId, "active_type_param" => [$hostId, ""]];
-			$is_zjmf = $model_host->isZjmfApi($hostId);
-			if ($result["status"] == 200) {
-				$data_i["description"] = " 手动审核后 - 开通 Host ID:{$hostId}的产品成功";
-				$logic_run_map->saveMap($data_i, 1, $is_zjmf ? 400 : 200, 1, 1);
-			} else {
-				$data_i["description"] = " 手动审核后 - 开通 Host ID:{$hostId}的产品失败：{$result["msg"]}";
-				$logic_run_map->saveMap($data_i, 0, $is_zjmf ? 400 : 200, 1, 1);
-			}
-		}
-		return jsonrule(["status" => 200, "msg" => lang("审核通过")]);
+		return app(AdminOrderLifecycle::class)->active($this->request->param(), $this->mayAccessClientId(...), $this->lang["Order_admin_active"]);
 	}
+
 	/**
 	 * @title 修改订单状态
 	 * @description 接口说明: 修改订单状态
@@ -1296,28 +421,9 @@ class OrderController extends GetUserController
 	 */
 	public function changeStatus()
 	{
-		$params = $this->request->param();
-		$id = intval($params["id"] ?? 0);
-		if (!$id) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		$orderss = \App\Support\ThinkDbBridge::name("orders")->field("uid,status,update_time")->where("id", $id)->where("delete_time", 0)->find();
-		if ($orderss && !$this->mayAccessClientId((int) $orderss["uid"])) {
-			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
-		}
-		if (!$orderss) {
-			return jsonrule(["status" => 400, "msg" => lang("订单不存在")]);
-		}
-		$status = $params["status"] ?? "";
-		$st = config("order_status");
-		if (!isset(config("order_status")[$status])) {
-			return jsonrule(["status" => 400, "msg" => lang("订单状态错误")]);
-		}
-		\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->where("delete_time", 0)->where("uid", $orderss["uid"])->update(["status" => $status, "update_time" => time()]);
-		active_log(sprintf($this->lang["Order_admin_ordersttaus"], $id, $orderss["uid"], $st[$status]["name"]), $orderss["uid"]);
-		active_log(sprintf($this->lang["Order_admin_ordersttaus"], $id, $orderss["uid"], $st[$status]["name"]), $orderss["uid"], "", 2);
-		return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
+		return app(AdminOrderLifecycle::class)->changeStatus($this->request->param(), $this->mayAccessClientId(...), $this->lang["Order_admin_ordersttaus"]);
 	}
+
 	/**
 	 * @title 创建定制优惠码页面
 	 * @description 创建定制优惠码页面

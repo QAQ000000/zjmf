@@ -12,7 +12,6 @@
         "app/Http/Controllers/Admin/DcimController.php": 1548,
         "app/Http/Controllers/Admin/EmailTemplateController.php": 665,
         "app/Http/Controllers/Admin/MenusController.php": 1100,
-        "app/Http/Controllers/Admin/OrderController.php": 1407,
         "app/Http/Controllers/Admin/PromoCodeController.php": 662,
         "app/Http/Controllers/Admin/SaleController.php": 1243,
         "app/Http/Controllers/Admin/TicketDepartmentController.php": 700,

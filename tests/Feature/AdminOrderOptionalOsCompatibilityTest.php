@@ -23,6 +23,11 @@ namespace App\Services\Orders {
             // Install only inside isolated test processes, after discovery.
             \App\Http\Controllers\Admin\installOptionalOsOrderLog();
 
+            function active_log(...$arguments): void
+            {
+                OptionalOsOrderEffects::$logs[] = $arguments;
+            }
+
             function check_type_is_use(...$arguments): array|false
             {
                 return OptionalOsOrderEffects::$smsClient ?? false;
