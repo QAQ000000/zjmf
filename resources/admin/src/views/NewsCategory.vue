@@ -84,9 +84,9 @@ export default function (t, e, a) {
   "use strict";
 
   a.r(e);
+  a("4de4"), a("a9e3"), a("ac1f"), a("841c");
   var n = __adminRender0,
     i = __adminStaticRenderFns0,
-    r = (a("4de4"), a("a9e3"), a("ac1f"), a("841c"), a("96cf"), a("1da1")),
     s = a("94ca2"),
     l = {
       metaInfo: {
@@ -133,92 +133,45 @@ export default function (t, e, a) {
         };
       },
       methods: {
-        bmVerify: function () {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function e() {
-            var a, n, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  if (!t.formData.alias) {
-                    e.next = 10;
-                    break;
-                  }
-                  return t.bmVerifyLoding = !0, a = {}, a = t.isEdit ? {
-                    alias: t.formData.alias,
-                    id: t.formData.id
-                  } : {
-                    alias: t.formData.alias
-                  }, e.next = 6, Object(s["c"])(a);
-                case 6:
-                  n = e.sent, i = n.data, 200 !== i.status ? t.$message.error(i.msg) : (t.isUsed = i.data, t.bmVerifyLoding = !1), t.bmVerifyLoding = !1;
-                case 10:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        bmVerify: async function () {
+          if (!this.formData.alias) return;
+
+          this.bmVerifyLoding = !0;
+          const params = { alias: this.formData.alias };
+          if (this.isEdit) params.id = this.formData.id;
+          const { data } = await Object(s["c"])(params);
+          if (data.status === 200) {
+            this.isUsed = data.data;
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.bmVerifyLoding = !1;
         },
-        getData: function () {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(s["h"])(t.search);
-                case 3:
-                  a = e.sent, n = a.data, 200 !== n.status ? t.$message.error(n.msg) : (t.tableData = n.data.list.filter(function (t) {
-                    return 1 === t.parent_id;
-                  }), t.total = n.data.meta.total), t.tableLoading = !1;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getData: async function () {
+          this.tableLoading = !0;
+          const { data } = await Object(s["h"])(this.search);
+          if (data.status === 200) {
+            this.tableData = data.data.list.filter(category => category.parent_id === 1);
+            this.total = data.data.meta.total;
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.tableLoading = !1;
         },
-        handleSizeChange: function (t) {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  e.search.page = 1, e.getData();
-                case 2:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        handleSizeChange: async function () {
+          this.search.page = 1;
+          this.getData();
         },
-        handleCurrentChange: function (t) {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  e.getData();
-                case 1:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        handleCurrentChange: async function () {
+          this.getData();
         },
-        toAdd: function () {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function e() {
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  t.dialogVisible = !0, t.isAdd = !0, t.isEdit = !1, t.formData.title = "", t.formData.id = void 0, t.originUrl = window.location.origin + "/news/";
-                case 6:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        toAdd: async function () {
+          this.dialogVisible = !0;
+          this.isAdd = !0;
+          this.isEdit = !1;
+          this.formData.title = "";
+          this.formData.id = void 0;
+          this.originUrl = window.location.origin + "/news/";
         },
         onOpen: function () {},
         onClose: function (t) {
@@ -228,56 +181,24 @@ export default function (t, e, a) {
           this.dialogVisible = !1;
         },
         handelConfirm: function () {
-          var t = this;
-          this.isAdd ? this.$refs.elForm.validate(function () {
-            var e = Object(r["a"])(regeneratorRuntime.mark(function e(a) {
-              var n, i;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (a) {
-                      e.next = 2;
-                      break;
-                    }
-                    return e.abrupt("return");
-                  case 2:
-                    return t.btnLoading = !0, e.next = 5, Object(s["a"])(t.formData);
-                  case 5:
-                    n = e.sent, i = n.data, 200 !== i.status ? t.$message.error(i.msg) : (t.$message.success(i.msg), t.getData(), t.isAdd = !1), t.btnLoading = !1, t.close();
-                  case 10:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }()) : this.isEdit && this.$refs.elForm.validate(function () {
-            var e = Object(r["a"])(regeneratorRuntime.mark(function e(a) {
-              var n, i;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (a) {
-                      e.next = 2;
-                      break;
-                    }
-                    return e.abrupt("return");
-                  case 2:
-                    return t.btnLoading = !0, e.next = 5, Object(s["a"])(t.formData);
-                  case 5:
-                    n = e.sent, i = n.data, 200 !== i.status ? t.$message.error(i.msg) : (t.$message.success(i.msg), t.getData(), t.isEdit = !1), t.btnLoading = !1, t.close();
-                  case 10:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+          const mode = this.isAdd ? "isAdd" : this.isEdit ? "isEdit" : null;
+          if (!mode) return;
+
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return;
+
+            this.btnLoading = !0;
+            const { data } = await Object(s["a"])(this.formData);
+            if (data.status === 200) {
+              this.$message.success(data.msg);
+              this.getData();
+              this[mode] = !1;
+            } else {
+              this.$message.error(data.msg);
+            }
+            this.btnLoading = !1;
+            this.close();
+          });
         },
         editCategory: function (t) {
           this.originUrl = window.location.origin + "/news/", this.formData.alias = t.alias, this.isEdit = !0, this.isAdd = !1, this.formData.id = t.id, this.formData.parent_id = t.parent_id, this.formData.hidden = t.hidden ? "1" : "0", this.formData.title = t.title, this.dialogVisible = !0;

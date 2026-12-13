@@ -50,9 +50,9 @@ export default function (t, e, n) {
   "use strict";
 
   n.r(e);
+  n("a9e3");
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    i = (n("a9e3"), n("96cf"), n("1da1")),
     l = n("94ca2"),
     s = {
       metaInfo: {
@@ -71,22 +71,16 @@ export default function (t, e, n) {
         };
       },
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(l["i"])(t.currentPage, t.limit, 2, t.orderby, t.sorting);
-                case 3:
-                  n = e.sent, a = n.data, 200 !== a.status ? t.$message.error(a.msg) : (t.tableData = a.data.list, t.total = a.data.count), t.tableLoading = !1;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          const { data } = await Object(l["i"])(this.currentPage, this.limit, 2, this.orderby, this.sorting);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.tableData = data.data.list;
+            this.total = data.data.count;
+          }
+          this.tableLoading = false;
         },
         handleSizeChange: function (t) {
           this.limit = t, this.getData();

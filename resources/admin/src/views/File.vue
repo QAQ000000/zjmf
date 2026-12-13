@@ -81,9 +81,9 @@ export default function (e, a, t) {
   "use strict";
 
   t.r(a);
+  t("a4d3"), t("e01a"), t("baa5");
   var i = __adminRender0,
     l = __adminStaticRenderFns0,
-    o = (t("a4d3"), t("e01a"), t("baa5"), t("96cf"), t("1da1")),
     r = t("6671"),
     s = {
       components: {},
@@ -200,89 +200,78 @@ export default function (e, a, t) {
           var a = e.size / 1024 / 1024 < 50;
           a || (this.$message.error(this.$lang.file_size_50), this.$refs.attachment.clearFiles());
         },
-        getData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var t, i, l;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t = e.$route.query.wid ? e.$route.query.wid : 0, a.next = 3, Object(r["i"])(t);
-                case 3:
-                  i = a.sent, l = i.data, e.pageData = l.data, "edit" === e.$route.query.type && (e.formData.category = l.data.file_info.category, e.formData.url = l.data.file_info.url, e.formData.id = l.data.file_info.id, e.formData.downloads = l.data.file_info.downloads, e.formData.type = l.data.file_info.type, e.formData.title = l.data.file_info.title, e.formData.description = l.data.file_info.description, e.formData.filetype = l.data.file_info.filetype, e.formData.clientsonly = l.data.file_info.clientsonly, e.formData.productdownload = l.data.file_info.productdownload, e.formData.hidden = l.data.file_info.hidden, e.formData.uploadfile = l.data.file_info.location, e.formData.uploadfilename = l.data.file_info.locationname, e.formData.filename = l.data.file_info.location, e.formData.filenameUrl = l.data.file_info.location, e.fileList = [{
-                    name: l.data.file_info.locationname,
-                    url: l.data.file_info.url
-                  }], e.formData.location = l.data.file_info.location, e.formData.locationname = l.data.file_info.locationname);
-                case 7:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getData() {
+          const { data } = await Object(r["i"])(this.$route.query.wid || 0);
+          this.pageData = data.data;
+          if (this.$route.query.type === "edit") {
+            const info = data.data.file_info;
+            this.formData.category = info.category;
+            this.formData.url = info.url;
+            this.formData.id = info.id;
+            this.formData.downloads = info.downloads;
+            this.formData.type = info.type;
+            this.formData.title = info.title;
+            this.formData.description = info.description;
+            this.formData.filetype = info.filetype;
+            this.formData.clientsonly = info.clientsonly;
+            this.formData.productdownload = info.productdownload;
+            this.formData.hidden = info.hidden;
+            this.formData.uploadfile = info.location;
+            this.formData.uploadfilename = info.locationname;
+            this.formData.filename = info.location;
+            this.formData.filenameUrl = info.location;
+            this.fileList = [{name: info.locationname, url: info.url}];
+            this.formData.location = info.location;
+            this.formData.locationname = info.locationname;
+          }
         },
         submitForm: function () {
-          var e = this;
-          "upload" === this.formData.filetype && (this.rules.filename[0].required = !1, this.rules.filenameUrl[0].required = !1), this.$refs.elForm.validate(function () {
-            var a = Object(o["a"])(regeneratorRuntime.mark(function a(t) {
-              var i, l, o, s, n, d, f, m;
-              return regeneratorRuntime.wrap(function (a) {
-                while (1) switch (a.prev = a.next) {
-                  case 0:
-                    if (t) {
-                      a.next = 2;
-                      break;
-                    }
-                    return a.abrupt("return", !1);
-                  case 2:
-                    if ("upload" !== e.formData.filetype || e.formData.uploadfile) {
-                      a.next = 5;
-                      break;
-                    }
-                    return e.$message.warning(e.$lang.no_upload_file), a.abrupt("return", !1);
-                  case 5:
-                    if (!e.isAdd) {
-                      a.next = 16;
-                      break;
-                    }
-                    return e.formData.cateid = e.$route.query.id, "remote" === e.formData.filetype && (e.formData.filename = e.formData.filenameUrl), delete e.formData.filenameUrl, a.next = 11, Object(r["a"])(e.formData);
-                  case 11:
-                    i = a.sent, l = i.data, 200 !== l.status ? e.$message.error(l.data) : (e.$message.success(l.data), e.$store.commit("fileGroupId", e.$route.query.id), e.$router.push({
-                      name: "ServiceSupport"
-                    })), a.next = 39;
-                    break;
-                  case 16:
-                    if (!e.isEdit) {
-                      a.next = 39;
-                      break;
-                    }
-                    if ("manual" !== e.formData.filetype) {
-                      a.next = 28;
-                      break;
-                    }
-                    return e.formData.cateid = e.$route.query.id, e.showUpload || (e.formData.filename = e.formData.location), delete e.formData.filenameUrl, a.next = 23, Object(r["e"])(e.formData);
-                  case 23:
-                    o = a.sent, s = o.data, 200 !== s.status ? e.$message.error(s.data) : (e.$message.success(s.data), e.$store.commit("fileGroupId", e.$route.query.id), e.$router.push({
-                      name: "ServiceSupport"
-                    })), a.next = 39;
-                    break;
-                  case 28:
-                    return e.formData.cateid = e.$route.query.id, "remote" === e.formData.filetype && e.showUpload ? (n = e.formData.filenameUrl.lastIndexOf("/"), d = e.formData.filenameUrl.substring(n + 1, e.formData.filenameUrl.length), e.formData.uploadfile = e.formData.filenameUrl, e.formData.uploadfilename = d) : (e.formData.uploadfile = e.formData.location, e.formData.uploadfilename = e.formData.locationname), delete e.formData.url, delete e.formData.location, delete e.formData.locationname, delete e.formData.filenameUrl, a.next = 36, Object(r["e"])(e.formData);
-                  case 36:
-                    f = a.sent, m = f.data, 200 !== m.status ? e.$message.error(m.data) : (e.$message.success(m.data), e.$store.commit("fileGroupId", e.$route.query.id), e.$router.push({
-                      name: "ServiceSupport"
-                    }));
-                  case 39:
-                    e.$store.commit("setFileOp", e.opType);
-                  case 40:
-                  case "end":
-                    return a.stop();
+          if (this.formData.filetype === "upload") {
+            this.rules.filename[0].required = false;
+            this.rules.filenameUrl[0].required = false;
+          }
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return false;
+            if (this.formData.filetype === "upload" && !this.formData.uploadfile) {
+              this.$message.warning(this.$lang.no_upload_file);
+              return false;
+            }
+
+            if (this.isAdd || this.isEdit) {
+              const form = this.formData;
+              const isAdd = this.isAdd;
+              form.cateid = this.$route.query.id;
+              if (isAdd) {
+                if (form.filetype === "remote") form.filename = form.filenameUrl;
+              } else if (form.filetype === "manual") {
+                if (!this.showUpload) form.filename = form.location;
+              } else {
+                if (form.filetype === "remote" && this.showUpload) {
+                  const lastSlash = form.filenameUrl.lastIndexOf("/");
+                  const filename = form.filenameUrl.substring(lastSlash + 1, form.filenameUrl.length);
+                  form.uploadfile = form.filenameUrl;
+                  form.uploadfilename = filename;
+                } else {
+                  form.uploadfile = form.location;
+                  form.uploadfilename = form.locationname;
                 }
-              }, a);
-            }));
-            return function (e) {
-              return a.apply(this, arguments);
-            };
-          }());
+                delete form.url;
+                delete form.location;
+                delete form.locationname;
+              }
+              delete form.filenameUrl;
+
+              const { data } = await Object(r[isAdd ? "a" : "e"])(form);
+              if (data.status !== 200) {
+                this.$message.error(data.data);
+              } else {
+                this.$message.success(data.data);
+                this.$store.commit("fileGroupId", this.$route.query.id);
+                this.$router.push({name: "ServiceSupport"});
+              }
+            }
+            this.$store.commit("setFileOp", this.opType);
+          });
         },
         resetForm: function () {
           this.isAdd && (this.fileList = [], this.$refs.elForm.resetFields()), this.isEdit && (this.getData(), this.showUpload = !1);

@@ -52,9 +52,12 @@ export default function (e, t, a) {
   "use strict";
 
   a.r(t);
+  a("a4d3");
+  a("e01a");
+  a("4de4");
+  a("a9e3");
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    i = (a("a4d3"), a("e01a"), a("4de4"), a("a9e3"), a("96cf"), a("1da1")),
     s = a("94ca2"),
     l = {
       metaInfo: {
@@ -102,60 +105,20 @@ export default function (e, t, a) {
       },
       methods: {
         submitForm: function () {
-          var e = this;
-          this.id ? this.id && this.$refs.elForm.validate(function () {
-            var t = Object(i["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    return e.formData.id = e.id, e.btnLoading = !0, t.next = 6, Object(s["b"])(e.formData);
-                  case 6:
-                    r = t.sent, n = r.data, 200 !== n.status ? e.$message.error(n.msg) : (e.$message.success(n.msg), e.$router.push({
-                      name: "helpList"
-                    })), e.btnLoading = !1;
-                  case 10:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }()) : this.$refs.elForm.validate(function () {
-            var t = Object(i["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    return e.btnLoading = !0, t.next = 5, Object(s["b"])(e.formData);
-                  case 5:
-                    r = t.sent, n = r.data, 200 !== n.status ? e.$message.error(n.msg) : (e.$message.success(n.msg), e.$router.push({
-                      name: "helpList"
-                    })), e.btnLoading = !1;
-                  case 9:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          const editing = Boolean(this.id);
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return false;
+            if (editing) this.formData.id = this.id;
+            this.btnLoading = true;
+            const { data } = await Object(s["b"])(this.formData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.$router.push({ name: "helpList" });
+            }
+            this.btnLoading = false;
+          });
         },
         resetForm: function () {
           this.$refs.elForm.resetFields(), this.formData.content = "";
@@ -163,62 +126,34 @@ export default function (e, t, a) {
         goBack: function () {
           this.$router.go(-1);
         },
-        getCategory: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["g"])();
-                case 2:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : e.parent_idOptions = r.data.filter(function (e) {
-                    return 2 === e.id;
-                  });
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getCategory: async function () {
+          const { data } = await Object(s["g"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.parent_idOptions = data.data.filter(category => category.id === 2);
+          }
         },
-        getData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (!e.id) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.next = 3, Object(s["f"])(e.id);
-                case 3:
-                  a = t.sent;
-                  r = a.data;
-                  if (r.status !== 200) {
-                    e.$message.error(r.msg);
-                  } else {
-                    Object.assign(e.formData, {
-                      title: r.data.title,
-                      parent_id: r.data.parent_id,
-                      push_time: 1e3 * r.data.push_time,
-                      content: e.$safeEditorHtml(r.data.content),
-                      hidden: r.data.hidden,
-                      label: r.data.label,
-                      description: r.data.description,
-                      seo_title: r.data.seo_title || "",
-                      seo_description: r.data.seo_description || "",
-                      keywords: r.data.keywords || ""
-                    });
-                  }
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          if (!this.id) return;
+          const { data } = await Object(s["f"])(this.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            const article = data.data;
+            Object.assign(this.formData, {
+              title: article.title,
+              parent_id: article.parent_id,
+              push_time: 1e3 * article.push_time,
+              content: this.$safeEditorHtml(article.content),
+              hidden: article.hidden,
+              label: article.label,
+              description: article.description,
+              seo_title: article.seo_title || "",
+              seo_description: article.seo_description || "",
+              keywords: article.keywords || ""
+            });
+          }
         }
       },
       created: function () {

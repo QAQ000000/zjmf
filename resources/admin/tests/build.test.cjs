@@ -364,6 +364,19 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         }
         const manualResource = baselineFactories['7179'].find(factory => factory.chunk === 'MunualResource~e74b0f58');
         manualResource.require = manualResource.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
+        // These help, news and file views use native async functions.
+        for (const [id, chunk] of [
+            ['5112', 'AddHelp~31ecd969'],
+            ['7100', 'AddNews~31ecd969'],
+            ['3b00', 'HelpCategory~31ecd969'],
+            ['52a5', 'NewsCategory~31ecd969'],
+            ['5839', 'HelpList~f71cff67'],
+            ['e147', 'NewsList~f71cff67'],
+            ['e494', 'File~31ecd969'],
+        ]) {
+            const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
+            factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
+        }
         // SupplierRenewalOrder copies search parameters with native object spread.
         const supplierRenewalOrder = baselineFactories['035f'][0];
         supplierRenewalOrder.require = supplierRenewalOrder.require.filter(dependency => dependency !== '5530');
