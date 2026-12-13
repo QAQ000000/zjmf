@@ -12,7 +12,6 @@ export default function (t, e, r) {
   r.r(e);
   var n = __adminRender0,
     u = __adminStaticRenderFns0,
-    a = (r("96cf"), r("1da1")),
     c = r("0b91"),
     o = {
       data: function () {
@@ -21,22 +20,15 @@ export default function (t, e, r) {
           src: ""
         };
       },
-      created: function () {
-        var t = this;
-        return Object(a["a"])(regeneratorRuntime.mark(function e() {
-          var r, n, u;
-          return regeneratorRuntime.wrap(function (e) {
-            while (1) switch (e.prev = e.next) {
-              case 0:
-                return r = new Date().getTime(), e.next = 3, Object(c["d"])();
-              case 3:
-                n = e.sent, u = n.data, 200 == u.status ? (t.src = "https://www.doopcloud.com/#/home-page?time=" + r + "&market_url=" + encodeURIComponent(u.resource_url), t.show = !0) : t.$message.error(u.msg);
-              case 6:
-              case "end":
-                return e.stop();
-            }
-          }, e);
-        }))();
+      created: async function () {
+        const time = new Date().getTime();
+        const {data} = await Object(c["d"])();
+        if (200 == data.status) {
+          this.src = "https://www.doopcloud.com/#/home-page?time=" + time + "&market_url=" + encodeURIComponent(data.resource_url);
+          this.show = true;
+        } else {
+          this.$message.error(data.msg);
+        }
       }
     },
     s = o,

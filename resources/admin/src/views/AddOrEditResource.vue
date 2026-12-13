@@ -107,8 +107,7 @@ export default function (e, t, r) {
   r.r(t);
   var a = __adminRender0,
     i = __adminStaticRenderFns0,
-    n = (r("4160"), r("a15b"), r("a9e3"), r("ac1f"), r("1276"), r("159b"), r("96cf"), r("1da1")),
-    o = r("4e25"),
+    o = (r("4160"), r("a15b"), r("a9e3"), r("ac1f"), r("1276"), r("159b"), r("4e25")),
     s = {
       metaInfo: {
         title: window.zjmf_cw_lang.source_management
@@ -238,68 +237,48 @@ export default function (e, t, r) {
         };
       },
       methods: {
-        submitForm: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  e.$refs.elForm.validate(function () {
-                    var t = Object(n["a"])(regeneratorRuntime.mark(function t(r) {
-                      var a, i;
-                      return regeneratorRuntime.wrap(function (t) {
-                        while (1) switch (t.prev = t.next) {
-                          case 0:
-                            if (r) {
-                              t.next = 4;
-                              break;
-                            }
-                            return t.abrupt("return", -1);
-                          case 4:
-                            if (e.$route.query.id) {
-                              t.next = 15;
-                              break;
-                            }
-                            return e.btnLoading = !0, void 0 !== e.ipListString && "" !== e.ipListString && (e.formData.ip = e.ipListString.split(",")), e.formData.paid_time = e.paid_time / 1e3, t.next = 10, Object(o["a"])(e.formData);
-                          case 10:
-                            a = t.sent, 200 === a.data.status ? (e.$message.success(e.$lang.successfully_added), e.$router.push({
-                              name: "munualResource",
-                              params: {
-                                id: a.data.id,
-                                type: e.formData.control_mode
-                              }
-                            })) : e.$message.error("".concat(a.data.msg)), e.btnLoading = !1, t.next = 26;
-                            break;
-                          case 15:
-                            if (!e.$route.query.id) {
-                              t.next = 26;
-                              break;
-                            }
-                            return e.formData.paid_time = e.paid_time / 1e3, Object.assign(e.submitFormInfo, e.formData), e.submitFormInfo.id = Number(e.$route.query.id), void 0 !== e.ipListString && "" !== e.ipListString && (e.submitFormInfo.ip = e.ipListString.split(",")), e.btnLoading = !0, t.next = 23, Object(o["n"])(e.submitFormInfo);
-                          case 23:
-                            i = t.sent, 200 === i.data.status ? (e.$message.success(e.$lang.update_data_successful), e.$router.push({
-                              name: "munualResource",
-                              params: {
-                                id: e.formData.id,
-                                type: e.formData.control_mode
-                              }
-                            })) : e.$message.error("".concat(i.data.msg)), e.btnLoading = !1;
-                          case 26:
-                          case "end":
-                            return t.stop();
-                        }
-                      }, t);
-                    }));
-                    return function (e) {
-                      return t.apply(this, arguments);
-                    };
-                  }());
-                case 1:
-                case "end":
-                  return t.stop();
+        async submitForm() {
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return -1;
+
+            if (!this.$route.query.id) {
+              this.btnLoading = true;
+              if (this.ipListString !== undefined && this.ipListString !== "") {
+                this.formData.ip = this.ipListString.split(",");
               }
-            }, t);
-          }))();
+              this.formData.paid_time = this.paid_time / 1e3;
+              const {data} = await Object(o["a"])(this.formData);
+              if (data.status === 200) {
+                this.$message.success(this.$lang.successfully_added);
+                this.$router.push({
+                  name: "munualResource",
+                  params: {id: data.id, type: this.formData.control_mode}
+                });
+              } else {
+                this.$message.error("".concat(data.msg));
+              }
+              this.btnLoading = false;
+            } else if (this.$route.query.id) {
+              this.formData.paid_time = this.paid_time / 1e3;
+              Object.assign(this.submitFormInfo, this.formData);
+              this.submitFormInfo.id = Number(this.$route.query.id);
+              if (this.ipListString !== undefined && this.ipListString !== "") {
+                this.submitFormInfo.ip = this.ipListString.split(",");
+              }
+              this.btnLoading = true;
+              const {data} = await Object(o["n"])(this.submitFormInfo);
+              if (data.status === 200) {
+                this.$message.success(this.$lang.update_data_successful);
+                this.$router.push({
+                  name: "munualResource",
+                  params: {id: this.formData.id, type: this.formData.control_mode}
+                });
+              } else {
+                this.$message.error("".concat(data.msg));
+              }
+              this.btnLoading = false;
+            }
+          });
         },
         resetForm: function () {
           this.$refs.elForm.resetFields();
@@ -307,106 +286,58 @@ export default function (e, t, r) {
         goBack: function () {
           this.$router.go(-1);
         },
-        editInit: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, a, i, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.getUpStreamListData(), r = e.$route.query.id, t.next = 4, Object(o["r"])({
-                    id: r
-                  });
-                case 4:
-                  if (a = t.sent, i = a.data, 200 === i.status) {
-                    t.next = 9;
-                    break;
-                  }
-                  return i.msg && e.$message.error(i.msg), t.abrupt("return");
-                case 9:
-                  n = "", i.data[0].ip.forEach(function (e, t) {
-                    0 !== t && (t !== i.data[0].ip.length - 1 ? n = n + e.ip + "," : n += e.ip);
-                  }), e.ipListString = n, e.paid_time = 1e3 * i.data[0].paid_time, e.formData = i.data[0];
-                case 14:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async editInit() {
+          this.getUpStreamListData();
+          const {data} = await Object(o["r"])({id: this.$route.query.id});
+          if (data.status !== 200) {
+            if (data.msg) this.$message.error(data.msg);
+            return;
+          }
+          const resource = data.data[0];
+          let additionalIps = "";
+          resource.ip.forEach((entry, index) => {
+            if (index !== 0) {
+              additionalIps += entry.ip;
+              if (index !== resource.ip.length - 1) additionalIps += ",";
+            }
+          });
+          this.ipListString = additionalIps;
+          this.paid_time = 1e3 * resource.paid_time;
+          this.formData = resource;
         },
         addInit: function () {
           this.formData.in_ip = void 0, this.formData.ip = void 0, this.formData.pz = void 0, this.formData.uname = void 0, this.formData.ipmi = void 0, this.formData.ipmijq = void 0, this.formData.total = void 0, this.formData.names = void 0, this.formData.paid_time = void 0, this.ipListString = void 0, this.getUpStreamListData(), this.getAddData();
         },
-        getAddData: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["c"])();
-                case 2:
-                  r = t.sent, a = r.data, e.control_modeOptions = a.control_mode;
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getAddData() {
+          const {data} = await Object(o["c"])();
+          this.control_modeOptions = data.control_mode;
         },
-        getUpStreamListData: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["s"])({
-                    type: "all"
-                  });
-                case 2:
-                  if (r = t.sent, a = r.data, 200 === a.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return a.msg && e.$message.error(a.msg), t.abrupt("return");
-                case 7:
-                  e.UpStreamNameList = a.data;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getUpStreamListData() {
+          const {data} = await Object(o["s"])({type: "all"});
+          if (data.status !== 200) {
+            if (data.msg) this.$message.error(data.msg);
+            return;
+          }
+          this.UpStreamNameList = data.data;
         },
         confirmPwdChange: function () {
           this.formData.confirmPwd !== this.formData.pwd ? (this.pwdDiff = !0, this.pwdDiffMsg = this.$lang.two_pwd_inconsistent) : (this.pwdDiff = !1, this.pwdDiffMsg = "");
         },
-        editPageData: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, a, i, n, s;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["m"])(e.$route.query.id);
-                case 2:
-                  if (r = t.sent, a = r.data, 200 === a.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(a.msg), t.abrupt("return");
-                case 7:
-                  if (e.control_modeOptions = a.control_mode, e.UpStreamNameList = a.data, e.formData = a.res, e.paid_time = 1e3 * a.res.paid_time, a.ip.length) {
-                    for (i = [], n = 0; n < a.ip.length; n++) s = a.ip[n], i.push(s.ip);
-                    e.ipListString = i.join();
-                  }
-                case 12:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async editPageData() {
+          const {data} = await Object(o["m"])(this.$route.query.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.control_modeOptions = data.control_mode;
+          this.UpStreamNameList = data.data;
+          this.formData = data.res;
+          this.paid_time = 1e3 * data.res.paid_time;
+          if (data.ip.length) {
+            const ips = [];
+            for (let index = 0; index < data.ip.length; index++) ips.push(data.ip[index].ip);
+            this.ipListString = ips.join();
+          }
         }
       },
       mounted: function () {

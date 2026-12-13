@@ -59,8 +59,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    s = (a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("96cf"), a("1da1")),
-    l = a("a2e7"),
+    l = (a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("a2e7")),
     i = {
       metaInfo: {
         title: window.zjmf_cw_lang.customer_resource_pool
@@ -93,87 +92,48 @@ export default function (e, t, a) {
       },
       mounted: function () {},
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.$urlUpdate(e.search, location.href, e.$route.query), e.tableLoading = !0, t.next = 4, Object(l["d"])(e.search);
-                case 4:
-                  a = t.sent, r = a.data, e.tableLoading = !1, 200 !== r.status ? e.$message.error(r.msg) : (e.tableData = r.list, e.total = r.total);
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          this.tableLoading = true;
+          const {data} = await Object(l["d"])(this.search);
+          this.tableLoading = false;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.tableData = data.list;
+            this.total = data.total;
+          }
         },
-        handleSizeChange: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  e.search.page = 1, e.getData();
-                case 2:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async handleSizeChange() {
+          this.search.page = 1;
+          this.getData();
         },
         changeSort: function (e) {
           "amount_in" !== e.prop && ("descending" === e.order ? (this.search.order = e.prop, this.search.sort = "DESC") : (this.search.order = e.prop, this.search.sort = "AESC"), this.getData());
         },
-        getSaleList: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["e"])();
-                case 2:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : e.saleList = r.data;
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getSaleList() {
+          const {data} = await Object(l["e"])();
+          if (data.status !== 200) this.$message.error(data.msg);
+          else this.saleList = data.data;
         },
         addSale: function (e) {
           this.addSaleVis = !0, this.addSaleForm.uid = e.id;
         },
         addSaleSubmit: function () {
-          var e = this;
-          this.$refs.addSaleFormRef.validate(function () {
-            var t = Object(s["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    return e.btnLoading = !0, t.next = 5, Object(l["c"])(e.addSaleForm);
-                  case 5:
-                    r = t.sent, n = r.data, e.btnLoading = !1, 200 !== n.status ? e.$message.error(n.msg) : (e.$message.success(n.msg), e.getData(), e.addSaleVis = !1);
-                  case 9:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.addSaleFormRef.validate(async valid => {
+            if (!valid) return false;
+
+            this.btnLoading = true;
+            const {data} = await Object(l["c"])(this.addSaleForm);
+            this.btnLoading = false;
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.getData();
+              this.addSaleVis = false;
+            }
+          });
         },
         addSaleClose: function () {
           this.$refs.addSaleFormRef.clearValidate(), this.$refs.addSaleFormRef.resetFields();

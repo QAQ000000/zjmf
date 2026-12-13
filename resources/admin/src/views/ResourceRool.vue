@@ -173,8 +173,7 @@ export default function (e, t, a) {
     r = __adminStaticRenderFns0,
     o = __adminRender1,
     s = __adminStaticRenderFns1,
-    i = (a("a9e3"), a("ac1f"), a("841c"), a("96cf"), a("1da1")),
-    l = a("26476"),
+    l = (a("a9e3"), a("ac1f"), a("841c"), a("26476")),
     c = {
       data: function () {
         return {
@@ -239,83 +238,50 @@ export default function (e, t, a) {
         openUrl: function (e) {
           open(e);
         },
-        getData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, Object(l["l"])(e.search);
-                case 3:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 11;
-                    break;
-                  }
-                  return e.$message.error(n.msg), e.tableLoading = !1, e.searchLoading = !1, e.resetLoading = !1, t.abrupt("return");
-                case 11:
-                  e.tableLoading = !1, e.searchLoading = !1, e.resetLoading = !1, e.tableData = n.data.resource_party, e.total = n.data.count;
-                case 16:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          const {data} = await Object(l["l"])(this.search);
+          const succeeded = data.status === 200;
+          if (!succeeded) this.$message.error(data.msg);
+          this.tableLoading = false;
+          this.searchLoading = false;
+          this.resetLoading = false;
+          if (succeeded) {
+            this.tableData = data.data.resource_party;
+            this.total = data.data.count;
+          }
         },
-        auditResource: function (e, t) {
-          var a = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  r = {
-                    id: e,
-                    status: t
-                  }, "Cancelled" === t || "Suspended" === t ? a.$prompt("请输入".concat("Cancelled" === t ? "驳回" : "停用", "原因"), "提示", {
-                    confirmButtonText: "确定",
-                    cancelButtonText: "取消",
-                    inputPattern: /^.*[^\s]+.*$/,
-                    inputErrorMessage: "请填写驳回原因"
-                  }).then(function (e) {
-                    var n = e.value;
-                    "Cancelled" === t ? r.cancelled_reason = n || "手工驳回" : "Suspended" === t && (r.suspended_reason = n || "手工驳回"), a.auditResourceSend(r);
-                  }) : "Active" !== t && "Suspended" !== t || a.$confirm("将修改该用户的状态, 是否继续?", "提示", {
-                    confirmButtonText: "确定",
-                    cancelButtonText: "取消",
-                    type: "warning"
-                  }).then(function () {
-                    a.auditResourceSend(r);
-                  });
-                case 2:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async auditResource(id, status) {
+          const payload = {id, status};
+          if (status === "Cancelled" || status === "Suspended") {
+            this.$prompt("请输入".concat(status === "Cancelled" ? "驳回" : "停用", "原因"), "提示", {
+              confirmButtonText: "确定",
+              cancelButtonText: "取消",
+              inputPattern: /^.*[^\s]+.*$/,
+              inputErrorMessage: "请填写驳回原因"
+            }).then(({value}) => {
+              const reasonField = status === "Cancelled" ? "cancelled_reason" : "suspended_reason";
+              payload[reasonField] = value || "手工驳回";
+              this.auditResourceSend(payload);
+            });
+          } else if (status === "Active") {
+            this.$confirm("将修改该用户的状态, 是否继续?", "提示", {
+              confirmButtonText: "确定",
+              cancelButtonText: "取消",
+              type: "warning"
+            }).then(() => {
+              this.auditResourceSend(payload);
+            });
+          }
         },
-        auditResourceSend: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function a() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(l["b"])(e);
-                case 2:
-                  if (n = a.sent, r = n.data, 200 === r.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return t.$message.error(r.msg), a.abrupt("return");
-                case 7:
-                  t.$message.success(r.msg), t.getData();
-                case 9:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async auditResourceSend(payload) {
+          const {data} = await Object(l["b"])(payload);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          this.getData();
         },
         handleSizeChange: function (e) {
           this.search.page = 1, this.getData();
@@ -394,83 +360,50 @@ export default function (e, t, a) {
         resetSearch: function () {
           this.resetLoading = !0, Object.assign(this.search, this.$options.data().search), this.searchType = "status", this.getData();
         },
-        getData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, Object(l["d"])(e.search);
-                case 3:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 11;
-                    break;
-                  }
-                  return e.$message.error(n.msg), e.tableLoading = !1, e.searchLoading = !1, e.resetLoading = !1, t.abrupt("return");
-                case 11:
-                  e.tableLoading = !1, e.searchLoading = !1, e.resetLoading = !1, e.tableData = n.data.agent, e.total = n.data.count;
-                case 16:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          const {data} = await Object(l["d"])(this.search);
+          const succeeded = data.status === 200;
+          if (!succeeded) this.$message.error(data.msg);
+          this.tableLoading = false;
+          this.searchLoading = false;
+          this.resetLoading = false;
+          if (succeeded) {
+            this.tableData = data.data.agent;
+            this.total = data.data.count;
+          }
         },
-        auditAgent: function (e, t) {
-          var a = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  r = {
-                    id: e,
-                    status: t
-                  }, "Cancelled" === t || "Suspended" === t ? a.$prompt("请输入".concat("Cancelled" === t ? "驳回" : "停用", "原因"), "提示", {
-                    confirmButtonText: "确定",
-                    cancelButtonText: "取消",
-                    inputPattern: /^.*[^\s]+.*$/,
-                    inputErrorMessage: "请填写驳回原因"
-                  }).then(function (e) {
-                    var n = e.value;
-                    "Cancelled" === t ? r.cancelled_reason = n || "手工驳回" : "Suspended" === t && (r.suspended_reason = n || "手工驳回"), a.auditAgentSend(r);
-                  }) : "Active" !== t && "Suspended" !== t || a.$confirm("将修改该用户的状态, 是否继续?", "提示", {
-                    confirmButtonText: "确定",
-                    cancelButtonText: "取消",
-                    type: "warning"
-                  }).then(function () {
-                    a.auditAgentSend(r);
-                  });
-                case 2:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async auditAgent(id, status) {
+          const payload = {id, status};
+          if (status === "Cancelled" || status === "Suspended") {
+            this.$prompt("请输入".concat(status === "Cancelled" ? "驳回" : "停用", "原因"), "提示", {
+              confirmButtonText: "确定",
+              cancelButtonText: "取消",
+              inputPattern: /^.*[^\s]+.*$/,
+              inputErrorMessage: "请填写驳回原因"
+            }).then(({value}) => {
+              const reasonField = status === "Cancelled" ? "cancelled_reason" : "suspended_reason";
+              payload[reasonField] = value || "手工驳回";
+              this.auditAgentSend(payload);
+            });
+          } else if (status === "Active") {
+            this.$confirm("将修改该用户的状态, 是否继续?", "提示", {
+              confirmButtonText: "确定",
+              cancelButtonText: "取消",
+              type: "warning"
+            }).then(() => {
+              this.auditAgentSend(payload);
+            });
+          }
         },
-        auditAgentSend: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function a() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(l["a"])(e);
-                case 2:
-                  if (n = a.sent, r = n.data, 200 === r.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return t.$message.error(r.msg), a.abrupt("return");
-                case 7:
-                  t.$message.success(r.msg), t.getData();
-                case 9:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async auditAgentSend(payload) {
+          const {data} = await Object(l["a"])(payload);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          this.getData();
         },
         handleSizeChange: function (e) {
           this.search.page = 1, this.getData();

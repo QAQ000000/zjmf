@@ -346,7 +346,7 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
             factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');
         }
-        // These support and ticket factories no longer use the async helpers.
+        // These support, resource pool and supplier factories no longer use the async helpers.
         for (const [id, chunk] of [
             ['85e3', 'AddSupportTicket~f71cff67'],
             ['57e4', 'AddeditPreReply~f71cff67'],
@@ -358,6 +358,17 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             ['e859', 'SupportStatistics~31ecd969'],
             ['8a83', 'SupportTicket~31ecd969'],
             ['f1234', 'SupportTicketDetail~31ecd969'],
+            ['b002', 'AddOrEditResource~31ecd969'],
+            ['3f74', 'CustomerResources~31ecd969'],
+            ['9aff', 'ResourceRool~31ecd969'],
+            ['5228', 'resourcePoolSet~f71cff67'],
+            ['c369', 'resourcePoolShop~f71cff67'],
+            ['49b0', 'resourcePoolTaskQueue~31ecd969'],
+            ['422c', 'resourcePoolWorkOrder~31ecd969'],
+            ['94d8', 'UpStreamEdit~31ecd969'],
+            ['1c84', 'ZjmfApi~31ecd969'],
+            ['f01c', 'CloudServer~31ecd969'],
+            ['916f', 'DCloudProduct~31ecd969'],
         ]) {
             const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
             factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');

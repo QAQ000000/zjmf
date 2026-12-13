@@ -100,8 +100,7 @@ export default function (t, e, n) {
   n.r(e);
   var r = __adminRender0,
     a = __adminStaticRenderFns0,
-    u = (n("a9e3"), n("ac1f"), n("841c"), n("96cf"), n("1da1")),
-    i = n("db75"),
+    i = (n("a9e3"), n("ac1f"), n("841c"), n("db75")),
     o = n("af9c"),
     c = n("a200"),
     s = {
@@ -152,51 +151,20 @@ export default function (t, e, n) {
         newTicketHandleClick: function () {
           this.$router.push("/add-support-ticket");
         },
-        getList: function (t) {
-          var e = this;
-          return Object(u["a"])(regeneratorRuntime.mark(function n() {
-            var r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return e.tableLoading = !0, n.next = 3, Object(i["w"])(e.search);
-                case 3:
-                  if (r = n.sent, e.tableLoading = !1, 200 === r.data.status) {
-                    n.next = 7;
-                    break;
-                  }
-                  return n.abrupt("return", e.$message.error(r.data.msg));
-                case 7:
-                  1 == t && (e.statusOptions = r.data.data.ticket_status), e.tableList = r.data.data.list, e.total = r.data.data.sum;
-                case 10:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        getList: async function (initial) {
+          this.tableLoading = true;
+          const response = await Object(i["w"])(this.search);
+          this.tableLoading = false;
+          const {data} = response;
+          if (200 !== data.status) return this.$message.error(data.msg);
+          if (1 == initial) this.statusOptions = data.data.ticket_status;
+          this.tableList = data.data.list;
+          this.total = data.data.sum;
         },
-        getDepartmentData: function () {
-          var t = this;
-          return Object(u["a"])(regeneratorRuntime.mark(function e() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(c["l"])();
-                case 2:
-                  if (n = e.sent, r = n.data, 200 === r.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 6:
-                  t.deptOptions = r.data;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getDepartmentData: async function () {
+          const {data} = await Object(c["l"])();
+          if (200 !== data.status) return false;
+          this.deptOptions = data.data;
         },
         handleSizeChange: function () {
           this.search.page = 1, this.getList();
@@ -215,31 +183,16 @@ export default function (t, e, n) {
         resetHandleClick: function () {
           this.activeName = "", this.search.username = void 0, this.$refs.elForm.resetFields();
         },
-        querySearchAsync: function (t, e) {
-          var n = this;
-          return Object(u["a"])(regeneratorRuntime.mark(function r() {
-            var a, u, i;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return r.next = 2, Object(o["f"])(t);
-                case 2:
-                  if (a = r.sent, u = a.data, 200 === u.status) {
-                    r.next = 7;
-                    break;
-                  }
-                  return n.$message.error(u.msg), r.abrupt("return");
-                case 7:
-                  u.data.length ? e(u.data) : (i = [{
-                    username: n.$lang.no_relevant_data_could_be_found,
-                    type: "notFound"
-                  }], e(i));
-                case 8:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        querySearchAsync: async function (query, callback) {
+          const {data} = await Object(o["f"])(query);
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          callback(data.data.length ? data.data : [{
+            username: this.$lang.no_relevant_data_could_be_found,
+            type: "notFound"
+          }]);
         },
         clearUid: function () {
           this.search.uid = "";

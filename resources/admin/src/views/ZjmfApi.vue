@@ -131,9 +131,7 @@ export default function (t, e, a) {
   a.r(e);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    s = (a("4de4"), a("4160"), a("b0c0"), a("a9e3"), a("ac1f"), a("3ca3"), a("841c"), a("159b"), a("ddb0"), a("b85c")),
-    o = (a("96cf"), a("1da1")),
-    i = a("e52a"),
+    i = (a("4de4"), a("4160"), a("b0c0"), a("a9e3"), a("ac1f"), a("3ca3"), a("841c"), a("159b"), a("ddb0"), a("b85c"), a("e52a")),
     l = {
       metaInfo: {
         title: window.zjmf_cw_lang.up_management
@@ -204,97 +202,37 @@ export default function (t, e, a) {
             }
           });
         },
-        getData: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var a, r, n, l, c, u, d, f;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(i["d"])(t.search);
-                case 3:
-                  if (a = e.sent, r = a.data, 200 === r.status) {
-                    e.next = 9;
-                    break;
-                  }
-                  t.$message.error(r.msg), e.next = 45;
-                  break;
-                case 9:
-                  (r.data.list || []).forEach(function () {
-                    var t = Object(o["a"])(regeneratorRuntime.mark(function t(e) {
-                      return regeneratorRuntime.wrap(function (t) {
-                        while (1) switch (t.prev = t.next) {
-                          case 0:
-                            e.status ? e.desc = "链接成功" : e.desc = "链接失败", e.loading = !1, e.loadingTwo = !0, e.credit = "", e.prefix = "";
-                          case 5:
-                          case "end":
-                            return t.stop();
-                        }
-                      }, t);
-                    }));
-                    return function (e) {
-                      return t.apply(this, arguments);
-                    };
-                  }()), t.tableData = r.data.list, n = Object(s["a"])(t.tableData), e.prev = 12, c = regeneratorRuntime.mark(function t() {
-                    var e;
-                    return regeneratorRuntime.wrap(function (t) {
-                      while (1) switch (t.prev = t.next) {
-                        case 0:
-                          return e = l.value, t.next = 3, Object(i["g"])({
-                            id: e.id
-                          }).then(function (t) {
-                            e.loadingTwo = !1, 200 == t.data.status && (e.credit = Number(t.data.data.credit), e.prefix = t.data.data.currency.prefix);
-                          });
-                        case 3:
-                        case "end":
-                          return t.stop();
-                      }
-                    }, t);
-                  }), n.s();
-                case 15:
-                  if ((l = n.n()).done) {
-                    e.next = 19;
-                    break;
-                  }
-                  return e.delegateYield(c(), "t0", 17);
-                case 17:
-                  e.next = 15;
-                  break;
-                case 19:
-                  e.next = 24;
-                  break;
-                case 21:
-                  e.prev = 21, e.t1 = e["catch"](12), n.e(e.t1);
-                case 24:
-                  return e.prev = 24, n.f(), e.finish(24);
-                case 27:
-                  u = Object(s["a"])(t.tableData), e.prev = 28, u.s();
-                case 30:
-                  if ((d = u.n()).done) {
-                    e.next = 36;
-                    break;
-                  }
-                  return f = d.value, f.id == t.$route.params.refreshId && t.refreashStatus(f), e.abrupt("break", 36);
-                case 34:
-                  e.next = 30;
-                  break;
-                case 36:
-                  e.next = 41;
-                  break;
-                case 38:
-                  e.prev = 38, e.t2 = e["catch"](28), u.e(e.t2);
-                case 41:
-                  return e.prev = 41, u.f(), e.finish(41);
-                case 44:
-                  t.total = r.data.sum;
-                case 45:
-                  t.tableLoading = !1;
-                case 46:
-                case "end":
-                  return e.stop();
-              }
-            }, e, null, [[12, 21, 24, 27], [28, 38, 41, 44]]);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          const { data } = await Object(i["d"])(this.search);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            (data.data.list || []).forEach(async row => {
+              row.desc = row.status ? "链接成功" : "链接失败";
+              row.loading = false;
+              row.loadingTwo = true;
+              row.credit = "";
+              row.prefix = "";
+            });
+            this.tableData = data.data.list;
+            for (const row of this.tableData) {
+              await Object(i["g"])({ id: row.id }).then(({ data }) => {
+                row.loadingTwo = false;
+                if (data.status == 200) {
+                  row.credit = Number(data.data.credit);
+                  row.prefix = data.data.currency.prefix;
+                }
+              });
+            }
+            // Route-triggered refresh checks only the first supplier.
+            for (const row of this.tableData) {
+              if (row.id == this.$route.params.refreshId) this.refreashStatus(row);
+              break;
+            }
+            this.total = data.data.sum;
+          }
+          this.tableLoading = false;
         },
         handleSizeChange: function (t) {
           this.search.page = 1, this.getData();
@@ -315,86 +253,33 @@ export default function (t, e, a) {
             }
           });
         },
-        getApiDetail: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(i["c"])(t);
-                case 2:
-                  r = a.sent, n = r.data, 200 !== n.status && e.$message.error(n.msg);
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getApiDetail(id) {
+          const { data } = await Object(i["c"])(id);
+          if (data.status !== 200) this.$message.error(data.msg);
         },
         dialogClose: function () {
           this.$refs.elForm.resetFields();
         },
-        submit: function () {
-          var t = this;
-          this.$refs.elForm.validate(function () {
-            var e = Object(o["a"])(regeneratorRuntime.mark(function e(a) {
-              var r, n, s, o;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (a) {
-                      e.next = 2;
-                      break;
-                    }
-                    return e.abrupt("return", !1);
-                  case 2:
-                    if (t.formData.id) {
-                      e.next = 20;
-                      break;
-                    }
-                    return t.btnLoading = !0, e.next = 6, Object(i["a"])(t.formData);
-                  case 6:
-                    if (r = e.sent, n = r.data, 200 === n.status) {
-                      e.next = 12;
-                      break;
-                    }
-                    t.$message.error(n.msg), e.next = 17;
-                    break;
-                  case 12:
-                    return t.$message.success(n.msg), t.dialogVisiable = !1, e.next = 16, t.getData();
-                  case 16:
-                    t.refreashStatus(t.tableData[0]);
-                  case 17:
-                    t.btnLoading = !1, e.next = 35;
-                    break;
-                  case 20:
-                    return t.btnLoading = !0, e.next = 23, Object(i["f"])(t.formData);
-                  case 23:
-                    if (s = e.sent, o = s.data, 200 === o.status) {
-                      e.next = 29;
-                      break;
-                    }
-                    t.$message.error(o.msg), e.next = 34;
-                    break;
-                  case 29:
-                    return t.$message.success(o.msg), t.dialogVisiable = !1, e.next = 33, t.getData();
-                  case 33:
-                    t.refreashStatus(t.tableData.filter(function (e) {
-                      return e.id === t.formData.id;
-                    })[0]);
-                  case 34:
-                    t.btnLoading = !1;
-                  case 35:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+        submit() {
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return false;
+            const editing = Boolean(this.formData.id);
+            this.btnLoading = true;
+            const save = editing ? i["f"] : i["a"];
+            const { data } = await save(this.formData);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+            } else {
+              this.$message.success(data.msg);
+              this.dialogVisiable = false;
+              await this.getData();
+              const row = editing
+                ? this.tableData.filter(row => row.id === this.formData.id)[0]
+                : this.tableData[0];
+              this.refreashStatus(row);
+            }
+            this.btnLoading = false;
+          });
         },
         deleteHandleClick: function (t) {
           var e = this;
@@ -408,22 +293,16 @@ export default function (t, e, a) {
             });
           }).catch(function () {});
         },
-        refreashStatus: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return t.loading = !0, a.next = 3, Object(i["e"])(t.id);
-                case 3:
-                  r = a.sent, n = r.data, 200 !== n.status ? e.$message.error(n.msg || "刷新失败") : (t.desc = n.data.desc || "刷新失败", t.status = n.data.status), t.loading = !1;
-                case 7:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async refreashStatus(row) {
+          row.loading = true;
+          const { data } = await Object(i["e"])(row.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg || "刷新失败");
+          } else {
+            row.desc = data.data.desc || "刷新失败";
+            row.status = data.data.status;
+          }
+          row.loading = false;
         },
         getAllStatus: function () {
           var t = this;

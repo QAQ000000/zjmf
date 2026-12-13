@@ -31,8 +31,7 @@ export default function (t, e, r) {
   r.r(e);
   var n = __adminRender0,
     a = __adminStaticRenderFns0,
-    u = (r("b0c0"), r("a9e3"), r("96cf"), r("1da1")),
-    o = r("4e25"),
+    o = (r("b0c0"), r("a9e3"), r("4e25")),
     i = {
       metaInfo: {
         title: window.zjmf_cw_lang.admin_eidt
@@ -68,65 +67,33 @@ export default function (t, e, r) {
       },
       methods: {
         submitForm: function () {
-          var t = this;
-          return Object(u["a"])(regeneratorRuntime.mark(function e() {
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  t.$refs.elForm.validate(function () {
-                    var e = Object(u["a"])(regeneratorRuntime.mark(function e(r) {
-                      var n, a;
-                      return regeneratorRuntime.wrap(function (e) {
-                        while (1) switch (e.prev = e.next) {
-                          case 0:
-                            if (r) {
-                              e.next = 4;
-                              break;
-                            }
-                            return e.abrupt("return", -1);
-                          case 4:
-                            if (t.$route.query.id) {
-                              e.next = 13;
-                              break;
-                            }
-                            return t.btnLoading = !0, e.next = 8, Object(o["b"])(t.formData);
-                          case 8:
-                            n = e.sent, 200 === n.data.status ? (t.$message.success(t.$lang.successfully_added), t.$router.push({
-                              name: "munualResource",
-                              params: {
-                                tabIndex: 2
-                              }
-                            })) : t.$message.error("".concat(n.data.msg)), t.btnLoading = !1, e.next = 22;
-                            break;
-                          case 13:
-                            if (!t.$route.query.id) {
-                              e.next = 22;
-                              break;
-                            }
-                            return Object.assign(t.submitFormInfo, t.formData), t.submitFormInfo.id = Number(t.$route.query.id), t.btnLoading = !0, e.next = 19, Object(o["o"])(t.submitFormInfo);
-                          case 19:
-                            a = e.sent, 200 === a.data.status ? (t.editInit(), t.$message.success(t.$lang.update_data_successful), t.$router.push({
-                              name: "munualResource",
-                              params: {
-                                tabIndex: 2
-                              }
-                            })) : t.$message.error("".concat(a.data.msg)), t.btnLoading = !1;
-                          case 22:
-                          case "end":
-                            return e.stop();
-                        }
-                      }, e);
-                    }));
-                    return function (t) {
-                      return e.apply(this, arguments);
-                    };
-                  }());
-                case 1:
-                case "end":
-                  return e.stop();
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return -1;
+            if (this.$route.query.id) {
+              Object.assign(this.submitFormInfo, this.formData);
+              this.submitFormInfo.id = Number(this.$route.query.id);
+              this.btnLoading = true;
+              const response = await Object(o["o"])(this.submitFormInfo);
+              if (200 === response.data.status) {
+                this.editInit();
+                this.$message.success(this.$lang.update_data_successful);
+                this.$router.push({name: "munualResource", params: {tabIndex: 2}});
+              } else {
+                this.$message.error("".concat(response.data.msg));
               }
-            }, e);
-          }))();
+              this.btnLoading = false;
+              return;
+            }
+            this.btnLoading = true;
+            const response = await Object(o["b"])(this.formData);
+            if (200 === response.data.status) {
+              this.$message.success(this.$lang.successfully_added);
+              this.$router.push({name: "munualResource", params: {tabIndex: 2}});
+            } else {
+              this.$message.error("".concat(response.data.msg));
+            }
+            this.btnLoading = false;
+          });
         },
         resetForm: function () {
           this.$refs.elForm.resetFields();
@@ -134,44 +101,19 @@ export default function (t, e, r) {
         goBack: function () {
           this.$router.go(-1);
         },
-        editInit: function () {
-          var t = this;
-          return Object(u["a"])(regeneratorRuntime.mark(function e() {
-            var r, n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return r = t.$route.query.id, e.next = 3, Object(o["s"])({
-                    id: r
-                  });
-                case 3:
-                  if (n = e.sent, a = n.data, 200 === a.status) {
-                    e.next = 8;
-                    break;
-                  }
-                  return a.msg && t.$message.error(a.msg), e.abrupt("return");
-                case 8:
-                  t.formData = a.data[0];
-                case 9:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        editInit: async function () {
+          const response = await Object(o["s"])({id: this.$route.query.id});
+          const {data} = response;
+          if (200 !== data.status) {
+            if (data.msg) this.$message.error(data.msg);
+            return;
+          }
+          this.formData = data.data[0];
         },
         addInit: function () {
-          var t = this;
-          return Object(u["a"])(regeneratorRuntime.mark(function e() {
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  t.formData.name = void 0, t.formData.phone = void 0, t.formData.bz = void 0;
-                case 3:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+          this.formData.name = void 0;
+          this.formData.phone = void 0;
+          this.formData.bz = void 0;
         },
         confirmPwdChange: function () {
           this.formData.confirmPwd !== this.formData.pwd ? (this.pwdDiff = !0, this.pwdDiffMsg = this.$lang.two_password_not_match) : (this.pwdDiff = !1, this.pwdDiffMsg = "");

@@ -39,7 +39,6 @@ export default function (t, e, r) {
   r.r(e);
   var a = __adminRender0,
     n = __adminStaticRenderFns0,
-    u = (r("96cf"), r("1da1")),
     o = r("db75"),
     s = {
       data: function () {
@@ -78,88 +77,45 @@ export default function (t, e, r) {
         close: function () {
           this.showAlert = !1;
         },
-        changeOpen: function () {
-          var t = this;
-          return Object(u["a"])(regeneratorRuntime.mark(function e() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return r = {
-                    id: t.formData.id,
-                    ticket_open: t.formData.ticket_open
-                  }, e.next = 3, Object(o["t"])(r);
-                case 3:
-                  if (a = e.sent, 200 == a.data.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", t.$message.error(a.data.msg));
-                case 6:
-                  t.$message.success(a.data.msg);
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        changeOpen: async function () {
+          const response = await Object(o["t"])({
+            id: this.formData.id,
+            ticket_open: this.formData.ticket_open
+          });
+          if (200 != response.data.status) return this.$message.error(response.data.msg);
+          this.$message.success(response.data.msg);
         },
-        getData: function () {
-          var t = this;
-          return Object(u["a"])(regeneratorRuntime.mark(function e() {
-            var r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.btnLoading = !0, e.next = 3, Object(o["s"])();
-                case 3:
-                  if (r = e.sent, 200 == r.data.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", t.$message.error(r.data.msg));
-                case 6:
-                  t.formData.username = r.data.data.info.username, t.$valIsNull(t.formData.username) ? t.usernameFlag = !1 : t.usernameFlag = !0, t.formData.password = r.data.data.info.password, t.formData.id = r.data.data.info.id, t.formData.ticket_open = r.data.data.info.ticket_open, t.btnLoading = !1;
-                case 12:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getData: async function () {
+          this.btnLoading = true;
+          const response = await Object(o["s"])();
+          if (200 != response.data.status) return this.$message.error(response.data.msg);
+          const {info} = response.data.data;
+          this.formData.username = info.username;
+          this.usernameFlag = !this.$valIsNull(this.formData.username);
+          this.formData.password = info.password;
+          this.formData.id = info.id;
+          this.formData.ticket_open = info.ticket_open;
+          this.btnLoading = false;
         },
         testUrl: function () {
-          var t = this;
-          this.$refs["resourcePoolForm"].validate(function () {
-            var e = Object(u["a"])(regeneratorRuntime.mark(function e(r) {
-              var a, n;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (!r) {
-                      e.next = 15;
-                      break;
-                    }
-                    return t.btnLoading = !0, e.next = 4, Object(o["g"])(t.formData);
-                  case 4:
-                    if (a = e.sent, 200 == a.data.status) {
-                      e.next = 10;
-                      break;
-                    }
-                    return t.btnLoading = !1, e.abrupt("return", t.$message.error(a.data.msg));
-                  case 10:
-                    return e.next = 12, Object(o["n"])();
-                  case 12:
-                    n = e.sent, t.btnLoading = !1, 200 === n.data.status ? 1 == n.data.data.status ? (t.alertTitle = n.data.data.desc, t.alertType = "success", t.showAlert = !0) : (t.alertTitle = n.data.data.desc, t.alertType = "error", t.showAlert = !0) : t.$message.error(n.data.msg);
-                  case 15:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+          this.$refs["resourcePoolForm"].validate(async valid => {
+            if (!valid) return;
+            this.btnLoading = true;
+            const saved = await Object(o["g"])(this.formData);
+            if (200 != saved.data.status) {
+              this.btnLoading = false;
+              return this.$message.error(saved.data.msg);
+            }
+            const checked = await Object(o["n"])();
+            this.btnLoading = false;
+            if (200 !== checked.data.status) {
+              this.$message.error(checked.data.msg);
+              return;
+            }
+            this.alertTitle = checked.data.data.desc;
+            this.alertType = 1 == checked.data.data.status ? "success" : "error";
+            this.showAlert = true;
+          });
         },
         handleClick: function () {}
       }

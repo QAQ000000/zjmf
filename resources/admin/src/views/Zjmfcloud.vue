@@ -152,8 +152,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     s = __adminStaticRenderFns0,
-    n = (a("4160"), a("c975"), a("b0c0"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("159b"), a("96cf"), a("1da1")),
-    l = a("a27e");
+    l = (a("4160"), a("c975"), a("b0c0"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("159b"), a("a27e"));
   function i(e, t, a, r, s) {
     return Object(l["a"])({
       url: "dcimcloud/server",
@@ -259,32 +258,18 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.$urlUpdate({
-                    search: e.search
-                  }, location.href, e.$route.query), e.tableLoading = !0, t.next = 4, i(e.page, e.limit, e.orderby, e.sort, e.search);
-                case 4:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 8:
-                  (r.data.list || []).forEach(function (e) {
-                    e.statusLoading = !1;
-                  }), e.tableData = r.data.list, e.total = r.data.sum, e.orderby = r.data.orderby, e.tableLoading = !1;
-                case 13:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          this.$urlUpdate({ search: this.search }, location.href, this.$route.query);
+          this.tableLoading = true;
+          const { data } = await i(this.page, this.limit, this.orderby, this.sort, this.search);
+          if (data.status !== 200) return false;
+          (data.data.list || []).forEach(row => {
+            row.statusLoading = false;
+          });
+          this.tableData = data.data.list;
+          this.total = data.data.sum;
+          this.orderby = data.data.orderby;
+          this.tableLoading = false;
         },
         handleSizeChange: function (e) {
           this.limit = e, this.getData();
@@ -343,94 +328,44 @@ export default function (e, t, a) {
         handelCancel: function () {
           this.addDialogVisible = !1, this.$refs.addServerForm.resetFields();
         },
-        handelConfirm: function () {
-          var e = this;
-          this.$refs.addServerForm.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(a) {
-              var r;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 23;
-                      break;
-                    }
-                    if (e.senior || (e.addServerFormData.account_type = void 0, e.addServerFormData.user_prefix = void 0, e.addServerFormData.buy_times = void 0, e.addServerFormData.reinstall_times = void 0, e.addServerFormData.reinstall_price = void 0), e.submitLoading = !0, r = {}, "update" !== e.dialog.type) {
-                      t.next = 10;
-                      break;
-                    }
-                    return t.next = 7, d(e.addServerFormData);
-                  case 7:
-                    r = t.sent, t.next = 13;
-                    break;
-                  case 10:
-                    return t.next = 12, o(e.addServerFormData);
-                  case 12:
-                    r = t.sent;
-                  case 13:
-                    if (r = r.data, e.submitLoading = !1, 200 === r.status) {
-                      t.next = 18;
-                      break;
-                    }
-                    return e.$message({
-                      message: r.msg,
-                      type: "error"
-                    }), t.abrupt("return", !1);
-                  case 18:
-                    e.$message({
-                      message: r.msg,
-                      type: "success"
-                    }), e.addDialogVisible = !1, e.getData(), t.next = 24;
-                    break;
-                  case 23:
-                    return t.abrupt("return", !1);
-                  case 24:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+        handelConfirm() {
+          this.$refs.addServerForm.validate(async valid => {
+            if (!valid) return false;
+            if (!this.senior) {
+              this.addServerFormData.account_type = undefined;
+              this.addServerFormData.user_prefix = undefined;
+              this.addServerFormData.buy_times = undefined;
+              this.addServerFormData.reinstall_times = undefined;
+              this.addServerFormData.reinstall_price = undefined;
+            }
+            this.submitLoading = true;
+            const save = this.dialog.type === "update" ? d : o;
+            const { data } = await save(this.addServerFormData);
+            this.submitLoading = false;
+            if (data.status !== 200) {
+              this.$message({ message: data.msg, type: "error" });
+              return false;
+            }
+            this.$message({ message: data.msg, type: "success" });
+            this.addDialogVisible = false;
+            this.getData();
+          });
         },
-        deleteServer: function (e) {
-          var t = this;
+        deleteServer(id) {
           this.$confirm(this.$lang.to_delete_operation, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, c(e);
-                case 2:
-                  if (r = a.sent, s = r.data, 200 === s.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return t.$message({
-                    type: "error",
-                    message: s.msg
-                  }), a.abrupt("return", !1);
-                case 7:
-                  t.$message({
-                    type: "success",
-                    message: t.$lang.successfully_delete
-                  }), t.getData();
-                case 9:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {
-            t.$message({
-              type: "info",
-              message: t.$lang.canceled
-            });
+          }).then(async () => {
+            const { data } = await c(id);
+            if (data.status !== 200) {
+              this.$message({ type: "error", message: data.msg });
+              return false;
+            }
+            this.$message({ type: "success", message: this.$lang.successfully_delete });
+            this.getData();
+          }).catch(() => {
+            this.$message({ type: "info", message: this.$lang.canceled });
           });
         },
         goToView: function (e) {
@@ -447,22 +382,16 @@ export default function (e, t, a) {
             e.getSingleStatus(t);
           });
         },
-        getSingleStatus: function (e) {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return e.statusLoading = !0, a.next = 3, u(e.id);
-                case 3:
-                  r = a.sent, s = r.data, 200 !== s.status ? e.msg = s.msg : (e.api_status = s.server_status, 0 === s.server_status ? e.msg = s.msg : e.msg = t.$lang.connection_succeed), e.statusLoading = !1;
-                case 7:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getSingleStatus(row) {
+          row.statusLoading = true;
+          const { data } = await u(row.id);
+          if (data.status !== 200) {
+            row.msg = data.msg;
+          } else {
+            row.api_status = data.server_status;
+            row.msg = data.server_status === 0 ? data.msg : this.$lang.connection_succeed;
+          }
+          row.statusLoading = false;
         },
         buyTimesChange: function () {
           0 === this.addServerFormData.buy_times && (this.addServerFormData.reinstall_times = 0, this.addServerFormData.reinstall_price = 0);
@@ -471,22 +400,12 @@ export default function (e, t, a) {
           0 === this.addServerFormData.reinstall_times && (this.addServerFormData.buy_times = 0, this.addServerFormData.reinstall_price = 0);
         }
       },
-      created: function () {
-        var e = this;
-        return Object(n["a"])(regeneratorRuntime.mark(function t() {
-          var a;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return a = location.href.split("searchObj")[1] ? e.$arrangeUrl(encodeURI(location.href.split("searchObj")[1])) : void 0, a && (e.search = JSON.parse(a)["search"]), t.next = 4, e.getData();
-              case 4:
-                e.getAllStatus();
-              case 5:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      async created() {
+        const search = location.href.split("searchObj")[1];
+        const query = search ? this.$arrangeUrl(encodeURI(search)) : undefined;
+        if (query) this.search = JSON.parse(query)["search"];
+        await this.getData();
+        this.getAllStatus();
       },
       watch: {
         search: function (e) {
