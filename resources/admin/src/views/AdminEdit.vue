@@ -71,7 +71,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    i = (a("caad"), a("a9e3"), a("2532"), a("96cf"), a("1da1")),
+    i = (a("caad"), a("a9e3"), a("2532")),
     s = a("c9da"),
     o = a("bbcf"),
     l = a("7ded"),
@@ -199,87 +199,36 @@ export default function (e, t, a) {
         AdminAlertContact: alertContact.default
       },
       methods: {
-        submitForm: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  e.confirmPwdChange(), e.$refs.elForm.validate(function () {
-                    var t = Object(i["a"])(regeneratorRuntime.mark(function t(a) {
-                      return regeneratorRuntime.wrap(function (t) {
-                        while (1) switch (t.prev = t.next) {
-                          case 0:
-                            if (a && e.formData.pwd === e.formData.confirmPwd) {
-                              t.next = 4;
-                              break;
-                            }
-                            return t.abrupt("return", -1);
-                          case 4:
-                            e.$route.query.id ? e.$route.query.id && (1 === e.second_verify_admin && e.second_verify_action_admin.includes("edit_admin") ? (e.secondAction = "edit_admin", e.secondVerifyVis = !0) : e.editApi()) : 1 === e.second_verify_admin && e.second_verify_action_admin.includes("create_admin") ? (e.secondAction = "create_admin", e.secondVerifyVis = !0) : e.createApi();
-                          case 5:
-                          case "end":
-                            return t.stop();
-                        }
-                      }, t);
-                    }));
-                    return function (e) {
-                      return t.apply(this, arguments);
-                    };
-                  }());
-                case 2:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async submitForm() {
+          this.confirmPwdChange();
+          this.$refs.elForm.validate(valid => {
+            if (!valid || this.formData.pwd !== this.formData.confirmPwd) return -1;
+            this.$route.query.id ? this.$route.query.id && (1 === this.second_verify_admin && this.second_verify_action_admin.includes("edit_admin") ? (this.secondAction = "edit_admin", this.secondVerifyVis = !0) : this.editApi()) : 1 === this.second_verify_admin && this.second_verify_action_admin.includes("create_admin") ? (this.secondAction = "create_admin", this.secondVerifyVis = !0) : this.createApi();
+          });
         },
-        createApi: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.assignment(), e.btnLoading = !0, t.next = 4, Object(s["b"])(e.submitFormInfo);
-                case 4:
-                  a = t.sent, 200 === a.data.status ? (e.$message.success(e.$lang.successfully_added), e.$router.push({
-                    name: "adminManagement"
-                  })) : e.$message.error("".concat(a.data.msg)), e.btnLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async createApi() {
+          this.assignment();
+          this.btnLoading = !0;
+          const response = await Object(s["b"])(this.submitFormInfo);
+          200 === response.data.status ? (this.$message.success(this.$lang.successfully_added), this.$router.push({name: "adminManagement"})) : this.$message.error("".concat(response.data.msg));
+          this.btnLoading = !1;
         },
-        editApi: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.submitFormInfo.id = Number(e.$route.query.id), e.assignment(), e.btnLoading = !0, t.next = 5, Object(s["h"])(e.submitFormInfo);
-                case 5:
-                  a = t.sent, 200 === a.data.status ? (e.editInit(), e.$message.success(e.$lang.update_data_successful), e.$router.push({
-                    name: "adminManagement"
-                  })) : e.$message.error("".concat(a.data.msg)), e.btnLoading = !1;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async editApi() {
+          this.submitFormInfo.id = Number(this.$route.query.id);
+          this.assignment();
+          this.btnLoading = !0;
+          const response = await Object(s["h"])(this.submitFormInfo);
+          200 === response.data.status ? (this.editInit(), this.$message.success(this.$lang.update_data_successful), this.$router.push({name: "adminManagement"})) : this.$message.error("".concat(response.data.msg));
+          this.btnLoading = !1;
         },
-        resetForm: function () {
+        resetForm() {
           this.$refs.elForm.resetFields();
           Object.assign(this.formData, this.savedContact);
         },
-        goBack: function () {
+        goBack() {
           this.$router.go(-1);
         },
-        assignment: function () {
+        assignment() {
           Object.assign(this.submitFormInfo, alertContact.payload(this.formData, this.savedContact));
           this.submitFormInfo.role_id = this.formData.adminName, this.submitFormInfo.user_login = this.formData.userName, this.submitFormInfo.user_nickname = this.formData.realName, this.submitFormInfo.user_email = this.formData.email, this.submitFormInfo.user_pass = this.formData.pwd, this.submitFormInfo.signature = this.formData.signature, this.submitFormInfo.user_status = this.formData.disable ? 0 : 1, this.submitFormInfo.language = this.formData.language, this.submitFormInfo.dept_id = this.formData.department, this.submitFormInfo.is_sale = this.formData.is_sale, this.submitFormInfo.sale_is_use = this.formData.sale_is_use, this.submitFormInfo.only_mine = this.formData.only_mine, this.submitFormInfo.is_receive = this.formData.is_receive;
         },
@@ -293,12 +242,7 @@ export default function (e, t, a) {
           this.departmentOptions = data.depts;
           this.adminNameOptions = data.roles;
           this.savedContact = alertContact.values(user);
-          Object.assign(this.formData, this.savedContact, {
-            id: user.id, realName: user.user_nickname, adminName: user.role_id, userName: user.user_login,
-            email: user.user_email, signature: user.signature, language: user.language, disable: !user.user_status,
-            is_sale: user.is_sale, sale_is_use: user.sale_is_use, only_mine: user.only_mine, is_receive: user.is_receive,
-            department: data.dept_select
-          });
+          Object.assign(this.formData, this.savedContact, {id: user.id, realName: user.user_nickname, adminName: user.role_id, userName: user.user_login, email: user.user_email, signature: user.signature, language: user.language, disable: !user.user_status, is_sale: user.is_sale, sale_is_use: user.sale_is_use, only_mine: user.only_mine, is_receive: user.is_receive, department: data.dept_select});
           const cached = alertContact.readProfile(localStorage);
           if (cached && (cached.id == null ? cached.user_login === user.user_login : Number(cached.id) === Number(user.id))) {
             const profile = alertContact.displayProfile(user);
@@ -306,59 +250,32 @@ export default function (e, t, a) {
             this.$store.dispatch("addmanagerInfo", profile);
           }
         },
-        addInit: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["a"])();
-                case 2:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(r.msg), t.abrupt("return");
-                case 7:
-                  e.departmentOptions = r.depts, e.adminNameOptions = r.roles;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async addInit() {
+          const response = await Object(s["a"])();
+          const data = response.data;
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.departmentOptions = data.depts;
+          this.adminNameOptions = data.roles;
         },
-        confirmPwdChange: function () {
+        confirmPwdChange() {
           this.formData.confirmPwd !== this.formData.pwd ? (this.pwdDiff = !0, this.pwdDiffMsg = this.$lang.two_passwords_do_not_match) : (this.pwdDiff = !1, this.pwdDiffMsg = "");
         },
-        getCommonData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["b"])();
-                case 2:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.second_verify_admin = parseInt(r.data.second_verify_admin), e.second_verify_action_admin = r.data.second_verify_action_admin;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getCommonData() {
+          const response = await Object(l["b"])();
+          const data = response.data;
+          if (200 !== data.status) return !1;
+          this.second_verify_admin = parseInt(data.data.second_verify_admin);
+          this.second_verify_action_admin = data.data.second_verify_action_admin;
         },
-        secondeVerifySuccess: function (e) {
-          this.submitFormInfo.code = e, this.$route.query.id ? this.$route.query.id && this.editApi() : this.createApi();
+        secondeVerifySuccess(e) {
+          this.submitFormInfo.code = e;
+          this.$route.query.id ? this.$route.query.id && this.editApi() : this.createApi();
         }
       },
+
       created: function () {
         this.getCommonData(), this.languageOptions = JSON.parse(localStorage.getItem("zjmf_cw_lang_obj"));
       },

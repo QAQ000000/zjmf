@@ -66,7 +66,7 @@ export default function (t, e, n) {
   n.r(e);
   var a = __adminRender0,
     o = __adminStaticRenderFns0,
-    r = (n("fb6a"), n("a9e3"), n("96cf"), n("1da1")),
+    r = (n("fb6a"), n("a9e3")),
     i = n("f235"),
     l = {
       inject: ["reload"],
@@ -93,30 +93,16 @@ export default function (t, e, n) {
         handlePageChange: function (t) {
           this.paginationOptions.currentPage = t;
         },
-        initPromo: function () {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function e() {
-            var n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(i["h"])({
-                    type: t.type
-                  });
-                case 3:
-                  if (n = e.sent, 200 === n.data.status) {
-                    e.next = 8;
-                    break;
-                  }
-                  return t.$message.error(t.$lang.there_an_error), t.tableLoading = !1, e.abrupt("return");
-                case 8:
-                  t.tableLoading = !1, t.tableData = n.data.data, t.total = n.data.data.length;
-                case 11:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        initPromo: async function () {
+          this.tableLoading = !0;
+          var t = await Object(i["h"])({
+            type: this.type
+          });
+          if (200 !== t.data.status) {
+            this.$message.error(this.$lang.there_an_error), this.tableLoading = !1;
+            return;
+          }
+          this.tableLoading = !1, this.tableData = t.data.data, this.total = t.data.data.length;
         },
         addPromo: function () {
           this.$router.push({
@@ -125,25 +111,15 @@ export default function (t, e, n) {
         },
         expiresNowPromo: function (t) {
           var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function n() {
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  e.$confirm(e.$lang.offer_code_tips_title, e.$lang.hint, {
-                    confirmButtonText: e.$lang.confirm,
-                    cancelButtonText: e.$lang.cancel,
-                    type: "warning"
-                  }).then(function () {
-                    Object(i["f"])(t.id).then(function (t) {
-                      200 !== t.data.status ? e.$message.error(t.data.msg) : (e.$message.success(e.$lang.offer_code_tips_text), e.initPromo());
-                    });
-                  }).catch(function () {});
-                case 1:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+          e.$confirm(e.$lang.offer_code_tips_title, e.$lang.hint, {
+            confirmButtonText: e.$lang.confirm,
+            cancelButtonText: e.$lang.cancel,
+            type: "warning"
+          }).then(function () {
+            Object(i["f"])(t.id).then(function (t) {
+              200 !== t.data.status ? e.$message.error(t.data.msg) : (e.$message.success(e.$lang.offer_code_tips_text), e.initPromo());
+            });
+          }).catch(function () {});
         },
         editPromo: function (t) {
           this.$router.push({

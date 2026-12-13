@@ -145,7 +145,7 @@ export default function (e, t, r) {
   r.r(t);
   var a = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (r("99af"), r("4de4"), r("4160"), r("caad"), r("d81d"), r("45fc"), r("a434"), r("d3b7"), r("4d63"), r("ac1f"), r("25f0"), r("6062"), r("2532"), r("3ca3"), r("159b"), r("ddb0"), r("96cf"), r("1da1")),
+    o = (r("99af"), r("4de4"), r("4160"), r("caad"), r("d81d"), r("45fc"), r("a434"), r("d3b7"), r("4d63"), r("ac1f"), r("25f0"), r("6062"), r("2532"), r("3ca3"), r("159b"), r("ddb0")),
     i = r("2909"),
     l = r("6a8e"),
     s = r("f235"),
@@ -272,103 +272,42 @@ export default function (e, t, r) {
             return e.id;
           })))), e.choose = !e.choose;
         },
-        addInitData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["a"])();
-                case 2:
-                  r = t.sent, a = r.data, e.objToArr(a.cycles, e.cyclesOptions), e.objToArr(a.type, e.typeOptions), e.objToArr(a.type_upgrade, e.upgrade_value_typeOptions);
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        addInitData: async function () {
+          var e = await Object(s["a"])(), t = e.data;
+          this.objToArr(t.cycles, this.cyclesOptions), this.objToArr(t.type, this.typeOptions), this.objToArr(t.type_upgrade, this.upgrade_value_typeOptions);
         },
-        editInitData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var r, a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(s["d"])(e.$route.query.id);
-                case 2:
-                  if (r = t.sent, a = r.data, 200 === a.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(a.msg), t.abrupt("return");
-                case 7:
-                  n = a.promo_code, "" === n.cycles && (n.cycles = []), e.objToArr(a.cycles, e.cyclesOptions), e.objToArr(a.type, e.typeOptions), e.objToArr(a.type_upgrade, e.upgrade_value_typeOptions), n.start_time = n.start_time ? 1e3 * n.start_time : null, n.expiration_time = n.expiration_time ? 1e3 * n.expiration_time : null, e.formData = n;
-                case 15:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        editInitData: async function () {
+          var e = await Object(s["d"])(this.$route.query.id), t = e.data;
+          if (200 !== t.status) {
+            this.$message.error(t.msg);
+            return;
+          }
+          var a = t.promo_code;
+          "" === a.cycles && (a.cycles = []), this.objToArr(t.cycles, this.cyclesOptions), this.objToArr(t.type, this.typeOptions), this.objToArr(t.type_upgrade, this.upgrade_value_typeOptions), a.start_time = a.start_time ? 1e3 * a.start_time : null, a.expiration_time = a.expiration_time ? 1e3 * a.expiration_time : null, this.formData = a;
         },
         submitForm: function () {
           var e = this;
-          this.$route.query.id ? this.$route.query.id && this.$refs.elForm.validate(function () {
-            var t = Object(o["a"])(regeneratorRuntime.mark(function t(r) {
-              var a;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (r) {
-                      t.next = 4;
-                      break;
-                    }
-                    e.$message.error(e.$lang.please_complete_the_form), t.next = 10;
-                    break;
-                  case 4:
-                    return e.formData.expiration_time = Math.round(e.formData.expiration_time), e.formData.start_time = Math.round(e.formData.start_time), t.next = 8, Object(s["e"])(e.formData);
-                  case 8:
-                    a = t.sent, 200 !== a.data.status ? e.$message.error(a.data.msg) : (e.$message.success(a.data.msg), e.$router.push({
-                      name: "promoCode"
-                    }));
-                  case 10:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
+          this.$route.query.id ? this.$route.query.id && this.$refs.elForm.validate(async function (t) {
+            if (!t) {
+              e.$message.error(e.$lang.please_complete_the_form);
+              return;
+            }
+            e.formData.expiration_time = Math.round(e.formData.expiration_time), e.formData.start_time = Math.round(e.formData.start_time);
+            var a = await Object(s["e"])(e.formData);
+            200 !== a.data.status ? e.$message.error(a.data.msg) : (e.$message.success(a.data.msg), e.$router.push({
+              name: "promoCode"
             }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }()) : this.$refs.elForm.validate(function () {
-            var t = Object(o["a"])(regeneratorRuntime.mark(function t(r) {
-              var a;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (r) {
-                      t.next = 4;
-                      break;
-                    }
-                    e.$message.error(e.$lang.please_complete_the_form), t.next = 12;
-                    break;
-                  case 4:
-                    return e.formData.expiration_time = Math.round(e.formData.expiration_time), e.formData.start_time = Math.round(e.formData.start_time), e.btnLoading = !0, t.next = 9, Object(s["b"])(e.formData);
-                  case 9:
-                    a = t.sent, 200 !== a.data.status ? e.$message.error(a.data.msg) : (e.$message.success(a.data.msg), e.$router.push({
-                      name: "promoCode"
-                    })), e.btnLoading = !1;
-                  case 12:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          }) : this.$refs.elForm.validate(async function (t) {
+            if (!t) {
+              e.$message.error(e.$lang.please_complete_the_form);
+              return;
+            }
+            e.formData.expiration_time = Math.round(e.formData.expiration_time), e.formData.start_time = Math.round(e.formData.start_time), e.btnLoading = !0;
+            var a = await Object(s["b"])(e.formData);
+            200 !== a.data.status ? e.$message.error(a.data.msg) : (e.$message.success(a.data.msg), e.$router.push({
+              name: "promoCode"
+            })), e.btnLoading = !1;
+          });
         },
         resetForm: function () {
           this.$refs.elForm.resetFields();
@@ -394,51 +333,22 @@ export default function (e, t, r) {
             l = new RegExp(i);
           l.test(t) ? (this.formData.code = t, this.$refs["elForm"].validateField("code")) : this.randomPromo(e);
         },
-        getProductsList: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["f"])();
-                case 2:
-                  if (r = t.sent, a = r.data, 200 === a.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(a.msg), t.abrupt("return");
-                case 7:
-                  e.appliestoOptions = a.client_groups, e.requiresOptions = a.client_groups;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getProductsList: async function () {
+          var e = await Object(l["f"])(), t = e.data;
+          if (200 !== t.status) {
+            this.$message.error(t.msg);
+            return;
+          }
+          this.appliestoOptions = t.client_groups, this.requiresOptions = t.client_groups;
         },
-        productConfigOptions: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var r, a, n, o;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["j"])();
-                case 2:
-                  if (r = t.sent, a = r.data, 200 === a.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(a.msg), t.abrupt("return");
-                case 7:
-                  for (e.upgrade_optionsOptions = a.data.groups, 0, n = 0; n < a.data.groups.length; n++) o = a.data.groups[n], o.options.length;
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        productConfigOptions: async function () {
+          var e = await Object(l["j"])(), t = e.data;
+          if (200 !== t.status) {
+            this.$message.error(t.msg);
+            return;
+          }
+          for (var a = t.data.groups, n = 0; n < a.length; n++) a[n].options.length;
+          this.upgrade_optionsOptions = a;
         }
       },
       created: function () {

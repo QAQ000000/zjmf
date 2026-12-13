@@ -54,7 +54,7 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    l = (a("96cf"), a("1da1")),
+
     o = a("224c"),
     s = {
       metaInfo: {
@@ -92,83 +92,49 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        submit: function () {
-          var e = this;
-          this.subLoading = !0, Object(o["b"])(this.formData).then(function (t) {
-            200 === t.data.status ? (e.dialogVisible = !1, e.getList(), e.$message.success(t.data.msg)) : e.$message.error(t.data.msg), e.subLoading = !1;
-          }).catch(function (t) {
-            e.subLoading = !1, e.$message.error(res.data.msg);
+        submit() {
+          this.subLoading = true;
+          Object(o["b"])(this.formData).then(response => {
+            200 === response.data.status ? (this.dialogVisible = false, this.getList(), this.$message.success(response.data.msg)) : this.$message.error(response.data.msg);
+            this.subLoading = false;
+          }).catch(() => {
+            this.subLoading = false;
+            this.$message.error(res.data.msg);
           });
         },
-        handleClose: function () {
-          this.subLoading = !1, this.$refs["form"].resetFields();
+        handleClose() {
+          this.subLoading = false;
+          this.$refs["form"].resetFields();
         },
-        handleEdit: function (e, t) {
-          this.$router.push({
-            name: "permissionsEdit",
-            query: {
-              id: t.id
-            }
-          });
+        handleEdit(e, t) {
+          this.$router.push({name: "permissionsEdit", query: {id: t.id}});
         },
-        handleDelete: function (e, t) {
-          var a = this,
-            n = t.id;
+        handleDelete(e, t) {
+          const id = t.id;
           this.$confirm(this.$lang.whether_to_delete_group, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(function () {
-            a.deletePermiss(n);
-          }).catch(function () {});
+          }).then(() => this.deletePermiss(id)).catch(() => {});
         },
-        permissionsAdd: function () {
-          this.$router.push({
-            name: "permissionsEdit"
-          });
+        permissionsAdd() {
+          this.$router.push({name: "permissionsEdit"});
         },
-        getList: function () {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, Object(o["f"])();
-                case 3:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return e.$message.error(n.msg), t.abrupt("return");
-                case 8:
-                  e.tableData = n.roles, e.tableLoading = !1;
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getList() {
+          this.tableLoading = true;
+          const response = await Object(o["f"])();
+          const data = response.data;
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.tableData = data.roles;
+          this.tableLoading = false;
         },
-        deletePermiss: function (e) {
-          var t = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function a() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(o["c"])(e);
-                case 2:
-                  n = a.sent, r = n.data, 204 === r.status && (t.getList(), t.$message({
-                    type: "success",
-                    message: t.$lang.successfully_delete
-                  }));
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async deletePermiss(e) {
+          const response = await Object(o["c"])(e);
+          const data = response.data;
+          204 === data.status && (this.getList(), this.$message({type: "success", message: this.$lang.successfully_delete}));
         }
       },
       created: function () {

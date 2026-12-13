@@ -192,7 +192,7 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     s = __adminStaticRenderFns0,
-    r = (a("a9e3"), a("ac1f"), a("841c"), a("96cf"), a("1da1")),
+    r = (a("a9e3"), a("ac1f"), a("841c")),
     i = __adminRender1,
     l = __adminStaticRenderFns1,
     o = (a("4de4"), a("caad"), a("b64b"), a("2532"), __adminRender2),
@@ -338,38 +338,23 @@ export default function (e, t, a) {
         resize: function () {
           this.clentWidth = document.body.clientWidth;
         },
-        onOpen: function () {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            var a, n, s, r, i, l, o;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (!e.formData.id) {
-                    t.next = 19;
-                    break;
-                  }
-                  return e.pageLoading = !0, t.next = 4, x(e.formData.id);
-                case 4:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 9;
-                    break;
-                  }
-                  return e.$message.error(n.msg), t.abrupt("return");
-                case 9:
-                  for (s = n.data.level_rule, e.formData.level_name = s.level_name, e.formData.last_login_times_day = s.last_login_times.day, e.formData.last_renew_times_day = s.last_renew_times.day, r = ["id", "level_name", "create_time", "update_time"], i = Object.keys(s).filter(function (e) {
-                    return !r.includes(e);
-                  }), l = 0; l < i.length; l++) o = i[l], e.formData[o + "_min"] = s[o].min, e.formData[o + "_max"] = s[o].max;
-                  e.pageLoading = !1, t.next = 20;
-                  break;
-                case 19:
-                  Object.assign(e.$data.formData, e.$options.data().formData);
-                case 20:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        onOpen: async function () {
+          if (!this.formData.id) {
+            Object.assign(this.$data.formData, this.$options.data().formData);
+            return;
+          }
+          this.pageLoading = !0;
+          var e = await x(this.formData.id), t = e.data;
+          if (200 !== t.status) {
+            this.$message.error(t.msg);
+            return;
+          }
+          var a = t.data.level_rule;
+          this.formData.level_name = a.level_name, this.formData.last_login_times_day = a.last_login_times.day, this.formData.last_renew_times_day = a.last_renew_times.day;
+          for (var n = ["id", "level_name", "create_time", "update_time"], s = Object.keys(a).filter(function (e) {
+            return !n.includes(e);
+          }), r = 0; r < s.length; r++) this.formData[s[r] + "_min"] = a[s[r]].min, this.formData[s[r] + "_max"] = a[s[r]].max;
+          this.pageLoading = !1;
         },
         onClose: function () {
           var e = this;
@@ -385,37 +370,16 @@ export default function (e, t, a) {
         },
         handelConfirm: function () {
           var e = this;
-          this.$refs.elForm.validate(function () {
-            var t = Object(r["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return");
-                  case 2:
-                    return e.isAdd && delete e.formData.id, t.next = 5, h(e.formData);
-                  case 5:
-                    if (n = t.sent, s = n.data, 200 === s.status) {
-                      t.next = 10;
-                      break;
-                    }
-                    return e.$message.error(s.msg), t.abrupt("return");
-                  case 10:
-                    e.$message.success(s.msg), e.$emit("submit-success", !0), e.close();
-                  case 13:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async function (t) {
+            if (!t) return;
+            e.isAdd && delete e.formData.id;
+            var a = await h(e.formData), n = a.data;
+            if (200 !== n.status) {
+              e.$message.error(n.msg);
+              return;
+            }
+            e.$message.success(n.msg), e.$emit("submit-success", !0), e.close();
+          });
         }
       },
       computed: {},
@@ -457,45 +421,20 @@ export default function (e, t, a) {
       },
       mounted: function () {},
       methods: {
-        handleSizeChange: function () {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  e.search.page = 1, e.getUserLevel();
-                case 2:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        handleSizeChange: async function () {
+          this.search.page = 1, this.getUserLevel();
         },
         openDialog: function (e, t) {
           "edit" === e ? (this.$refs.addEditeDialog.isEdit = !0, this.$refs.addEditeDialog.formData.id = t) : this.$refs.addEditeDialog.isAdd = !0, this.dialogVis = !0;
         },
-        getUserLevel: function () {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, p(e.search);
-                case 3:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 9;
-                    break;
-                  }
-                  return e.$message.error(n.msg), e.tableLoading = !1, t.abrupt("return");
-                case 9:
-                  e.tableLoading = !1, e.tableData = n.data.list, e.total = n.data.total;
-                case 12:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getUserLevel: async function () {
+          this.tableLoading = !0;
+          var e = await p(this.search), t = e.data;
+          if (200 !== t.status) {
+            this.$message.error(t.msg), this.tableLoading = !1;
+            return;
+          }
+          this.tableLoading = !1, this.tableData = t.data.list, this.total = t.data.total;
         },
         delRow: function (e) {
           var t = this;

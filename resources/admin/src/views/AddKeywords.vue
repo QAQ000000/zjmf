@@ -49,7 +49,6 @@ export default function (e, t, a) {
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
     o = a("5530"),
-    s = (a("96cf"), a("1da1")),
     i = a("26476"),
     l = {
       data: function () {
@@ -104,66 +103,33 @@ export default function (e, t, a) {
       methods: {
         saveKeywords: function () {
           var e = this;
-          this.$refs.addForm.validate(function () {
-            var t = Object(s["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, r;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 7;
-                      break;
-                    }
-                    return n = Object(o["a"])({}, e.addForm), e.$route.query.id && (n.id = e.$route.query.id), t.next = 5, i["c"].setKeyWordsReq(n);
-                  case 5:
-                    r = t.sent, 200 === r.data.status ? (e.$message.success(r.data.msg), e.$router.back()) : e.$message.error(r.data.msg);
-                  case 7:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.addForm.validate(async function (a) {
+            if (!a) return;
+            var n = Object(o["a"])( {}, e.addForm);
+            e.$route.query.id && (n.id = e.$route.query.id);
+            var r = await i["c"].setKeyWordsReq(n);
+            200 === r.data.status ? (e.$message.success(r.data.msg), e.$router.back()) : e.$message.error(r.data.msg);
+          });
         },
         getTableData: function () {
           var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, n, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, i["c"].getKeyWordsListReq();
-                case 2:
-                  if (a = t.sent, 200 === a.data.status) for (n in e.typeList = [], a.data.data.keyword_type) r = {}, r.label = a.data.data.keyword_type[n], r.value = n, e.typeList.push(r);else e.typeList = [];
-                  "special" === e.$route.query.type && (e.addForm.type = "communicate");
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+          return (async function () {
+            var a = await i["c"].getKeyWordsListReq();
+            if (200 === a.data.status) for (var n in e.typeList = [], a.data.data.keyword_type) {
+              var r = {};
+              r.label = a.data.data.keyword_type[n], r.value = n, e.typeList.push(r);
+            } else e.typeList = [];
+            "special" === e.$route.query.type && (e.addForm.type = "communicate");
+          })();
         },
         getEditInfo: function () {
           var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, i["c"].getKeyWordsDeatailsReq({
-                    id: e.$route.query.id
-                  });
-                case 2:
-                  if (a = t.sent, 200 === a.data.status) for (n in e.addForm) e.addForm[n] = a.data.data[n];
-                case 4:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+          return (async function () {
+            var a = await i["c"].getKeyWordsDeatailsReq({
+              id: e.$route.query.id
+            });
+            if (200 === a.data.status) for (var n in e.addForm) e.addForm[n] = a.data.data[n];
+          })();
         }
       },
       computed: {},

@@ -459,6 +459,18 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             ['0d1f', 'statisticstaskQueue~31ecd969'],
             ['1185', 'TimingResults~31ecd969'],
             ['5b02', 'automaticTaskLog~31ecd969'],
+            ['343a', 'AdminEdit~31ecd969'],
+            ['b98d', 'AdminManagement~f71cff67'],
+            ['7db2', 'PermissionsEdit~31ecd969'],
+            ['42e6', 'PermissionsManagment~f71cff67'],
+            ['729a', 'PromoCode~31ecd969'],
+            ['5486', 'PromoCodeAdd~31ecd969'],
+            ['c184', 'CustomerLevel~31ecd969'],
+            ['5cdc', 'FollowStatus~31ecd969'],
+            ['7ec9', 'ResourceRool~31ecd969'],
+            ['9c2b', 'ResourceRool~31ecd969'],
+            ['8b5e', 'ResourceRool~31ecd969'],
+            ['f3fd', 'ResourceRool~31ecd969'],
         ]) {
             const factory = baselineFactories[id].find(factory => factory.chunk === chunk);
             factory.require = factory.require.filter(dependency => dependency !== '1da1' && dependency !== '96cf');

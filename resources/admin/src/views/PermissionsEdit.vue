@@ -43,7 +43,6 @@ export default function (module, exports, requireModule) {
     a = __adminStaticRenderFns0,
     o = (requireModule("99af"), requireModule("4de4"), requireModule("4160"), requireModule("caad"), requireModule("c975"), requireModule("b0c0"), requireModule("2532"), requireModule("159b"), requireModule("2909")),
     i = requireModule("b85c"),
-    s = (requireModule("96cf"), requireModule("1da1")),
     c = requireModule("224c"),
     d = requireModule("bbcf"),
     u = requireModule("7ded"),
@@ -80,178 +79,90 @@ export default function (module, exports, requireModule) {
         }
       },
       methods: {
-        testFunc: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  e.empty(), r = e.$route.query.id, e.addFromData.id = r || "", e.detailPermiss();
-                case 4:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async testFunc() {
+          this.empty();
+          const id = this.$route.query.id;
+          this.addFromData.id = id || "";
+          this.detailPermiss();
         },
-        detailPermiss: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var r, n, a, o, s, d, u;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if ("" !== e.addFromData.id) {
-                    t.next = 8;
-                    break;
-                  }
-                  return t.next = 3, Object(c["g"])();
-                case 3:
-                  r = t.sent, n = r.data, 200 !== n.status ? e.$message.error(n.msg) : e.seleceArray = n.auths, t.next = 23;
-                  break;
-                case 8:
-                  return t.next = 10, Object(c["d"])(e.addFromData.id);
-                case 10:
-                  if (a = t.sent, o = a.data, o.role) {
-                    t.next = 14;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 14:
-                  return e.addFromData.name = o.role.name, e.addFromData.remark = o.role.remark, 1 === o.role.status ? e.addFromData.status = !1 : e.addFromData.status = !0, t.next = 19, o.auths;
-                case 19:
-                  e.seleceArray = t.sent, setTimeout(function () {
-                    e.addFromData.auth = [], (o.auth_select || []).forEach(function (t) {
-                      var r = e.$refs.powerTree.getNode(t);
-                      r.isLeaf && e.addFromData.auth.push(t);
-                    });
-                  }, 500), s = Object(i["a"])(o.user);
-                  try {
-                    for (s.s(); !(d = s.n()).done;) u = d.value, null !== u.user_login && e.addFromData.user.push({
-                      id: u.id,
-                      user_login: u.user_login
-                    });
-                  } catch (l) {
-                    s.e(l);
-                  } finally {
-                    s.f();
-                  }
-                case 23:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
-        },
-        saveData: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  r = e.$refs.powerTree.getCheckedKeys(), n = e.$refs.powerTree.getHalfCheckedKeys(), e.addFromData.auth = [].concat(Object(o["a"])(r), Object(o["a"])(n)), e.addFromData.status = e.addFromData.status ? 0 : 1, "" === e.addFromData.id ? 1 === e.second_verify_admin && e.second_verify_action_admin.includes("create_admin_group") ? (e.secondAction = "create_admin_group", e.secondVerifyVis = !0) : e.createApi() : 1 === e.second_verify_admin && e.second_verify_action_admin.includes("modify_admin_group") ? (e.secondAction = "modify_admin_group", e.secondVerifyVis = !0) : e.editApi();
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
-        },
-        createApi: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.btnLoading = !0, t.next = 3, Object(c["a"])(e.addFromData);
-                case 3:
-                  r = t.sent, n = r.data, 200 === n.status ? (e.$message.success(n.msg), e.empty(), e.goBack()) : e.$message.error(n.msg), e.btnLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
-        },
-        editApi: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.btnLoading = !0, t.next = 3, Object(c["e"])(e.addFromData);
-                case 3:
-                  r = t.sent, n = r.data, 200 === n.status ? (e.$message.success(n.msg), e.empty(), e.goBack()) : e.$message.error(n.msg), e.btnLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
-        },
-        checkAll: function () {
-          this.addFromData.auth = [];
-          var e,
-            t = Object(i["a"])(this.seleceArray);
-          try {
-            for (t.s(); !(e = t.n()).done;) {
-              var r = e.value;
-              this.addFromData.auth.push(r.id);
-            }
-          } catch (n) {
-            t.e(n);
-          } finally {
-            t.f();
+        async detailPermiss() {
+          if ("" === this.addFromData.id) {
+            const response = await Object(c["g"])();
+            const data = response.data;
+            200 !== data.status ? this.$message.error(data.msg) : this.seleceArray = data.auths;
+            return;
+          }
+          const response = await Object(c["d"])(this.addFromData.id);
+          const data = response.data;
+          if (!data.role) return !1;
+          this.addFromData.name = data.role.name;
+          this.addFromData.remark = data.role.remark;
+          this.addFromData.status = 1 === data.role.status ? !1 : !0;
+          this.seleceArray = await data.auths;
+          setTimeout(() => {
+            this.addFromData.auth = [];
+            (data.auth_select || []).forEach(id => {
+              const node = this.$refs.powerTree.getNode(id);
+              if (node.isLeaf) this.addFromData.auth.push(id);
+            });
+          }, 500);
+          for (const user of data.user) {
+            if (null !== user.user_login) this.addFromData.user.push({id: user.id, user_login: user.user_login});
           }
         },
-        cancelAll: function () {
+        async saveData() {
+          const checked = this.$refs.powerTree.getCheckedKeys();
+          const halfChecked = this.$refs.powerTree.getHalfCheckedKeys();
+          this.addFromData.auth = [...checked, ...halfChecked];
+          this.addFromData.status = this.addFromData.status ? 0 : 1;
+          "" === this.addFromData.id ? 1 === this.second_verify_admin && this.second_verify_action_admin.includes("create_admin_group") ? (this.secondAction = "create_admin_group", this.secondVerifyVis = !0) : this.createApi() : 1 === this.second_verify_admin && this.second_verify_action_admin.includes("modify_admin_group") ? (this.secondAction = "modify_admin_group", this.secondVerifyVis = !0) : this.editApi();
+        },
+        async createApi() {
+          this.btnLoading = !0;
+          const response = await Object(c["a"])(this.addFromData);
+          const data = response.data;
+          200 === data.status ? (this.$message.success(data.msg), this.empty(), this.goBack()) : this.$message.error(data.msg);
+          this.btnLoading = !1;
+        },
+        async editApi() {
+          this.btnLoading = !0;
+          const response = await Object(c["e"])(this.addFromData);
+          const data = response.data;
+          200 === data.status ? (this.$message.success(data.msg), this.empty(), this.goBack()) : this.$message.error(data.msg);
+          this.btnLoading = !1;
+        },
+        checkAll() {
+          this.addFromData.auth = [];
+          for (const item of this.seleceArray) this.addFromData.auth.push(item.id);
+        },
+        cancelAll() {
           this.$refs.powerTree.setCheckedKeys([]);
         },
-        goBack: function () {
-          this.$router.push({
-            name: "permissionsManagment"
-          });
+        goBack() {
+          this.$router.push({name: "permissionsManagment"});
         },
-        resetForm: function () {
+        resetForm() {
           this.$refs.addFromDataRef.resetFields();
         },
-        empty: function () {
+        empty() {
           this.addFromData.name = "", this.addFromData.remark = "", this.addFromData.auth = [], this.addFromData.status = !1;
         },
-        filterNode: function (e, t) {
+        filterNode(e, t) {
           return !e || -1 !== t.title.indexOf(e);
         },
-        getCommonData: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(u["b"])();
-                case 2:
-                  if (r = t.sent, n = r.data, 200 === n.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.second_verify_admin = parseInt(n.data.second_verify_admin), e.second_verify_action_admin = n.data.second_verify_action_admin;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getCommonData() {
+          const response = await Object(u["b"])();
+          const data = response.data;
+          if (200 !== data.status) return !1;
+          this.second_verify_admin = parseInt(data.data.second_verify_admin);
+          this.second_verify_action_admin = data.data.second_verify_action_admin;
         },
-        secondeVerifySuccess: function (e) {
-          this.addFromData.code = e, this.$route.query.id ? this.$route.query.id && this.editApi() : this.createApi();
+        secondeVerifySuccess(e) {
+          this.addFromData.code = e;
+          this.$route.query.id ? this.$route.query.id && this.editApi() : this.createApi();
         }
       },
+
       created: function () {
         this.getCommonData();
       },

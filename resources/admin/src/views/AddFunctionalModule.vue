@@ -48,7 +48,7 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    o = (a("4160"), a("ac1f"), a("1276"), a("159b"), a("96cf"), a("1da1")),
+    o = (a("4160"), a("ac1f"), a("1276"), a("159b")),
     s = a("26476"),
     i = {
       data: function () {
@@ -75,82 +75,45 @@ export default function (e, t, a) {
       methods: {
         submit: function () {
           var e = this;
-          this.$refs.formData.validate(function () {
-            var t = Object(o["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, r;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 6;
-                      break;
-                    }
-                    return n = {
-                      func_name: e.formData.func_name
-                    }, t.next = 4, s["c"].setDetailReq(n);
-                  case 4:
-                    r = t.sent, 200 === r.data.status ? (e.$message.success(r.data.msg), e.$router.back()) : e.$message.error(r.data.msg);
-                  case 6:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
+          this.$refs.formData.validate(async function (a) {
+            if (!a) return;
+            var n = {
+              func_name: e.formData.func_name
             };
-          }());
+            var r = await s["c"].setDetailReq(n);
+            200 === r.data.status ? (e.$message.success(r.data.msg), e.$router.back()) : e.$message.error(r.data.msg);
+          });
         },
         getSelect: function () {
           var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.prev = 0, a = {
-                    type: e.formData.type
-                  }, t.next = 4, s["c"].getSelectReq(a);
-                case 4:
-                  n = t.sent, 200 === n.data.status ? e.formData.func_List = n.data.data : e.formData.func_List = [], t.next = 10;
-                  break;
-                case 8:
-                  t.prev = 8, t.t0 = t["catch"](0);
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t, null, [[0, 8]]);
-          }))();
+          return (async function () {
+            try {
+              var a = {
+                type: e.formData.type
+              };
+              var n = await s["c"].getSelectReq(a);
+              200 === n.data.status ? e.formData.func_List = n.data.data : e.formData.func_List = [];
+            } catch (a) {}
+          })();
         },
         getDetail: function () {
           var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.prev = 0, a = {
-                    func_name: e.formData.func_name
-                  }, t.next = 4, s["c"].getDetailReq(a);
-                case 4:
-                  n = t.sent, 200 === n.data.status ? (n.data.data.assemblyArr = n.data.data.assembly.split(","), n.data.data.param.forEach(function (e) {
-                    e.type = "执行器参数";
-                  }), n.data.data.paramArr = n.data.data.param, n.data.data.paramArr.push({
-                    keyword: n.data.data.keyword,
-                    matching_text_preg: n.data.data.matching_text,
-                    type: "执行器",
-                    keywordArr: n.data.data.matching_text.split("::")
-                  }), e.formData.details = n.data.data) : e.formData.details = {}, t.next = 10;
-                  break;
-                case 8:
-                  t.prev = 8, t.t0 = t["catch"](0);
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t, null, [[0, 8]]);
-          }))();
+          return (async function () {
+            try {
+              var a = {
+                func_name: e.formData.func_name
+              };
+              var n = await s["c"].getDetailReq(a);
+              200 === n.data.status ? (n.data.data.assemblyArr = n.data.data.assembly.split(","), n.data.data.param.forEach(function (e) {
+                e.type = "执行器参数";
+              }), n.data.data.paramArr = n.data.data.param, n.data.data.paramArr.push({
+                keyword: n.data.data.keyword,
+                matching_text_preg: n.data.data.matching_text,
+                type: "执行器",
+                keywordArr: n.data.data.matching_text.split("::")
+              }), e.formData.details = n.data.data) : e.formData.details = {};
+            } catch (a) {}
+          })();
         }
       },
       computed: {},

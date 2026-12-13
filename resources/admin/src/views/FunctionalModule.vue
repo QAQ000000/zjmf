@@ -45,7 +45,6 @@ export default function (e, t, a) {
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
     o = a("5530"),
-    s = (a("96cf"), a("1da1")),
     i = a("26476"),
     l = {
       data: function () {
@@ -71,49 +70,29 @@ export default function (e, t, a) {
         },
         getSystemTableData: function () {
           var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, i["c"].getModListReq(Object(o["a"])({
-                    type: "system"
-                  }, e.pageInfo));
-                case 2:
-                  a = t.sent, 200 === a.data.status ? (e.systemTableData = a.data.data.list, e.pageInfo.total = a.data.data.total, e.pageInfo.limit = parseInt(a.data.per_page_limit)) : (e.systemTableData = [], e.pageInfo = {
-                    page: 1,
-                    limit: 20,
-                    total: 0
-                  });
-                case 4:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+          return (async function () {
+            var a = await i["c"].getModListReq(Object(o["a"])({
+              type: "system"
+            }, e.pageInfo));
+            200 === a.data.status ? (e.systemTableData = a.data.data.list, e.pageInfo.total = a.data.data.total, e.pageInfo.limit = parseInt(a.data.per_page_limit)) : (e.systemTableData = [], e.pageInfo = {
+              page: 1,
+              limit: 20,
+              total: 0
+            });
+          })();
         },
         getCustomTableData: function () {
           var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, i["c"].getModListReq(Object(o["a"])({
-                    type: "developer"
-                  }, e.pageInfo));
-                case 2:
-                  a = t.sent, 200 === a.data.status ? (e.customTableData = a.data.data.list, e.pageInfo.total = a.data.data.total, e.pageInfo.limit = parseInt(a.data.per_page_limit)) : (e.customTableData = [], e.pageInfo = {
-                    page: 1,
-                    limit: 20,
-                    total: 0
-                  });
-                case 4:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+          return (async function () {
+            var a = await i["c"].getModListReq(Object(o["a"])({
+              type: "developer"
+            }, e.pageInfo));
+            200 === a.data.status ? (e.customTableData = a.data.data.list, e.pageInfo.total = a.data.data.total, e.pageInfo.limit = parseInt(a.data.per_page_limit)) : (e.customTableData = [], e.pageInfo = {
+              page: 1,
+              limit: 20,
+              total: 0
+            });
+          })();
         }
       },
       computed: {},

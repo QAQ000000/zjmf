@@ -53,7 +53,7 @@ export default function (e, t, n) {
   n.r(t);
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    i = (n("a9e3"), n("96cf"), n("1da1")),
+    i = n("a9e3"),
     s = n("c9da"),
     l = {
       metaInfo: {
@@ -76,139 +76,64 @@ export default function (e, t, n) {
           return Object.entries({email: "邮件", sms: "短信", webhook: "Webhook"})
             .filter(([key]) => channels[key]).map(([, label]) => label);
         },
-        editAdmin: function (e, t) {
-          var n = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function e() {
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  n.$router.push({
-                    name: "adminEdit",
-                    query: {
-                      id: t.id
-                    }
-                  });
-                case 1:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async editAdmin(e, t) {
+          this.$router.push({name: "adminEdit", query: {id: t.id}});
         },
-        toAdd: function () {
-          this.$router.push({
-            name: "adminEdit"
-          });
+        toAdd() {
+          this.$router.push({name: "adminEdit"});
         },
-        change: function () {
+        change() {
           this.$forceUpdate();
         },
-        getAdminData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, Object(s["e"])(e.limit, e.currentPage);
-                case 3:
-                  if (n = t.sent, a = n.data, 200 === a.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return e.$message.error(a.msg), t.abrupt("return");
-                case 8:
-                  e.tableData = a.list, e.total = a.count, e.tableLoading = !1;
-                case 11:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getAdminData() {
+          this.tableLoading = true;
+          const response = await Object(s["e"])(this.limit, this.currentPage);
+          const data = response.data;
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.tableData = data.list;
+          this.total = data.count;
+          this.tableLoading = false;
         },
-        deleteAdmin: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var a, r, i;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  if (1 !== e.id) {
-                    n.next = 4;
-                    break;
-                  }
-                  t.$message.error(t.$lang.id_one_no_del), n.next = 14;
-                  break;
-                case 4:
-                  return n.next = 6, t.$confirm(t.$lang.is_del_user_tips_text, t.$lang.delete_tips_text, {
-                    confirmButtonText: t.$lang.sure_del_text,
-                    cancelButtonText: t.$lang.cancel,
-                    type: "warning"
-                  }).catch(function (e) {
-                    return e;
-                  });
-                case 6:
-                  if (a = n.sent, "confirm" === a) {
-                    n.next = 9;
-                    break;
-                  }
-                  return n.abrupt("return", t.$message.info(t.$lang.cancel_del_text));
-                case 9:
-                  return n.next = 11, Object(s["c"])(e.id);
-                case 11:
-                  r = n.sent, i = r.data, 200 !== i.status ? t.$message.error(i.msg) : (t.$message.success(i.msg), t.getAdminData());
-                case 14:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async deleteAdmin(e) {
+          if (1 === e.id) {
+            this.$message.error(this.$lang.id_one_no_del);
+            return;
+          }
+          const result = await this.$confirm(this.$lang.is_del_user_tips_text, this.$lang.delete_tips_text, {
+            confirmButtonText: this.$lang.sure_del_text,
+            cancelButtonText: this.$lang.cancel,
+            type: "warning"
+          }).catch(error => error);
+          if ("confirm" !== result) {
+            return this.$message.info(this.$lang.cancel_del_text);
+          }
+          const response = await Object(s["c"])(e.id);
+          const data = response.data;
+          200 !== data.status ? this.$message.error(data.msg) : (this.$message.success(data.msg), this.getAdminData());
         },
-        handleSizeChange: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return t.limit = e, n.next = 3, Object(s["e"])(t.limit, t.currentPage);
-                case 3:
-                  if (a = n.sent, r = a.data, 200 === r.status) {
-                    n.next = 8;
-                    break;
-                  }
-                  return t.$message.error(r.msg), n.abrupt("return");
-                case 8:
-                  t.total = r.count, t.tableData = r.list;
-                case 10:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async handleSizeChange(e) {
+          this.limit = e;
+          const response = await Object(s["e"])(this.limit, this.currentPage);
+          const data = response.data;
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.total = data.count;
+          this.tableData = data.list;
         },
-        handleCurrentChange: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return t.currentPage = e, n.next = 3, Object(s["e"])(t.limit, t.currentPage);
-                case 3:
-                  if (a = n.sent, r = a.data, 200 === r.status) {
-                    n.next = 8;
-                    break;
-                  }
-                  return t.$message.error(t.$lang.something_error), n.abrupt("return");
-                case 8:
-                  t.tableData = r.list;
-                case 9:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async handleCurrentChange(e) {
+          this.currentPage = e;
+          const response = await Object(s["e"])(this.limit, this.currentPage);
+          const data = response.data;
+          if (200 !== data.status) {
+            this.$message.error(this.$lang.something_error);
+            return;
+          }
+          this.tableData = data.list;
         }
       },
       mounted: function () {

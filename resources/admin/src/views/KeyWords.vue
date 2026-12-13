@@ -41,7 +41,6 @@ export default function (e, t, a) {
   a.r(t);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    o = (a("96cf"), a("1da1")),
     s = a("26476"),
     i = {
       data: function () {
@@ -71,20 +70,10 @@ export default function (e, t, a) {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, s["c"].changeKeywordsReq(a);
-                case 2:
-                  n = e.sent, 200 === n.data.status ? t.$message.success(n.data.msg) : t.$message.error(n.data.msg);
-                case 4:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))).catch();
+          }).then(async function () {
+            var n = await s["c"].changeKeywordsReq(a);
+            200 === n.data.status ? t.$message.success(n.data.msg) : t.$message.error(n.data.msg);
+          }).catch();
         },
         delBtn: function (e) {
           var t = this;
@@ -92,39 +81,19 @@ export default function (e, t, a) {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, s["c"].delKeyWordsReq({
-                    id: e.id
-                  });
-                case 2:
-                  n = a.sent, 200 === n.data.status ? (t.$message.success(n.data.msg), t.getTableData()) : t.$message.error(n.data.msg);
-                case 4:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {});
+          }).then(async function () {
+            var n = await s["c"].delKeyWordsReq({
+              id: e.id
+            });
+            200 === n.data.status ? (t.$message.success(n.data.msg), t.getTableData()) : t.$message.error(n.data.msg);
+          }).catch(function () {});
         },
         getTableData: function () {
           var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, s["c"].getKeyWordsListReq(e.pageInfo);
-                case 2:
-                  a = t.sent, 200 === a.data.status ? (e.tableData = a.data.data.list, e.pageInfo.total = a.data.data.total, e.pageInfo.limit = parseInt(a.data.per_page_limit)) : e.tableData = [];
-                case 4:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+          return (async function () {
+            var a = await s["c"].getKeyWordsListReq(e.pageInfo);
+            200 === a.data.status ? (e.tableData = a.data.data.list, e.pageInfo.total = a.data.data.total, e.pageInfo.limit = parseInt(a.data.per_page_limit)) : e.tableData = [];
+          })();
         }
       },
       computed: {},

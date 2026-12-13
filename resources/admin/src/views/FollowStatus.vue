@@ -72,7 +72,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     s = __adminStaticRenderFns0,
-    n = (a("ac1f"), a("841c"), a("1276"), a("96cf"), a("1da1")),
+    n = (a("ac1f"), a("841c"), a("1276")),
     i = a("a2e7"),
     o = {
       data: function () {
@@ -132,82 +132,36 @@ export default function (e, t, a) {
       },
       mounted: function () {},
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.$urlUpdate(e.search, location.href, e.$route.query), e.pageLoading = !0, t.next = 4, Object(i["f"])(e.search);
-                case 4:
-                  a = t.sent, r = a.data, e.pageLoading = !1, 200 !== r.status ? e.$message.error(r.msg) : e.pageData = r.data;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getData: async function () {
+          this.$urlUpdate(this.search, location.href, this.$route.query), this.pageLoading = !0;
+          var e = await Object(i["f"])(this.search), t = e.data;
+          this.pageLoading = !1, 200 !== t.status ? this.$message.error(t.msg) : this.pageData = t.data;
         },
         searchHandleClick: function () {
           this.search.selectTimes && 2 === this.search.selectTimes.length ? (this.search.start_time = new Date(this.search.selectTimes[0]).getTime() / 1e3, this.search.end_time = new Date(this.search.selectTimes[1]).getTime() / 1e3) : (this.search.start_time = void 0, this.search.end_time = void 0), this.getData();
         },
-        submitForm: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.btnLoading = !0, t.next = 3, Object(i["g"])({
-                    uid: e.search.uid,
-                    track_status: e.pageData.track_status
-                  });
-                case 3:
-                  a = t.sent, r = a.data, e.btnLoading = !1, 200 !== r.status ? e.$message.error(r.msg) : (e.getData(), e.$message.success(r.msg));
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        submitForm: async function () {
+          this.btnLoading = !0;
+          var e = await Object(i["g"])({
+            uid: this.search.uid,
+            track_status: this.pageData.track_status
+          }), t = e.data;
+          this.btnLoading = !1, 200 !== t.status ? this.$message.error(t.msg) : (this.getData(), this.$message.success(t.msg));
         },
         addRecordSubmit: function () {
           var e = this;
-          this.$refs.addRecordFormRef.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, s, n, o;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    if (e.btnLoading = !0, !e.addRemarkForm.id) {
-                      t.next = 12;
-                      break;
-                    }
-                    return t.next = 6, Object(i["b"])(e.addRemarkForm);
-                  case 6:
-                    r = t.sent, s = r.data, e.btnLoading = !1, 200 !== s.status ? e.$message.error(s.msg) : (e.getData(), e.$message.success(s.msg), e.addRecordVis = !1), t.next = 19;
-                    break;
-                  case 12:
-                    return e.addRecordForm.stime = new Date().getTime() / 1e3, t.next = 15, Object(i["a"])(e.addRecordForm);
-                  case 15:
-                    n = t.sent, o = n.data, e.btnLoading = !1, 200 !== o.status ? e.$message.error(o.msg) : (e.getData(), e.$message.success(o.msg), e.addRecordVis = !1);
-                  case 19:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.addRecordFormRef.validate(async function (t) {
+            if (!t) return !1;
+            e.btnLoading = !0;
+            if (e.addRemarkForm.id) {
+              var a = await Object(i["b"])(e.addRemarkForm), n = a.data;
+              e.btnLoading = !1, 200 !== n.status ? e.$message.error(n.msg) : (e.getData(), e.$message.success(n.msg), e.addRecordVis = !1);
+              return;
+            }
+            e.addRecordForm.stime = new Date().getTime() / 1e3;
+            var r = await Object(i["a"])(e.addRecordForm), s = r.data;
+            e.btnLoading = !1, 200 !== s.status ? e.$message.error(s.msg) : (e.getData(), e.$message.success(s.msg), e.addRecordVis = !1);
+          });
         },
         addRecordOpen: function () {
           this.addRemarkForm.id ? this.recordTime = this.$moment(new Date(1e3 * this.addRecordForm.stime).getTime()).format("YYYY-MM-DD HH:mm") : this.recordTime = this.$moment(new Date().getTime()).format("YYYY-MM-DD HH:mm");
