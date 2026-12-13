@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminOAuthController;
 use App\Http\Controllers\AlternativeLoginController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,3 +23,13 @@ foreach (['client' => 'auth', 'admin' => config('zjmf.admin_prefix', 'admin').'/
             }
         });
 }
+
+Route::middleware(['web', 'cross.domain', 'admin.check'])
+    ->prefix(config('zjmf.admin_prefix', 'admin'))->group(function (): void {
+        Route::get('auth/oauth/{provider}', [AdminOAuthController::class, 'login'])
+            ->where('provider', '[a-z][a-z0-9_]{0,31}')->middleware('throttle:30,1')->name('admin.oauth.login');
+        Route::get('auth/oauth-result', [AdminOAuthController::class, 'result'])->name('admin.oauth.result');
+        Route::get('me/oauth', [AdminOAuthController::class, 'bindings']);
+        Route::post('me/oauth/{provider}', [AdminOAuthController::class, 'bind'])->where('provider', '[a-z][a-z0-9_]{0,31}');
+        Route::delete('me/oauth/{provider}', [AdminOAuthController::class, 'unbind'])->where('provider', '[a-z][a-z0-9_]{0,31}');
+    });

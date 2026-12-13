@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Security\AdminOAuth;
 use App\Services\Security\AlternativeLoginFlow;
 use App\Services\Security\AlternativeLoginPolicy;
 use App\Services\Security\LoginAccounts;
@@ -39,8 +40,13 @@ final class AlternativeLoginController extends Controller
                 }
             };
             if ($action === 'methods') {
-                return $this->ok(['email_code' => app(AlternativeLoginPolicy::class)->enabled($scope, 'email_code'),
-                    'passkey' => app(AlternativeLoginPolicy::class)->enabled($scope, 'passkey')]);
+                $methods = ['email_code' => app(AlternativeLoginPolicy::class)->enabled($scope, 'email_code'),
+                    'passkey' => app(AlternativeLoginPolicy::class)->enabled($scope, 'passkey')];
+                if ($scope === 'admin') {
+                    $methods['oauth'] = app(AdminOAuth::class)->providers();
+                }
+
+                return $this->ok($methods);
             }
             if ($action === 'email-send') {
                 $need(['email']);

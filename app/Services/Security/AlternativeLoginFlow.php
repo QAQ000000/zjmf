@@ -78,12 +78,13 @@ final class AlternativeLoginFlow
         }
     }
 
-    public function authenticated(string $scope, array $account, string $method, ?int $credentialId = null): array
+    public function authenticated(string $scope, array $account, string $method, ?int $credentialId = null, ?int $oauthBinding = null): array
     {
         if (isSecondVerify('login', $scope === 'admin', $account['id'])) {
             $channels = $this->channels($scope, $account);
             $token = $this->challenges->issue($scope.':pending', ['id' => $account['id'], 'method' => $method,
-                'fingerprint' => $this->accounts->fingerprint($scope, $account), 'credential_id' => $credentialId]);
+                'fingerprint' => $this->accounts->fingerprint($scope, $account), 'credential_id' => $credentialId,
+                'oauth_binding' => $oauthBinding, 'session_id' => request()->session()->getId()]);
 
             return ['status' => 200, 'data' => ['second_required' => true, 'pending' => $token, 'channels' => $channels]];
         }
@@ -145,7 +146,11 @@ final class AlternativeLoginFlow
 
     private function validatePending(string $scope, array $data): array
     {
-        $this->enabled($scope, $data['method']);
+        if ($scope === 'admin' && $data['method'] === 'oauth') {
+            app(AdminOAuth::class)->validatePending((int) $data['id'], $data['oauth_binding'], $data['session_id']);
+        } else {
+            $this->enabled($scope, $data['method']);
+        }
         $account = $this->accounts->find($scope, (int) $data['id']);
         if (! hash_equals($data['fingerprint'], $this->accounts->fingerprint($scope, $account))
             || ($data['credential_id'] && ! DB::table('login_passkeys')

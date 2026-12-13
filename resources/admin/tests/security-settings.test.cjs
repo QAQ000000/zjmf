@@ -18,7 +18,7 @@ const defaults = {
     resource_api_login_window: 300, resource_api_login_cooldown: 300,
     password_reset_code_ttl: 600, password_reset_max_attempts: 5,
     oauth_redirect_allowlist: '',
-    client_email_code_login: 0, client_passkey_login: 0, admin_email_code_login: 0, admin_passkey_login: 0,
+    client_email_code_login: 0, admin_email_code_login: 0,
 };
 const success = (config = {}) => ({data: {status: 200, data: {
     config_value: {...defaults, ...config}, pass_strength_list: {none: '不限', alpha_num: '字母数字'},
@@ -84,6 +84,7 @@ test('compiled settings form exposes fourteen bounded policies and submits rende
     assert.doesNotMatch(descriptor.template.content, /invalid_logins_banlength|_tips/);
     const {renderPage, requests, messages} = fixture(async () => success({
         admin_login_pair_limit: '8', invalid_logins_banlength: 60, secret: 'never-post',
+        client_passkey_login: 1, admin_passkey_login: 1,
         client_login_pair_limit: '6', client_login_ip_limit: '40', client_login_window: '120', client_login_cooldown: '180',
     }));
     const vue = renderPage();

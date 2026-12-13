@@ -99,7 +99,7 @@ test('admin login challenge switches modes and sends only four public proof fiel
     const instance = mount(component, {$emit: (...args) => emitted.push(args), $refs: {widget: {replaceChildren() {}}}});
     await instance.getVerify();
     assert.equal(instance.driver, '');
-    assert.match(vue, /r\.require_captcha === true \|\| e\.formLabelAlignCaptcha/);
+    assert.match(vue, /data\.require_captcha === true \|\| this\.formLabelAlignCaptcha/);
     await instance.getVerify(true);
     assert.equal(instance.driver, 'image');
     assert.equal(instance.captchaImage, 'data:image/png;base64,QUJD');

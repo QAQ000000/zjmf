@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\ConfigMessageController;
 use App\Http\Controllers\Admin\OauthController;
+use App\Services\Security\AlternativeLoginPolicy;
+use App\Services\Security\LoginPlugins;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\DB;
@@ -158,10 +160,11 @@ class AdminEmptyPluginListsTest extends TestCase
         $this->assertSame(1, DB::table('plugin')->count());
     }
 
-    public function test_oauth_configuration_returns_an_empty_array_without_installed_plugins(): void
+    public function test_oauth_configuration_exposes_passkey_without_installed_plugins(): void
     {
         $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/oauth/config')
-            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data', []);
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.dirName', 'passkey')->assertJsonPath('data.0.builtin', true);
     }
 
     public function test_oauth_configuration_remains_a_json_list_after_skipping_an_unavailable_plugin(): void
@@ -174,7 +177,8 @@ class AdminEmptyPluginListsTest extends TestCase
         $this->app->make(OauthController::class)->domain = 'https://example.invalid';
 
         $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/oauth/config')
-            ->assertOk()->assertJsonPath('status', 200)->assertJsonCount(1, 'data')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.1.dirName', 'passkey')
             ->assertJsonPath('data.0.dirName', 'SyntheticOauth')
             ->assertJsonPath('data.0.config.0.value', 'synthetic-id')
             ->assertJsonPath('data.0.callback_url', '回调地址：https://example.invalid/oauth/callback/SyntheticOauth');
@@ -186,6 +190,85 @@ class AdminEmptyPluginListsTest extends TestCase
         foreach (['/admin/config_message/set_sms', '/admin/oauth', '/admin/oauth/config'] as $url) {
             $this->getJson($url.'?admin_id=1&uid=1')->assertOk()->assertJsonPath('status', 405);
         }
+    }
+
+    public function test_builtin_passkey_saves_independent_runtime_policy_switches(): void
+    {
+        $policy = app(AlternativeLoginPolicy::class);
+        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/oauth')
+            ->assertJsonFragment(['dirName' => 'passkey', 'status' => 0]);
+        foreach ([[1, 0], [0, 1]] as [$client, $admin]) {
+            $this->postJson('/admin/oauth/config_post', ['dirName' => 'passkey', 'app' => [
+                'client_passkey_login' => $client, 'admin_passkey_login' => $admin,
+            ]])->assertJsonPath('status', 200);
+            $this->assertSame((bool) $client, $policy->enabled('client', 'passkey'));
+            $this->assertSame((bool) $admin, $policy->enabled('admin', 'passkey'));
+        }
+        $this->postJson('/admin/oauth/config_post', ['dirName' => 'passkey', 'app' => [
+            'client_passkey_login' => 1, 'admin_passkey_login' => 2,
+        ]])->assertJsonPath('status', 400);
+        $this->assertFalse($policy->enabled('client', 'passkey'));
+        $this->assertTrue($policy->enabled('admin', 'passkey'));
+        $this->assertDatabaseCount('plugin', 0);
+    }
+
+    public function test_oauth_admin_login_is_opt_in_and_requires_an_active_configured_driver(): void
+    {
+        $plugins = app(LoginPlugins::class);
+        $credentials = ['client_id' => 'example-app', 'client_secret' => 'example-secret'];
+        DB::table('plugin')->insert(['module' => 'oauth', 'name' => 'weibo', 'title' => '微博',
+            'config' => json_encode($credentials)]);
+        $this->assertSame([], $plugins->adminProviders());
+        $payload = ['dirName' => 'weibo', 'admin_login_enabled' => 1, 'app' => ['client_id' => 'example-app']];
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/oauth/config_post', $payload)->assertJsonPath('status', 400);
+        $this->assertSame($credentials, json_decode(DB::table('plugin')->value('config'), true));
+        $payload['app'] = $credentials;
+        $this->postJson('/admin/oauth/config_post', $payload)->assertJsonPath('status', 200);
+        $this->assertSame(['weibo'], $plugins->adminProviders());
+        $this->assertSame($credentials, $plugins->credentials('weibo'));
+        $this->getJson('/admin/oauth')->assertJsonMissingPath('data.0.config')->assertDontSee('example-secret');
+        $this->postJson('/admin/oauth/suspend', ['dirName' => 'weibo'])->assertJsonPath('status', 200);
+        $this->assertSame([], $plugins->adminProviders());
+        $this->postJson('/admin/oauth/suspend', ['dirName' => 'weibo'])->assertJsonPath('status', 200);
+        $payload['admin_login_enabled'] = 0;
+        $this->postJson('/admin/oauth/config_post', $payload)->assertJsonPath('status', 200);
+        $this->assertSame([], $plugins->adminProviders());
+        $this->assertSame($credentials, json_decode(DB::table('plugin')->value('config'), true));
+    }
+
+    public function test_oauth_settings_require_the_existing_admin_permissions(): void
+    {
+        Schema::create('role', function (Blueprint $table) {
+            $table->integer('id');
+            $table->integer('status');
+        });
+        Schema::create('role_user', function (Blueprint $table) {
+            $table->integer('role_id');
+            $table->integer('user_id');
+        });
+        Schema::create('auth_access', function (Blueprint $table) {
+            $table->integer('role_id');
+            $table->integer('rule_id');
+        });
+        Schema::create('auth_rule', function (Blueprint $table) {
+            $table->integer('id');
+            $table->string('name');
+            $table->string('app');
+            $table->string('type');
+            $table->integer('status');
+        });
+        DB::table('user')->insert(['id' => 2]);
+        DB::table('role')->insert(['id' => 2, 'status' => 1]);
+        DB::table('role_user')->insert(['role_id' => 2, 'user_id' => 2]);
+        DB::table('auth_rule')->insert(['id' => 1, 'status' => 1, 'app' => 'admin',
+            'type' => 'admin_url', 'name' => 'app\\admin\\controller\\oauthcontroller::listing']);
+        DB::table('auth_access')->insert(['role_id' => 2, 'rule_id' => 1]);
+        $this->withSession(['ADMIN_ID' => 2])->getJson('/admin/oauth')->assertJsonPath('status', 200);
+        $this->getJson('/admin/oauth/config?admin_id=1')->assertJsonPath('status', 401);
+        $this->postJson('/admin/oauth/config_post', ['dirName' => 'passkey', 'admin_id' => 1, 'app' => [
+            'client_passkey_login' => 1, 'admin_passkey_login' => 1,
+        ]])->assertJsonPath('status', 401);
+        $this->assertFalse(app(AlternativeLoginPolicy::class)->enabled('admin', 'passkey'));
     }
 
     private function setOauthModule(string $module): void

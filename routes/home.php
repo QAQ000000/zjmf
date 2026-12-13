@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AdminOAuthCallback;
 use App\Http\Middleware\RequireContactPermission;
 use Illuminate\Support\Facades\Route;
 
@@ -431,7 +432,6 @@ Route::middleware(['user.check'])->group(function () {
     Route::any('cart/market_app', static fn () => abort(404));
     Route::get("oauth", [App\Http\Controllers\Home\OauthController::class, 'listing']);
     Route::get("oauth/url/{dirName?}", [App\Http\Controllers\Home\OauthController::class, 'url']);
-    Route::get("oauth/callback/{dirName?}", [App\Http\Controllers\Home\OauthController::class, 'callback']);
     Route::get("oauth/callbackInfo", [App\Http\Controllers\Home\OauthController::class, 'callbackInfo']);
     Route::post("oauth/bind_login_email", [App\Http\Controllers\Home\OauthController::class, 'bindLoginEmail']);
     Route::post("oauth/bind_login_phone", [App\Http\Controllers\Home\OauthController::class, 'bindLoginPhone']);
@@ -439,6 +439,8 @@ Route::middleware(['user.check'])->group(function () {
     Route::post("oauth/bind_phone_send", [App\Http\Controllers\Home\OauthController::class, 'bindPhoneSend']);
     Route::get("config_general/friendlyLinks", [App\Http\Controllers\Home\IndexController::class, 'getFriendlyLinks']);
 });
+Route::get('oauth/callback/{dirName?}', [App\Http\Controllers\Home\OauthController::class, 'callback'])
+    ->middleware([AdminOAuthCallback::class, 'user.check']);
 Route::get("verify", [App\Http\Controllers\Home\LoginController::class, 'verify']);
 Route::get("aff/{identy?}", [App\Http\Controllers\Home\LoginController::class, 'aff']);
 Route::get("provision/custom/content", [App\Http\Controllers\Home\ProvisionController::class, 'getClientAreaContent']);

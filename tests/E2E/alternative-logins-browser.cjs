@@ -37,7 +37,11 @@ async function main() {
     async function emailLogin(page, address, adminSide) {
       await page.goto(app.url + (adminSide ? '/admin/#/login' : '/login'));
       const box = root(page);
-      if (!adminSide) {
+      if (adminSide) {
+        await box.getByRole('tab', {name: '邮箱验证码', exact: true}).click();
+        assert.equal(await box.locator('input[type=password]').count(), 0);
+        assert.equal(await box.locator('button[type=submit]').count(), 1);
+      } else {
         await page.setViewportSize({width: 1280, height: 530});
         const tabs = page.locator('.QRLoginSwitchDiv');
         await tabs.waitFor();
@@ -76,7 +80,7 @@ async function main() {
       await Promise.all([page.waitForResponse(r => r.url().endsWith('/email-send') && r.request().method() === 'POST'),
         box.getByRole('button', {name: '发送登录验证码', exact: true}).click()]);
       await box.getByLabel('邮箱登录验证码', {exact: true}).fill(mailCode(address));
-      if (adminSide) await box.getByRole('button', {name: '邮箱验证码登录', exact: true}).click();
+      if (adminSide) await box.locator('button[type=submit]').click();
       else {
         await page.locator('#emailCodeForm button[type=submit]').click();
         await page.setViewportSize({width: 1280, height: 800});
@@ -177,7 +181,7 @@ async function main() {
     await xp.goto(app.url + '/admin/#/login');
     xg.expect({method: 'POST', path: '/admin/auth/passkey-verify', business: 400});
     await root(xp).getByRole('button', {name: 'Passkey 登录', exact: true}).click();
-    await root(xp).getByRole('alert').filter({hasText: '验证失败'}).waitFor();
+    await xp.getByRole('alert').filter({hasText: '验证失败'}).waitFor();
     assert.equal(new URL(xp.url()).hash, '#/login'); mark('a valid customer credential cannot authenticate an administrator');
     const adminCreds = (await aa.cdp.send('WebAuthn.getCredentials', {authenticatorId: aa.authenticatorId})).credentials;
     await xa.cdp.send('WebAuthn.removeCredential', {authenticatorId: xa.authenticatorId, credentialId: creds[0].credentialId});

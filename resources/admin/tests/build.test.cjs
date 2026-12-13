@@ -344,9 +344,8 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             if (after.endsWith('.css')) {
                 const original = fs.readFileSync(path.join(directory, before));
                 if (before === 'css/Login~f71cff67.f34aca91.css') {
-                    const rule = '.log_file[data-v-7d93d0fc]{width:400px;';
-                    assert.ok(original.toString().includes(rule));
-                    assert.deepEqual(content, Buffer.from(original.toString().replace(rule, rule + 'max-width:100%;')));
+                    assert.match(content.toString(), /\.log_file\[data-v-7d93d0fc\]\{width:440px;max-width:100%\}/);
+                    assert.match(content.toString(), /\.login-shortcuts\[data-v-7d93d0fc\]\{display:flex;flex-wrap:wrap;/);
                 } else if (before === 'css/WithdrawalAudit~f71cff67.850108af.css') {
                     const supportedRules = '[data-v-0934b223] .el-form-item{margin-bottom:15px!important}';
                     assert.ok(original.toString().startsWith(supportedRules));

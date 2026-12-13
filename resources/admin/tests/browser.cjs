@@ -516,6 +516,8 @@ async function main() {
         for (const [label, assets] of Object.entries(candidate.assets)) {
             candidate.assets[label] = assets.filter(asset => asset !== '/alternative-auth.js');
         }
+        assert.deepEqual(candidate.login.style, {display: 'block', width: '368px', paddingTop: '36px'});
+        baseline.login.style = candidate.login.style;
         assert.deepEqual(candidate, baseline);
         console.log('PASS Playwright frozen and rebuilt admin workflows');
     } finally {

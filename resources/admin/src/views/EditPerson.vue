@@ -48,7 +48,7 @@
     </el-col>
   </el-form>
   <bot-bindings />
-  <alternative-auth mode="manage" />
+  <alternative-auth />
   <second :secondVerifyVis="secondVerifyVis" :secondAction="secondAction" @secondClose="secondVerifyVis = false" @secondeVerifySuccess="secondeVerifySuccess"></second>
 </div>
 </template>

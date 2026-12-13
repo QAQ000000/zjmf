@@ -17,17 +17,20 @@
       <el-table-column prop="version" :label="$lang.current_version"></el-table-column>
       <el-table-column :label="$lang.state" prop="status" align="center">
         <template slot-scope="{ row: n }">
-          <i v-if="0 == n.status" class="el-icon-circle-close no-icon"></i>
+          <template v-if="n.builtin && n.status">
+            <span v-if="n.client_passkey_login">客户</span><span v-if="n.client_passkey_login && n.admin_passkey_login">、</span><span v-if="n.admin_passkey_login">管理员</span>
+          </template>
+          <i v-else-if="0 == n.status" class="el-icon-circle-close no-icon"></i>
           <i v-else-if="1 == n.status" class="el-icon-circle-check yes-icon"></i>
         </template>
       </el-table-column>
       <el-table-column :label="$lang.operation" width="200" align="center">
         <template slot-scope="{ row: n }">
-          <el-button v-if="3 == n.status" style="color: #3B9113" size="small" type="text" :disabled="0 == license_type" @click="setItem(n)">{{ $lang.install }}</el-button>
-          <el-button v-if="0 == n.status" style="color: #2E53E9" size="small" type="text" :disabled="0 == license_type" @click="suspend(n)">{{ $lang.start_using }}</el-button>
-          <el-button v-if="1 == n.status" style="color: #D9001B" size="small" type="text" :disabled="0 == license_type" @click="suspend(n)">{{ $lang.forbidden }}</el-button>
-          <el-button v-if="3 !== n.status" style="color: #F59A23" size="small" type="text" :disabled="0 == license_type" @click="setItem(n)">{{ $lang.uninstall }}</el-button>
-          <el-button v-if="1 == n.status" style="color: #aaaaaa" size="small" type="text" :disabled="0 == license_type" @click="config(n)">{{ $lang.configuration }}</el-button>
+          <el-button v-if="!n.builtin && 3 == n.status" style="color: #3B9113" size="small" type="text" :disabled="0 == license_type" @click="setItem(n)">{{ $lang.install }}</el-button>
+          <el-button v-if="!n.builtin && 0 == n.status" style="color: #2E53E9" size="small" type="text" :disabled="0 == license_type" @click="suspend(n)">{{ $lang.start_using }}</el-button>
+          <el-button v-if="!n.builtin && 1 == n.status" style="color: #D9001B" size="small" type="text" :disabled="0 == license_type" @click="suspend(n)">{{ $lang.forbidden }}</el-button>
+          <el-button v-if="!n.builtin && 3 != n.status" style="color: #F59A23" size="small" type="text" :disabled="0 == license_type" @click="setItem(n)">{{ $lang.uninstall }}</el-button>
+          <el-button v-if="n.builtin || 1 == n.status" style="color: #aaaaaa" size="small" type="text" :disabled="!n.builtin && 0 == license_type" @click="config(n)">{{ $lang.configuration }}</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -35,15 +38,20 @@
   <el-dialog :before-close="handleClose" :title="$lang.configuration" :visible="dialogVisible" width="35%" @update:visible="dialogVisible = $event">
     <el-form ref="elForm" style="padding-left: 20px" :label-width="labelWidth" size="small">
       <el-form-item v-for="(subItem, n) in configs" :key="n" :label="n" prop="">
+        <el-switch v-if='"switch" === subItem.type' v-model="subItem.value" :active-value="1" :inactive-value="0" />
         <el-input v-if='"text" === subItem.type' :style='{   width: "100%" }' size="small" :placeholder="$lang.please_enter" clearable="" v-model="subItem.value"></el-input>
         <el-input v-if='"textarea" === subItem.type' :style='{   width: "100%" }' size="small" type="textarea" :rows="3" :placeholder="$lang.please_enter" clearable="" v-model="subItem.value"></el-input>
         <el-select v-if='"select" === subItem.type' :style='{   width: "100%" }' size="small" :placeholder="$lang.please_choose" clearable="" v-model="subItem.value">
-          <el-option v-for="(t, e) in item.options" :key="e" :label="t" :value="e"></el-option>
+          <el-option v-for="(t, e) in subItem.options" :key="e" :label="t" :value="e"></el-option>
         </el-select>
         <el-radio v-if='"radio" === subItem.type' v-model="subItem.value">{{ $lang.alternative_option }}</el-radio>
         <el-checkbox v-if='"checkbox" === subItem.type' v-model="subItem.value">{{ $lang.alternative_option }}</el-checkbox>
       </el-form-item>
+      <el-form-item v-if="adminSupported" label="允许管理员登录">
+        <el-switch v-model="adminEnabled" :active-value="1" :inactive-value="0" />
+      </el-form-item>
     </el-form>
+    <div v-if="callbackUrl">{{ callbackUrl }}</div>
     <span class="dialog-footer" slot="footer">
       <el-button @click="cancel">{{ $lang.cancel }}</el-button>
       <el-button type="primary" @click="submit">{{ $lang.confirm }}</el-button>
@@ -79,6 +87,9 @@ export default function (t, e, a) {
           configForm: {},
           oauthConfigList: [],
           configs: [],
+          adminSupported: false,
+          adminEnabled: 0,
+          callbackUrl: "",
           license_type: 1
         };
       },
@@ -132,6 +143,7 @@ export default function (t, e, a) {
                   for (r in a = {
                     dirName: t.row.dirName
                   }, n = {}, t.configs) s = t.configs[r], n[s.name] = s.value;
+                  if (t.adminSupported) a.admin_login_enabled = t.adminEnabled;
                   return a.app = n, e.next = 7, Object(i["d"])(t.$qs.stringify(a));
                 case 7:
                   if (l = e.sent, o = l.data, 200 === o.status) {
@@ -175,14 +187,20 @@ export default function (t, e, a) {
           }))();
         },
         config: function (t) {
-          this.row = t, this.configs = this.oauthConfigList.filter(function (e) {
-            return e.dirName === t.dirName;
-          })[0].config, this.dialogVisible = !0;
+          const settings = this.oauthConfigList.find(plugin => plugin.dirName === t.dirName);
+          if (!settings) return;
+          this.row = t;
+          this.configs = Object.fromEntries(Object.entries(settings.config).map(([label, field]) => [label, {...field}]));
+          this.adminSupported = settings.admin_supported;
+          this.adminEnabled = settings.admin_login_enabled || 0;
+          this.callbackUrl = settings.callback_url || "";
+          this.dialogVisible = true;
         },
         cancel: function () {
           this.dialogVisible = !1;
         },
         handleClose: function (t) {
+          this.dialogVisible = false;
           t();
         },
         suspend: function (t) {

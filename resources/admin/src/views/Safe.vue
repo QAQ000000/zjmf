@@ -41,9 +41,7 @@ export default function (e, t, n) {
     u = n("a494"),
     loginMethods = [
       {key: "client_email_code_login", label: "客户邮箱验证码登录"},
-      {key: "client_passkey_login", label: "客户 Passkey 登录"},
-      {key: "admin_email_code_login", label: "管理员邮箱验证码登录"},
-      {key: "admin_passkey_login", label: "管理员 Passkey 登录"}
+      {key: "admin_email_code_login", label: "管理员邮箱验证码登录"}
     ],
     policyFields = [
       {key: "admin_login_pair_limit", label: "管理员账号与IP失败次数", min: 1, max: 50, value: 5},

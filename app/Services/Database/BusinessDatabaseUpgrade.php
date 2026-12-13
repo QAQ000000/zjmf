@@ -70,6 +70,7 @@ final class BusinessDatabaseUpgrade
                 $run('business_constraints', $schema->lookups(...));
                 $run('catalog_publications', app(\App\Services\Catalog\CatalogPublicationSchema::class)->ensure(...));
                 $run('alternative_logins', app(\App\Services\Security\AlternativeLoginSchema::class)->ensure(...));
+                $run('admin_oauth_bindings', \App\Services\Security\AdminOAuthSchema::ensure(...));
                 $run('bot_channels', app(\App\Services\Bots\BotSchema::class)->ensure(...));
                 $run('runtime_status_menu', app(RuntimeStatusMenu::class)->ensure(...));
                 $run('agent_integration', app(IntegrationSchema::class)->ensure(...));

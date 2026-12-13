@@ -56,7 +56,7 @@ class AdminCheck
             $sessionAdminId = 0;
         }
 
-        if ($languageBootstrap || in_array($path, $publicPaths, true)
+        if ($languageBootstrap || $request->routeIs('admin.oauth.login', 'admin.oauth.result') || in_array($path, $publicPaths, true)
             || ($request->isMethod('POST') && in_array($path, $asyncPaths, true))) {
             return $next($request);
         }

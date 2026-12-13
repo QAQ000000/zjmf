@@ -46,12 +46,12 @@
               <Loading></Loading>
             </div>
             <template v-else>
-              <div v-for="(t, n) in allOauthList" :key="n" class="oauth_item" :class="{   item_active: t.check }" @click="setItem(t.dirName)">
+              <div v-for="(t, n) in allOauthList" :key="n" class="oauth_item" :class="{   item_active: t.check }" @click="t.builtin ? radio = 'active' : setItem(t.dirName)">
                 <span class="mr-20">
                   <i v-if="t.check" class="iconfont icon-xuanzhong color_primary"></i>
                   <i v-else class="iconfont icon-duoxuanweixuanzhong color_gray"></i>
                 </span>
-                <div class="oauth_img_box" v-html="$safeIconHtml(t.img)"></div>
+                <div v-if="!t.builtin" class="oauth_img_box" v-html="$safeIconHtml(t.img)"></div>
                 <span class="oauth_item_name">{{ t.name }}</span>
               </div>
             </template>
@@ -60,7 +60,7 @@
         <template v-if='"active" === radio'>
           <div class="active_wrapper">
             <div v-for="(item, n) in activeList" :key="n" class="wrapper__from__ori active_item" :data-title="item.name">
-              <span class="ori__switch">
+              <span v-if="!item.builtin" class="ori__switch">
                 <el-switch :active-value="1" :inactive-value="0" :disabled='!professionalFunc.includes("Oauth")' @change="suspend(item)" v-model="item.status"></el-switch>
               </span>
               <span class="product_btnGroup" style="top: 6px">
@@ -68,16 +68,20 @@
               </span>
               <el-form ref="elForm" style="padding-left: 20px" inline="" size="small" label-width="auto" label-position="top">
                 <el-form-item v-for="(subItem, r) in item.config" :key="r" :label="r" prop="">
+                  <el-switch v-if='"switch" === subItem.type' v-model="subItem.value" :active-value="1" :inactive-value="0" />
                   <el-input v-if='"text" === subItem.type' :style='{   width: "180px" }' size="small" :placeholder="$lang.please_enter" clearable="" v-model="subItem.value"></el-input>
                   <el-input v-if='"textarea" === subItem.type' :style='{   width: "180px" }' size="small" type="textarea" :rows="3" :placeholder="$lang.please_enter" clearable="" v-model="subItem.value"></el-input>
                   <el-select v-if='"select" === subItem.type' :style='{   width: "180px" }' size="small" :placeholder="$lang.please_choose" clearable="" v-model="subItem.value">
-                    <el-option v-for="(e, t) in item.options" :key="t" :label="e" :value="t"></el-option>
+                    <el-option v-for="(e, t) in subItem.options" :key="t" :label="e" :value="t"></el-option>
                   </el-select>
                   <el-radio v-if='"radio" === subItem.type' v-model="subItem.value">{{ $lang.alternative_option }}</el-radio>
                   <el-checkbox v-if='"checkbox" === subItem.type' v-model="subItem.value">{{ $lang.alternative_option }}</el-checkbox>
                 </el-form-item>
+                <el-form-item v-if="item.admin_supported" label="允许管理员登录">
+                  <el-switch v-model="item.admin_login_enabled" :active-value="1" :inactive-value="0" />
+                </el-form-item>
               </el-form>
-              <div class="item_url">{{ item.callback_url }}</div>
+              <div v-if="item.callback_url" class="item_url">{{ item.callback_url }}</div>
             </div>
           </div>
         </template>
@@ -349,6 +353,7 @@ export default function (e, t, a) {
                   for (i in n = {
                     dirName: e.dirName
                   }, r = {}, e.config) o = e.config[i], r[o.name] = o.value;
+                  if (e.admin_supported) n.admin_login_enabled = e.admin_login_enabled;
                   return n.app = r, a.next = 7, Object(_["d"])(t.$qs.stringify(n));
                 case 7:
                   if (l = a.sent, s = l.data, 200 === s.status) {

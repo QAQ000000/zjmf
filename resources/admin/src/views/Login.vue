@@ -5,62 +5,70 @@
       <div class="log_img">
         <img src="img/logo_white.2af2d154.png" alt="" height="32px">
       </div>
-      <el-form ref="loginFormRef" class="log_form" :model="formLabelAlign" :rules="formDataRules" :label-width="null">
-        <el-row>
-          <el-col class="login_title" :span="24">
-            <h2 class="log_head">{{ $lang.login }}</h2>
-          </el-col>
-        </el-row>
-        <el-row>
-          <el-col v-if="$route.params.islogout" :span="24">
-            <p class="alert_text alert_success">{{ $lang.successful_exit }}</p>
-          </el-col>
-        </el-row>
-        <el-row style="margin-bottom: 30px">
-          <el-col :span="24">
-            <el-form-item label="" prop="username">
-              <el-input :style='{   width: "100%" }' :placeholder="$lang.account_number" @keyup.enter.native="login" v-model="formLabelAlign.username"></el-input>
+      <el-form ref="loginFormRef" class="log_form" :model="formLabelAlign" :rules="formDataRules" :label-width="null"
+        data-testid="alternative-login" @submit.native.prevent="login()">
+        <h2 class="log_head">{{ $lang.login }}</h2>
+        <p v-if="$route.params.islogout && !pending" class="alert_text alert_success">{{ $lang.successful_exit }}</p>
+        <el-tabs v-if="emailEnabled && !pending" v-model="loginMode" @tab-click="changeMode">
+          <el-tab-pane label="账号密码" name="password" :disabled="authBusy || loginLoading" />
+          <el-tab-pane label="邮箱验证码" name="email" :disabled="authBusy || loginLoading" />
+        </el-tabs>
+        <template v-if="pending">
+          <el-form-item label="二次验证">
+            <el-select v-model="secondChannel" aria-label="二次验证方式" :disabled="authBusy || !!secondSendRemaining" @change="changeSecondChannel">
+              <el-option v-for="channel in pending.channels" :key="channel" :value="channel" :label="channel === 'email' ? $lang.email : '手机'" />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-input v-model="secondCode" placeholder="二次验证码" label="二次验证码" autocomplete="one-time-code" :maxlength="6">
+              <el-button slot="append" :disabled="authBusy || !!secondSendRemaining" @click="sendAlternativeSecond">{{ secondSendRemaining ? secondSendRemaining + ' 秒' : '发送二次验证码' }}</el-button>
+            </el-input>
+          </el-form-item>
+        </template>
+        <template v-else>
+          <template v-if="loginMode === 'password'">
+            <el-form-item key="username" prop="username">
+              <el-input v-model="formLabelAlign.username" :placeholder="$lang.account_number" autocomplete="username" />
             </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row style="margin-bottom: 30px" :gutter="24">
-          <el-col :span="24">
-            <el-form-item label="" prop="password">
-              <el-input :style='{   width: "100%" }' :placeholder="$lang.password" show-password="" type="password" @keyup.enter.native="login" v-model="formLabelAlign.password"></el-input>
+            <el-form-item key="password" prop="password">
+              <el-input v-model="formLabelAlign.password" :placeholder="$lang.password" autocomplete="current-password" show-password type="password" />
             </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row style="margin-bottom: 30px" :gutter="24" v-show="formLabelAlignCaptcha">
-          <el-col :span="24">
-            <el-form-item prop="captcha" :rules="{   required: formLabelAlignCaptcha === 'image',   message: $lang.enter_verification_code }">
-              <captcha ref="formLabelAlignCaptcha" name="allow_login_admin_captcha" :username="formLabelAlign.username" @payload="formLabelAlign.captcha_payload = $event" @login="login" @update:isCaptcha="formLabelAlignCaptcha = $event" @update:is-captcha="formLabelAlignCaptcha = $event" v-model="formLabelAlign.captcha"></captcha>
+          </template>
+          <template v-else>
+            <el-form-item key="email" prop="email">
+              <el-input v-model.trim="formLabelAlign.email" placeholder="登录邮箱" label="登录邮箱" autocomplete="email" :disabled="authBusy" @input="clearEmailChallenge" />
             </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row v-if='1 === second_verify_admin &amp;&amp; second_verify_action_admin.includes("login")' style="margin-bottom: 30px" :gutter="24">
-          <el-col :span="24">
-            <el-form-item label="" prop="code">
-              <el-input class="mr-10" style="width: 100%" :placeholder="$lang.enter_verification_code" type="text" v-model="formLabelAlign.code">
-                <el-button class="ml-10" slot="append" :disabled="changeBtnValue !== $lang.get_code" @click="sendCode">&#32;{{ changeBtnValue }}</el-button>
+            <el-form-item key="emailCode" prop="emailCode">
+              <el-input v-model="formLabelAlign.emailCode" placeholder="邮箱登录验证码" label="邮箱登录验证码" autocomplete="one-time-code" :maxlength="6">
+                <el-button slot="append" :disabled="authBusy || !!emailSendRemaining" @click="sendEmailCode">{{ emailSendRemaining ? emailSendRemaining + ' 秒' : '发送登录验证码' }}</el-button>
               </el-input>
             </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row style="margin-bottom: 40px" :gutter="24">
-          <el-col :span="12" :offset="0">
+          </template>
+          <el-form-item v-show="formLabelAlignCaptcha && (loginMode === 'password' || !emailChallenge || !emailSendRemaining)" key="captcha" prop="captcha"
+            :rules="{required: formLabelAlignCaptcha === 'image' && loginMode === 'password', message: $lang.enter_verification_code}">
+            <captcha ref="formLabelAlignCaptcha" name="allow_login_admin_captcha" :username="captchaAccount"
+              @payload="formLabelAlign.captcha_payload = $event" @update:isCaptcha="formLabelAlignCaptcha = $event"
+              @update:is-captcha="formLabelAlignCaptcha = $event" v-model="formLabelAlign.captcha" />
+          </el-form-item>
+          <el-form-item v-if="loginMode === 'password' && needsPasswordCode" key="code" prop="code">
+            <el-input v-model="formLabelAlign.code" :placeholder="$lang.enter_verification_code" autocomplete="one-time-code">
+              <el-button slot="append" :disabled="changeBtnValue !== $lang.get_code || loginLoading" @click="sendCode">{{ changeBtnValue }}</el-button>
+            </el-input>
+          </el-form-item>
+          <div v-if="loginMode === 'password'" class="password-options">
             <el-checkbox v-model="isRemember">{{ $lang.remember_password }}</el-checkbox>
-          </el-col>
-          <el-col style="display: flex; justify-content: flex-end; font-size: 14px; color: #333" :span="12" :offset="0">
-            <el-link style="font-size: 14px !important" href="https://bbs.idcsmart.com/forum.php?mod=viewthread&amp;tid=176 " target="view_window">&#32;{{ $lang.forget_password }}&#32;</el-link>
-          </el-col>
-        </el-row>
-        <el-row>
-          <el-col :span="24">
-            <el-button :style='{   width: "100%",   height: "40px" }' type="primary" :loading="loginLoading" @click="login">&#32;{{ $lang.login }}&#32;</el-button>
-          </el-col>
-        </el-row>
+            <el-link href="https://bbs.idcsmart.com/forum.php?mod=viewthread&amp;tid=176" target="view_window">{{ $lang.forget_password }}</el-link>
+          </div>
+        </template>
+        <el-button class="login-submit" native-type="submit" type="primary" :loading="loginLoading || authBusy">
+          {{ pending ? '确认登录' : $lang.login }}
+        </el-button>
+        <el-button v-if="pending" class="login-back" type="text" :disabled="authBusy || loginLoading" @click.prevent="backFromSecond">返回</el-button>
+        <div v-else-if="passkeyEnabled || oauthProviders.length" class="login-shortcuts">
+          <el-button v-if="passkeyEnabled" plain size="small" :disabled="authBusy || loginLoading" @click.prevent="loginWithPasskey">Passkey 登录</el-button>
+          <a v-for="provider in oauthProviders" :key="provider.provider" class="el-button el-button--small is-plain" :href="oauthUrl(provider.provider)">{{ provider.label }}</a>
+        </div>
       </el-form>
-      <alternative-auth :captcha="alternativeCaptcha" :captcha-after="alternativeCaptchaAfter" @authenticated="alternativeAuthenticated" />
     </div>
   </div>
 </div>
@@ -68,7 +76,7 @@
 
 <legacy-template index="1">
 <div class="captcha">
-  <el-input v-if="driver === 'image'" @keyup.enter.native="login" v-model="captchaValue"></el-input>
+  <el-input v-if="driver === 'image'" v-model="captchaValue"></el-input>
   <button v-if="driver === 'image' && captchaImage" type="button" style="padding:0;border:0;background:transparent" @click="getVerify()">
     <img class="yzm-img" :src="captchaImage" :alt="$lang.enter_verification_code">
   </button>
@@ -93,6 +101,7 @@ export default function (module, exports, requireModule) {
     l = __adminRender1,
     u = __adminStaticRenderFns1,
     f = (requireModule("c975"), requireModule("13d5"), requireModule("ace4"), requireModule("b0c0"), requireModule("d3b7"), requireModule("5cc6"), requireModule("9a8c"), requireModule("a975"), requireModule("735e"), requireModule("c1ac"), requireModule("d139"), requireModule("3a7b"), requireModule("d5d6"), requireModule("82f8"), requireModule("e91f"), requireModule("60bd"), requireModule("5f96"), requireModule("3280"), requireModule("3fcc"), requireModule("ca91"), requireModule("25a1"), requireModule("cd26"), requireModule("3c5d"), requireModule("2954"), requireModule("649e"), requireModule("219c"), requireModule("170b"), requireModule("b39a"), requireModule("72f7"), requireModule("2ef0")),
+    alternativeAuth = requireModule("alternative-auth"),
     geetestScript = null,
     m = {
       name: "captcha",
@@ -179,9 +188,6 @@ export default function (module, exports, requireModule) {
         },
         openWidget: function () {
           this.widget?.showCaptcha();
-        },
-        login: function () {
-          this.$emit("login");
         }
       },
       mounted: function () {
@@ -201,7 +207,6 @@ export default function (module, exports, requireModule) {
         title: window.zjmf_cw_lang.login
       },
       components: {
-        AlternativeAuth: requireModule("alternative-auth").default,
         captcha: h
       },
       data: function () {
@@ -209,6 +214,8 @@ export default function (module, exports, requireModule) {
           formLabelAlign: {
             username: "",
             password: "",
+            email: "",
+            emailCode: "",
             code: void 0,
             captcha: "",
             captcha_payload: ""
@@ -231,6 +238,18 @@ export default function (module, exports, requireModule) {
               trigger: "blur"
             }]
           },
+          loginMode: 'password',
+          emailEnabled: false,
+          passkeyEnabled: false,
+          oauthProviders: [],
+          authBusy: false,
+          emailChallenge: '',
+          emailSendRemaining: 0,
+          pending: null,
+          secondChannel: '',
+          secondCode: '',
+          secondChallenge: '',
+          secondSendRemaining: 0,
           isRemember: !1,
           prePath: "",
           loginLoading: !1,
@@ -239,94 +258,190 @@ export default function (module, exports, requireModule) {
           second_verify_action_admin: []
         };
       },
+      computed: {
+        captchaAccount() { return this.loginMode === 'email' ? this.formLabelAlign.email : this.formLabelAlign.username; },
+        needsPasswordCode() { return this.second_verify_admin === 1 && this.second_verify_action_admin.includes('login'); },
+      },
       methods: {
-        alternativeCaptcha() {return {captcha: this.formLabelAlign.captcha, captcha_payload: this.formLabelAlign.captcha_payload};},
-        alternativeCaptchaAfter() {this.$refs.formLabelAlignCaptcha?.getVerify(true);},
-        alternativeAuthenticated(response) {this.login(response);},
-        login: function (accepted) {
-          var e = this;
-          var loginResponse = accepted?.status === 200 && accepted.data?.user ? accepted : null;
-          var validate = loginResponse ? callback => callback(true) : this.$refs.loginFormRef.validate.bind(this.$refs.loginFormRef);
-          validate(function () {
-            var t = Object(s["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, r, s, i, l;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (a) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    if (!loginResponse && e.formLabelAlignCaptcha === "geetest" && !e.formLabelAlign.captcha_payload) {
-                      e.$refs.formLabelAlignCaptcha.openWidget();
-                      e.$message.error(e.$lang.enter_verification_code);
-                      return t.abrupt("return", !1);
-                    }
-                    return e.loginLoading = !0, t.next = 5, (loginResponse ? Promise.resolve({data: loginResponse}) : Object(o["g"])(e.formLabelAlign));
-                  case 5:
-                    if (n = t.sent, r = n.data, e.loginLoading = !1, 200 !== r.status && 307 !== r.status) {
-                      t.next = 36;
-                      break;
-                    }
-                    return e.$message({
-                      message: r.msg,
-                      duration: 1e3,
-                      type: "success"
-                    }), (r.data.rule || []).forEach(function (t) {
-                      if (t.list) for (var a in t.list) t.list[a].list ? (t.list[a].list || []).forEach(function (a) {
-                        a.url === e.prePath && (t.active = !0, localStorage.setItem("activeNav", JSON.stringify(t.list)));
-                      }) : t.list[a].url === e.prePath && (t.active = !0, localStorage.setItem("activeNav", JSON.stringify(t.list)));
-                    }), localStorage.setItem("menuList", JSON.stringify(r.data.rule)), localStorage.setItem("userInfo", JSON.stringify(r.data.user)), localStorage.setItem("token", "success"), r.data.user_tastes && localStorage.setItem("userTastes", r.data.user_tastes.ticket_refresh), t.next = 17, e.getCommonData();
-                  case 17:
-                    if (e.getSystemInfo(), s = !1, "false" != localStorage.getItem("lang_first")) {
-                      t.next = 25;
-                      break;
-                    }
-                    return t.next = 22, Object(c["b"])();
-                  case 22:
-                    i = t.sent, l = JSON.parse(localStorage.getItem("zjmf_cw_lang_obj")), i.data.data.user.language != localStorage.getItem("zjmf_lang_type") && (s = !0, l.map(function (e) {
-                      e.display_flag == i.data.data.user.language && (localStorage.setItem("zjmf_lang_country_imgUrl", e.country_imgUrl), localStorage.setItem("zjmf_lang_type", e.display_flag), localStorage.setItem("zjmf_lang_file_name", e.file_name));
-                    }));
-                  case 25:
-                    if ("/forbidden" === e.prePath) {
-                      t.next = 33;
-                      break;
-                    }
-                    if (!s) {
-                      t.next = 30;
-                      break;
-                    }
-                    return localStorage.setItem("prePath", e.prePath), location.reload(), t.abrupt("return");
-                  case 30:
-                    e.$router.push(e.prePath), t.next = 34;
-                    break;
-                  case 33:
-                    e.$router.push({
-                      name: "home"
-                    });
-                  case 34:
-                    t.next = 37;
-                    break;
-                  case 36:
-                    if (r.require_captcha === true || e.formLabelAlignCaptcha) {
-                      e.$refs.formLabelAlignCaptcha.getVerify(r.require_captcha === true);
-                    }
-                    1001 === r.status ? (e.$message.error(r.msg), location.href = r.data.url) : e.$message.error(r.msg);
-                  case 37:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
+        changeMode() {
+          this.$refs.loginFormRef.clearValidate();
+          this.refreshCaptcha();
+        },
+        refreshCaptcha() {
+          this.$nextTick(() => this.$refs.formLabelAlignCaptcha?.getVerify(true));
+        },
+        clearEmailChallenge() {
+          if (this.emailChallenge) this.refreshCaptcha();
+          this.emailChallenge = this.formLabelAlign.emailCode = '';
+        },
+        changeSecondChannel() {
+          this.secondChallenge = this.secondCode = '';
+        },
+        backFromSecond() {
+          this.pending = null;
+          clearInterval(this.secondSendRemainingTimer);
+          this.secondSendRemaining = 0;
+          this.changeSecondChannel();
+          this.refreshCaptcha();
+        },
+        oauthUrl(provider) {
+          return alternativeAuth.adminPrefix() + '/auth/oauth/' + encodeURIComponent(provider);
+        },
+        async alternativeRequest(action, method = 'GET', data) {
+          const auth = await alternativeAuth.loadAuth();
+          return auth.request(alternativeAuth.adminPrefix() + '/auth/' + action, method, data);
+        },
+        async loadLoginMethods() {
+          try {
+            const {data} = await this.alternativeRequest('methods');
+            this.emailEnabled = data.email_code;
+            this.passkeyEnabled = data.passkey && !!window.PublicKeyCredential && window.isSecureContext;
+            this.oauthProviders = data.oauth || [];
+          } catch (error) { this.$message.error(error.message); }
+        },
+        async oauthResult() {
+          const url = new URL(location.href);
+          const result = url.searchParams.has('oauth_result');
+          const failed = url.searchParams.has('oauth_error');
+          if (!result && !failed) return;
+          url.searchParams.delete('oauth_result');
+          url.searchParams.delete('oauth_error');
+          history.replaceState(history.state, '', url);
+          if (failed) this.$message.error('第三方登录失败');
+          if (result) await this.runAlternative(async () => this.acceptAlternative(await this.alternativeRequest('oauth-result')));
+        },
+        async runAlternative(run) {
+          if (this.authBusy || this.loginLoading) return;
+          this.authBusy = true;
+          try { await run(); }
+          catch (error) { this.$message.error(error.name === 'NotAllowedError' ? '操作已取消' : error.message); }
+          finally { this.authBusy = false; }
+        },
+        countdown(property, seconds) {
+          clearInterval(this[property + 'Timer']);
+          this[property] = Number(seconds) || 60;
+          this[property + 'Timer'] = setInterval(() => {
+            if (--this[property] <= 0) clearInterval(this[property + 'Timer']);
+          }, 1000);
+        },
+        sendEmailCode() {
+          return this.runAlternative(async () => {
+            const {email, captcha, captcha_payload} = this.formLabelAlign;
+            if (!email) throw new Error('请输入登录邮箱');
+            if ((this.formLabelAlignCaptcha === 'image' && !captcha) ||
+                (this.formLabelAlignCaptcha === 'geetest' && !captcha_payload)) {
+              this.$refs.formLabelAlignCaptcha.openWidget();
+              throw new Error(this.$lang.enter_verification_code);
+            }
+            try {
+              const response = await this.alternativeRequest('email-send', 'POST', {email, username: email, captcha, captcha_payload});
+              this.emailChallenge = response.data.challenge;
+              this.countdown('emailSendRemaining', response.data.retry_after);
+              if (this.formLabelAlignCaptcha) this.refreshCaptcha();
+              this.$message.success(response.msg);
+            } catch (error) {
+              if (error.result?.require_captcha === true || this.formLabelAlignCaptcha) this.refreshCaptcha();
+              throw error;
+            }
+          });
+        },
+        sendAlternativeSecond() {
+          return this.runAlternative(async () => {
+            const {data} = await this.alternativeRequest('second-send', 'POST', {pending: this.pending.pending, channel: this.secondChannel});
+            this.secondChallenge = data.challenge;
+            this.countdown('secondSendRemaining', data.retry_after);
+          });
+        },
+        loginWithPasskey() {
+          return this.runAlternative(async () => {
+            const auth = await alternativeAuth.loadAuth();
+            await auth.load('/vendor/simplewebauthn/browser.min.js?v=13.3.0');
+            const {data} = await this.alternativeRequest('passkey-options', 'POST');
+            const credential = await window.SimpleWebAuthnBrowser.startAuthentication({optionsJSON: data.publicKey});
+            await this.acceptAlternative(await this.alternativeRequest('passkey-verify', 'POST', {challenge: data.challenge, credential}));
+          });
+        },
+        async acceptAlternative(response) {
+          if (response.data?.second_required) {
+            this.pending = response.data;
+            this.secondChannel = this.pending.channels[0];
+            this.changeSecondChannel();
+          } else {
+            await this.finishLogin(response);
+          }
+        },
+        login() {
+          if (this.loginLoading || this.authBusy) return;
+          if (this.pending) return this.runAlternative(async () => {
+            if (!this.secondChallenge || !this.secondCode) throw new Error(this.$lang.enter_verification_code);
+            await this.acceptAlternative(await this.alternativeRequest('second-verify', 'POST', {
+              pending: this.pending.pending, challenge: this.secondChallenge, code: this.secondCode,
             }));
-            return function (e) {
-              return t.apply(this, arguments).catch(function () {
-                e.loginLoading = false;
-                if (e.formLabelAlignCaptcha) e.$refs.formLabelAlignCaptcha.getVerify(true);
-              });
-            };
-          }());
+          });
+          if (this.loginMode === 'email') return this.runAlternative(async () => {
+            if (!this.emailChallenge || !this.formLabelAlign.emailCode) throw new Error(this.$lang.enter_verification_code);
+            const response = await this.alternativeRequest('email-verify', 'POST', {
+              challenge: this.emailChallenge, code: this.formLabelAlign.emailCode,
+            });
+            this.clearEmailChallenge();
+            await this.acceptAlternative(response);
+          });
+          return this.passwordLogin();
+        },
+        async passwordLogin() {
+          const valid = await this.$refs.loginFormRef.validate().catch(() => false);
+          if (!valid || this.loginLoading || this.authBusy || this.loginMode !== 'password') return;
+          const {username, password, code, captcha, captcha_payload} = this.formLabelAlign;
+          if (this.formLabelAlignCaptcha === 'geetest' && !captcha_payload) {
+            this.$refs.formLabelAlignCaptcha.openWidget();
+            this.$message.error(this.$lang.enter_verification_code);
+            return;
+          }
+          this.loginLoading = true;
+          try {
+            const {data} = await o.g({username, password, code, captcha, captcha_payload});
+            if ([200, 307].includes(data.status)) return await this.finishLogin(data);
+            if (data.require_captcha === true || this.formLabelAlignCaptcha) this.$refs.formLabelAlignCaptcha.getVerify(data.require_captcha === true);
+            this.$message.error(data.msg);
+            if (data.status === 1001) location.href = data.data.url;
+          } catch {
+            if (this.formLabelAlignCaptcha) this.refreshCaptcha();
+          } finally { this.loginLoading = false; }
+        },
+        async finishLogin(response) {
+          const {rule, user, user_tastes} = response.data;
+          this.$message({message: response.msg, duration: 1000, type: 'success'});
+          for (const menu of rule || []) {
+            if (menu.list?.some(item => item.list ? item.list.some(child => child.url === this.prePath) : item.url === this.prePath)) {
+              menu.active = true;
+              localStorage.setItem('activeNav', JSON.stringify(menu.list));
+            }
+          }
+          localStorage.setItem('menuList', JSON.stringify(rule));
+          localStorage.setItem('userInfo', JSON.stringify(user));
+          localStorage.setItem('token', 'success');
+          if (user_tastes) localStorage.setItem('userTastes', user_tastes.ticket_refresh);
+          await this.getCommonData();
+          this.getSystemInfo();
+          if (localStorage.getItem('lang_first') === 'false') {
+            const {data} = await c.b();
+            const language = data.data.user.language;
+            if (language !== localStorage.getItem('zjmf_lang_type')) {
+              const langs = JSON.parse(localStorage.getItem('zjmf_cw_lang_obj'));
+              const selected = langs.find(item => item.display_flag === language);
+              if (selected) {
+                localStorage.setItem('zjmf_lang_country_imgUrl', selected.country_imgUrl);
+                localStorage.setItem('zjmf_lang_type', selected.display_flag);
+                localStorage.setItem('zjmf_lang_file_name', selected.file_name);
+              }
+              if (this.prePath && this.prePath !== '/forbidden') {
+                localStorage.setItem('prePath', this.prePath);
+                location.reload();
+                return;
+              }
+            }
+          }
+          this.$router.push(this.prePath && !['/forbidden', '/login'].includes(this.prePath) ? this.prePath : {name: 'home'});
         },
         getSystemInfo: function () {
           var page = this;
@@ -359,64 +474,26 @@ export default function (module, exports, requireModule) {
             }, a);
           }))();
         },
-        setCookie: function (e, t, a) {
-          var n = new Date();
-          n.setTime(n.getTime() + 864e5 * a), window.document.cookie = "userName=" + e + ";path=/;expires=" + n.toGMTString(), window.document.cookie = "userPwd=" + t + ";path=/;expires=" + n.toGMTString();
-        },
-        getCookie: function () {
-          if (document.cookie.length > 0) for (var e = document.cookie.split("; "), t = 0; t < e.length; t++) {
-            var a = e[t].split("=");
-            "userName" === a[0] ? this.formLabelAlign.username = a[1] : "userPwd" === a[0] && (this.formLabelAlign.password = a[1]);
+        async getCommonData() {
+          const {data} = await o.b();
+          if (data.status === 200) {
+            localStorage.setItem('limit', data.per_page_limit);
+            sessionStorage.setItem('domain', data.data.domain);
           }
         },
-        clearCookie: function () {
-          this.setCookie("", "", -1);
+        countDown() {
+          let remaining = 60;
+          this.changeBtnValue = remaining + this.$lang.again_after;
+          this.timer = setInterval(() => {
+            if (--remaining > 0) this.changeBtnValue = remaining + this.$lang.again_after;
+            else { clearInterval(this.timer); this.changeBtnValue = this.$lang.get_code; }
+          }, 1000);
         },
-        getCommonData: function () {
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var t, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["b"])();
-                case 2:
-                  if (t = e.sent, a = t.data, 200 === a.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 6:
-                  localStorage.setItem("limit", a.per_page_limit), sessionStorage.setItem("domain", a.data.domain);
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
-        },
-        countDown: function () {
-          var e = this,
-            t = 60;
-          this.changeBtnValue = t + this.$lang.again_after, this.timer = setInterval(function () {
-            0 === t ? (clearInterval(e.timer), e.changeBtnValue = e.$lang.get_code) : (e.changeBtnValue = t + e.$lang.again_after, t--);
-          }, 1e3);
-        },
-        loginPage: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["a"])();
-                case 2:
-                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : (e.second_verify_admin = parseInt(n.data.second_verify_admin), e.second_verify_action_admin = n.data.second_verify_action_admin);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async loginPage() {
+          const {data} = await o.a();
+          if (data.status !== 200) return this.$message.error(data.msg);
+          this.second_verify_admin = parseInt(data.data.second_verify_admin);
+          this.second_verify_action_admin = data.data.second_verify_action_admin || [];
         },
         sendCode: function () {
           var page = this;
@@ -444,8 +521,14 @@ export default function (module, exports, requireModule) {
       },
       created: function () {
         this.loginPage();
+        this.loadLoginMethods();
       },
-      mounted: function () {},
+      mounted() { this.oauthResult(); },
+      beforeDestroy() {
+        clearInterval(this.timer);
+        clearInterval(this.emailSendRemainingTimer);
+        clearInterval(this.secondSendRemainingTimer);
+      },
       beforeRouteEnter: function (e, t, a) {
         a(function (e) {
           e.prePath = t.fullPath;
@@ -482,82 +565,25 @@ export default function (module, exports, requireModule) {
 
 <style scoped data-scope="data-v-7d93d0fc">
 .log {
-  display: -webkit-box;
-  display: -ms-flexbox;
   display: flex;
-  width: 100%;
-  height: 100%;
-  background-image: url(../img/log_bj.7ac0a826.jpg);
-  background-size: cover;
-  background-repeat: no-repeat;
-}
-.log_file {
-  width: 400px;
-  max-width: 100%;
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  -webkit-transform: translate(-50%,-50%);
-  transform: translate(-50%,-50%);
-}
-.content_file {
-  width: 100%;
-}
-.log_img {
-  text-align: center;
-  margin-bottom: 20px;
-}
-.log_form {
-  -webkit-box-sizing: border-box;
-  box-sizing: border-box;
-  background-color: #fff;
-  padding: 60px 40px;
-  border-radius: 4px;
-}
-.log_head {
-  color: #333;
-  font-weight: 400;
-  margin: 0;
-  margin-bottom: 49px;
-}
-.alert_success {
-  color: #3c763d;
-  background-color: #dff0d8;
-  border-color: #d6e9c6;
-}
-.alert_text {
-  font-size: 14px;
-  padding: 20px;
-  margin: 0 0 20px 0;
-  border: 1px solid transparent;
-  border-radius: 4px;
-}
-.margin_t13 {
-  margin-top: 13px;
-}
-.forget_pass {
-  margin: 0;
-  background-color: #fff;
-  padding: 10px 0;
-  text-align: center;
-  border-bottom-left-radius: 6px;
-  border-bottom-right-radius: 6px;
-  background-color: #eee;
-  font-size: 14px;
-}
-.login_title {
-  display: -webkit-box;
-  display: -ms-flexbox;
-  display: flex;
-  -webkit-box-pack: center;
-  -ms-flex-pack: center;
   justify-content: center;
+  align-items: safe center;
+  min-height: 100%;
+  padding: 24px 16px;
+  box-sizing: border-box;
+  background: url(../img/log_bj.7ac0a826.jpg) center / cover no-repeat;
 }
-::v-deep .el-form-item {
-  margin: 0 !important;
-}
-::v-deep .el-button--primary {
-  background-color: #007bfc;
-  border-color: #007bfc;
-}
+.log_file { width: 440px; max-width: 100%; }
+.log_img { text-align: center; margin-bottom: 20px; }
+.log_form { background-color: #fff; padding: 36px; border-radius: 4px; }
+.log_head { color: #333; font-weight: 400; margin: 0 0 24px; text-align: center; }
+.alert_success { color: #3c763d; background-color: #dff0d8; }
+.alert_text { font-size: 14px; padding: 12px; margin: 0 0 16px; border-radius: 4px; }
+.password-options { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 20px; }
+.login-submit { width: 100%; height: 40px; }
+.login-back { display: block; margin: 10px auto 0; }
+.login-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.login-shortcuts .el-button { margin: 0; text-decoration: none; }
+::v-deep .el-button--primary { background-color: #007bfc; border-color: #007bfc; }
+@media (max-width: 420px) { .log_form { padding: 24px 16px; } }
 </style>
