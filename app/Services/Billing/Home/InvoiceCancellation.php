@@ -2,8 +2,13 @@
 
 namespace App\Services\Billing\Home;
 
-use App\Services\Logic\InvoiceCombination;
+use App\Services\Logic\DcimAddOnCancellation;
+use App\Services\Logic\InvoiceBalance;
+use App\Services\Logic\InvoiceClosureGuard;
+use App\Support\ThinkDbBridge;
 use Closure;
+use DomainException;
+use RuntimeException;
 
 final class InvoiceCancellation
 {
@@ -13,62 +18,84 @@ final class InvoiceCancellation
         private readonly Closure $log,
     ) {}
 
-	/**
-	 * @title 删除订单
-	 * @description 接口说明:删除订单,前台只改变账单状态为Cancelled
-	 * @param .name:id type:int require:0  other: desc:账单ID
-	 * @throws
-	 * @author wyh
-	 * @url /invoices/:id
-	 * @method delete
-	 */
-	public function deleteOrder()
-	{
-		$params = $this->request->param();
-		$uid = $this->request->uid;
-		$id = $params["id"];
-		if (!$id) {
-			return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-        $invoice = \App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("uid", $uid)->where("id", $id)->find();
-        if (!$invoice || $invoice["status"] !== "Unpaid" || ($invoice["payment_status"] ?? "") === "Paid") {
-            return jsons(["status" => 400, "msg" => lang("非未支付账单,不可删除!")]);
+    /**
+     * @title 删除订单
+     * @description 接口说明:取消未支付账单及关联订单
+     * @param .name:id type:int require:0  other: desc:账单ID
+     * @url /invoices/:id
+     * @method delete
+     */
+    public function deleteOrder()
+    {
+        $id = $this->request->param()['id'] ?? null;
+        $uid = $this->request->uid;
+        if (!$id) {
+            return jsons(['status' => 400, 'msg' => lang('ID_ERROR')]);
         }
-        if ($invoice["type"] === "credit_limit") {
-            return jsons(["status" => 400, "msg" => lang("信用额账单,不可删除!")]);
+
+        try {
+            $orderIds = ThinkDbBridge::transaction(function () use ($id, $uid): array {
+                $invoice = ThinkDbBridge::name('invoices')->where('id', $id)->where('uid', $uid)
+                    ->where('status', 'Unpaid')->where('payment_status', '<>', 'Paid')->where('delete_time', 0)->lock()->find();
+                if (!$invoice) {
+                    throw new DomainException(lang('非未支付账单,不可删除!'));
+                }
+                if ($invoice['type'] === 'credit_limit') {
+                    throw new DomainException(lang('信用额账单,不可删除!'));
+                }
+                $balance = app(InvoiceBalance::class);
+                if (InvoiceClosureGuard::protects($invoice) || ($invoice['type'] === 'combine'
+                    && ($invoice['credit'] > 0 || $balance->netReceipts((int) $id, lock: true) !== '0.00'))) {
+                    throw new DomainException(lang('DELETE FAIL'));
+                }
+
+                $orders = ThinkDbBridge::name('orders')->where('invoiceid', $id)->where('delete_time', 0)
+                    ->order('id')->lock()->select()->toArray();
+                $orderIds = array_column($orders, 'id');
+                $hosts = ThinkDbBridge::name('host')->whereIn('orderid', $orderIds)->field('id,uid,productid,domainstatus')
+                    ->order('id')->lock()->select()->toArray();
+                foreach ([...$orders, ...$hosts] as $related) {
+                    if ((int) $related['uid'] !== (int) $uid) {
+                        throw new DomainException(lang('DELETE FAIL'));
+                    }
+                }
+                foreach ($hosts as $host) {
+                    if ($invoice['type'] !== 'product' || $host['domainstatus'] !== 'Pending') {
+                        throw new DomainException('产品非待开通,不可删除');
+                    }
+                }
+
+                if ($invoice['credit'] > 0 && !$balance->remove($invoice)) {
+                    throw new RuntimeException('未付款账单余额退回失败');
+                }
+                app(DcimAddOnCancellation::class)->releasePendingReservation($invoice);
+
+                $now = time();
+                $closed = ['status' => 'Cancelled', 'update_time' => $now];
+                ThinkDbBridge::name('invoices')->where('id', $id)->update($closed);
+                ThinkDbBridge::name('orders')->whereIn('id', $orderIds)->update($closed);
+                ThinkDbBridge::name('host')->whereIn('id', array_column($hosts, 'id'))
+                    ->update(['domainstatus' => 'Cancelled', 'update_time' => $now]);
+                $quantities = array_count_values(array_column($hosts, 'productid'));
+                ksort($quantities);
+                foreach ($quantities as $productId => $quantity) {
+                    ThinkDbBridge::name('products')->where('id', $productId)->where('stock_control', 1)->setInc('qty', $quantity);
+                }
+
+                return $orderIds;
+            });
+        } catch (DomainException $e) {
+            return jsons(['status' => 400, 'msg' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            report($e);
+            return jsons(['status' => 400, 'msg' => lang('DELETE FAIL')]);
         }
-		$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.domainstatus")->leftJoin("orders b", "a.orderid = b.id")->where("b.invoiceid", $id)->where("b.delete_time", 0)->select()->toArray();
-		foreach ($hosts as $v) {
-			if ($v["domainstatus"] != "Pending") {
-				return jsons(["status" => 400, "msg" => "产品非待开通,不可删除"]);
-			}
-		}
-		$hids = array_column($hosts, "id");
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-            $current = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("uid", $uid)
-                ->where("status", "Unpaid")->where("payment_status", "<>", "Paid")->where("delete_time", 0)->lock()->find();
-            if (!$current || app(InvoiceCombination::class)->isReserved($current)) {
-                throw new \RuntimeException("Invoice is reserved or no longer payable");
-            }
-            if ($current["type"] === "combine" && ($current["credit"] > 0
-                || app(\App\Services\Logic\InvoiceBalance::class)->netReceipts((int) $id) !== "0.00")) {
-                throw new \RuntimeException("Combined invoice already received payment");
-            }
-            if (in_array($current["type"], ["zjmf_flow_packet", "zjmf_reinstall_times"], true)) {
-                app(\App\Services\Logic\DcimAddOnCancellation::class)->releasePendingReservation($current);
-            }
-			\App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("uid", $uid)->where("id", $id)->update(["status" => "Cancelled", "update_time" => time()]);
-			$order = \App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->where("delete_time", 0)->where("invoiceid", $id)->find();
-			$order_id = $order["id"] ?? 0;
-			\App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->where("id", $order_id)->where("delete_time", 0)->update(["status" => "Cancelled", "update_time" => time()]);
-			\App\Support\ThinkDbBridge::name("host")->whereIn("id", $hids)->update(["domainstatus" => "Cancelled", "update_time" => time()]);
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Throwable $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return jsons(["status" => 400, "msg" => lang("DELETE FAIL")]);
-		}
-		($this->log)(sprintf(($this->language)()["UserInvoice_home_deleteOrder_success"], $id, $order_id), $uid);
-		return jsons(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
-	}
+
+        $message = ($this->language)()['UserInvoice_home_deleteOrder_success'];
+        foreach ($orderIds ?: [0] as $orderId) {
+            ($this->log)(sprintf($message, $id, $orderId), $uid);
+        }
+
+        return jsons(['status' => 200, 'msg' => lang('DELETE SUCCESS')]);
+    }
 }

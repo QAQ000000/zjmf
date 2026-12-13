@@ -177,7 +177,7 @@ final class InvoiceRefunds
 		if (in_array($invoice['status'], InvoiceBalance::PAYABLE_STATUSES, true)) {
 			return $invoice['status'];
 		}
-		if ($invoice['status'] === 'Paid' && !in_array($invoice['type'], ['combine', 'addfunds', 'credit_limit'], true)) {
+		if ($invoice['status'] === 'Paid' && !in_array($invoice['type'], ['addfunds', 'credit_limit'], true)) {
 			$remaining = bcadd(app(InvoiceBalance::class)->netReceipts((int) $invoice['id'], lock: true), $remainingCredit, 2);
 			return bccomp($remaining, '0', 2) > 0 ? 'Paid' : 'Refunded';
 		}

@@ -2,6 +2,9 @@
 
 namespace App\Services\Orders;
 
+use App\Services\Logic\InvoiceBalance;
+use App\Services\Logic\InvoiceClosureGuard;
+use App\Services\Logic\InvoiceCombination;
 use App\Support\ThinkDbBridge;
 
 final class AdminOrderClosure
@@ -33,11 +36,14 @@ final class AdminOrderClosure
 					->whereNotIn("id", $ids)->where("delete_time", 0)->find()) {
 					throw new \DomainException("关联账单包含其他订单，请同时选择这些订单");
 				}
-                foreach ($invoices as $invoice) {
-                    if (app(\App\Services\Logic\InvoiceCombination::class)->isReserved($invoice)) {
-                        throw new \DomainException("订单账单正在合并结算，请先处理合并账单");
-                    }
-                }
+				foreach ($invoices as $invoice) {
+					if (app(InvoiceCombination::class)->isReserved($invoice)) {
+						throw new \DomainException("订单账单正在合并结算，请先处理合并账单");
+					}
+					if (self::isPayable($invoice) && InvoiceClosureGuard::protects($invoice)) {
+						throw new \DomainException("订单账单已有收款或余额处理记录，不能取消或删除");
+					}
+				}
 				$owners = array_column($invoices, "uid", "id");
 				foreach ($orders as $order) {
 					if (isset($owners[$order["invoiceid"]]) && (int) $owners[$order["invoiceid"]] !== (int) $order["uid"]) {
@@ -62,8 +68,8 @@ final class AdminOrderClosure
 					if (!in_array($invoiceId, $linkedInvoiceIds)) {
 						continue;
 					}
-					$payable = in_array($invoice["status"], \App\Services\Logic\InvoiceBalance::PAYABLE_STATUSES, true) && $invoice["payment_status"] !== "Paid";
-					if ($payable && $invoice["credit"] > 0 && !(new \App\Services\Logic\InvoiceBalance())->remove($invoice)) {
+					$payable = self::isPayable($invoice);
+					if ($payable && $invoice["credit"] > 0 && !app(InvoiceBalance::class)->remove($invoice)) {
 						throw new \RuntimeException("未付款账单余额退回失败");
 					}
 					if ($payable) {
@@ -113,5 +119,10 @@ final class AdminOrderClosure
 			$log($logKey, $order);
 		}
 		return jsonrule(["status" => 200, "msg" => lang($delete ? "DELETE SUCCESS" : "取消成功")]);
+	}
+
+	private static function isPayable(array $invoice): bool
+	{
+		return in_array($invoice["status"], InvoiceBalance::PAYABLE_STATUSES, true) && $invoice["payment_status"] !== "Paid";
 	}
 }

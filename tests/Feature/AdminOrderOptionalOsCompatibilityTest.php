@@ -1230,6 +1230,12 @@ namespace Tests\Feature {
                     $table->text($column)->default('');
                 }
             });
+            Schema::create('accounts', function (Blueprint $table) {
+                $table->increments('id');
+                $table->integer('invoice_id');
+                $table->integer('delete_time')->default(0);
+                $table->decimal('amount_in')->default(0);
+            });
             Schema::create('credit', function (Blueprint $table) {
                 $table->increments('id');
                 foreach (['uid', 'relid', 'create_time', 'aff_refund'] as $column) {

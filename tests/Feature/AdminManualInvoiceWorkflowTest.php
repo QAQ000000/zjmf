@@ -313,6 +313,32 @@ class AdminManualInvoiceWorkflowTest extends TestCase
         return $this->withSession(['ADMIN_ID' => $id, 'AUTH_ROLE_IDS_'.$id => [1]]);
     }
 
+    public function test_combined_invoice_stays_paid_until_all_collected_receipts_are_refunded(): void
+    {
+        DB::table('invoices')->where('id', 71)->update([
+            'status' => 'Paid', 'payment_status' => 'Paid', 'combined_into' => 99,
+        ]);
+        DB::table('invoices')->insert([
+            'id' => 99, 'uid' => 7, 'type' => 'combine', 'status' => 'Paid',
+            'payment_status' => 'Paid', 'subtotal' => '10.00', 'total' => '10.00',
+        ]);
+        DB::table('invoice_items')->insert([
+            'invoice_id' => 99, 'uid' => 7, 'type' => 'combine', 'rel_id' => 71, 'amount' => '10.00',
+        ]);
+        DB::table('accounts')->insert([
+            ['id' => 101, 'invoice_id' => 99, 'uid' => 7, 'gateway' => 'fixture', 'amount_in' => '4.00'],
+            ['id' => 102, 'invoice_id' => 99, 'uid' => 7, 'gateway' => 'fixture', 'amount_in' => '6.00'],
+        ]);
+
+        $this->asAdmin(1)->postJson('/admin/invoice/refund', ['id' => 101, 'type' => 'only'])->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 99, 'status' => 'Paid']);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid']);
+
+        $this->postJson('/admin/invoice/refund', ['id' => 102, 'type' => 'only'])->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 99, 'status' => 'Refunded']);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Refunded']);
+    }
+
     private function payment(string $amount, string $reference): array
     {
         return ['id' => 71, 'gateway' => 'fixture', 'amount' => $amount, 'fees' => '0.00', 'trans_id' => $reference, 'pay_time' => 1700000000];

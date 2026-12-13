@@ -25,7 +25,7 @@ class DcimAddOnOrderTest extends TestCase
         parent::setUp();
 
         $this->createProductEditTables([
-            'activity_log', 'clients', 'configuration', 'contacts', 'dcim_buy_record', 'dcim_flow_packet', 'dcim_servers',
+            'accounts', 'activity_log', 'clients', 'configuration', 'contacts', 'dcim_buy_record', 'dcim_flow_packet', 'dcim_servers',
             'host', 'invoice_items', 'invoices', 'orders', 'plugin', 'products', 'servers', 'zjmf_finance_api',
         ]);
         Schema::create('options', static fn (Blueprint $table) => $table->id());

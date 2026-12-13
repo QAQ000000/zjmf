@@ -134,7 +134,7 @@ async function main() {
         async function refundToCredit(amount) {
             const receiptRow = page.locator('.el-table').first().locator('.el-table__row').filter({hasText: 'e2e-upgrade'});
             await receiptRow.locator('button').filter({hasText: '退款'}).click();
-            const dialog = page.locator('.el-dialog__wrapper:visible');
+            const dialog = page.locator('.el-dialog__wrapper').filter({has: page.locator('.el-dialog[aria-label="退款"]')}).first();
             const amountInput = dialog.locator('.el-input-number input');
             await amountInput.fill(amount);
             await amountInput.blur();
@@ -147,7 +147,7 @@ async function main() {
             const result = await refundResponse.json();
             assert.equal(result.status, 200, JSON.stringify(result));
             await dialog.waitFor({state: 'hidden'});
-            await page.waitForLoadState('networkidle');
+            await dialog.locator('.el-input-number input:enabled').waitFor({state: 'attached'});
             return payload.request_id;
         }
         async function pay(invoiceId, amount, reference) {
