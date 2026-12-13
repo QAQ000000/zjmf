@@ -15,8 +15,16 @@ final class CheckoutCompletion
 {
     public function run(array $order, int|float|string $total, array $items, bool $homeSmsFormat): string
     {
+        DB::afterCommit(fn () => $this->complete($order, $total, $items, $homeSmsFormat));
+
+        return $total == 0 && $order['invoice_id']
+            ? DB::table('invoices')->where('id', $order['invoice_id'])->value('url') ?: ''
+            : '';
+    }
+
+    private function complete(array $order, int|float|string $total, array $items, bool $homeSmsFormat): void
+    {
         $deferred = [];
-        $url = '';
         if ($total != 0) {
             $this->attempt(function () use ($order, $items, $homeSmsFormat, &$deferred): void {
                 $this->notify($order['hosts'], $items, $homeSmsFormat, $deferred);
@@ -28,14 +36,7 @@ final class CheckoutCompletion
         if ($total == 0) {
             $invoiceId = $order['invoice_id'];
             if ($invoiceId) {
-                $invoices = new Invoices();
-                DB::transaction(static function () use ($invoiceId, $invoices): void {
-                    DB::table('invoices')->where('id', $invoiceId)
-                        ->update(['status' => 'Paid', 'payment_status' => 'Paid', 'paid_time' => time()]);
-                    $invoices->recordPaidInvoiceDispatch($invoiceId);
-                });
-                $this->attempt(static fn () => $invoices->processPaidInvoice($invoiceId));
-                $url = DB::table('invoices')->where('id', $invoiceId)->value('url') ?: '';
+                $this->attempt(static fn () => (new Invoices())->processPaidInvoice($invoiceId));
             } else {
                 $this->provision($order['create_after_payment'], $deferred);
             }
@@ -44,7 +45,6 @@ final class CheckoutCompletion
         if ($deferred) {
             $this->attempt(static fn () => asyncCurlMulti($deferred));
         }
-        return $url;
     }
 
     private function notify(array $hosts, array $items, bool $homeSmsFormat, array &$deferred): void

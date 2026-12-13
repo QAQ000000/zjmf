@@ -34,7 +34,7 @@ final class CheckoutChannelCompatibilityTest extends TestCase
             'product_config_options_links', 'orders', 'invoices', 'invoice_items', 'user',
             'plugin', 'hook', 'hook_plugin', 'certifi_person', 'certifi_company', 'activity_log',
             'activity_log_home', 'admin_log', 'affiliates', 'user_product_bates', 'user_products',
-            'server_groups', 'servers', 'nav_group', 'nav_group_user', 'host_config_options',
+            'server_groups', 'servers', 'nav_group', 'nav_group_user', 'host_config_options', 'promo_code',
         ]);
         DB::statement('CREATE TABLE options (option_name TEXT, option_value TEXT)');
         foreach ([
@@ -165,6 +165,28 @@ final class CheckoutChannelCompatibilityTest extends TestCase
         $this->assertRejectedWithoutWrites($original);
     }
 
+    #[DataProvider('channels')]
+    public function test_failed_zero_invoice_registration_rolls_back_checkout(string $channel): void
+    {
+        DB::table('products')->where('id', 11)->update(['auto_setup' => 'order']);
+        DB::table('promo_code')->insert(['code' => 'ZERO', 'type' => 'fixed', 'value' => 11.55, 'appliesto' => '', 'cycles' => '']);
+        $original = $this->saveCart([$this->line()], 'ZERO');
+        (require database_path('migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
+        DB::connection()->beforeExecuting(static function (string $sql): void {
+            if (str_starts_with(strtolower($sql), 'insert') && str_contains($sql, 'paid_invoice_dispatches')) {
+                throw new \RuntimeException('synthetic paid invoice registration failure');
+            }
+        });
+
+        $response = $this->checkout($channel);
+
+        $this->assertSame($channel === 'home' ? 406 : 400, $response['status']);
+        $this->assertSame('synthetic paid invoice registration failure', $response['msg']);
+        $this->assertRejectedWithoutWrites($original);
+        $this->assertDatabaseHas('promo_code', ['code' => 'ZERO', 'used' => 0]);
+        $this->assertDatabaseEmpty('paid_invoice_dispatches');
+    }
+
     private function checkout(string $channel, array $input = []): array
     {
         $request = Request::create('/checkout-contract', 'POST', $input, $_COOKIE);
@@ -183,9 +205,9 @@ final class CheckoutChannelCompatibilityTest extends TestCase
         return array_replace(['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []], $overrides);
     }
 
-    private function saveCart(array $lines): string
+    private function saveCart(array $lines, string $promo = ''): string
     {
-        $json = json_encode(['products' => $lines]);
+        $json = json_encode($promo === '' ? ['products' => $lines] : ['products' => $lines, 'promo' => $promo]);
         DB::table('cart_session')->insert(['uid' => 7, 'cart_data' => $json]);
 
         return $json;

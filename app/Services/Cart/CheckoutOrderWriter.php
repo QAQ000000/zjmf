@@ -2,6 +2,8 @@
 
 namespace App\Services\Cart;
 
+use App\Services\Logic\Invoices;
+
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\Menu;
 use Closure;
@@ -42,6 +44,11 @@ final class CheckoutOrderWriter
             'total' => $total, 'taxrate' => 0, 'taxrate2' => 0, 'status' => 'Unpaid',
             'payment' => $payment, 'notes' => '', 'type' => 'product',
         ];
+        $paid = $createInvoice && $total == 0;
+        if ($paid) {
+            $invoiceData['status'] = $invoiceData['payment_status'] = 'Paid';
+            $invoiceData['paid_time'] = time();
+        }
         $orderData = [
             'uid' => $uid, 'ordernum' => cmf_get_order_sn(), 'status' => 'Pending',
             'create_time' => time(), 'update_time' => 0, 'amount' => $total, 'payment' => $payment,
@@ -59,7 +66,7 @@ final class CheckoutOrderWriter
         return DB::transaction(function () use (
             $uid, $invoiceData, $orderData, $createInvoice, $defaultPayment, $productItems, $products,
             $promo, $promoId, $cartData, $insertCart, $notes, $downstream, $logFormats, $invoiceErrorMessage,
-            $stockErrorMessage,
+            $stockErrorMessage, $paid,
         ): array {
             if ($downstream !== null) {
                 // Serialize the lookup and insert for this client's downstream orders.
@@ -189,6 +196,10 @@ final class CheckoutOrderWriter
                 : sprintf($logFormats['invoice'], $invoiceId, $orderId);
             active_logs($log, $uid);
             active_logs($log, $uid, '', 2);
+
+            if ($paid) {
+                (new Invoices())->recordPaidInvoiceDispatch($invoiceId);
+            }
 
             return [
                 'order_id' => $orderId,

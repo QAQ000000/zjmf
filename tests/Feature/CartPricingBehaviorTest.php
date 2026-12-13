@@ -1083,7 +1083,7 @@ class CartPricingBehaviorTest extends TestCase
 
         $invoiceId = (int) DB::table('invoices')->value('id');
         $hostId = DB::table('host')->sole()->id;
-        $prePaymentStatus = $cycle === 'free' ? null : 'Unpaid';
+        $prePaymentStatus = $cycle === 'free' ? null : ($zeroTotal ? 'Paid' : 'Unpaid');
         $expected = [];
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('host', 1);
