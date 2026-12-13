@@ -1,0 +1,593 @@
+[
+  {
+    "fullPath": "/add-supplier",
+    "name": "addSupplier",
+    "moduleId": "ef86",
+    "sources": [
+      "views/AddSupplier.vue"
+    ],
+    "loadChunk": [
+      "addSupplier~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/supplier-order-list",
+    "name": "supplierOrderList",
+    "moduleId": "fb63",
+    "sources": [
+      "views/SupplierOrderList.vue"
+    ],
+    "loadChunk": [
+      "ConfigureEdit~taskQueue~31ecd969",
+      "taskQueue~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/zjmf-api",
+    "name": "ZjmfApi",
+    "moduleId": "1c84",
+    "sources": [
+      "views/ZjmfApi.vue"
+    ],
+    "loadChunk": [
+      "ZjmfApi~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/official-setting",
+    "name": "OfficialSetting",
+    "moduleId": "79c1",
+    "sources": [
+      "views/OfficialSetting.vue"
+    ],
+    "loadChunk": [
+      "OfficialSetting~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/menu_manage",
+    "name": "MenuManage",
+    "moduleId": "7f0f",
+    "sources": [
+      "views/MenuManage.vue"
+    ],
+    "loadChunk": [
+      "MenuManage~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/create_menu",
+    "name": "CreateMenu",
+    "moduleId": "a046",
+    "sources": [
+      "views/CreateMenu.vue"
+    ],
+    "loadChunk": [
+      "vendors~CreateMenu~knowledgeBase~253ae210",
+      "CreateMenu~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/create_menu_www",
+    "name": "CreateMenuWww",
+    "moduleId": "e7a1",
+    "sources": [
+      "views/CreateMenuWww.vue"
+    ],
+    "loadChunk": [
+      "CreateMenuWww~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/friendly_link",
+    "name": "Friendlylink",
+    "moduleId": "8842",
+    "sources": [
+      "views/Friendlylink.vue"
+    ],
+    "loadChunk": [
+      "MenuManage~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/marketing-push",
+    "name": "MarketingPush",
+    "moduleId": "3f33",
+    "sources": [
+      "views/MarketingPush.vue"
+    ],
+    "loadChunk": [
+      "MarketingPush~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/message-write",
+    "name": "MessageWrite",
+    "moduleId": "0c75",
+    "sources": [
+      "views/MessageWrite.vue"
+    ],
+    "loadChunk": [
+      "MessageWrite~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/annual-statistics",
+    "name": "AnnualStatistics",
+    "moduleId": "4ce9",
+    "sources": [
+      "views/AnnualStatistics.vue"
+    ],
+    "loadChunk": [
+      "AnnualStatistics~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/service-support",
+    "name": "ServiceSupport",
+    "moduleId": "4374",
+    "sources": [
+      "views/ServiceSupport.vue"
+    ],
+    "loadChunk": [
+      "ServiceSupport~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/file",
+    "name": "File",
+    "moduleId": "e494",
+    "sources": [
+      "views/File.vue"
+    ],
+    "loadChunk": [
+      "File~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/new-customer",
+    "name": "NewCustomer",
+    "moduleId": "6e88",
+    "sources": [
+      "views/NewCustomer.vue"
+    ],
+    "loadChunk": [
+      "NewCustomer~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/product-revenue",
+    "name": "ProductRevenue",
+    "moduleId": "e46f",
+    "sources": [
+      "views/ProductRevenue.vue"
+    ],
+    "loadChunk": [
+      "ProductRevenue~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/revenue-ranking",
+    "name": "RevenueRanking",
+    "moduleId": "4c2b",
+    "sources": [
+      "views/RevenueRanking.vue"
+    ],
+    "loadChunk": [
+      "RevenueRanking~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/edit-person",
+    "name": "EditPerson",
+    "moduleId": "92cc",
+    "sources": [
+      "views/EditPerson.vue"
+    ],
+    "loadChunk": [
+      "EditPerson~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/dcim-authorization",
+    "name": "DcimAuthorization",
+    "moduleId": "59d9",
+    "sources": [
+      "views/DcimAuthorization.vue"
+    ],
+    "loadChunk": [
+      "dcim~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/dcim-authorization-disable",
+    "name": "DcimAuthorizationDisable",
+    "moduleId": "59d9",
+    "sources": [
+      "views/DcimAuthorization.vue"
+    ],
+    "loadChunk": [
+      "dcim~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/dcim-authorization-error",
+    "name": "DcimAuthorizationErrorLog",
+    "moduleId": "40d3",
+    "sources": [
+      "views/DcimAuthorizationErrorLog.vue"
+    ],
+    "loadChunk": [
+      "dcim~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/dcim-debug-log",
+    "name": "DcimDebugErrorLog",
+    "moduleId": "4fa8",
+    "sources": [
+      "views/DcimDebugErrorLog.vue"
+    ],
+    "loadChunk": [
+      "dcim~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/dcim-authorization-update",
+    "name": "DcimAuthorizationUpdate",
+    "moduleId": "6aae",
+    "sources": [
+      "views/DcimAuthorizationUpdate.vue"
+    ],
+    "loadChunk": [
+      "dcim~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/resource-pool",
+    "name": "ResourceRool",
+    "moduleId": "9aff",
+    "sources": [
+      "views/ResourceRool.vue"
+    ],
+    "loadChunk": [
+      "ResourceRool~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/credit-management",
+    "name": "CreditManagement",
+    "moduleId": "f825",
+    "sources": [
+      "views/CreditManagement.vue"
+    ],
+    "loadChunk": [
+      "CreditManagement~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/credit-setting",
+    "name": "CreditSrtting",
+    "moduleId": "08cc",
+    "sources": [
+      "views/CreditSrtting.vue"
+    ],
+    "loadChunk": [
+      "CreditSetting~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/notify_list",
+    "name": "notifyList",
+    "moduleId": "099b",
+    "sources": [
+      "views/NotifyList.vue"
+    ],
+    "loadChunk": [
+      "ResourceRool~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/Instruction_query",
+    "name": "InstructionQuery",
+    "moduleId": "3937",
+    "sources": [
+      "views/InstructionQuery.vue"
+    ],
+    "loadChunk": [
+      "ResourceRool~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/auto_reply_setting",
+    "name": "AutoReplySetting",
+    "moduleId": "d11d",
+    "sources": [
+      "views/AutoReplySetting.vue"
+    ],
+    "loadChunk": [
+      "ResourceRool~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/functional-module",
+    "name": "FunctionalModule",
+    "moduleId": "f3fd",
+    "sources": [
+      "views/FunctionalModule.vue"
+    ],
+    "loadChunk": [
+      "ResourceRool~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/add_functional_module",
+    "name": "AddFunctionalModule",
+    "moduleId": "8b5e",
+    "sources": [
+      "views/AddFunctionalModule.vue"
+    ],
+    "loadChunk": [
+      "ResourceRool~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/keyword-manage",
+    "name": "KeyWords",
+    "moduleId": "9c2b",
+    "sources": [
+      "views/KeyWords.vue"
+    ],
+    "loadChunk": [
+      "ResourceRool~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/special-reply",
+    "name": "SpecialReply",
+    "moduleId": "52a8",
+    "sources": [
+      "views/SpecialReply.vue"
+    ],
+    "loadChunk": [
+      "ResourceRool~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/add_keywords",
+    "name": "AddKeywords",
+    "moduleId": "7ec9",
+    "sources": [
+      "views/AddKeywords.vue"
+    ],
+    "loadChunk": [
+      "ResourceRool~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/cate-management",
+    "name": "cateManagement",
+    "moduleId": "7dff",
+    "sources": [
+      "views/CateManagement.vue"
+    ],
+    "loadChunk": [
+      "cateManagement~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/knowledge-base",
+    "name": "knowledgeBase",
+    "moduleId": "cc46",
+    "sources": [
+      "views/KnowledgeBase.vue"
+    ],
+    "loadChunk": [
+      "vendors~CreateMenu~knowledgeBase~253ae210",
+      "knowledgeBase~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/plug-management",
+    "name": "PlugManagement",
+    "moduleId": "1b15",
+    "sources": [
+      "views/PlugManagement.vue"
+    ],
+    "loadChunk": [
+      "vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e",
+      "DCloudProduct~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/plug-management/plug-export",
+    "name": "plugExport",
+    "moduleId": "2992",
+    "sources": [
+      "views/PlugExport.vue"
+    ],
+    "loadChunk": [
+      "vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e",
+      "DCloudProduct~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/contracts_audit",
+    "name": "contractsAudit",
+    "moduleId": "4cdc",
+    "sources": [
+      "views/ContractsAudit.vue"
+    ],
+    "loadChunk": [
+      "ConfigureEdit~taskQueue~31ecd969",
+      "taskQueue~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/contracts_setting",
+    "name": "contractsSetting",
+    "moduleId": "4e28",
+    "sources": [
+      "views/ContractsSetting.vue"
+    ],
+    "loadChunk": [
+      "ConfigureEdit~taskQueue~31ecd969",
+      "taskQueue~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/add_contract",
+    "name": "addContract",
+    "moduleId": "780a",
+    "sources": [
+      "views/AddContract.vue"
+    ],
+    "loadChunk": [
+      "ConfigureEdit~taskQueue~31ecd969",
+      "taskQueue~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/order-management-list",
+    "name": "orderManagementList",
+    "moduleId": "6012c",
+    "sources": [
+      "views/OrderManagementList.vue"
+    ],
+    "loadChunk": [
+      "orderManagementList~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/refund-detail",
+    "name": "refundDetail",
+    "moduleId": "f844",
+    "sources": [
+      "views/RefundDetail.vue"
+    ],
+    "loadChunk": [
+      "refundDetail~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/aftersale-detail",
+    "name": "aftersaleDetail",
+    "moduleId": "0299",
+    "sources": [
+      "views/AftersaleDetail.vue"
+    ],
+    "loadChunk": [
+      "refundDetail~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/business-management",
+    "name": "businessManagement",
+    "moduleId": "1e1f",
+    "sources": [
+      "views/BusinessManagement.vue"
+    ],
+    "loadChunk": [
+      "businessManagement~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/resourcePool-taskQueue",
+    "name": "resourcePoolTaskQueue",
+    "moduleId": "49b0",
+    "sources": [
+      "views/ResourcePoolTaskQueue.vue"
+    ],
+    "loadChunk": [
+      "resourcePoolTaskQueue~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/resourcePool-workOrder",
+    "name": "resourcePoolWorkOrder",
+    "moduleId": "422c",
+    "sources": [
+      "views/ResourcePoolWorkOrder.vue"
+    ],
+    "loadChunk": [
+      "resourcePoolWorkOrder~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/resourcePool-set",
+    "name": "resourcePoolSet",
+    "moduleId": "5228",
+    "sources": [
+      "views/ResourcePoolSet.vue"
+    ],
+    "loadChunk": [
+      "resourcePoolSet~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/statistical-information",
+    "name": "statisticalInformation",
+    "moduleId": "167c",
+    "sources": [
+      "views/StatisticalInformation.vue"
+    ],
+    "loadChunk": [
+      "statisticalInformation~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/commodity-management",
+    "name": "commodityManagement",
+    "moduleId": "29d6",
+    "sources": [
+      "views/CommodityManagement.vue"
+    ],
+    "loadChunk": [
+      "commodityManagement~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/ssistant-audit",
+    "name": "ssistantAudit",
+    "moduleId": "7e95",
+    "sources": [
+      "views/SsistantAudit.vue"
+    ],
+    "loadChunk": [
+      "ssistantAudit~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/assist-apply",
+    "name": "assistApply",
+    "moduleId": "2634",
+    "sources": [
+      "views/AssistApply.vue"
+    ],
+    "loadChunk": [
+      "assistApply~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/assist-detail",
+    "name": "assistDetail",
+    "moduleId": "b8b5",
+    "sources": [
+      "views/AssistDetail.vue"
+    ],
+    "loadChunk": [
+      "assistDetail~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/resource-pool-shop",
+    "name": "resourcePoolShop",
+    "moduleId": "c369",
+    "sources": [
+      "views/ResourcePoolShop.vue"
+    ],
+    "loadChunk": [
+      "resourcePoolShop~f71cff67"
+    ]
+  }
+]

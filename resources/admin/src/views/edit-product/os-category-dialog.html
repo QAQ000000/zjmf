@@ -1,0 +1,33 @@
+    <el-dialog :visible="addClassDialog" :title="$lang.add_classify" @update:visible="addClassDialog = $event" @closed="addClassClose">
+      <el-row :gutter="15">
+        <el-form ref="addClassFormRef" :model="addClassFormData" :rules="addClassFormRules" label-width="150px">
+          <el-col :span="23">
+            <el-row :gutter="15">
+              <el-col :span="24">
+                <el-form-item :label="$lang.category" prop="catid">
+                  <el-select :style='{   width: "100%" }' size="small" :placeholder="$lang.select_category" v-model="addClassFormData.catid">
+                    <el-option-group v-for="(t, l) in hierarchy_cats" :key="l" :label="t.name">
+                      <el-option v-for="(e, t) in t.child" :key="t" :label="e.name" :value="e.id"></el-option>
+                    </el-option-group>
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="24">
+                <el-form-item :label="$lang.classify_name" prop="title">
+                  <el-input size="small" :placeholder="$lang.enter_classify_name" clearable="" v-model="addClassFormData.title"></el-input>
+                </el-form-item>
+              </el-col>
+              <el-col :span="24">
+                <el-form-item :label="$lang.classify_describe" prop="description">
+                  <el-input size="small" :placeholder="$lang.enter_classify_describe" clearable="" v-model="addClassFormData.description"></el-input>
+                </el-form-item>
+              </el-col>
+            </el-row>
+          </el-col>
+        </el-form>
+      </el-row>
+      <div slot="footer">
+        <el-button size="small" type="primary" @click="addClass">{{ $lang.confirm }}</el-button>
+        <el-button size="small" @click="addCancel">{{ $lang.cancel }}</el-button>
+      </div>
+    </el-dialog>

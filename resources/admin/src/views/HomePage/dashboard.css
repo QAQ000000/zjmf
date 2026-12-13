@@ -1,0 +1,323 @@
+.box {
+  font-size: 12px;
+}
+.box .header-box {
+  line-height: 40px;
+  padding: 0 49px;
+  color: #666;
+}
+.box .header-box .header-box-updata {
+  font-size: 12px;
+}
+.box .header-box .tool {
+  font-size: 16px;
+  cursor: pointer;
+}
+.box .header-tips {
+  padding: 0 28px;
+}
+.box .header-tips .tips {
+  height: 30px;
+  line-height: 30px;
+  background-color: rgba(246,78,96,.1);
+  border-radius: 2px;
+  color: #666;
+  border-left: 2px solid #f64e60;
+}
+.box .content {
+  padding: 0 28px;
+}
+.box .content::v-deep .el-card__body {
+  padding: 20px !important;
+}
+.box .content .content-module-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.box .content .content-module-income {
+  padding-left: 39px;
+  height: 150px;
+}
+.box .content .content-module-income .label {
+  color: #999;
+}
+.box .content .content-module-income .income {
+  font-size: 24px;
+  margin-bottom: 10px;
+}
+.box .content .content-module-income .module-body-today .income {
+  color: #f38900;
+}
+.box .content .content-module-income .module-body-7days .income {
+  color: #0089f0;
+}
+.box .content .content-module-income .module-body-month .income,.box .content .content-module-income .module-body-total .income {
+  color: #333;
+}
+.box .content .content-module-order {
+  height: 150px;
+}
+.box .content .content-module-order .module-body-order:last-child .num {
+  border: none;
+}
+.box .content .content-module-order .order-view {
+  cursor: pointer;
+  text-align: center;
+}
+.box .content .content-module-order .order-view .label {
+  color: #999;
+}
+.box .content .content-module-order .order-view .num {
+  height: 50px;
+  line-height: 50px;
+  font-size: 24px;
+  color: #316eea;
+  border-right: 1px solid #f3f3f3;
+}
+.box .content .content-module-order .order-view .total {
+  color: #666;
+}
+.box .content .content-module-commission {
+  height: 150px;
+}
+.box .content .content-module-commission .module-body-commission:nth-child(2n) .commission-box {
+  margin-right: 0;
+}
+.box .content .content-module-commission .commission-box {
+  height: 60px;
+  background-color: #f9f9f9;
+  border-radius: 4px;
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  padding: 12px 20px;
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+}
+.box .content .content-module-commission .commission-box .label {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  text-align: center;
+  line-height: 40px;
+  font-size: 24px;
+  color: #fff;
+  background: #0089f0;
+}
+.box .content .content-module-commission .commission-box .cont {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-box-direction: normal;
+  -ms-flex-direction: column;
+  flex-direction: column;
+  -ms-flex-pack: distribute;
+  justify-content: space-around;
+}
+.box .content .content-module-commission .commission-box .cont .num {
+  font-size: 24px;
+}
+.box .content .content-module-commission .commission-box .cont .total {
+  color: #999;
+}
+.box .content .content-module-custom .custom-box {
+  height: 280px;
+}
+.box .content .content-module-custom .custom-box .custom-box-head {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-pack: justify;
+  -ms-flex-pack: justify;
+  justify-content: space-between;
+}
+.box .content .content-module-custom .custom-box .custom-box-head .num {
+  font-size: 24px;
+  margin-right: 5px;
+  color: #333;
+}
+.box .content .content-module-custom .custom-box .custom-box-head .now {
+  color: #f38900;
+}
+.box .content .content-module-custom .custom-box .custom-box-head .custom-box-type {
+  color: #999;
+}
+.box .content .content-module-custom .custom-box .custom-box-content {
+  background-color: #f9f9f9;
+  border-radius: 2px;
+  height: 200px;
+  overflow: hidden auto;
+  padding: 20px;
+}
+.box .content .content-module-custom .custom-box .custom-box-content .custom-cont-item {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-pack: justify;
+  -ms-flex-pack: justify;
+  justify-content: space-between;
+  -webkit-box-align: center;
+  -ms-flex-align: center;
+  align-items: center;
+}
+.box .content .content-module-custom .custom-box .custom-box-content .custom-cont-item:first-child {
+  margin-top: 0;
+}
+.box .content .content-module-custom .custom-box .custom-box-content .custom-cont-item .item-left-name {
+  color: #333;
+  font-size: 16px;
+}
+.box .content .content-module-custom .custom-box .custom-box-content .custom-cont-item .item-left-ip {
+  color: #999;
+}
+.box .content .content-module-expire {
+  height: 300px;
+  padding: 20px;
+}
+.box .content .content-module-expire .expire-list {
+  display: grid;
+  grid-template-columns: repeat(4,25%);
+}
+.box .content .content-module-expire .expire-list .expire-item {
+  margin-top: 30px;
+}
+.box .content .content-module-expire .expire-list .expire-item .expire-item-num {
+  color: #333;
+  font-size: 28px;
+}
+.box .content .content-module-expire .expire-list .expire-item .expire-item-desc {
+  margin-top: 15px;
+  color: #999;
+}
+.box .content .content-module-log {
+  height: 300px;
+  overflow-y: auto;
+}
+.box .content .content-module-log .log-list .log-item .log-title {
+  color: #333;
+  font-size: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.box .content .content-module-log .log-list .log-item .log-ip {
+  color: #999;
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-pack: justify;
+  -ms-flex-pack: justify;
+  justify-content: space-between;
+}
+.box .content .content-module-management {
+  height: 300px;
+  overflow-y: auto;
+}
+.box .content .content-module-management .management-person {
+  font-size: 14px;
+}
+.box .content .content-module-management .management-list {
+  display: grid;
+  grid-template-columns: repeat(3,33.33%);
+  row-gap: 40px;
+}
+.box .content .content-module-management .management-list .management-item {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+}
+.box .content .content-module-management .management-list .management-item .label {
+  width: 38px;
+  height: 38px;
+  line-height: 38px;
+  border-radius: 50%;
+  text-align: center;
+  font-size: 18px;
+  color: #666;
+  background-color: hsla(0,0%,60%,.1);
+}
+.box .content .content-module-management .management-list .management-item .cont {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-box-direction: normal;
+  -ms-flex-direction: column;
+  flex-direction: column;
+  -ms-flex-pack: distribute;
+  justify-content: space-around;
+}
+.box .content .content-module-management .management-list .management-item .cont .minite {
+  color: #999;
+}
+.box .content .content-module-workOrder {
+  height: 300px;
+  overflow-y: auto;
+}
+.box .content .content-module-workOrder .workOrder-cont-item {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-pack: justify;
+  -ms-flex-pack: justify;
+  justify-content: space-between;
+}
+.box .content .content-module-workOrder .workOrder-cont-item .item-left {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+}
+.box .content .content-module-workOrder .workOrder-cont-item .item-left .label {
+  width: auto;
+  height: 16px;
+  text-align: center;
+  line-height: 16px;
+  background-color: rgba(24,129,235,.1);
+  border-radius: 2px;
+  font-size: 10px;
+  color: #1881eb;
+}
+.box .content .content-module-workOrder .workOrder-cont-item .item-left .label .text {
+  display: inline-block;
+  -webkit-transform: scale(.8);
+  transform: scale(.8);
+}
+.box .content .content-module-workOrder .workOrder-cont-item .item-left-name {
+  font-size: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.box .content .content-module-workOrder .workOrder-cont-item .item-left-ip {
+  color: #999;
+}
+.box .content .content-module-trade {
+  position: relative;
+}
+.box .content .content-module-trade .module-trade-date {
+  position: absolute;
+  right: 0;
+  top: 10px;
+}
+@media screen and (max-width:768px) {
+  .content-module-commission,.content-module-order,.module-body-today {
+    height: auto !important;
+  }
+  .management-list {
+    grid-template-columns: repeat(1,100%) !important;
+  }
+  .workOrder-cont-item {
+    display: block !important;
+  }
+  .item-right {
+    margin-left: 50px !important;
+    margin-top: 10px !important;
+  }
+  .expire-list {
+    grid-template-columns: repeat(2,50%) !important;
+  }
+  .content {
+    padding: 0 !important;
+  }
+}

@@ -24,7 +24,18 @@ async function changeLanguage(page, language, name, file) {
 
 async function exercise({site, pageFor, frozen}) {
     const config = await pageFor('config', false);
-    await config.goto(site.url + '?fixture-config=1#/login');
+    const configUrl = site.url + '?fixture-config=1#/login';
+    if (frozen) {
+        await config.goto(configUrl);
+    } else {
+        const [methods] = await Promise.all([
+            config.waitForResponse(response => response.request().method() === 'GET' &&
+                new URL(response.url()).pathname === '/admin/fixture-api/auth/methods'),
+            config.goto(configUrl),
+        ]);
+        assert.equal(methods.status(), 200);
+        await methods.body();
+    }
     await config.locator('.log_form').waitFor();
     assert.equal(await config.evaluate(() => window.global), site.url + 'fixture-api');
     const injected = site.calls.filter(call => call.flow === 'config');
@@ -68,7 +79,12 @@ async function exercise({site, pageFor, frozen}) {
     await submitLogin(limited, site, 'fixture-restricted');
     const restrictedMenus = await limited.evaluate(() => JSON.parse(localStorage.getItem('menuList')));
     assert.deepEqual(restrictedMenus[0].list.map(item => item.url), ['/annual-statistics']);
-    await limited.goto(site.url + '#/permissions-edit?id=2');
+    const [denied] = await Promise.all([
+        limited.waitForResponse(response => response.request().method() === 'GET' &&
+            new URL(response.url()).pathname === '/admin/rbac/2'),
+        limited.goto(site.url + '#/permissions-edit?id=2'),
+    ]);
+    assert.equal((await denied.json()).status, 401);
     await limited.waitForURL('**/#/forbidden');
     assert.equal(await limited.evaluate(() => localStorage.getItem('noPowerName')), 'Fixture roles');
     assert.equal(site.calls.filter(call => call.flow === 'restricted' && call.endpoint === 'GET rbac/2').length, 1);

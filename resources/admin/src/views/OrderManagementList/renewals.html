@@ -1,0 +1,136 @@
+<div class="mt-10">
+  <el-row>
+    <el-col>
+      <h2>续费订单管理列表</h2>
+    </el-col>
+  </el-row>
+  <div class="mb-20 list_header">
+    <div>
+      <el-button size="small" @click="showSearchArea = !showSearchArea">{{ showSearchArea ? "收起搜索" : "高级搜索" }}</el-button>
+    </div>
+  </div>
+  <transition name="el-zoom-in-top">
+    <el-form v-if="showSearchArea" ref="elForm" class="mt-20 mb-20 unfold-search" inline="" :model="formData" label-width="100px">
+      <el-form-item label="订单ID">
+        <el-input :style='{   width: "200px" }' size="small" placeholder="请输入订单id" clearable="" @keyup.enter.native="searchHandeClick" v-model="formData.id"></el-input>
+      </el-form-item>
+      <el-form-item label="商品名称/主机名">
+        <el-input :style='{   width: "200px" }' size="small" placeholder="请输入商品名称/主机名" clearable="" @keyup.enter.native="searchHandeClick" v-model="formData.name"></el-input>
+      </el-form-item>
+      <el-form-item label="金额">
+        <el-input :style='{   width: "200px" }' size="small" placeholder="请输入金额" clearable="" v-model="formData.amount"></el-input>
+      </el-form-item>
+      <el-form-item label="订购时间" prop="time">
+        <el-date-picker :style='{   width: "350px" }' size="small" type="datetimerange" value-format="timestamp" start-placeholder="开始时间" end-placeholder="结束时间" range-separator="~" clearable="" @change="dateSelectChange" v-model="searchTime"></el-date-picker>
+      </el-form-item>
+      <el-form-item label=" ">
+        <el-button size="mini" type="primary" icon="el-icon-search" :loading="tableLoading" @click="handleSearch">搜索</el-button>
+        <el-button size="mini" icon="el-icon-delete" :loading="tableLoading" @click="handleDelete">重置</el-button>
+      </el-form-item>
+    </el-form>
+  </transition>
+  <el-table v-loading="tableLoading" :data="tableData" border="">
+    <el-table-column label="ID" prop="id" width="70" align="center"></el-table-column>
+    <el-table-column label="商品" width="200" align="center">
+      <template slot-scope="{ row: r }">
+        <el-popover v-if="r.name" placement="top-start" trigger="hover">
+          <el-form label-position="right" label-width="68px">
+            <el-form-item style="margin: 0 !important" label="商品名称:">
+              <span>{{ r.name }}</span>
+            </el-form-item>
+            <el-form-item style="margin: 0 !important" label="主机名:">&#32;{{ r.domain }}&#32;</el-form-item>
+          </el-form>
+          <div slot="reference">
+            <div>
+              <el-link v-if="r.local_uid &amp;&amp; r.local_hostid" :href='"#/customer-view/product-innerpage??id=" + r.local_uid + "&amp;hid=" + r.local_hostid'>{{ r.local_name }}</el-link>
+              <span v-else>{{ r.name }}</span>
+            </div>
+          </div>
+        </el-popover>
+        <span v-else>-</span>
+      </template>
+    </el-table-column>
+    <el-table-column label="产品类型" prop="product_type" align="center"></el-table-column>
+    <el-table-column label="IP" prop="dedicatedip" align="center">
+      <template slot-scope="{ row: r }">
+        <span v-if="r.dedicatedip">{{ r.dedicatedip }}</span>
+        <span v-else>-</span>
+      </template>
+    </el-table-column>
+    <el-table-column label="卖家" align="center">
+      <template slot-scope="{ row: r }">
+        <span>{{ r.supplier_username }}</span>
+      </template>
+    </el-table-column>
+    <el-table-column label="用户" align="center">
+      <template slot-scope="{ row: r }">
+        <el-link v-if="r.local_username &amp;&amp; r.local_uid" :href='"#/customer-view/abstract?id=" + r.local_uid'>{{ r.local_username }}</el-link>
+        <span v-else>{{ r.local_username }}</span>
+      </template>
+    </el-table-column>
+    <el-table-column label="续费时间" align="center">
+      <template slot-scope="{ row: r }">
+        <span>{{ 0 === r.paid_time ? "-" : $moment(1e3 * r.paid_time).format("YYYY-MM-DD HH:mm:ss") }}</span>
+      </template>
+    </el-table-column>
+    <el-table-column label="金额" prop="amount" align="center">
+      <template slot-scope="{ row: r }">
+        <el-popover placement="top-start" trigger="hover">
+          <div>
+            <p style="margin: 0">相对汇率:<span class="ml-5" style="font-weight: bold">{{ Number(r.current_rate).toFixed(4) }}</span></p>
+            <p style="margin: 0">资源池金额:<span class="ml-5" style="font-weight: bold">{{ r.resource_amount }}</span></p>
+          </div>
+          <span slot="reference">{{ r.local_amount }}</span>
+        </el-popover>
+      </template>
+    </el-table-column>
+    <el-table-column label="利润" align="center">
+      <template slot-scope="{ row: r }">
+        <span>{{ r.local_profit }}</span>
+      </template>
+    </el-table-column>
+    <el-table-column label="付款方式" prop="payment" align="center"></el-table-column>
+    <el-table-column label="操作">
+      <template slot-scope="{ row: r }">
+        <el-link v-if="!(1 != r.sign_for_status || r.evaluation_id)" @click="handleIsEvaluation(r)">评价</el-link>
+      </template>
+    </el-table-column>
+  </el-table>
+  <el-pagination class="mt-10" layout="total, sizes, prev, pager, next, jumper" :disabled="tableLoading" :total="total" :page-size="formData.limit" :current-page="formData.page" :page-sizes="[10, 15, 20, 25, 50, 100]" @size-change="handleSizeChange" @current-change="handleCurrentChange"></el-pagination>
+  <el-dialog title="评价" :visible="evaluationDialogVisible" width="30%" @update:visible="evaluationDialogVisible = $event" @closed='handleEvaluateDialogVisibleClosed("evaluateRef")'>
+    <el-form ref="evaluateRef" size="small" label-width="80px" label-position="top" :model="evaluationForm" :rules="evaluateReles">
+      <el-form-item label="店铺名称">
+        <span>{{ evaluationForm.supplier_username }}</span>
+      </el-form-item>
+      <el-form-item label="评价" prop="type">
+        <el-radio-group v-model="evaluationForm.type">
+          <el-radio label="great">好评</el-radio>
+          <el-radio label="middle">中评</el-radio>
+          <el-radio label="bad">差评</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item label="综合评价" prop="score">
+        <el-rate v-model="evaluationForm.score"></el-rate>
+      </el-form-item>
+      <el-form-item label="网络质量" prop="netword_score">
+        <el-rate v-model="evaluationForm.netword_score"></el-rate>
+      </el-form-item>
+      <el-form-item label="硬件年限" prop="hardware_score">
+        <el-rate v-model="evaluationForm.hardware_score"></el-rate>
+      </el-form-item>
+      <el-form-item label="评价内容" prop="content">
+        <el-input type="textarea" rows="5" maxlength="100" show-word-limit="" v-model="evaluationForm.content"></el-input>
+      </el-form-item>
+      <el-form-item label="上传图片">
+        <el-upload ref="evaluateUpload" :action="uploadAction" name="image" list-type="picture" :with-credentials="true" :on-success="handleUploadSuccessEvaluate" :on-remove="handleUploadRemovEvaluate">
+          <el-button size="small" type="primary">点击上传</el-button>
+          <div class="el-upload__tip" slot="tip">格式支持PNG、JPG、GIF</div>
+        </el-upload>
+      </el-form-item>
+    </el-form>
+    <span class="dialog-footer" slot="footer">
+      <el-button type="primary" @click='handleEvaluation("evaluateRef")'>确 定</el-button>
+      <el-button @click="evaluationDialogVisible = false">取 消</el-button>
+    </span>
+  </el-dialog>
+</div>

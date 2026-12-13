@@ -1,0 +1,13 @@
+[
+  {
+    "fullPath": "/resourcePool-logs",
+    "name": "journalManagement",
+    "moduleId": "7903",
+    "sources": [
+      "views/JournalManagement.vue"
+    ],
+    "loadChunk": [
+      "journalManagement~f71cff67"
+    ]
+  }
+]

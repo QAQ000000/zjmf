@@ -1,0 +1,290 @@
+<div>
+  <el-form ref="formInfo" label-width="120px">
+    <el-row type="flex" justify="space-between">
+      <span style="font-size: 12px; margin-left: 30px">{{ $lang.function_set }}</span>
+      <el-checkbox v-model="advanced">{{ $lang.senior }}</el-checkbox>
+    </el-row>
+    <template v-if="formInfo.i_reboot">
+      <el-form-item label="重启">
+        <el-row type="flex">
+          <el-col :span="10">
+            <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_reboot.is_open"></el-switch>
+          </el-col>
+          <el-col></el-col>
+        </el-row>
+      </el-form-item>
+      <template v-if="advanced">
+        <el-form-item :label="$lang.sensitive_operation_verification" label-width="180px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_reboot.senior_security"></el-switch>
+            </el-col>
+            <el-col style="margin-left: -60px"> 打开后自动回复将针对客户发送的重启设置的相关操作进行二次验证 </el-col>
+          </el-row>
+        </el-form-item>
+        <el-form-item label-width="96px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-checkbox v-if="plugInList.isQQopen" v-model="formInfo.i_reboot.qq">QQ </el-checkbox>
+              <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.i_reboot.wx">{{ $lang.wx }}&#32;</el-checkbox>
+            </el-col>
+            <el-col style="margin-left: 24px">&#32;{{ $lang.msg3 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+      </template>
+    </template>
+    <template v-if="formInfo.i_boot_up">
+      <el-form-item label="开机">
+        <el-row type="flex">
+          <el-col :span="10">
+            <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_boot_up.is_open"></el-switch>
+          </el-col>
+          <el-col></el-col>
+        </el-row>
+      </el-form-item>
+      <template v-if="advanced">
+        <el-form-item :label="$lang.sensitive_operation_verification" label-width="180px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_boot_up.senior_security"></el-switch>
+            </el-col>
+            <el-col style="margin-left: -60px"> 打开后自动回复将针对客户发送的开机设置的相关操作进行二次验证 </el-col>
+          </el-row>
+        </el-form-item>
+        <el-form-item label-width="96px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-checkbox v-if="plugInList.isQQopen" v-model="formInfo.i_boot_up.qq">QQ </el-checkbox>
+              <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.i_boot_up.wx">{{ $lang.wx }}&#32;</el-checkbox>
+            </el-col>
+            <el-col style="margin-left: 24px">&#32;{{ $lang.msg3 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+      </template>
+    </template>
+    <template v-if="formInfo.i_shut_down">
+      <el-form-item label="关机">
+        <el-row type="flex">
+          <el-col :span="10">
+            <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_shut_down.is_open"></el-switch>
+          </el-col>
+          <el-col></el-col>
+        </el-row>
+      </el-form-item>
+      <template v-if="advanced">
+        <el-form-item :label="$lang.sensitive_operation_verification" label-width="180px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_shut_down.senior_security"></el-switch>
+            </el-col>
+            <el-col style="margin-left: -60px"> 打开后自动回复将针对客户发送的关机设置的相关操作进行二次验证 </el-col>
+          </el-row>
+        </el-form-item>
+        <el-form-item label-width="96px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-checkbox v-if="plugInList.isQQopen" v-model="formInfo.i_shut_down.qq">QQ </el-checkbox>
+              <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.i_shut_down.wx">{{ $lang.wx }}&#32;</el-checkbox>
+            </el-col>
+            <el-col style="margin-left: 24px">&#32;{{ $lang.msg3 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+      </template>
+    </template>
+    <template v-if="formInfo.i_reload">
+      <el-form-item :label="$lang.reinstall" label-width="120px">
+        <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_reload.is_open"></el-switch>
+      </el-form-item>
+      <template v-if="advanced">
+        <el-form-item :label="$lang.sensitive_operation_verification" label-width="180px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_reload.senior_security"></el-switch>
+            </el-col>
+            <el-col style="margin-left: -60px">&#32;{{ $lang.msg4 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+        <el-form-item label-width="96px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-checkbox v-if="plugInList.isQQopen" v-model="formInfo.i_reload.qq">QQ</el-checkbox>
+              <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.i_reload.wx">{{ $lang.wx }}</el-checkbox>
+            </el-col>
+            <el-col style="margin-left: 24px">&#32;{{ $lang.msg3 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+      </template>
+    </template>
+    <template v-if="formInfo.i_break_password">
+      <el-form-item :label="$lang.cracking_password" label-width="120px">
+        <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_break_password.is_open"></el-switch>
+      </el-form-item>
+      <template v-if="advanced">
+        <el-form-item :label="$lang.sensitive_operation_verification" label-width="180px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_break_password.senior_security"></el-switch>
+            </el-col>
+            <el-col style="margin-left: -60px">&#32;{{ $lang.msg5 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+        <el-form-item label-width="96px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-checkbox v-if="plugInList.isQQopen" v-model="formInfo.i_break_password.qq">QQ</el-checkbox>
+              <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.i_break_password.wx">{{ $lang.wx }}&#32;</el-checkbox>
+            </el-col>
+            <el-col style="margin-left: 24px">&#32;{{ $lang.msg3 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+      </template>
+    </template>
+    <template v-if="formInfo.i_request_refund">
+      <el-form-item :label="$lang.apply_refund" label-width="120px">
+        <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_request_refund.is_open"></el-switch>
+      </el-form-item>
+      <template v-if="advanced">
+        <el-form-item :label="$lang.sensitive_operation_verification" label-width="180px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_request_refund.senior_security"></el-switch>
+            </el-col>
+            <el-col style="margin-left: -60px">&#32;{{ $lang.msg6 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+        <el-form-item label-width="96px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-checkbox v-if="plugInList.isQQopen" v-model="formInfo.i_request_refund.qq">QQ</el-checkbox>
+              <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.i_request_refund.wx">{{ $lang.wx }}&#32;</el-checkbox>
+            </el-col>
+            <el-col style="margin-left: 24px">&#32;{{ $lang.msg3 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+      </template>
+    </template>
+    <template v-if="formInfo.i_place_order">
+      <el-form-item :label="$lang.place_the_order" label-width="120px">
+        <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_place_order.is_open"></el-switch>
+      </el-form-item>
+      <template v-if="advanced">
+        <el-form-item :label="$lang.sensitive_operation_verification" label-width="180px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_place_order.senior_security"></el-switch>
+            </el-col>
+            <el-col style="margin-left: -60px">&#32;{{ $lang.msg7 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+        <el-form-item label-width="96px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-checkbox v-if="plugInList.isQQopen" v-model="formInfo.i_place_order.qq">QQ</el-checkbox>
+              <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.i_place_order.wx">{{ $lang.wx }}</el-checkbox>
+            </el-col>
+            <el-col style="margin-left: 24px">&#32;{{ $lang.msg3 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+      </template>
+    </template>
+    <template v-if="formInfo.i_bandwidth">
+      <el-form-item :label="$lang.traffic_query" label-width="120px">
+        <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_bandwidth.is_open"></el-switch>
+      </el-form-item>
+      <template v-if="advanced">
+        <el-form-item :label="$lang.sensitive_operation_verification" label-width="180px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_bandwidth.senior_security"></el-switch>
+            </el-col>
+            <el-col style="margin-left: -60px">&#32;{{ $lang.msg8 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+        <el-form-item label-width="96px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-checkbox v-if="plugInList.isQQopen" v-model="formInfo.i_bandwidth.qq">QQ</el-checkbox>
+              <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.i_bandwidth.wx">{{ $lang.wx }}</el-checkbox>
+            </el-col>
+            <el-col style="margin-left: 24px">&#32;{{ $lang.msg3 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+      </template>
+    </template>
+    <template v-if="formInfo.i_renew">
+      <el-form-item :label="$lang.renewal_machine" label-width="120px">
+        <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_renew.is_open"></el-switch>
+      </el-form-item>
+      <template v-if="advanced">
+        <el-form-item :label="$lang.sensitive_operation_verification" label-width="180px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_renew.senior_security"></el-switch>
+            </el-col>
+            <el-col style="margin-left: -60px">&#32;{{ $lang.msg9 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+        <el-form-item label-width="96px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-checkbox v-if="plugInList.isQQopen" v-model="formInfo.i_renew.qq">QQ</el-checkbox>
+              <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.i_renew.wx">{{ $lang.wx }}</el-checkbox>
+            </el-col>
+            <el-col style="margin-left: 24px">&#32;{{ $lang.msg3 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+      </template>
+    </template>
+    <template v-if="formInfo.i_query_traffic">
+      <el-form-item :label="$lang.bandwidth_query" label-width="120px">
+        <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_query_traffic.is_open"></el-switch>
+      </el-form-item>
+      <template v-if="advanced">
+        <el-form-item :label="$lang.sensitive_operation_verification" label-width="180px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_query_traffic.senior_security"></el-switch>
+            </el-col>
+            <el-col style="margin-left: -60px"> 打开后自动回复将针对客户发送的带宽查询设置的相关操作进行二次验证 </el-col>
+          </el-row>
+        </el-form-item>
+        <el-form-item label-width="96px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-checkbox v-if="plugInList.isQQopen" v-model="formInfo.i_query_traffic.qq">QQ</el-checkbox>
+              <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.i_query_traffic.wx">{{ $lang.wx }}</el-checkbox>
+            </el-col>
+            <el-col style="margin-left: 24px">&#32;{{ $lang.msg3 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+      </template>
+    </template>
+    <template v-if="formInfo.i_replace_port">
+      <el-form-item label="更换远程链接端口" label-width="120px">
+        <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_replace_port.is_open"></el-switch>
+      </el-form-item>
+      <template v-if="advanced">
+        <el-form-item :label="$lang.sensitive_operation_verification" label-width="180px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-switch active-value="1" inactive-value="0" v-model="formInfo.i_replace_port.senior_security"></el-switch>
+            </el-col>
+            <el-col style="margin-left: -60px"> 打开后自动回复将针对客户发送的电源设置的相关操作进行二次验证 </el-col>
+          </el-row>
+        </el-form-item>
+        <el-form-item label-width="96px">
+          <el-row type="flex">
+            <el-col :span="10">
+              <el-checkbox v-if="plugInList.isQQopen" v-model="formInfo.i_replace_port.qq">QQ</el-checkbox>
+              <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.i_replace_port.wx">{{ $lang.wx }}</el-checkbox>
+            </el-col>
+            <el-col style="margin-left: 24px">&#32;{{ $lang.msg3 }}&#32;</el-col>
+          </el-row>
+        </el-form-item>
+      </template>
+    </template>
+    <el-form-item>
+      <el-button type="primary" size="small" @click="changeSwitch">{{ $lang.save }}</el-button>
+    </el-form-item>
+  </el-form>
+</div>

@@ -7,6 +7,7 @@ const traverse = require('@babel/traverse').default;
 const {assertOutputDirectory, inspectBaseline, readFactory, selectBaseline} = require('./baseline.cjs');
 const {flattenRoutes, sha256} = require('./webpack-inventory.cjs');
 const {recoverStylesheet, writeStyleSource} = require('./styles.cjs');
+const {writeManifest} = require('./source-files.cjs');
 const {isApplicationFactory, splitViews, targetSource} = require('./targets.cjs');
 const {findRenderPairs, restoreTemplate} = require('./vue-restore.cjs');
 
@@ -295,7 +296,7 @@ function recoverSources(directory, output, revision) {
         globalStyleBlocks: cssBlocks.filter(block => block.mode === 'global').length,
         compiledStyleBlocks: cssBlocks.filter(block => block.mode === 'compiled').length,
     };
-    files.set('restore-manifest.json', JSON.stringify(manifest, null, 2) + '\n');
+    writeManifest(files, manifest);
     files.set('coverage.md', report(manifest));
     writeSources(output, files);
     return manifest;

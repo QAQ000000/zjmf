@@ -1,0 +1,29 @@
+    <el-dialog v-on="$listeners" v-bind="$attrs" :visible="refundVis" :title="$lang.refund" width="500px" @update:visible="refundVis = $event">
+      <el-form ref="refundForm" :model="refundFormData" label-width="100px">
+        <el-form-item :label="$lang.manage_bill">
+          <el-table :data="refundTableData">
+            <el-table-column prop="invoice_id" :label="$lang.bill_number"></el-table-column>
+            <el-table-column prop="amount" :label="$lang.sum"></el-table-column>
+            <el-table-column prop="type_zh" :label="$lang.type"></el-table-column>
+          </el-table>
+        </el-form-item>
+        <el-form-item :label="$lang.choose_refund_plan">
+          <el-radio-group>
+            <el-radio :label="1">{{ $lang.by_the_day }}</el-radio>
+            <el-radio :label="2">{{ $lang.full_refund }}</el-radio>
+            <el-radio :label="3">{{ $lang.custom }}</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item :label="$lang.refundable_amount">
+          <span class="mr-10">￥888.00元</span>
+          <el-select size="mini">
+            <el-option :label="$lang.refund_to_balance"></el-option>
+            <el-option :label="$lang.marked_refund_only"></el-option>
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <div slot="footer">
+        <el-button size="small" @click="refundVis = false">{{ $lang.cancel }}</el-button>
+        <el-button size="small" type="primary" :loading="submitLoading">{{ $lang.confirm }}</el-button>
+      </div>
+    </el-dialog>

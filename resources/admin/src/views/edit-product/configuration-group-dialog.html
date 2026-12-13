@@ -1,0 +1,16 @@
+  <el-dialog :visible="groupDialog" :title="$lang.create_configuration_item_group" width="50%" @update:visible="groupDialog = $event" @close="groupDialogClose">
+    <el-form ref="groupForm" :model="groupFormData" :rules="groupRules" label-width="100px">
+      <el-row>
+        <el-form-item :label="$lang.group_name1" prop="name">
+          <el-input :style='{   width: "100%" }' size="small" :placeholder="$lang.group_name1_pla" clearable="" v-model="groupFormData.name"></el-input>
+        </el-form-item>
+        <el-form-item :label="$lang.describe" prop="description">
+          <el-input :style='{   width: "100%" }' size="small" :placeholder="$lang.enter_describe" clearable="" v-model="groupFormData.description"></el-input>
+        </el-form-item>
+      </el-row>
+    </el-form>
+    <div slot="footer">
+      <el-button size="small" type="primary" :loading="btnLoading" @click="confirmHandleClick">&#32;{{ $lang.confirm }}&#32;</el-button>
+      <el-button size="small" @click="cancelHandleClick">{{ $lang.cancel }}</el-button>
+    </div>
+  </el-dialog>

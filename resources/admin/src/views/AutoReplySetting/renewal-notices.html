@@ -1,0 +1,43 @@
+<div>
+  <el-row type="flex">
+    <el-form style="width: 900px" label-width="120px">
+      <el-form-item :label='$lang.notice_of_product_maturity + ":"'>
+        <el-row type="flex">
+          <el-col :span="2">
+            <el-switch active-value="1" inactive-value="0" v-model="formInfo.notice_i_expired.is_open"></el-switch>
+          </el-col>
+          <el-col :span="16">
+            <el-input size="small" type="textarea" :rows="3" v-model="formInfo.notice_i_expired.template"></el-input>
+          </el-col>
+        </el-row>
+        <el-row>
+          <el-checkbox v-model="formInfo.notice_i_expired.qq">QQ</el-checkbox>
+          <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.notice_i_expired.wx">{{ $lang.wx }}&#32;</el-checkbox>
+        </el-row>
+      </el-form-item>
+      <el-form-item :label='$lang.product_renewal_notice + ":"'>
+        <el-row type="flex">
+          <el-col :span="2">
+            <el-switch active-value="1" inactive-value="0" v-model="formInfo.notice_i_renew.is_open"></el-switch>
+          </el-col>
+          <el-col :span="16">
+            <el-input size="small" type="textarea" :rows="3" v-model="formInfo.notice_i_renew.template"></el-input>
+          </el-col>
+        </el-row>
+        <el-row>
+          <el-checkbox v-if="plugInList.isQQopen" v-model="formInfo.notice_i_renew.qq">QQ</el-checkbox>
+          <el-checkbox v-if="plugInList.isWXopen" v-model="formInfo.notice_i_renew.wx">{{ $lang.wx }}&#32;</el-checkbox>
+        </el-row>
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" size="small" @click="changeSwitch">{{ $lang.save }}</el-button>
+      </el-form-item>
+    </el-form>
+    <el-row class="template">
+      <el-row v-for="t in templateList" :key="t.arg" style="margin: 20px 0" type="flex" justify="space-between">
+        <div>{{ t.name }}</div>
+        <div>{{ t.arg }}</div>
+      </el-row>
+    </el-row>
+  </el-row>
+</div>

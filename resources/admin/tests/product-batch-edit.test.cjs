@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+const {readSource} = require('../tools/source-files.cjs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {test} = require('node:test');
@@ -8,7 +8,7 @@ const Vue = require('vue');
 const asyncToGenerator = require('@babel/runtime/helpers/asyncToGenerator');
 const regeneratorRuntime = require('regenerator-runtime');
 
-const descriptor = parseComponent(fs.readFileSync(path.join(__dirname, '../src/views/ProductServer.vue'), 'utf8'));
+const descriptor = parseComponent(readSource(path.join(__dirname, '../src/views/ProductServer.vue')));
 const plain = object => JSON.parse(JSON.stringify(object));
 const success = data => ({data: {status: 200, data}});
 const tree = () => [{id: 1, name: 'First', groups: [

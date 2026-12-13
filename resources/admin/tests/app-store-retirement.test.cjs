@@ -1,14 +1,14 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const {parseComponent} = require('vue-template-compiler');
+const {readSource} = require('../tools/source-files.cjs');
 const sourceRoot = path.join(__dirname, '../src');
 const plain = value => JSON.parse(JSON.stringify(value));
 
 function apiFactory(filename, id) {
-    const factoryMap = vm.runInNewContext('(' + fs.readFileSync(path.join(sourceRoot, 'factories', filename), 'utf8')
+    const factoryMap = vm.runInNewContext('(' + readSource(path.join(sourceRoot, 'factories', filename))
         .replace('export default ', '') + ')');
     const calls = [], exports = {};
     const imports = dependency => {
@@ -25,7 +25,7 @@ test('the resource pool keeps its original token request without a market API', 
     assert.deepEqual(Object.keys(api), ['d']);
     api.d();
     assert.deepEqual(calls, [{url: 'agent/token', method: 'post'}]);
-    const resourcePage = fs.readFileSync(path.join(sourceRoot, 'views/ResourcePoolShop.vue'), 'utf8');
+    const resourcePage = readSource(path.join(sourceRoot, 'views/ResourcePoolShop.vue'));
     assert.match(resourcePage, /Object\(c\["d"\]\)\(\)/);
     assert.match(resourcePage, /https:\/\/www\.doopcloud\.com/);
 });
@@ -52,7 +52,7 @@ test('local driver APIs preserve their install, configure, sort, toggle and unin
 
 test('retiring market purchasing and updates leaves local driver management and theme selection visible', () => {
     for (const filename of ['PaymentInterface', 'Sms', 'Email', 'ThirdLogin', 'AuthenticationSetting', 'AddInterface', 'ThemeTemplate']) {
-        const page = parseComponent(fs.readFileSync(path.join(sourceRoot, 'views', filename + '.vue'), 'utf8'));
+        const page = parseComponent(readSource(path.join(sourceRoot, 'views', filename + '.vue')));
         assert.doesNotMatch(page.template.content + page.script.content, /market\.idcsmart|handleUpdate|app_version|moreInterface/);
         if (filename === 'ThemeTemplate') {
             assert.match(page.template.content, /themes_templates/);

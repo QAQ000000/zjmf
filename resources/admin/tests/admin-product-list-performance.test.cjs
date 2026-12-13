@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
+const {readSource} = require('../tools/source-files.cjs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 const {test} = require('node:test');
@@ -11,7 +11,7 @@ const supplierProducts = [
     'components/productList~31ecd969/81e2.vue',
     'components/ConfigureEdit~f71cff67/81e2.vue',
 ];
-const source = path => readFileSync(join(__dirname, '../src', path), 'utf8');
+const source = path => readSource(join(__dirname, '../src', path));
 const success = data => ({data: {status: 200, data}});
 const clone = value => JSON.parse(JSON.stringify(value));
 const deferred = () => Promise.withResolvers();

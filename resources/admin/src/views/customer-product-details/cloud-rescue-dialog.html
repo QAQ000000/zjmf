@@ -1,0 +1,23 @@
+    <el-dialog :title="$lang.rescue_system" :visible="rescueCloudVisible" width="500px" @update:visible="rescueCloudVisible = $event">
+      <el-form ref="rescueCloudRef" :model="rescueCloudForm" label-width="80px" :rules="cloudRescue">
+        <el-form-item class="fixSelcet" :label="$lang.operate_system">
+          <el-select style="width: 100%" size="small" :placeholder="$lang.select_operate_system" v-model="rescueCloudForm.system">
+            <el-option label="Windows" :value="1"></el-option>
+            <el-option label="Linux" :value="2"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="$lang.password" prop="temp_pass">
+          <el-input :style='{   width: "100%" }' :placeholder="$lang.please_enter_password" show-password="" auto-complete="new-password" v-model="rescueCloudForm.temp_pass">
+            <el-button slot="append" @click="creatCode(12)">{{ $lang.random_cipher }}</el-button>
+          </el-input>
+        </el-form-item>
+        <div v-if='"on" === powerStatus &amp;&amp; "dcimcloud" === productType' class="force_off_tips mb-20">&#32;{{ $lang.moreInterface9 }}&#32;</div>
+        <el-form-item v-if='"on" === powerStatus &amp;&amp; "dcimcloud" === productType' :label="$lang.force_shutdown" prop="agree">
+          <el-checkbox v-model="rescueCloudForm.agree">{{ $lang.agree_forced_shutdown }}</el-checkbox>
+        </el-form-item>
+      </el-form>
+      <div class="dialog-footer" slot="footer">
+        <el-button size="small" @click="rescueCloudVisible = false">{{ $lang.cancel }}</el-button>
+        <el-button size="small" type="primary" :loading="submitLoading" @click="rescueCloudSubmit">{{ $lang.confirm }}&#32;</el-button>
+      </div>
+    </el-dialog>

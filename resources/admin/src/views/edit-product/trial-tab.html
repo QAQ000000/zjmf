@@ -1,0 +1,99 @@
+        <el-tab-pane :label="$lang.trial" name="ontrial">
+          <el-row class="ontrial-box" :gutter="15">
+            <el-col :xs="24" :sm="24" :md="24" :lg="24" :xl="24">
+              <el-form-item :label="$lang.allow_or_not_trial" prop="pay_ontrial_status">
+                <el-switch v-if='"free" !== editProductFormData.pay_type' :active-value="1" :inactive-value="0" :disabled="disablePayOntrialStatus" v-model="editProductFormData.pay_ontrial_status"></el-switch>
+                <el-tooltip v-else-if='"free" === editProductFormData.pay_type' class="item" effect="light" :content="$lang.free_goods_cannot_be_tried" placement="right">
+                  <el-switch disabled=""></el-switch>
+                </el-tooltip>
+              </el-form-item>
+            </el-col>
+            <el-col class="onetime_table" :xs="24" :sm="24" :md="{   span: 2 === optType ? 24 : 20,   offset: 2 === optType ? 0 : 2 }" :lg="{   span: 2 === optType ? 18 : 16,   offset: 2 }" :xl="{   span: 2 === optType ? 12 : 10,   offset: 2 }">
+              <el-table style="width: 100%" :data="tableData" border="">
+                <el-table-column v-if="3 === optType" key="1" :label="$lang.currency" width="80" align="center">
+                  <template slot-scope="{ row: l }">
+                    <span v-if="l.currency">{{ l.currency.code }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="1 === optType" key="2" :label="$lang.currency" width="80" align="center">
+                  <template slot-scope="{ row: l }">
+                    <span v-if="l.currencyCost">{{ l.currencyCost.code }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="2 === optType" key="3" :label="$lang.currency" width="80" align="center">
+                  <template slot-scope="{ row: l }">
+                    <span v-if="l.currencyCost">{{ l.currencyCost.code }}/{{ l.currency.code }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="1 === optType" key="5" :label="$lang.initial_installation_cost" align="center">
+                  <template slot-scope="{ row: row }">
+                    <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.ontrialfee"></el-input-number>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="2 === optType" key="6" :label="$lang.initial_installation_cost_installation_fee" align="center">
+                  <template slot-scope="{ row: row }"><el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.ontrialfee"></el-input-number> / <el-input-number v-if="row.currency" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="0 === editProductFormData.pay_ontrial_status" v-model="row.currency.ontrialfee"></el-input-number></template>
+                </el-table-column>
+                <el-table-column v-if="3 === optType" key="7" :label="$lang.installation_fee" align="center">
+                  <template slot-scope="{ row: row }">
+                    <el-input-number v-if="row.currency" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="0 === editProductFormData.pay_ontrial_status" v-model="row.currency.ontrialfee"></el-input-number>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="1 === optType" key="8" :label="$lang.price_cost" align="center">
+                  <template slot-scope="{ row: row }">
+                    <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.ontrial"></el-input-number>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="2 === optType" key="9" :label="$lang.price_cost_price" align="center">
+                  <template slot-scope="{ row: row }"><el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.ontrial"></el-input-number> / <el-input-number v-if="row.currency" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="0 === editProductFormData.pay_ontrial_status" v-model="row.currency.ontrial"></el-input-number></template>
+                </el-table-column>
+                <el-table-column v-if="3 === optType" key="10" :label="$lang.price" align="center">
+                  <template slot-scope="{ row: row }">
+                    <el-input-number v-if="row.currency" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="0 === editProductFormData.pay_ontrial_status" v-model="row.currency.ontrial"></el-input-number>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <el-col v-if='"zjmf_api" === zjmfApitypeShow &amp;&amp; 1 === editProductFormData.pay_ontrial_status' class="try-tip" :span="8">&#32;{{ $lang.upstream_products_trial_condition }}: </el-col>
+            </el-col>
+            <el-col class="condition-options" :xs="24" :sm="24" :md="24" :lg="24" :xl="24">
+              <el-form-item :label="$lang.trial_condition" prop="pay_ontrial_condition">
+                <el-col :span="8">
+                  <el-checkbox-group :disabled='0 === editProductFormData.pay_ontrial_status &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' @change="test" v-model="editProductFormData.pay_ontrial_condition">
+                    <el-checkbox v-for="(t, l) in pay_ontrial_conditionOptions" :key="l" :label="l">&#32;{{ t }}</el-checkbox>
+                  </el-checkbox-group>
+                </el-col>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="24" :md="24" :lg="24" :xl="24">
+              <el-form-item :label="$lang.trial_time">
+                <el-row>
+                  <el-col :xs="8" :sm="3" :md="2" :lg="2" :xl="1">
+                    <el-input-number style="width: 100%" size="small" :disabled='0 === editProductFormData.pay_ontrial_status || "zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' :controls="false" v-model="editProductFormData.pay_ontrial_cycle"></el-input-number>
+                  </el-col>
+                  <el-col style="margin-left: 15px" :span="12">
+                    <el-radio-group :disabled='1 == isResource || "zjmf_api" === savedApiType' v-model="editProductFormData.pay_ontrial_cycle_type">
+                      <el-radio label="day">{{ $lang.day }}</el-radio>
+                      <el-radio label="hour">{{ $lang.hour }}</el-radio>
+                    </el-radio-group>
+                  </el-col>
+                </el-row>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="24" :md="24" :lg="24" :xl="24">
+              <el-form-item :label="$lang.allowed_number_creation">
+                <el-row>
+                  <el-col :xs="8" :sm="3" :md="2" :lg="2" :xl="1">
+                    <el-input-number style="width: 100%" size="small" :disabled='0 === editProductFormData.pay_ontrial_status || "zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' :controls="false" v-model="editProductFormData.pay_ontrial_num"></el-input-number>
+                  </el-col>
+                  <el-col style="margin-left: 15px" :span="12">{{ $lang.an }}</el-col>
+                </el-row>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="24" :md="24" :lg="24" :xl="24">
+              <el-form-item :label="$lang.pre_use_num_calc_rules" prop="">
+                <el-select class="use-rules" style="width: 240px" :disabled='0 === editProductFormData.pay_ontrial_status || "zjmf_api" === zjmfApitypeShow || 0 == zjmf_cw_license_type || "zjmf_api" === savedApiType' size="small" :placeholder="$lang.pre_use_num_calc_rules_tip" v-model="editProductFormData.pay_ontrial_num_rule">
+                  <el-option v-for="(e, t) in productNumCalcRules" :key="t" :label="e.name" :value="e.id"></el-option>
+                </el-select>
+              </el-form-item>
+            </el-col>
+          </el-row>
+        </el-tab-pane>

@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
+const {readSource} = require('../tools/source-files.cjs');
 const test = require('node:test');
 
-const source = file => fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
+const source = file => readSource(path.join(__dirname, '../src', file));
 
 test('rich admin displays use an explicit content policy', () => {
     const files = [

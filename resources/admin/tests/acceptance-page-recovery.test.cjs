@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
 const path = require('node:path');
+const {readSource} = require('../tools/source-files.cjs');
 const {test} = require('node:test');
 const vm = require('node:vm');
 const asyncToGenerator = require('@babel/runtime/helpers/asyncToGenerator');
@@ -10,7 +10,7 @@ const ElementForm = require('element-ui/lib/form').default;
 const LabelWrap = require('element-ui/lib/form-item').default.components.LabelWrap;
 
 function fixture(name, services = {}, width = 1440) {
-    const source = readFileSync(path.join(__dirname, '../src/views/' + name + '.vue'), 'utf8');
+    const source = readSource(path.join(__dirname, '../src/views', name + '.vue'));
     const component = parseComponent(source);
     const factory = vm.runInNewContext('(' + component.script.content.replace('export default ', '') + ')', {
         __adminRender0() {}, __adminStaticRenderFns0: [], regeneratorRuntime,

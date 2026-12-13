@@ -1,0 +1,120 @@
+        <el-tab-pane :label="$lang.product_configuration" name="configuration">
+          <el-button size="small" :loading="btnLoading" :disabled='!defaultTableData.length &amp;&amp; tableLoading || 1 == isResource || "zjmf_api" === savedApiType' @click="addOptionHandlePre">&#32;{{ $lang.add_configuration_item }}</el-button>
+          <el-button class="fr" size="small" type="success" :disabled='1 == isResource || "zjmf_api" === savedApiType' @click="toSenior">&#32;{{ $lang.advanced_configuration }}</el-button>
+          <h4>{{ $lang.default_setting }}</h4>
+          <el-row class="mt-20 mb-20">
+            <el-col :span="24">
+              <el-table class="mt-10" style="width: 100%" :data="defaultTableData" :default-sort='{   prop: "order" }'>
+                <div slot="empty">
+                  <span v-if="!defaultTableData.length &amp;&amp; tableLoading"><i class="el-icon-loading"></i>&#32;{{ $lang.loading }} ... </span>
+                  <span v-if="!(defaultTableData.length || tableLoading)">{{ $lang.no_data }}</span>
+                </div>
+                <el-table-column fixed="" prop="id" label="ID" sortable="" width="100"></el-table-column>
+                <el-table-column fixed="" prop="gid" :label="$lang.group_id" sortable="" width="100"></el-table-column>
+                <el-table-column prop="option_name" :label="$lang.configuration_item_name" sortable=""></el-table-column>
+                <el-table-column prop="option_type" :label="$lang.configuration_item_type" sortable="">
+                  <template slot-scope="t">
+                    <span>{{ _f("typeFilter")(t.row.option_type) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="order" :label="$lang.sort" sortable="">
+                  <template slot-scope="scope">
+                    <el-input :style='{   width: "50%" }' size="small" :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' v-model="scope.row.order"></el-input>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="hidden" :label="$lang.conceal" sortable="">
+                  <template slot="header">
+                    <span class="mr-5">{{ $lang.conceal }}</span>
+                    <el-popover placement="top-start" title="" width="200" trigger="hover">
+                      <el-row>
+                        <el-col :span="24">{{ $lang.conceal_hint_two }}</el-col>
+                      </el-row>
+                      <i class="el-icon-question blue_qus" slot="reference"></i>
+                    </el-popover>
+                  </template>
+                  <template slot-scope="scope">
+                    <el-checkbox :true-label="1" :false-label="0" :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' v-model="scope.row.hidden"></el-checkbox>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="upgrade" :label="$lang.upgrade_and_downgrade_allowed" sortable="">
+                  <template slot-scope="scope">
+                    <el-checkbox :true-label="1" :false-label="0" :disabled='("percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow || 20 == scope.row.option_type) &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' v-model="scope.row.upgrade"></el-checkbox>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="is_discount" :label="$lang.application_discount_code" sortable="">
+                  <template slot-scope="scope">
+                    <el-checkbox :true-label="1" :false-label="0" :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' v-model="scope.row.is_discount"></el-checkbox>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="1 == edition" prop="is_rebate" :label="$lang.customer_group_discount" sortable="">
+                  <template slot-scope="scope">
+                    <el-checkbox :true-label="1" :false-label="0" :disabled='1 == isResource || "zjmf_api" === savedApiType' v-model="scope.row.is_rebate"></el-checkbox>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="title" :label="$lang.operate" width="135" align="center">
+                  <template slot-scope="t">
+                    <el-button class="span-primary" size="small" type="text" icon="el-icon-edit" :disabled='1 == isResource || "zjmf_api" === savedApiType' @click="editOptionHanleClick(t.row)">&#32;{{ $lang.edit }}&#32;</el-button>
+                    <el-button class="span-danger" size="small" type="text" icon="el-icon-delete" :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === editProductFormData.api_type &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' @click="deleteOptionHandleClick(t.row.id)">&#32;{{ $lang.delete }}</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </el-col>
+            <el-col v-if="defaultTableData.length" class="mt-20 tac" :span="24">
+              <el-button size="small" type="primary" :disabled='1 == isResource || "zjmf_api" === savedApiType' @click="saveConfig(defaultGroup, defaultPid, defaultTableData)">&#32;{{ $lang.save_default_setting }}&#32;</el-button>
+            </el-col>
+          </el-row>
+          <h4 v-if="globalConfig.length">{{ $lang.global_configuration }}</h4>
+          <el-row>
+            <el-col v-for="(t, l) in globalConfig" :key='"global" + l' :span="24">
+              <span v-if="t.data.length" class="mt-10 mb-10" style="font-size: 14px; font-weight: bold">{{ t.group.name }}</span>
+              <el-table v-if="t.data.length" class="mt-10 mb-10" style="width: 100%" :data="t.data" :default-sort='{   prop: "order" }' :show-header="0 === l" border="">
+                <div slot="empty">
+                  <span v-if="!globalTableData.length &amp;&amp; tableLoading"><i class="el-icon-loading"></i>&#32;{{ $lang.loading }} ... </span>
+                  <span v-if="!(globalTableData.length || tableLoading)">{{ $lang.no_data }}</span>
+                </div>
+                <el-table-column prop="id" label="ID" width="100"></el-table-column>
+                <el-table-column prop="gid" :label="$lang.group_id" width="100"></el-table-column>
+                <el-table-column prop="option_name" :label="$lang.configuration_item_name"></el-table-column>
+                <el-table-column prop="option_type" :label="$lang.configuration_item_type">
+                  <template slot-scope="t">
+                    <span>{{ _f("typeFilter")(t.row.option_type) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="order" :label="$lang.sort">
+                  <template slot-scope="scope">
+                    <el-input :style='{   width: "50%" }' size="small" :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' v-model="scope.row.order"></el-input>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="hidden" :label="$lang.whether_to_hide">
+                  <template slot-scope="scope">
+                    <el-checkbox :true-label="1" :false-label="0" :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' v-model="scope.row.hidden"></el-checkbox>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="upgrade" :label="$lang.upgrade_and_downgrade_allowed">
+                  <template slot-scope="scope">
+                    <el-checkbox :true-label="1" :false-label="0" :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' v-model="scope.row.upgrade"></el-checkbox>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="is_discount" :label="$lang.application_discount_code">
+                  <template slot-scope="scope">
+                    <el-checkbox :true-label="1" :false-label="0" :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' v-model="scope.row.is_discount"></el-checkbox>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="1 == edition" prop="is_rebate" :label="$lang.customer_group_discount" sortable="">
+                  <template slot-scope="scope">
+                    <el-checkbox :true-label="1" :false-label="0" :disabled='"zjmf_api" === savedApiType' v-model="scope.row.is_rebate"></el-checkbox>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="title" :label="$lang.operate" width="135" align="center">
+                  <template slot-scope="t">
+                    <el-button class="span-primary" size="small" type="text" icon="el-icon-edit" :disabled='"zjmf_api" === savedApiType' @click="editOptionHanleClick(t.row)">&#32;{{ $lang.edit }}&#32;</el-button>
+                    <el-button class="span-danger" size="small" type="text" icon="el-icon-delete" :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' @click="deleteOptionHandleClick(t.row.id)">&#32;{{ $lang.delete }}</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </el-col>
+          </el-row>
+          <el-col v-if="globalTableData.length" class="mt-20 tac" :span="24">
+            <el-button size="small" type="primary" :disabled='1 == isResource || "zjmf_api" === savedApiType' @click="saveConfig(globalGroup, globalPid, globalTableData, globalConfig)">&#32;{{ $lang.save_global_configuration_item }}&#32;</el-button>
+          </el-col>
+        </el-tab-pane>

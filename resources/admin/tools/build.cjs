@@ -9,6 +9,7 @@ const {flattenRoutes, sha256} = require('./webpack-inventory.cjs');
 const {expectedFiles, snapshot} = require('./release-assets.cjs');
 const {compileTemplate} = require('./vue-restore.cjs');
 const {compileStylesheet, parseStyleSource} = require('./styles.cjs');
+const {readManifest, readSource} = require('./source-files.cjs');
 const {isApplicationFactory} = require('./targets.cjs');
 const {replaceRanges, renderPlaceholder, staticPlaceholder} = require('./restore.cjs');
 
@@ -68,7 +69,7 @@ function compileComponent(file, source, component) {
 }
 
 function readFactories(file, module) {
-    const source = fs.readFileSync(file, 'utf8');
+    const source = readSource(file);
     const script = module.component ? compileComponent(file, source, module.component) : source;
     const ast = parse(script, {sourceType: 'module'});
     const statements = ast.program.body.filter(node => node.type !== 'EmptyStatement');
@@ -209,7 +210,7 @@ function emitEntry(template, initialAssets, replacements, hasFavicon) {
 
 async function buildAdmin(directory, output, revision, sources = sourceDirectory) {
     const target = assertOutputDirectory(output, directory);
-    const sourceManifest = JSON.parse(fs.readFileSync(path.join(sources, 'restore-manifest.json'), 'utf8'));
+    const sourceManifest = readManifest(sources);
     const extensionManifest = path.join(sources, 'admin-extensions.json');
     const extensions = fs.existsSync(extensionManifest) ? JSON.parse(fs.readFileSync(extensionManifest, 'utf8')).modules : [];
     const index = inspectBaseline(directory, revision);
@@ -301,7 +302,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
             throw new Error('Baseline stylesheet changed for ' + original);
         }
         const file = path.join(sources, source);
-        const blocks = parseStyleSource(fs.readFileSync(file, 'utf8'), file);
+        const blocks = parseStyleSource(fs.readFileSync(file, 'utf8'), file, sources);
         const css = compileStylesheet(blocks, original);
         replacements.set(original, {file: withContentHash(original, css), content: css});
     }

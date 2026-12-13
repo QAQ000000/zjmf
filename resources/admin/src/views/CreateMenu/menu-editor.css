@@ -1,0 +1,95 @@
+::v-deep .el-tree-node__children {
+  min-width: 460px;
+}
+.btn-box {
+  margin-top: 30px;
+}
+.blue {
+  color: #2f54ae;
+}
+.tip {
+  display: inline-block;
+  font-size: 14px;
+  color: rgba(0,0,0,.2);
+  width: 70px;
+}
+.menu-icon {
+  color: rgba(0,0,0,.4);
+}
+.tree-item {
+  height: 36px;
+  border: 1px solid #dcdfe6;
+  line-height: 36px;
+  padding: 0 10px;
+}
+.icon-label {
+  display: inline-block;
+  min-width: 210px;
+  font-size: 14px;
+}
+.tree-icon {
+  display: inline-block;
+  width: 15px;
+}
+.add-box {
+  margin: 30px;
+}
+.add-box i {
+  font-size: 30px;
+  cursor: pointer;
+  color: #03a93a;
+}
+.add-icon-icon {
+  font-size: 20px;
+  cursor: pointer;
+  margin-left: 5px;
+  color: #2f54ae;
+}
+.ft-18 {
+  font-size: 18px;
+}
+.ft-16 {
+  font-size: 16px;
+}
+.green {
+  color: #03a93a;
+}
+.cp {
+  cursor: pointer;
+}
+.multTitle {
+  display: inline-block;
+  width: 60px;
+}
+.mult-lang {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+}
+.mult-lang .el-icon-circle-plus-outline {
+  line-height: 40px;
+}
+.mult-lang .el-form-item {
+  width: 62%;
+}
+.mult-lang::v-deep .el-form-item__label {
+  width: 89px !important;
+  padding: 0;
+}
+.mult-lang::v-deep .el-form-item__content {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+}
+.mult-lang::v-deep .el-input {
+  width: 92%;
+  margin-left: 5px;
+}
+.input-tip {
+  color: #798494;
+  line-height: 25px;
+  margin: 0;
+}
+.fr {
+  float: right;
+}

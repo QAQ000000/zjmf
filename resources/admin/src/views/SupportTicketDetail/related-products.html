@@ -1,0 +1,38 @@
+<div>
+  <el-table class="mt-10 ticket-host" style="width: 100%" :data="ticketDetailHosts" :row-class-name="tableRowClassName" border="" @sort-change="sortChange">
+    <el-table-column prop="productname" :label="$lang.product_service" sortable="">
+      <template slot-scope="{ row: r }">
+        <router-link class="product" :to='{   name: "productInnerpage",   query: {     id: r.uid,     hid: r.id   } }' target="_blank">
+          <el-row>
+            <el-col>
+              <el-link>{{ r.productname }}</el-link>
+            </el-col>
+            <el-col>
+              <span class="second-row">{{ r.domain }}</span>
+            </el-col>
+          </el-row>
+        </router-link>
+      </template>
+    </el-table-column>
+    <el-table-column prop="amount" :label="$lang.sum" sortable="">
+      <template slot-scope="{ row: r }">
+        <span v-if='"一次性" === r.billingcycle'>{{ r.firstpaymentamount }}/{{ $lang.onetime }}</span>
+        <span v-else-if='"免费" === r.billingcycle'>{{ $lang.free_charge }}</span>
+        <span v-else>{{ r.amount }}</span>
+      </template>
+    </el-table-column>
+    <el-table-column prop="billingcycle" :label="$lang.payment_period" sortable=""></el-table-column>
+    <el-table-column prop="create_time" :label="$lang.opening_time" sortable="">
+      <template slot-scope="{ row: a }">&#32;{{ a.create_time ? $moment(1e3 * a.create_time).format("YYYY-MM-DD HH:mm") : "-" }}&#32;</template>
+    </el-table-column>
+    <el-table-column prop="nextduedate" :label="$lang.due_time" sortable="">
+      <template slot-scope="{ row: a }">&#32;{{ a.nextduedate ? $moment(1e3 * a.nextduedate).format("YYYY-MM-DD HH:mm") : "-" }}&#32;</template>
+    </el-table-column>
+    <el-table-column prop="domainstatus" :label="$lang.state" sortable="">
+      <template slot-scope="{ row: r }">
+        <span :style="{   color: r.status_color }">{{ r.domainstatus }}</span>
+      </template>
+    </el-table-column>
+  </el-table>
+  <el-pagination class="mt-10" :current-page="search.page" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="search.limit" :total="total" layout="total, sizes, prev, pager, next, jumper" @size-change="handleSizeChange" @current-change="getTicketHosts(0)" @update:currentPage='$set(search, "page", $event)' @update:current-page='$set(search, "page", $event)' @update:pageSize='$set(search, "limit", $event)' @update:page-size='$set(search, "limit", $event)'></el-pagination>
+</div>

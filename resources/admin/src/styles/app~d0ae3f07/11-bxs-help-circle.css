@@ -1,0 +1,444 @@
+.bxs-help-circle:before {
+  content: "\ec90";
+}
+.bxs-hide:before {
+  content: "\ec91";
+}
+.bxs-home:before {
+  content: "\ec92";
+}
+.bxs-home-circle:before {
+  content: "\ec93";
+}
+.bxs-hot:before {
+  content: "\ec94";
+}
+.bxs-hotel:before {
+  content: "\ec95";
+}
+.bxs-hourglass:before {
+  content: "\ec96";
+}
+.bxs-hourglass-bottom:before {
+  content: "\ec97";
+}
+.bxs-hourglass-top:before {
+  content: "\ec98";
+}
+.bxs-id-card:before {
+  content: "\ec99";
+}
+.bxs-image:before {
+  content: "\ec9a";
+}
+.bxs-image-add:before {
+  content: "\ec9b";
+}
+.bxs-image-alt:before {
+  content: "\ec9c";
+}
+.bxs-inbox:before {
+  content: "\ec9d";
+}
+.bxs-info-circle:before {
+  content: "\ec9e";
+}
+.bxs-institution:before {
+  content: "\ec9f";
+}
+.bxs-joystick:before {
+  content: "\eca0";
+}
+.bxs-joystick-alt:before {
+  content: "\eca1";
+}
+.bxs-joystick-button:before {
+  content: "\eca2";
+}
+.bxs-key:before {
+  content: "\eca3";
+}
+.bxs-keyboard:before {
+  content: "\eca4";
+}
+.bxs-label:before {
+  content: "\eca5";
+}
+.bxs-landmark:before {
+  content: "\eca6";
+}
+.bxs-landscape:before {
+  content: "\eca7";
+}
+.bxs-laugh:before {
+  content: "\eca8";
+}
+.bxs-layer:before {
+  content: "\eca9";
+}
+.bxs-layout:before {
+  content: "\ecaa";
+}
+.bxs-left-arrow:before {
+  content: "\ecab";
+}
+.bxs-left-arrow-circle:before {
+  content: "\ecac";
+}
+.bxs-left-arrow-square:before {
+  content: "\ecad";
+}
+.bxs-left-down-arrow-circle:before {
+  content: "\ecae";
+}
+.bxs-left-top-arrow-circle:before {
+  content: "\ecaf";
+}
+.bxs-like:before {
+  content: "\ecb0";
+}
+.bxs-lock:before {
+  content: "\ecb1";
+}
+.bxs-lock-alt:before {
+  content: "\ecb2";
+}
+.bxs-lock-open:before {
+  content: "\ecb3";
+}
+.bxs-lock-open-alt:before {
+  content: "\ecb4";
+}
+.bxs-log-in:before {
+  content: "\ecb5";
+}
+.bxs-log-in-circle:before {
+  content: "\ecb6";
+}
+.bxs-log-out:before {
+  content: "\ecb7";
+}
+.bxs-log-out-circle:before {
+  content: "\ecb8";
+}
+.bxs-magic-wand:before {
+  content: "\ecb9";
+}
+.bxs-magnet:before {
+  content: "\ecba";
+}
+.bxs-map:before {
+  content: "\ecbb";
+}
+.bxs-map-alt:before {
+  content: "\ecbc";
+}
+.bxs-map-pin:before {
+  content: "\ecbd";
+}
+.bxs-megaphone:before {
+  content: "\ecbe";
+}
+.bxs-meh:before {
+  content: "\ecbf";
+}
+.bxs-meh-alt:before {
+  content: "\ecc0";
+}
+.bxs-meh-blank:before {
+  content: "\ecc1";
+}
+.bxs-memory-card:before {
+  content: "\ecc2";
+}
+.bxs-message:before {
+  content: "\ecc3";
+}
+.bxs-message-alt:before {
+  content: "\ecc4";
+}
+.bxs-message-alt-dots:before {
+  content: "\ecc5";
+}
+.bxs-message-dots:before {
+  content: "\ecc6";
+}
+.bxs-message-rounded:before {
+  content: "\ecc7";
+}
+.bxs-message-rounded-dots:before {
+  content: "\ecc8";
+}
+.bxs-message-square:before {
+  content: "\ecc9";
+}
+.bxs-message-square-dots:before {
+  content: "\ecca";
+}
+.bxs-microphone:before {
+  content: "\eccb";
+}
+.bxs-microphone-alt:before {
+  content: "\eccc";
+}
+.bxs-microphone-off:before {
+  content: "\eccd";
+}
+.bxs-minus-circle:before {
+  content: "\ecce";
+}
+.bxs-minus-square:before {
+  content: "\eccf";
+}
+.bxs-mobile:before {
+  content: "\ecd0";
+}
+.bxs-mobile-vibration:before {
+  content: "\ecd1";
+}
+.bxs-moon:before {
+  content: "\ecd2";
+}
+.bxs-mouse:before {
+  content: "\ecd3";
+}
+.bxs-mouse-alt:before {
+  content: "\ecd4";
+}
+.bxs-movie:before {
+  content: "\ecd5";
+}
+.bxs-music:before {
+  content: "\ecd6";
+}
+.bxs-navigation:before {
+  content: "\ecd7";
+}
+.bxs-news:before {
+  content: "\ecd8";
+}
+.bxs-no-entry:before {
+  content: "\ecd9";
+}
+.bxs-note:before {
+  content: "\ecda";
+}
+.bxs-notepad:before {
+  content: "\ecdb";
+}
+.bxs-notification:before {
+  content: "\ecdc";
+}
+.bxs-notification-off:before {
+  content: "\ecdd";
+}
+.bxs-offer:before {
+  content: "\ecde";
+}
+.bxs-package:before {
+  content: "\ecdf";
+}
+.bxs-paint:before {
+  content: "\ece0";
+}
+.bxs-paint-roll:before {
+  content: "\ece1";
+}
+.bxs-palette:before {
+  content: "\ece2";
+}
+.bxs-paper-plane:before {
+  content: "\ece3";
+}
+.bxs-parking:before {
+  content: "\ece4";
+}
+.bxs-paste:before {
+  content: "\ece5";
+}
+.bxs-pen:before {
+  content: "\ece6";
+}
+.bxs-pencil:before {
+  content: "\ece7";
+}
+.bxs-phone:before {
+  content: "\ece8";
+}
+.bxs-phone-call:before {
+  content: "\ece9";
+}
+.bxs-phone-incoming:before {
+  content: "\ecea";
+}
+.bxs-phone-outgoing:before {
+  content: "\eceb";
+}
+.bxs-photo-album:before {
+  content: "\ecec";
+}
+.bxs-pie-chart:before {
+  content: "\eced";
+}
+.bxs-pie-chart-alt:before {
+  content: "\ecee";
+}
+.bxs-pie-chart-alt-2:before {
+  content: "\ecef";
+}
+.bxs-pin:before {
+  content: "\ecf0";
+}
+.bxs-plane:before {
+  content: "\ecf1";
+}
+.bxs-plane-alt:before {
+  content: "\ecf2";
+}
+.bxs-plane-land:before {
+  content: "\ecf3";
+}
+.bxs-planet:before {
+  content: "\ecf4";
+}
+.bxs-plane-take-off:before {
+  content: "\ecf5";
+}
+.bxs-playlist:before {
+  content: "\ecf6";
+}
+.bxs-plug:before {
+  content: "\ecf7";
+}
+.bxs-plus-circle:before {
+  content: "\ecf8";
+}
+.bxs-plus-square:before {
+  content: "\ecf9";
+}
+.bxs-polygon:before {
+  content: "\ecfa";
+}
+.bxs-printer:before {
+  content: "\ecfb";
+}
+.bxs-purchase-tag:before {
+  content: "\ecfc";
+}
+.bxs-purchase-tag-alt:before {
+  content: "\ecfd";
+}
+.bxs-pyramid:before {
+  content: "\ecfe";
+}
+.bxs-quote-alt-left:before {
+  content: "\ecff";
+}
+.bxs-quote-alt-right:before {
+  content: "\ed00";
+}
+.bxs-quote-left:before {
+  content: "\ed01";
+}
+.bxs-quote-right:before {
+  content: "\ed02";
+}
+.bxs-quote-single-left:before {
+  content: "\ed03";
+}
+.bxs-quote-single-right:before {
+  content: "\ed04";
+}
+.bxs-radio:before {
+  content: "\ed05";
+}
+.bxs-receipt:before {
+  content: "\ed06";
+}
+.bxs-rectangle:before {
+  content: "\ed07";
+}
+.bxs-rename:before {
+  content: "\ed08";
+}
+.bxs-report:before {
+  content: "\ed09";
+}
+.bxs-rewind-circle:before {
+  content: "\ed0a";
+}
+.bxs-right-arrow:before {
+  content: "\ed0b";
+}
+.bxs-right-arrow-circle:before {
+  content: "\ed0c";
+}
+.bxs-right-arrow-square:before {
+  content: "\ed0d";
+}
+.bxs-right-down-arrow-circle:before {
+  content: "\ed0e";
+}
+.bxs-right-top-arrow-circle:before {
+  content: "\ed0f";
+}
+.bxs-rocket:before {
+  content: "\ed10";
+}
+.bxs-ruler:before {
+  content: "\ed11";
+}
+.bxs-sad:before {
+  content: "\ed12";
+}
+.bxs-save:before {
+  content: "\ed13";
+}
+.bxs-school:before {
+  content: "\ed14";
+}
+.bxs-search:before {
+  content: "\ed15";
+}
+.bxs-search-alt-2:before {
+  content: "\ed16";
+}
+.bxs-select-multiple:before {
+  content: "\ed17";
+}
+.bxs-send:before {
+  content: "\ed18";
+}
+.bxs-server:before {
+  content: "\ed19";
+}
+.bxs-share:before {
+  content: "\ed1a";
+}
+.bxs-share-alt:before {
+  content: "\ed1b";
+}
+.bxs-shield:before {
+  content: "\ed1c";
+}
+.bxs-shield-alt-2:before {
+  content: "\ed1d";
+}
+.bxs-ship:before {
+  content: "\ed1e";
+}
+.bxs-shocked:before {
+  content: "\ed1f";
+}
+.bxs-shopping-bag:before {
+  content: "\ed20";
+}
+.bxs-shopping-bag-alt:before {
+  content: "\ed21";
+}
+.bxs-show:before {
+  content: "\ed22";
+}
+.bxs-skip-next-circle:before {
+  content: "\ed23";
+}

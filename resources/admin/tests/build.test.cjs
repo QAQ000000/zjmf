@@ -9,6 +9,8 @@ const postcss = require('postcss');
 const {inspectBaseline, selectBaseline} = require('../tools/baseline.cjs');
 const {buildAdmin} = require('../tools/build.cjs');
 const {recoverSources} = require('../tools/restore.cjs');
+const {readManifest, readSource} = require('../tools/source-files.cjs');
+const {parseStyleSource} = require('../tools/styles.cjs');
 const {flattenRoutes, sha256} = require('../tools/webpack-inventory.cjs');
 const {verifyTwiceConfirm, verifyVncConsole, verifyRetiredAddonMenus} = require('./page-patches.cjs');
 const retiredChunks = [
@@ -68,6 +70,20 @@ function snapshot(directory, webReadable = false) {
         }
     }
     return entries;
+}
+
+function sourceParts(directory, expected) {
+    const parts = new Set();
+    const include = file => parts.add(path.relative(directory, file));
+    const manifest = readManifest(directory, include);
+    for (const source of expected.filter(file => /\.(?:js|html|vue)$/.test(file))) {
+        readSource(path.join(directory, source), include);
+    }
+    for (const {source} of manifest.styles) {
+        const filename = path.join(directory, source);
+        parseStyleSource(fs.readFileSync(filename, 'utf8'), filename, directory, include);
+    }
+    return parts;
 }
 
 function routeContracts(inventory) {
@@ -136,18 +152,21 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         recoverSources(directory, regenerated, revision);
         const sourceFiles = snapshot(regenerated, true);
         const addedSources = ['admin-extensions.json', ...extensions.map(extension => extension.source), ...(extensionManifest.sources || [])];
-        const restoredManifest = JSON.parse(fs.readFileSync(path.join(regenerated, 'restore-manifest.json'), 'utf8'));
+        const manifest = readManifest(regenerated);
         const activeSource = entry => !retiredChunks.includes(chunkOf(entry.original)) &&
             !retiredFactories.some(item => item.chunk === chunkOf(entry.original) && item.id === entry.id);
-        const activeSources = new Set([...restoredManifest.modules.filter(activeSource), ...restoredManifest.styles.filter(activeSource)].map(entry => entry.source));
-        const retiredSources = [...new Set([...restoredManifest.modules, ...restoredManifest.styles].map(entry => entry.source))]
+        const activeSources = new Set([...manifest.modules.filter(activeSource), ...manifest.styles.filter(activeSource)].map(entry => entry.source));
+        const retiredSources = [...new Set([...manifest.modules, ...manifest.styles].map(entry => entry.source))]
             .filter(file => !activeSources.has(file));
+        const restoredFiles = Object.keys(sourceFiles);
+        const restoredParts = sourceParts(regenerated, restoredFiles);
+        const expected = [...restoredFiles.filter(file => !retiredSources.includes(file) && !restoredParts.has(file)), ...addedSources];
+        const checkedInParts = sourceParts(checkedIn, expected);
         assert.deepEqual(Object.keys(snapshot(checkedIn)).sort(),
-            [...Object.keys(sourceFiles).filter(file => !retiredSources.includes(file)), ...addedSources].sort(),
-            'checked-in sources contain the active frozen restore plus the declared extensions');
+            [...new Set([...expected, ...checkedInParts])].sort(),
+            'checked-in sources contain the active frozen restore, its referenced parts and the declared extensions');
 
-        const manifest = JSON.parse(fs.readFileSync(path.join(regenerated, 'restore-manifest.json'), 'utf8'));
-        const checkedInManifest = JSON.parse(fs.readFileSync(path.join(checkedIn, 'restore-manifest.json'), 'utf8'));
+        const checkedInManifest = readManifest(checkedIn);
         manifest.retiredChunks = retiredChunks;
         manifest.retiredFactories = retiredFactories;
         manifest.modules = manifest.modules.filter(activeSource);

@@ -1,0 +1,24 @@
+    <el-tab-pane :label="$lang.set_up" name="settings">
+      <el-form ref="settingsForm" :model="settingsFormData" :rules="settingsRules" size="small" :label-width="labelWidth">
+        <el-form-item :label="$lang.order_sale_distribution">
+          <el-select :style='{   width: "260px" }' :placeholder="$lang.select_allocation_logic" v-model="settingsFormData.sale_setting">
+            <el-option v-for="(e, t) in sale_settingOptions" :key="t" :label="e.label" :value="e.value" :disabled="e.disabled"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="$lang.register_sale_allocation">
+          <el-select :style='{   width: "260px" }' :placeholder="$lang.select_allocation_logic" v-model="settingsFormData.sale_reg_setting">
+            <el-option v-for="(e, t) in sale_settingOptions" :key="t" :label="e.label" :value="e.value" :disabled="e.disabled"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="$lang.automatic_allocation_logic">
+          <el-select :style='{   width: "260px" }' :placeholder="$lang.select_allocation_logic" v-model="settingsFormData.sale_auto_setting">
+            <el-option v-for="(e, t) in sale_auto_settingOptions" :key="t" :label="e.label" :value="e.value" :disabled="e.disabled"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item>
+          <el-col :span="24">
+            <el-button size="small" type="primary" @click="submitForm">{{ $lang.submit }}</el-button>
+          </el-col>
+        </el-form-item>
+      </el-form>
+    </el-tab-pane>

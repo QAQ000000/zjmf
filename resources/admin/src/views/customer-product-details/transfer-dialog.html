@@ -1,0 +1,25 @@
+  <el-dialog v-on="$listeners" v-bind="$attrs" :visible="diaVisible" :title="$lang.transfer_ownership" width="500px" @update:visible="diaVisible = $event" @open="getClientList" @close="onClose">
+    <el-form ref="diaForm" :model="diaformData" :rules="diarules" label-width="100px">
+      <el-form-item :label="$lang.client" :rules='{   required: true,   message: $lang.select_client,   trigger: "blur" }'>
+        <el-autocomplete :style='{   width: "100%" }' :trigger-on-focus="true" size="small" :fetch-suggestions="querySearchAsync" :placeholder="$lang.please_enter_user_name" @input="clearUid" @select="handleSelect" v-model="diaformData.username">
+          <template slot-scope="{ item: a }">
+            <el-row>
+              <el-col :span="24">
+                <span style="font-size: 14px">{{ a.username }}</span>
+                <span>{{ a.companyname ? " (" + a.companyname + ")" : "" }}</span>
+                <span>{{ a.id ? " - #" + a.id : "" }}</span>
+              </el-col>
+              <el-col style="margin-top: -10px" :span="24">
+                <span style="font-size: 12px; color: #999">{{ a.email &amp;&amp; a.phonenumber ? a.email + " - " : a.email }}</span>
+                <span style="font-size: 12px; color: #999">{{ a.phonenumber ? "" + a.phonenumber : "" }}</span>
+              </el-col>
+            </el-row>
+          </template>
+        </el-autocomplete>
+      </el-form-item>
+    </el-form>
+    <div slot="footer">
+      <el-button size="small" @click="close">{{ $lang.cancel }}</el-button>
+      <el-button size="small" type="primary" :loading="submitLoading" @click="transferTop">{{ $lang.confirm }}&#32;</el-button>
+    </div>
+  </el-dialog>

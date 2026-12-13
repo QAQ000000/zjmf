@@ -1,0 +1,43 @@
+    <el-tab-pane :label="$lang.withdrawal_record" name="tixian">
+      <el-row :style='{   marginBottom: "15px" }'>
+        <el-col :span="24">
+          <el-button size="small" @click="showSearchArea4 = !showSearchArea4">{{ showSearchArea4 ? $lang.pack_up_the_search : $lang.advanced_search }}&#32;</el-button>
+        </el-col>
+      </el-row>
+      <transition name="el-zoom-in-top">
+        <el-form v-show="showSearchArea4" ref="elForm4" class="mt-10 mb-20 unfold-search" inline="" :model="pageInfo4" label-width="65px" size="small">
+          <el-form-item :label="$lang.state" prop="status">
+            <el-select :style='{   width: "100%" }' :placeholder="$lang.select_type" clearable="" v-model="pageInfo4.status">
+              <el-option v-for="(e, t) in statusSelectOption" :key="t" :label="e.name" :value="e.id"></el-option>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="">
+            <el-button size="mini" type="primary" @click="searchHandeClick4">{{ $lang.search }}</el-button>
+            <el-button size="mini" @click="clearSearchHandleClick4">{{ $lang.empty }}</el-button>
+          </el-form-item>
+        </el-form>
+      </transition>
+      <el-table style="width: 100%" :data="tableData04">
+        <div slot="empty">
+          <span v-if="!tableData04.length &amp;&amp; tableLoading04"><i class="el-icon-loading"></i>&#32;{{ $lang.load_data }}&#32;</span>
+          <span v-if="!(tableData04.length || tableLoading04)">{{ $lang.no_data }}</span>
+        </div>
+        <el-table-column prop="create_time" :label="$lang.apply_time" sortable="" width="200">
+          <template slot-scope="t">
+            <span>{{ t.row.create_time ? $moment(1e3 * t.row.create_time).format("YYYY-MM-DD HH:mm") : "-" }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="num" :label="$lang.withdrawal_amount" sortable=""></el-table-column>
+        <el-table-column prop="user_nickname" :label="$lang.operator" sortable=""></el-table-column>
+        <el-table-column :formatter="typeFormatter" prop="type" sortable="" :label="$lang.withdrawal_way"></el-table-column>
+        <el-table-column prop="reason" sortable="" :label="$lang.refuse_reason"></el-table-column>
+        <el-table-column prop="status" :label="$lang.state" width="100" sortable="">
+          <template slot-scope="{ row: r }">
+            <el-tag v-if="1 === r.status" size="small" type="info">{{ statusText(r.status) }}</el-tag>
+            <el-tag v-else-if="2 === r.status" size="small" type="success">{{ statusText(r.status) }}</el-tag>
+            <el-tag v-else size="small" type="danger">{{ statusText(r.status) }}</el-tag>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination class="mt-10" :current-page="pageInfo4.page" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="pageInfo4.limit" layout="total, sizes, prev, pager, next, jumper" :total="total04" @size-change="handleSizeChange04" @current-change="currentChange04"></el-pagination>
+    </el-tab-pane>

@@ -1,0 +1,107 @@
+    <div class="search_limit">
+      <el-row class="search">
+        <el-select :style='{   width: "110px",   marginRight: "8px" }' size="small" filterable="" :placeholder="$lang.select_category" clearable="" @change="changeQuery" v-model="condition.queryConditions">
+          <el-option v-for="(t, e) in queryOption" :key="e" :label="t.name" :value="t.value"></el-option>
+        </el-select>
+        <template v-if='"" === condition.queryConditions'>
+          <el-input :style='{   width: "130px",   marginRight: "8px" }' size="small" clearable="" v-model="aaa"></el-input>
+        </template>
+        <template v-if='"payment" === condition.queryConditions'>
+          <el-select :style='{   width: "130px",   marginRight: "8px" }' size="small" filterable="" :placeholder="$lang.select_payment" clearable="" v-model="condition.payment">
+            <el-option v-for="(t, e) in productBase.gateway_list" :key="e" :label="t.title" :value="t.name"></el-option>
+          </el-select>
+        </template>
+        <template v-if='"product_type" === condition.queryConditions'>
+          <el-select :style='{   width: "130px",   marginRight: "8px" }' size="small" filterable="" :placeholder="$lang.select_product_type" clearable="" v-model="condition.product_type">
+            <el-option v-for="(t, e) in productBase.product_type" :key="e" :label="t" :value="e"></el-option>
+          </el-select>
+        </template>
+        <template v-if='"domainstatus" === condition.queryConditions'>
+          <el-select :style='{   width: "130px",   marginRight: "8px" }' size="small" filterable="" :placeholder="$lang.select_host_status" clearable="" v-model="condition.domainstatus">
+            <el-option v-for="(t, e) in productBase.domainstatus" :key="e" :label="t" :value="e"></el-option>
+          </el-select>
+        </template>
+        <template v-if='"billingcycle" === condition.queryConditions'>
+          <el-select :style='{   width: "130px",   marginRight: "8px" }' size="small" filterable="" :placeholder="$lang.select_payment_period" clearable="" v-model="condition.billingcycle">
+            <el-option v-for="(t, e) in productBase.billingcycle" :key="e" :label="t" :value="e"></el-option>
+          </el-select>
+        </template>
+        <template v-if='"uid" === condition.queryConditions'>
+          <el-autocomplete :style='{   width: "250px",   marginRight: "8px" }' :trigger-on-focus="true" size="small" :fetch-suggestions="querySearchAsync" :placeholder="$lang.please_enter_user_name" @input="clearUid" @select="handleSelect" v-model="condition.username">
+            <template slot-scope="{ item: n }">
+              <el-row>
+                <el-col :span="24">
+                  <span style="font-size: 14px">{{ n.username }}</span>
+                  <span>{{ n.companyname ? " (" + n.companyname + ")" : "" }}</span>
+                  <span>{{ n.id ? " - #" + n.id : "" }}</span>
+                </el-col>
+                <el-col style="margin-top: -10px" :span="24">
+                  <span style="font-size: 12px; color: #999">{{ n.email }}</span>
+                </el-col>
+              </el-row>
+            </template>
+          </el-autocomplete>
+        </template>
+        <template v-if='"domain" === condition.queryConditions'>
+          <el-input :style='{   width: "130px",   marginRight: "8px" }' size="small" :placeholder="$lang.enter_host_name" clearable="" @keyup.enter.native="searchHandeClick" v-model="condition.domain"></el-input>
+        </template>
+        <template v-if='"ip" === condition.queryConditions'>
+          <el-input :style='{   width: "130px",   marginRight: "8px" }' size="small" :placeholder="$lang.please_ip" clearable="" @keyup.enter.native="searchHandeClick" v-model="condition.ip"></el-input>
+        </template>
+        <template v-if='"nextduedate" === condition.queryConditions'>
+          <el-select :style='{   width: "130px",   marginRight: "8px" }' size="small" :placeholder="$lang.please_choose" clearable="" v-model="condition.nextduedate">
+            <el-option v-for="(t, e) in searchSelOptions" :key="e" :label="t.name" :value="t.nextduedate"></el-option>
+          </el-select>
+        </template>
+        <el-date-picker v-if="5 === condition.nextduedate" :style='{   width: "370px",   marginRight: "8px" }' popper-class="ywlbDate" size="small" type="datetimerange" value-format="timestamp" :start-placeholder="$lang.start_date" :end-placeholder="$lang.date_closed" :range-separator="$lang.go" clearable="" v-model="condition.start_time_show"></el-date-picker>
+        <el-button size="small" type="primary" :loading="btnLoading" @click="searchHandeClick">&#32;{{ $lang.search }}</el-button>
+      </el-row>
+      <el-row class="ad_search">
+        <el-col>
+          <el-button :style='{   marginRight: "8px" }' size="small" @click="showSearchArea = !showSearchArea">&#32;{{ showSearchArea ? $lang.pack_up_the_search : $lang.advanced_search }}&#32;</el-button>
+        </el-col>
+      </el-row>
+    </div>
+    <el-form v-if="showSearchArea" ref="elForm" class="mt-10 mb-20 unfold-search" inline="" :model="condition" label-width="auto">
+      <el-form-item :label="$lang.product_type">
+        <el-select :style='{   width: "160px" }' size="small" filterable="" :placeholder="$lang.select_product_type" clearable="" v-model="condition.product_type">
+          <el-option v-for="(t, e) in productBase.product_type" :key="e" :label="t" :value="e"></el-option>
+        </el-select>
+      </el-form-item>
+      <el-form-item :label="$lang.host_state">
+        <el-select :style='{   width: "160px" }' size="small" filterable="" :placeholder="$lang.select_host_status" clearable="" v-model="condition.domainstatus">
+          <el-option v-for="(t, e) in productBase.domainstatus" :key="e" :label="t" :value="e"></el-option>
+        </el-select>
+      </el-form-item>
+      <el-form-item :label="$lang.payment_period">
+        <el-select :style='{   width: "160px" }' size="small" filterable="" :placeholder="$lang.select_payment_period" clearable="" v-model="condition.billingcycle">
+          <el-option v-for="(t, e) in productBase.billingcycle" :key="e" :label="t" :value="e"></el-option>
+        </el-select>
+      </el-form-item>
+      <el-form-item :label="$lang.host_name">
+        <el-input :style='{   width: "160px" }' size="small" :placeholder="$lang.enter_host_name" clearable="" @keyup.enter.native="searchHandeClick" v-model="condition.domain"></el-input>
+      </el-form-item>
+      <el-form-item label="ip">
+        <el-input :style='{   width: "160px" }' size="small" :placeholder="$lang.please_ip" clearable="" @keyup.enter.native="searchHandeClick" v-model="condition.ip"></el-input>
+      </el-form-item>
+      <el-form-item :label="$lang.client">
+        <el-autocomplete :style='{   width: "160px" }' :trigger-on-focus="true" size="small" :fetch-suggestions="querySearchAsync" :placeholder="$lang.please_enter_user_name" @input="clearUid" @select="handleSelect" v-model="condition.username">
+          <template slot-scope="{ item: n }">
+            <el-row>
+              <el-col :span="24">
+                <span style="font-size: 14px">{{ n.username }}</span>
+                <span>{{ n.companyname ? " (" + n.companyname + ")" : "" }}</span>
+                <span>{{ n.id ? " - #" + n.id : "" }}</span>
+              </el-col>
+              <el-col style="margin-top: -10px" :span="24">
+                <span style="font-size: 12px; color: #999">{{ n.email }}</span>
+              </el-col>
+            </el-row>
+          </template>
+        </el-autocomplete>
+      </el-form-item>
+      <el-form-item label=" ">
+        <el-button size="mini" type="primary" :loading="btnLoading" @click="searchHandeClick">{{ $lang.search }}</el-button>
+        <el-button size="mini" @click="clearSearchHandleClick">{{ $lang.empty }}</el-button>
+      </el-form-item>
+    </el-form>

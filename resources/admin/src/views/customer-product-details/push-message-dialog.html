@@ -1,0 +1,24 @@
+    <el-dialog title="推送消息" :visible="pushMsgDialogVisible" width="30%" @update:visible="pushMsgDialogVisible = $event">
+      <el-form label-position="right" label-width="100px">
+        <div style="font-size: 12px; margin-bottom: 16px">请确认以下产品信息:</div>
+        <el-form-item label="IP:">
+          <span>{{ formData.dedicatedip }}</span>
+        </el-form-item>
+        <el-form-item label="所有IP:">
+          <span>{{ formData.assignedips }}</span>
+        </el-form-item>
+        <el-form-item label="用户名:">
+          <span>{{ formData.username }}</span>
+        </el-form-item>
+        <el-form-item label="密码:">
+          <span>{{ formData.password }}</span>
+        </el-form-item>
+        <el-form-item v-if="domainstatusOptions[formData.domainstatus]" label="产品状态:">
+          <span :style="{   color: domainstatusOptions[formData.domainstatus].color }">{{ domainstatusOptions[formData.domainstatus].name }}</span>
+        </el-form-item>
+      </el-form>
+      <span class="dialog-footer" slot="footer">
+        <el-button type="primary" @click="pushMsg">确认推送</el-button>
+        <el-button @click="pushMsgDialogVisible = false">取消</el-button>
+      </span>
+    </el-dialog>

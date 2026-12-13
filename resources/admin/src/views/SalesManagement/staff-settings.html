@@ -1,0 +1,111 @@
+    <el-tab-pane :label="$lang.worker_set" name="personSet">
+      <span slot="label">&#32;{{ $lang.worker_set }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ $lang.give_permission }}</el-col><el-col class="tar" :span="24"><router-link :to='{   path: "/admin-management" }' target="_blank"><el-link type="primary">{{ $lang.inbound_personnel_setup }}</el-link></router-link></el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
+      <el-table :data="tableData03">
+        <div slot="empty">
+          <span v-if="!tableData03.length &amp;&amp; tableLoading03"><i class="el-icon-loading"></i>&#32;{{ $lang.load_data }}&#32;</span>
+          <span v-if="!(tableData03.length || tableLoading03)">{{ $lang.no_data }}</span>
+        </div>
+        <el-table-column prop="id" label="ID" width="60" align="center"></el-table-column>
+        <el-table-column prop="user_nickname" :label="$lang.real_user_name"></el-table-column>
+        <el-table-column prop="user_email" :label="$lang.email"></el-table-column>
+        <el-table-column prop="user_login" :label="$lang.user_name"></el-table-column>
+        <el-table-column prop="role" :label="$lang.admin_group"></el-table-column>
+        <el-table-column prop="is_sale" :label="$lang.is_sale" align="center" width="100">
+          <template slot="header">
+            <span class="mr-5">{{ $lang.is_sale }}</span>
+            <el-popover placement="top-start" title="" width="auto" trigger="hover">
+              <el-row>
+                <el-col :span="24">{{ $lang.set_admin }}</el-col>
+              </el-row>
+              <i class="el-icon-question blue_qus" slot="reference"></i>
+            </el-popover>
+          </template>
+          <template slot-scope="{ row: row }">
+            <div>
+              <el-switch :active-value="1" :inactive-value="0" @change="changeSettings(row)" v-model="row.is_sale"></el-switch>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="sale_is_use" :label="$lang.optional_place_order" align="center" width="125">
+          <template slot="header">
+            <span class="mr-5">{{ $lang.optional_place_order }}</span>
+            <el-popover placement="top-start" title="" width="200" trigger="hover">
+              <el-row>
+                <el-col :span="24">{{ $lang.user_choose_salesperson }}</el-col>
+              </el-row>
+              <i class="el-icon-question blue_qus" slot="reference"></i>
+            </el-popover>
+          </template>
+          <template slot-scope="{ row: row }">
+            <div>
+              <el-switch :active-value="1" :inactive-value="0" :disabled="!Boolean(row.is_sale)" @change="changeSettings(row)" v-model="row.sale_is_use"></el-switch>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="only_mine" :label="$lang.only_view_your_customer" width="165" align="center">
+          <template slot="header">
+            <span class="mr-5">{{ $lang.only_view_your_customer }}</span>
+            <el-popover placement="top-start" title="" width="200" trigger="hover">
+              <el-row>
+                <el-col :span="24">{{ $lang.sale_customer_only_view }}</el-col>
+              </el-row>
+              <i class="el-icon-question blue_qus" slot="reference"></i>
+            </el-popover>
+          </template>
+          <template slot-scope="{ row: row }">
+            <div>
+              <el-switch :active-value="1" :inactive-value="0" :disabled="!Boolean(row.is_sale)" @change="changeSettings(row)" v-model="row.only_mine"></el-switch>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="cat_ownerless" :label="$lang.unassign_customer_visible" width="180" align="center">
+          <template slot="header">
+            <span class="mr-5">{{ $lang.unassign_customer_visible }}</span>
+            <el-popover placement="top-start" title="" width="200" trigger="hover">
+              <el-row>
+                <el-col :span="24">{{ $lang.open_unassociated_sale }}</el-col>
+              </el-row>
+              <i class="el-icon-question blue_qus" slot="reference"></i>
+            </el-popover>
+          </template>
+          <template slot-scope="{ row: row }">
+            <div>
+              <el-switch :active-value="1" :inactive-value="0" :disabled="!Boolean(row.is_sale)" @change="changeSettings(row)" v-model="row.cat_ownerless"></el-switch>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="all_sale" :label="$lang.look_performance" align="center" width="145">
+          <template slot="header">
+            <span class="mr-5">{{ $lang.look_performance }}</span>
+            <el-popover placement="top-start" title="" width="200" trigger="hover">
+              <el-row>
+                <el-col :span="24">{{ $lang.open_view_information }}</el-col>
+              </el-row>
+              <i class="el-icon-question blue_qus" slot="reference"></i>
+            </el-popover>
+          </template>
+          <template slot-scope="{ row: row }">
+            <div>
+              <el-switch :active-value="1" :inactive-value="0" :disabled="!Boolean(row.is_sale)" @change="changeSettings(row)" v-model="row.all_sale"></el-switch>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="only_oneself_notice" :label="$lang.only_own_work_reminder" align="center">
+          <template slot="header">
+            <span class="mr-5">{{ $lang.only_own_work_reminder }}</span>
+            <el-popover placement="top-start" title="" width="200" trigger="hover">
+              <el-row>
+                <el-col :span="24">{{ $lang.only_receive_work_order }}</el-col>
+              </el-row>
+              <i class="el-icon-question blue_qus" slot="reference"></i>
+            </el-popover>
+          </template>
+          <template slot-scope="{ row: row }">
+            <div>
+              <el-switch :active-value="1" :inactive-value="0" :disabled="!Boolean(row.is_sale)" @change="changeSettings(row)" v-model="row.only_oneself_notice"></el-switch>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination class="mt-10" :current-page="currentPage03" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="limit03" layout="total, sizes, prev, pager, next, jumper" :total="total03" @size-change="handleSizeChange03" @current-change="currentChange03"></el-pagination>
+    </el-tab-pane>

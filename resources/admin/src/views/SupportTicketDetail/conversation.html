@@ -1,0 +1,93 @@
+  <div class="detail_third">
+    <el-table v-if="associatTableData.length" class="mb-10" style="width: 100%" :data="associatTableData">
+      <el-table-column prop="productname" :label="$lang.related_product" width="180">
+        <template slot-scope="{ row: r }">
+          <el-col>
+            <router-link :to='{   name: "productInnerpage",   query: {     id: r.uid,     hid: r.id   } }' target="_blank">&#32;{{ r.productname }}&#32;</router-link>
+          </el-col>
+          <el-col v-if="r.domain" class="second-row">{{ r.domain }}</el-col>
+        </template>
+      </el-table-column>
+      <el-table-column prop="amount" :label="$lang.sum" width="180">
+        <template slot-scope="{ row: r }">
+          <el-col>
+            <span style="color: #2F54EA">{{ r.amount }}</span>
+          </el-col>
+          <el-col class="second-row">{{ r.firstpaymentamount }}</el-col>
+        </template>
+      </el-table-column>
+      <el-table-column prop="billingcycle" :label="$lang.payment_period"></el-table-column>
+      <el-table-column prop="create_time" :label="$lang.open_time">
+        <template slot-scope="{ row: a }">&#32;{{ $moment(1e3 * a.create_time).format("YYYY-MM-DD HH:mm:ss") }}&#32;</template>
+      </el-table-column>
+      <el-table-column prop="nextduedate" :label="$lang.expire_date">
+        <template slot-scope="{ row: a }">&#32;{{ $moment(1e3 * a.nextduedate).format("YYYY-MM-DD HH:mm:ss") }}&#32;</template>
+      </el-table-column>
+      <el-table-column prop="domainstatus" :label="$lang.state"></el-table-column>
+    </el-table>
+    <template v-if="replyList.length">
+      <div v-for="(item, r) in replyList" :key="r" class="dialogue" :style="{   background: backgroundColor(item) }">
+        <template v-if='"log" !== item.type'>
+          <div class="dialogue_head">
+            <svg class="icon" aria-hidden="true">
+              <use v-if='"管理员" === item.user_type' xlink:href="#icon-fuwudingyue"></use>
+              <use v-else xlink:href="#icon-gerenrenzheng"></use>
+            </svg>
+          </div>
+          <div class="dialogue_info">
+            <div class="dialogue_info_first">
+              <div class="info_first_text">
+                <span v-if="item.admin_id &gt; 0" class="dialogue_info_name color-333 fz-14  mr-10">&#32;{{ item.realname ? item.realname : item.user }}</span>
+                <router-link v-else :to='{   path: "/customer-view/abstract",   query: {     id: item.uid   } }'>
+                  <el-link class="dialogue_info_name color_primary mr-10" style="font-size: 14px !important">&#32;{{ item.realname ? item.realname : item.user }}</el-link>
+                </router-link>
+                <span class="dialogue_info_type fz-12 color-999 mr-10">{{ item.user_type }}{{ _f("typeFilter")(item.type, that) }}</span>
+                <span class="fz-12 color-999 mr-20">{{ item.format_time }}</span>
+                <span v-if='"r" === item.type &amp;&amp; item.star &gt; 0'>
+                  <el-rate disabled="" :colors='["#ffa000", "#ffa000", "#ffa000"]' void-color="#e6e8f0" disabled-void-color="#e6e8f0" v-model="item.star"></el-rate>
+                </span>
+              </div>
+              <div class="info_first_btn">
+                <i v-show="item.showInfo &amp;&amp; item.type === 'r'" class="el-icon-edit color_primary" @click='editReplayHandleClick(item.id, item.content, "edit")'></i>
+                <i v-if='"t" !== item.type' class="el-icon-delete color_danger" @click="deleteTicketReply(item.id, item.type)"></i>
+                <span v-show="!item.showInfo" class="mini__btn_plain" @click='editReplayHandleClick(item.id, item.content, "cancel")'>{{ $lang.cancel }}</span>
+                <span v-show="!item.showInfo" class="mini__btn_suc" @click="editTicketReplyHandleClick(item.id, item.type)">{{ $lang.save }}</span>
+              </div>
+            </div>
+            <div class="dialogue_info_second">
+              <div v-if="item.showInfo" class="fz-12 color-333">
+                <div style="white-space: pre-wrap; font-family: inherit; overflow-wrap: anywhere" v-html="$safeEditorHtml(item.content)"></div>
+              </div>
+            </div>
+            <div v-if="item.showInfo &amp;&amp; item.attachment.length">
+              <h4>{{ $lang.attachment }}</h4>
+              <div v-for="(r, n) in item.attachment" :key="n">
+                <el-link @click="downAttachment(item.id, item.type, n)">{{ _f("imgFilter")(r) }}&#32;</el-link>
+              </div>
+            </div>
+            <div v-else-if="!item.showInfo">
+              <tinymce-editor ref="myQuillEditor" :tinymceValue="content" @update:tinymceValue="content = $event" @update:tinymce-value="content = $event" v-model="content"></tinymce-editor>
+            </div>
+          </div>
+        </template>
+        <template v-else>
+          <div class="dialogue_head">
+            <svg class="icon" aria-hidden="true">
+              <use xlink:href="#icon-jiaohuanshuju"></use>
+            </svg>
+          </div>
+          <div class="dialogue_info">
+            <div class="dialogue_info_first">
+              <div class="info_first_text">
+                <span class="fz-12 color-999 mr-20">{{ item.format_time }}</span>
+              </div>
+            </div>
+            <div class="dialogue_info_second">
+              <div v-if="item.showInfo" class="fz-12 color-333">&#32;{{ item.mode_zh + "：" }}&#32;{{ $lang.by }}<span class="color_primary">{{ item.from || "-" }}</span>&#32;{{ $lang.care_of }}<span class="color_primary">{{ item.to || "-" }}</span></div>
+            </div>
+            <div v-if="item.remarks" class="dialogue_info_third fz-12 color-333">&#32;{{ $lang.remarks }}：{{ item.remarks }}&#32;</div>
+          </div>
+        </template>
+      </div>
+    </template>
+  </div>

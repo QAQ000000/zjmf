@@ -1,0 +1,600 @@
+[
+  {
+    "fullPath": "/order-list",
+    "name": "orderList",
+    "moduleId": "4707",
+    "sources": [
+      "views/OrderList.vue"
+    ],
+    "loadChunk": [
+      "OrderList~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/add-order",
+    "name": "addOrder",
+    "moduleId": "a673",
+    "sources": [
+      "views/AddOrder.vue"
+    ],
+    "loadChunk": [
+      "AddOrder~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/order-detail",
+    "name": "orderDetail",
+    "moduleId": "6c3c",
+    "sources": [
+      "views/OrderDetail.vue"
+    ],
+    "loadChunk": [
+      "OrderDetail~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/renewal-order",
+    "name": "renewalOrder",
+    "moduleId": "d2a8",
+    "sources": [
+      "views/RenewalOrder.vue"
+    ],
+    "loadChunk": [
+      "RenewalOrder~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/supplier-renewal-order",
+    "name": "supplierRenewalOrder",
+    "moduleId": "035f",
+    "sources": [
+      "views/SupplierRenewalOrder.vue"
+    ],
+    "loadChunk": [
+      "RenewalOrder~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/business-statement",
+    "name": "businessStatement",
+    "moduleId": "c9e0",
+    "sources": [
+      "views/BusinessStatement.vue"
+    ],
+    "loadChunk": [
+      "BusinessStatement~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/bill-management",
+    "name": "billManagement",
+    "moduleId": "6dec",
+    "sources": [
+      "views/BillManagement.vue"
+    ],
+    "loadChunk": [
+      "BillManagement~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/bill-detail",
+    "name": "billDetail",
+    "moduleId": "9e24",
+    "sources": [
+      "views/BillDetail.vue"
+    ],
+    "loadChunk": [
+      "BillDetail~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/preset-reply",
+    "name": "presetReply",
+    "moduleId": "d874",
+    "sources": [
+      "views/PresetReply.vue"
+    ],
+    "loadChunk": [
+      "PresetReply~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/addedit-pre-reply",
+    "name": "addeditPreReply",
+    "moduleId": "57e4",
+    "sources": [
+      "views/AddeditPreReply.vue"
+    ],
+    "loadChunk": [
+      "AddeditPreReply~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/support-ticket",
+    "name": "supportTicket",
+    "moduleId": "8a83",
+    "sources": [
+      "views/SupportTicket.vue"
+    ],
+    "loadChunk": [
+      "vendors~CustomerProductInnerpage~SupportTicket~appInner~appStoreNew~myApp~690b702c",
+      "SupportTicket~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/add-support-ticket",
+    "name": "addSupportTicket",
+    "moduleId": "85e3",
+    "sources": [
+      "views/AddSupportTicket.vue"
+    ],
+    "loadChunk": [
+      "AddSupportTicket~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/support-ticket-detail",
+    "name": "supportTicketDetail",
+    "moduleId": "f1234",
+    "sources": [
+      "views/SupportTicketDetail.vue"
+    ],
+    "loadChunk": [
+      "SupportTicketDetail~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/support-statistics",
+    "name": "SupportStatistics",
+    "moduleId": "e859",
+    "sources": [
+      "views/SupportStatistics.vue"
+    ],
+    "loadChunk": [
+      "SupportStatistics~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/news-list",
+    "name": "newsList",
+    "moduleId": "e147",
+    "sources": [
+      "views/NewsList.vue"
+    ],
+    "loadChunk": [
+      "NewsList~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/add-news",
+    "name": "addNews",
+    "moduleId": "7100",
+    "sources": [
+      "views/AddNews.vue"
+    ],
+    "loadChunk": [
+      "AddNews~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/news-category",
+    "name": "newsCategory",
+    "moduleId": "52a5",
+    "sources": [
+      "views/NewsCategory.vue"
+    ],
+    "loadChunk": [
+      "NewsCategory~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/help-list",
+    "name": "helpList",
+    "moduleId": "5839",
+    "sources": [
+      "views/HelpList.vue"
+    ],
+    "loadChunk": [
+      "HelpList~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/add-help",
+    "name": "addHelp",
+    "moduleId": "5112",
+    "sources": [
+      "views/AddHelp.vue"
+    ],
+    "loadChunk": [
+      "AddHelp~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/help-category",
+    "name": "helpCategory",
+    "moduleId": "3b00",
+    "sources": [
+      "views/HelpCategory.vue"
+    ],
+    "loadChunk": [
+      "HelpCategory~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/custom-template-fields",
+    "name": "customTemplateFields",
+    "moduleId": "0f2a",
+    "sources": [
+      "views/CustomTemplateFields.vue"
+    ],
+    "loadChunk": [
+      "CustomTemplateFields~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/add-custom-template-fields",
+    "name": "addCustomTemplateFields",
+    "moduleId": "e2e3",
+    "sources": [
+      "views/AddCustomTemplateFields.vue"
+    ],
+    "loadChunk": [
+      "AddCustomTemplateFields~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/sms-template",
+    "name": "smsTemplate",
+    "moduleId": "b459",
+    "sources": [
+      "views/SmsTemplate.vue"
+    ],
+    "loadChunk": [
+      "SmsTemplate~50ce0b08"
+    ]
+  },
+  {
+    "fullPath": "/sms-template/sms",
+    "name": "sms",
+    "moduleId": "0671",
+    "sources": [
+      "views/Sms.vue"
+    ],
+    "loadChunk": [
+      "vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e",
+      "SmsTemplateI~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/sms-template/email",
+    "name": "email",
+    "moduleId": "123b",
+    "sources": [
+      "views/Email.vue"
+    ],
+    "loadChunk": [
+      "vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e",
+      "Email~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/sms-template-index",
+    "name": "smsTemplateIndex",
+    "moduleId": "dd3a",
+    "sources": [
+      "views/SmsTemplateIndex.vue"
+    ],
+    "loadChunk": [
+      "SmsTemplateIndex~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/sms-create-template",
+    "name": "smsCreateTemplate",
+    "moduleId": "342b",
+    "sources": [
+      "views/SmsCreateTemplate.vue"
+    ],
+    "loadChunk": [
+      "SmsCreateTemplate~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/sms-send-settings",
+    "name": "smsSendSettings",
+    "moduleId": "4cc7",
+    "sources": [
+      "views/SmsSendSettings.vue"
+    ],
+    "loadChunk": [
+      "SmsSendSettings~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/system-log",
+    "name": "systemLog",
+    "moduleId": "6001",
+    "sources": [
+      "views/SystemLog.vue"
+    ],
+    "loadChunk": [
+      "SystemLog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/station-letter-log",
+    "name": "StationLetterLog",
+    "moduleId": "4ca5",
+    "sources": [
+      "views/StationLetterLog.vue"
+    ],
+    "loadChunk": [
+      "StationLetterLog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/system-admin-log",
+    "name": "systemAdminLog",
+    "moduleId": "f432",
+    "sources": [
+      "views/SystemAdminLog.vue"
+    ],
+    "loadChunk": [
+      "SystemAdminLog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/inform-log",
+    "name": "informLog",
+    "moduleId": "16be",
+    "sources": [
+      "views/InformLog.vue"
+    ],
+    "loadChunk": [
+      "InformLog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/email-log",
+    "name": "emailLog",
+    "moduleId": "d45d",
+    "sources": [
+      "views/EmailLog-EmailLog~31ecd969-d45d.vue"
+    ],
+    "loadChunk": [
+      "EmailLog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/sms-log",
+    "name": "smsLog",
+    "moduleId": "063a",
+    "sources": [
+      "views/SmsLog-SmsLog~31ecd969-063a.vue"
+    ],
+    "loadChunk": [
+      "SmsLog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/api-log",
+    "name": "ApiLog",
+    "moduleId": "fdc9",
+    "sources": [
+      "views/ApiLog.vue"
+    ],
+    "loadChunk": [
+      "ApiLog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/log-cleanup",
+    "name": "LogCleanup",
+    "moduleId": "b4b7",
+    "sources": [
+      "views/LogCleanup.vue"
+    ],
+    "loadChunk": [
+      "LogCleanup~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/automatic-task-log",
+    "name": "automaticTaskLog",
+    "moduleId": "5b02",
+    "sources": [
+      "views/AutomaticTaskLog.vue"
+    ],
+    "loadChunk": [
+      "automaticTaskLog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/system-message",
+    "name": "systemMessage",
+    "moduleId": "987c",
+    "sources": [
+      "views/SystemMessage.vue"
+    ],
+    "loadChunk": [
+      "SystemMessage~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/php-message",
+    "name": "phpMessage",
+    "moduleId": "3b7d",
+    "sources": [
+      "views/PhpMessage.vue"
+    ],
+    "loadChunk": [
+      "PhpMessage~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/database-message",
+    "name": "databaseMessage",
+    "moduleId": "cf86",
+    "sources": [
+      "views/DatabaseMessage.vue"
+    ],
+    "loadChunk": [
+      "vendors~DatabaseMessage~987e6011",
+      "DatabaseMessage~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/data-migration",
+    "name": "DataMigration",
+    "moduleId": "b38b",
+    "sources": [
+      "views/DataMigration.vue"
+    ],
+    "loadChunk": [
+      "DataMigration~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/about",
+    "name": "about",
+    "moduleId": "4c5e",
+    "sources": [
+      "views/About.vue"
+    ],
+    "loadChunk": [
+      "About~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/general-settings",
+    "name": "generalSettings",
+    "moduleId": "ba24",
+    "sources": [
+      "views/GeneralSettings.vue"
+    ],
+    "loadChunk": [
+      "generalSettings~1afc0759"
+    ]
+  },
+  {
+    "fullPath": "/general-settings/general",
+    "name": "general",
+    "moduleId": "ff7c",
+    "sources": [
+      "views/General.vue"
+    ],
+    "loadChunk": [
+      "General~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/general-settings/local",
+    "name": "local",
+    "moduleId": "a386",
+    "sources": [
+      "views/Local.vue"
+    ],
+    "loadChunk": [
+      "Local~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/general-settings/support",
+    "name": "support",
+    "moduleId": "e932",
+    "sources": [
+      "views/Support.vue"
+    ],
+    "loadChunk": [
+      "Support~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/general-settings/promote",
+    "name": "promote",
+    "moduleId": "a8c9",
+    "sources": [
+      "views/Promote.vue"
+    ],
+    "loadChunk": [
+      "Promote~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/general-settings/safe",
+    "name": "safe",
+    "moduleId": "ffae",
+    "sources": [
+      "views/Safe.vue"
+    ],
+    "loadChunk": [
+      "Safe~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/general-settings/other",
+    "name": "other",
+    "moduleId": "fe46",
+    "sources": [
+      "views/Other.vue"
+    ],
+    "loadChunk": [
+      "Other~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/general-settings/invoice",
+    "name": "invoice",
+    "moduleId": "f769",
+    "sources": [
+      "views/Invoice.vue"
+    ],
+    "loadChunk": [
+      "Invoice~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/general-settings/login-setting",
+    "name": "loginSetting",
+    "moduleId": "202eb",
+    "sources": [
+      "views/LoginSetting.vue"
+    ],
+    "loadChunk": [
+      "LoginPage~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/general-settings/captcha",
+    "name": "captcha",
+    "moduleId": "c925",
+    "sources": [
+      "views/Captcha.vue"
+    ],
+    "loadChunk": [
+      "Captcha~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/general-settings/finance",
+    "name": "finance",
+    "moduleId": "3f5b",
+    "sources": [
+      "views/Finance.vue"
+    ],
+    "loadChunk": [
+      "Finance~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/general-settings/order",
+    "name": "OrderGoods",
+    "moduleId": "e979",
+    "sources": [
+      "views/OrderGoods.vue"
+    ],
+    "loadChunk": [
+      "OrderGoods~31ecd969"
+    ]
+  }
+]

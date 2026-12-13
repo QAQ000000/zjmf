@@ -1,0 +1,592 @@
+[
+  {
+    "id": "10ef",
+    "source": "factories/CustomerProduct~31ecd969.js",
+    "original": "js/CustomerProduct~31ecd969.8db7034b.js",
+    "registrationIndex": 0,
+    "factorySha256": "3d1a50fa419717471b71424538d769513b7c5af54680abe0d5e49021ad51b449",
+    "position": [
+      1,
+      96
+    ],
+    "exportKey": "0:10ef"
+  },
+  {
+    "id": "1292",
+    "source": "factories/CustomerProduct~31ecd969.js",
+    "original": "js/CustomerProduct~31ecd969.8db7034b.js",
+    "registrationIndex": 0,
+    "factorySha256": "61d32986695566989a6e21aa458eab49c404ae20a46660b980156cf78f0c00f6",
+    "position": [
+      1,
+      160
+    ],
+    "exportKey": "0:1292"
+  },
+  {
+    "id": "2e50",
+    "source": "views/CustomerProduct.vue",
+    "original": "js/CustomerProduct~31ecd969.8db7034b.js",
+    "registrationIndex": 0,
+    "factorySha256": "c815f41c786da57ac53edff8f564c09ac42d3b53685ec402e061dbafac268871",
+    "position": [
+      1,
+      222
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-33d8e9bc",
+          "renderOffset": 263,
+          "assets": {
+            "img/sigh.d14ddcca.svg": "1292"
+          },
+          "requireName": "n",
+          "slotHashes": {
+            "render": [
+              1605673202,
+              1605673202
+            ],
+            "staticRenderFns": []
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "a78e",
+    "source": "factories/CustomerProduct~31ecd969.js",
+    "original": "js/CustomerProduct~31ecd969.8db7034b.js",
+    "registrationIndex": 0,
+    "factorySha256": "c05afa707430806db546c5d090cfff172fe28888b68f93eec3c95a4184721975",
+    "position": [
+      1,
+      27827
+    ],
+    "exportKey": "0:a78e"
+  },
+  {
+    "id": "ade3",
+    "source": "factories/CustomerProduct~31ecd969.js",
+    "original": "js/CustomerProduct~31ecd969.8db7034b.js",
+    "registrationIndex": 0,
+    "factorySha256": "9a817cfcc4d97e41880eaee687fda7ea52d8c22db9d3b6a824882af6235c2792",
+    "position": [
+      8,
+      1627
+    ],
+    "exportKey": "0:ade3"
+  },
+  {
+    "id": "af9c",
+    "source": "factories/CustomerProduct~31ecd969.js",
+    "original": "js/CustomerProduct~31ecd969.8db7034b.js",
+    "registrationIndex": 0,
+    "factorySha256": "5026d4ab7293e81e69e0ecffc2d70d9ecaf71d05b520fceab1dad5e128eb8d1f",
+    "position": [
+      8,
+      1816
+    ],
+    "exportKey": "0:af9c"
+  },
+  {
+    "id": "cc25",
+    "source": "factories/CustomerProduct~31ecd969.js",
+    "original": "js/CustomerProduct~31ecd969.8db7034b.js",
+    "registrationIndex": 0,
+    "factorySha256": "bac3537279b0a2b2745d4202db5e8bc3c4158cf96a9ecffb93cb9ba4cbb382d0",
+    "position": [
+      8,
+      3853
+    ],
+    "exportKey": "0:cc25"
+  },
+  {
+    "id": "dd77",
+    "source": "factories/CustomerProduct~31ecd969.js",
+    "original": "js/CustomerProduct~31ecd969.8db7034b.js",
+    "registrationIndex": 0,
+    "factorySha256": "60664f47d204e0e667d6993475c9d2d1d9b83d6f453ec6ccdd8371c5247e9b19",
+    "position": [
+      8,
+      3876
+    ],
+    "exportKey": "0:dd77"
+  },
+  {
+    "id": "f6b0",
+    "source": "factories/CustomerProduct~31ecd969.js",
+    "original": "js/CustomerProduct~31ecd969.8db7034b.js",
+    "registrationIndex": 0,
+    "factorySha256": "3db0bdafed9eb6c28d610f147c1bac5b64a4ba464da43fb421bd9867c1f9bd33",
+    "position": [
+      8,
+      4046
+    ],
+    "exportKey": "0:f6b0"
+  },
+  {
+    "id": "07e9",
+    "source": "views/CustomerPromotionplan.vue",
+    "original": "js/CustomerPromotionplan~31ecd969.966a964a.js",
+    "registrationIndex": 0,
+    "factorySha256": "a594eadf1c21e795d693b779f90786dae200b70694253ee46ddd509457797093",
+    "position": [
+      1,
+      102
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-058aae8e",
+          "renderOffset": 143,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "129f",
+    "source": "factories/CustomerPromotionplan~31ecd969.js",
+    "original": "js/CustomerPromotionplan~31ecd969.966a964a.js",
+    "registrationIndex": 0,
+    "factorySha256": "2031476d2c0f335f9bf70e38655675c2ee74d3cf6fecf0e39d21209fdb09c9df",
+    "position": [
+      1,
+      14879
+    ],
+    "exportKey": "0:129f"
+  },
+  {
+    "id": "2fd6",
+    "source": "factories/CustomerPromotionplan~31ecd969.js",
+    "original": "js/CustomerPromotionplan~31ecd969.966a964a.js",
+    "registrationIndex": 0,
+    "factorySha256": "cbc543edb6f5f124173cea2981d2be8648e207b1b48cd6c79a6ba22c2b0a5b60",
+    "position": [
+      1,
+      14978
+    ],
+    "exportKey": "0:2fd6"
+  },
+  {
+    "id": "404b",
+    "source": "factories/CustomerPromotionplan~31ecd969.js",
+    "original": "js/CustomerPromotionplan~31ecd969.966a964a.js",
+    "registrationIndex": 0,
+    "factorySha256": "48172246cdb20766b9b5b74630428270aa24bd278eb47ca6f533b5fb89d340c0",
+    "position": [
+      1,
+      16197
+    ],
+    "exportKey": "0:404b"
+  },
+  {
+    "id": "8418",
+    "source": "factories/CustomerPromotionplan~31ecd969.js",
+    "original": "js/CustomerPromotionplan~31ecd969.966a964a.js",
+    "registrationIndex": 0,
+    "factorySha256": "accbbb2fe8b5ac69bbac431462ec19e800d906157a7cc0cdf3b4a336d92a26ae",
+    "position": [
+      1,
+      16220
+    ],
+    "exportKey": "0:8418"
+  },
+  {
+    "id": "841c",
+    "source": "factories/CustomerPromotionplan~31ecd969.js",
+    "original": "js/CustomerPromotionplan~31ecd969.966a964a.js",
+    "registrationIndex": 0,
+    "factorySha256": "fcfced1e55b7619ca1e51d4a8bddb393c0f2090a70a3f7cc5993f05fae4e5c3a",
+    "position": [
+      1,
+      16365
+    ],
+    "exportKey": "0:841c"
+  },
+  {
+    "id": "99af",
+    "source": "factories/CustomerPromotionplan~31ecd969.js",
+    "original": "js/CustomerPromotionplan~31ecd969.966a964a.js",
+    "registrationIndex": 0,
+    "factorySha256": "64e18caae663950f239000b007efa10544ddf88575f408d9af574ee308d40260",
+    "position": [
+      1,
+      16810
+    ],
+    "exportKey": "0:99af"
+  },
+  {
+    "id": "f8eb",
+    "source": "factories/CustomerPromotionplan~31ecd969.js",
+    "original": "js/CustomerPromotionplan~31ecd969.966a964a.js",
+    "registrationIndex": 0,
+    "factorySha256": "eb7d452784994d44b497a6da74776fb960a9dae8c9e57df143c80e8608bf035f",
+    "position": [
+      1,
+      17535
+    ],
+    "exportKey": "0:f8eb"
+  },
+  {
+    "id": "129f",
+    "source": "factories/CustomerResources~31ecd969.js",
+    "original": "js/CustomerResources~31ecd969.c1138a66.js",
+    "registrationIndex": 0,
+    "factorySha256": "2031476d2c0f335f9bf70e38655675c2ee74d3cf6fecf0e39d21209fdb09c9df",
+    "position": [
+      1,
+      98
+    ],
+    "exportKey": "0:129f"
+  },
+  {
+    "id": "3f74",
+    "source": "views/CustomerResources.vue",
+    "original": "js/CustomerResources~31ecd969.c1138a66.js",
+    "registrationIndex": 0,
+    "factorySha256": "377c456e4792d842d0d01fa76aae6be00a3bdb32a3400949b4bb72c4beba92db",
+    "position": [
+      1,
+      197
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-5f51ab36",
+          "renderOffset": 238,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "841c",
+    "source": "factories/CustomerResources~31ecd969.js",
+    "original": "js/CustomerResources~31ecd969.c1138a66.js",
+    "registrationIndex": 0,
+    "factorySha256": "ddad350a49ec0eca0e20b00d16800da78e6de687cbf9ab727e89d9b29f157ab2",
+    "position": [
+      1,
+      6826
+    ],
+    "exportKey": "0:841c"
+  },
+  {
+    "id": "a2e7",
+    "source": "factories/CustomerResources~31ecd969.js",
+    "original": "js/CustomerResources~31ecd969.c1138a66.js",
+    "registrationIndex": 0,
+    "factorySha256": "ffcaf32289fa17174ccb5fdd01274b409d7519aa78bc63ab83b2b4cea9283ea9",
+    "position": [
+      1,
+      7269
+    ],
+    "exportKey": "0:a2e7"
+  },
+  {
+    "id": "129f",
+    "source": "factories/CustomerSmsLog~31ecd969.js",
+    "original": "js/CustomerSmsLog~31ecd969.bb6f2eb5.js",
+    "registrationIndex": 0,
+    "factorySha256": "2031476d2c0f335f9bf70e38655675c2ee74d3cf6fecf0e39d21209fdb09c9df",
+    "position": [
+      1,
+      95
+    ],
+    "exportKey": "0:129f"
+  },
+  {
+    "id": "4de4",
+    "source": "factories/CustomerSmsLog~31ecd969.js",
+    "original": "js/CustomerSmsLog~31ecd969.bb6f2eb5.js",
+    "registrationIndex": 0,
+    "factorySha256": "43571819f5c2e3ebbea03755dc5913150dbf139a23b9fa695992193d44251b79",
+    "position": [
+      1,
+      194
+    ],
+    "exportKey": "0:4de4"
+  },
+  {
+    "id": "841c",
+    "source": "factories/CustomerSmsLog~31ecd969.js",
+    "original": "js/CustomerSmsLog~31ecd969.bb6f2eb5.js",
+    "registrationIndex": 0,
+    "factorySha256": "42f9de6fa6d3121265e62c6c53cd8bb4fbcb2b462e9d122f779688100e5b71fa",
+    "position": [
+      1,
+      439
+    ],
+    "exportKey": "0:841c"
+  },
+  {
+    "id": "90ba",
+    "source": "factories/CustomerSmsLog~31ecd969.js",
+    "original": "js/CustomerSmsLog~31ecd969.bb6f2eb5.js",
+    "registrationIndex": 0,
+    "factorySha256": "6abb20a1f3365fba9a748e40cb3ed50d614eea170f892c9c9534d16cc034c32e",
+    "position": [
+      1,
+      884
+    ],
+    "exportKey": "0:90ba"
+  },
+  {
+    "id": "a951",
+    "source": "views/Smslog.vue",
+    "original": "js/CustomerSmsLog~31ecd969.bb6f2eb5.js",
+    "registrationIndex": 0,
+    "factorySha256": "bcc9bfca184d72596c79729a32b57ea33a70f1042d21ec0af0852194e1b52369",
+    "position": [
+      1,
+      2164
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-2fdf4dd8",
+          "renderOffset": 2205,
+          "assets": {},
+          "requireName": "r"
+        }
+      ]
+    }
+  },
+  {
+    "id": "0cfc",
+    "source": "factories/CustomerStationLetterList~31ecd969.js",
+    "original": "js/CustomerStationLetterList~31ecd969.f29310f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "bd7fb4ed372cd572829587dbd3345a84d6cd42df97fbd20a771a563810f420a8",
+    "position": [
+      1,
+      106
+    ],
+    "exportKey": "0:0cfc"
+  },
+  {
+    "id": "129f",
+    "source": "factories/CustomerStationLetterList~31ecd969.js",
+    "original": "js/CustomerStationLetterList~31ecd969.f29310f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "2031476d2c0f335f9bf70e38655675c2ee74d3cf6fecf0e39d21209fdb09c9df",
+    "position": [
+      1,
+      172
+    ],
+    "exportKey": "0:129f"
+  },
+  {
+    "id": "4565",
+    "source": "factories/CustomerStationLetterList~31ecd969.js",
+    "original": "js/CustomerStationLetterList~31ecd969.f29310f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "48172246cdb20766b9b5b74630428270aa24bd278eb47ca6f533b5fb89d340c0",
+    "position": [
+      1,
+      269
+    ],
+    "exportKey": "0:4565"
+  },
+  {
+    "id": "841c",
+    "source": "factories/CustomerStationLetterList~31ecd969.js",
+    "original": "js/CustomerStationLetterList~31ecd969.f29310f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "74417af4059e9c5408625d3f1920a992e8620a41cda7e8134198b1b4ca558cbe",
+    "position": [
+      1,
+      294
+    ],
+    "exportKey": "0:841c"
+  },
+  {
+    "id": "8b1d",
+    "source": "views/CustomerStationLetterList.vue",
+    "original": "js/CustomerStationLetterList~31ecd969.f29310f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "000dd77f65e50fb72712a5657b8574e8e46a582c3df09dfaa8b7260af2b860fb",
+    "position": [
+      1,
+      739
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-15a474cc",
+          "renderOffset": 780,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "f4bb",
+    "source": "factories/CustomerStationLetterList~31ecd969.js",
+    "original": "js/CustomerStationLetterList~31ecd969.f29310f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "6387cec6ccc7a7170505598fbdf78e5a5b38931546513ecba6f26e5d536b68b1",
+    "position": [
+      1,
+      5578
+    ],
+    "exportKey": "0:f4bb"
+  },
+  {
+    "id": "129f",
+    "source": "factories/CustomerTickets~31ecd969.js",
+    "original": "js/CustomerTickets~31ecd969.02ae6a96.js",
+    "registrationIndex": 0,
+    "factorySha256": "d9d0b46b595e7e3c4052a57ec7dfc12290bcce39c727dc469ad4c9ad96af752a",
+    "position": [
+      1,
+      96
+    ],
+    "exportKey": "0:129f"
+  },
+  {
+    "id": "3e01",
+    "source": "factories/CustomerTickets~31ecd969.js",
+    "original": "js/CustomerTickets~31ecd969.02ae6a96.js",
+    "registrationIndex": 0,
+    "factorySha256": "bac3537279b0a2b2745d4202db5e8bc3c4158cf96a9ecffb93cb9ba4cbb382d0",
+    "position": [
+      1,
+      195
+    ],
+    "exportKey": "0:3e01"
+  },
+  {
+    "id": "841c",
+    "source": "factories/CustomerTickets~31ecd969.js",
+    "original": "js/CustomerTickets~31ecd969.02ae6a96.js",
+    "registrationIndex": 0,
+    "factorySha256": "93fc4281b9442d8909271d78a7e8466ab9de6128f289cdc26426cf645ab1b121",
+    "position": [
+      1,
+      220
+    ],
+    "exportKey": "0:841c"
+  },
+  {
+    "id": "d2d9",
+    "source": "factories/CustomerTickets~31ecd969.js",
+    "original": "js/CustomerTickets~31ecd969.02ae6a96.js",
+    "registrationIndex": 0,
+    "factorySha256": "ddbd60e27d6aa709ae07d7ebbe3f4bba63ec09bd51ed73d91b6a2e90a7178a42",
+    "position": [
+      1,
+      663
+    ],
+    "exportKey": "0:d2d9"
+  },
+  {
+    "id": "f6b0",
+    "source": "factories/CustomerTickets~31ecd969.js",
+    "original": "js/CustomerTickets~31ecd969.02ae6a96.js",
+    "registrationIndex": 0,
+    "factorySha256": "45a3ba2550a707bb7bb60b4035ea4c16d31cc86d6a6337ef46e092a1ace7af54",
+    "position": [
+      1,
+      727
+    ],
+    "exportKey": "0:f6b0"
+  },
+  {
+    "id": "fd26",
+    "source": "views/Tickets.vue",
+    "original": "js/CustomerTickets~31ecd969.02ae6a96.js",
+    "registrationIndex": 0,
+    "factorySha256": "deb6252f26d38cbe3d3044d8fc14a4b2d9182ad7bd47e23bed3dd832854bd251",
+    "position": [
+      1,
+      4111
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-5f5ced86",
+          "renderOffset": 4152,
+          "assets": {},
+          "requireName": "n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "129f",
+    "source": "factories/CustomerTransactions~31ecd969.js",
+    "original": "js/CustomerTransactions~31ecd969.94003894.js",
+    "registrationIndex": 0,
+    "factorySha256": "d9d0b46b595e7e3c4052a57ec7dfc12290bcce39c727dc469ad4c9ad96af752a",
+    "position": [
+      1,
+      101
+    ],
+    "exportKey": "0:129f"
+  },
+  {
+    "id": "19d6",
+    "source": "factories/CustomerTransactions~31ecd969.js",
+    "original": "js/CustomerTransactions~31ecd969.94003894.js",
+    "registrationIndex": 0,
+    "factorySha256": "c84bc3131752b07343fce94ea1a0444ea87060a7856aa0a94e742f49b552b5e7",
+    "position": [
+      1,
+      200
+    ],
+    "exportKey": "0:19d6"
+  },
+  {
+    "id": "1ce0",
+    "source": "factories/CustomerTransactions~31ecd969.js",
+    "original": "js/CustomerTransactions~31ecd969.94003894.js",
+    "registrationIndex": 0,
+    "factorySha256": "d98b9e12a9e311b749662fbad0794f6fe7312f225e55217ae5fb8c6adf2cbe82",
+    "position": [
+      1,
+      987
+    ],
+    "exportKey": "0:1ce0"
+  },
+  {
+    "id": "2e73",
+    "source": "views/Transactions.vue",
+    "original": "js/CustomerTransactions~31ecd969.94003894.js",
+    "registrationIndex": 0,
+    "factorySha256": "90b8ff648ee2aa566e85d6ed6f7be87a97a651b6f96db7fe16a6337d4cd03bfc",
+    "position": [
+      1,
+      1053
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-e3e8f242",
+          "renderOffset": 1094,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  }
+]

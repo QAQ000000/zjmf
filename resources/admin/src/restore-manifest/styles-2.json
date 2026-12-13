@@ -1,0 +1,585 @@
+[
+  {
+    "original": "css/CreateMenuWww~31ecd969.ac6d3a15.css",
+    "sha256": "1c5ac02a184b5a39d4fb9e2e92354d3514d8101edc1bf3a60b0fe8fa585dbecf",
+    "source": "views/CreateMenuWww.vue",
+    "scopes": [
+      "data-v-06c06bea"
+    ],
+    "owners": [
+      {
+        "id": "e7a1",
+        "source": "views/CreateMenuWww.vue",
+        "view": 0,
+        "scope": "data-v-06c06bea"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-06c06bea"
+      }
+    ]
+  },
+  {
+    "original": "css/CreateMenu~31ecd969.996069dd.css",
+    "sha256": "68f60a988991f468c007d81533e1beda996b018e33e999239c02799212892d82",
+    "source": "views/CreateMenu.vue",
+    "scopes": [
+      "data-v-038d353f",
+      "data-v-04835ffa"
+    ],
+    "owners": [
+      {
+        "id": "a046",
+        "source": "views/CreateMenu.vue",
+        "view": 1,
+        "scope": "data-v-038d353f"
+      },
+      {
+        "id": "a046",
+        "source": "views/CreateMenu.vue",
+        "view": 0,
+        "scope": "data-v-04835ffa"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-038d353f"
+      },
+      {
+        "mode": "global",
+        "scope": null
+      },
+      {
+        "mode": "scoped",
+        "scope": "data-v-04835ffa"
+      }
+    ]
+  },
+  {
+    "original": "css/CreditManagement~31ecd969.48f3c508.css",
+    "sha256": "d83a21f685c899ade8e3ef0c3d1574895f3177b13bfa64839fed0b154bb72ecd",
+    "source": "views/CreditManagement.vue",
+    "scopes": [
+      "data-v-72a4f0bf"
+    ],
+    "owners": [
+      {
+        "id": "f825",
+        "source": "views/CreditManagement.vue",
+        "view": 0,
+        "scope": "data-v-72a4f0bf"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-72a4f0bf"
+      }
+    ]
+  },
+  {
+    "original": "css/CreditSetting~f71cff67.5e8887d0.css",
+    "sha256": "89fbe5687c7ad24fdcdf546ecd2cda9c3ee2b79d3ce47f95e8c972f146b344f9",
+    "source": "views/CreditSrtting.vue",
+    "scopes": [
+      "data-v-ce6977ea"
+    ],
+    "owners": [
+      {
+        "id": "08cc",
+        "source": "views/CreditSrtting.vue",
+        "view": 0,
+        "scope": "data-v-ce6977ea"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-ce6977ea"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomTemplateFields~f71cff67.b05a40cf.css",
+    "sha256": "a4c3642a0de46d10838e69f957c241d3173d9fc1587ca9f62dd92a3d49fde588",
+    "source": "views/CustomTemplateFields.vue",
+    "scopes": [
+      "data-v-12c53f03"
+    ],
+    "owners": [
+      {
+        "id": "0f2a",
+        "source": "views/CustomTemplateFields.vue",
+        "view": 0,
+        "scope": "data-v-12c53f03"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-12c53f03"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerAbstractOld~f71cff67.f1d72b74.css",
+    "sha256": "ba7c1ad20632872b09ee89154bd530110d16718b913b80179f3c3af542062ef7",
+    "source": "views/AbstractOld.vue",
+    "scopes": [
+      "data-v-2cf09ed4"
+    ],
+    "owners": [
+      {
+        "id": "114e",
+        "source": "views/AbstractOld.vue",
+        "view": 0,
+        "scope": "data-v-2cf09ed4"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-2cf09ed4"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerAbstract~31ecd969.3d6aaba6.css",
+    "sha256": "5e83266cb8d6bd4918f023be6c0d756c2a6584df40b720b7c5a9fd59ebe23aad",
+    "source": "views/Abstract.vue",
+    "scopes": [
+      "data-v-c27e5de2",
+      "data-v-1e1dde92"
+    ],
+    "owners": [
+      {
+        "id": "cc92",
+        "source": "views/Abstract.vue",
+        "view": 1,
+        "scope": "data-v-c27e5de2"
+      },
+      {
+        "id": "cc92",
+        "source": "views/Abstract.vue",
+        "view": 0,
+        "scope": "data-v-1e1dde92"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-c27e5de2"
+      },
+      {
+        "mode": "scoped",
+        "scope": "data-v-1e1dde92"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerAdd~31ecd969.173a8658.css",
+    "sha256": "99eb4b994aed60023d82a47d9fc1d584ede0b6a6a41e49879d653253cd6f2d4d",
+    "source": "styles/CustomerAdd~31ecd969.vue",
+    "scopes": [
+      "data-v-4dd45467",
+      "data-v-74d74acd"
+    ],
+    "owners": [
+      {
+        "id": "7542",
+        "source": "views/CustomerAdd.vue",
+        "view": 0,
+        "scope": "data-v-4dd45467"
+      },
+      {
+        "id": "fe5e",
+        "source": "views/CustomerApiOverview.vue",
+        "view": 0,
+        "scope": "data-v-74d74acd"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-4dd45467"
+      },
+      {
+        "mode": "scoped",
+        "scope": "data-v-74d74acd"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerAnnex~31ecd969.d0d07f67.css",
+    "sha256": "6718f8a265648c0075ee6b6152bf8486a828960cd21b88fe81793f98b65dffdf",
+    "source": "views/Annex.vue",
+    "scopes": [
+      "data-v-07a1a08f"
+    ],
+    "owners": [
+      {
+        "id": "a505",
+        "source": "views/Annex.vue",
+        "view": 0,
+        "scope": "data-v-07a1a08f"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-07a1a08f"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerAuthentication~31ecd969.9c1f18a4.css",
+    "sha256": "3f92fc34623c5c78a33b32c9730ac7a1367992062738628aabc6242fb174a39a",
+    "source": "views/CustomerAuthentication.vue",
+    "scopes": [
+      "data-v-526a0697"
+    ],
+    "owners": [
+      {
+        "id": "44d25",
+        "source": "views/CustomerAuthentication.vue",
+        "view": 0,
+        "scope": "data-v-526a0697"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-526a0697"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerBill~31ecd969.559d29ac.css",
+    "sha256": "6a2a4c27bbea28371e39b76e7abfd83d3a72d564cac95f3374ab2faa90666ddc",
+    "source": "views/Bill.vue",
+    "scopes": [
+      "data-v-56c95a36"
+    ],
+    "owners": [
+      {
+        "id": "3d9c",
+        "source": "views/Bill.vue",
+        "view": 0,
+        "scope": "data-v-56c95a36"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-56c95a36"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerCancelReq~31ecd969.6c71633a.css",
+    "sha256": "a58b9e67bfb748648056d5563c48f690ca4d5c27712bec3fa796cae0992639b2",
+    "source": "views/CustomerCancelReq.vue",
+    "scopes": [
+      "data-v-5e963c19"
+    ],
+    "owners": [
+      {
+        "id": "551f2",
+        "source": "views/CustomerCancelReq.vue",
+        "view": 0,
+        "scope": "data-v-5e963c19"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-5e963c19"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerCredit~31ecd969.39eb5b23.css",
+    "sha256": "11fdbbcf4c12cafe4c6506a0fcab56d58185155df0baad0c85695d0de6a1be6d",
+    "source": "views/Credit.vue",
+    "scopes": [
+      "data-v-0236ef30",
+      "data-v-46bdf582"
+    ],
+    "owners": [
+      {
+        "id": "6334",
+        "source": "views/Credit.vue",
+        "view": 1,
+        "scope": "data-v-0236ef30"
+      },
+      {
+        "id": "6334",
+        "source": "views/Credit.vue",
+        "view": 0,
+        "scope": "data-v-46bdf582"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-0236ef30"
+      },
+      {
+        "mode": "scoped",
+        "scope": "data-v-46bdf582"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerCustom~f71cff67.84520617.css",
+    "sha256": "08d8104a0278b0834f950b709f6a27ad895c06eec3e054ff4cbf2b0052aae65c",
+    "source": "views/CustomerCustom.vue",
+    "scopes": [
+      "data-v-3653e051"
+    ],
+    "owners": [
+      {
+        "id": "9094",
+        "source": "views/CustomerCustom.vue",
+        "view": 0,
+        "scope": "data-v-3653e051"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-3653e051"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerEmailLog~31ecd969.f855709e.css",
+    "sha256": "86fcacafb25f5e4de164b43134cab7aeb638745f66475100d5d36ebda2f88bc7",
+    "source": "styles/CustomerEmailLog~31ecd969.vue",
+    "scopes": [
+      "data-v-4be5aa6f"
+    ],
+    "owners": [
+      {
+        "id": "9965",
+        "source": "views/Emaillog.vue",
+        "view": 0,
+        "scope": "data-v-4be5aa6f"
+      },
+      {
+        "id": "9965",
+        "source": "components/CustomerNoticelog~31ecd969/9965.vue",
+        "view": 0,
+        "scope": "data-v-4be5aa6f"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-4be5aa6f"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerGroup~31ecd969.f1454552.css",
+    "sha256": "964a0288e54502957965195c5d4fec679c13b4806ac0a13ef6f550d853fa5aa1",
+    "source": "views/CustomerGroup.vue",
+    "scopes": [
+      "data-v-4cbdc738"
+    ],
+    "owners": [
+      {
+        "id": "50b8",
+        "source": "views/CustomerGroup.vue",
+        "view": 0,
+        "scope": "data-v-4cbdc738"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-4cbdc738"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerLevel~31ecd969.f58f8e69.css",
+    "sha256": "f9c4d793143ca2f61e406d4e1dfbb35ab876682383c20f711a4dcbd7e97a143a",
+    "source": "views/CustomerLevel.vue",
+    "scopes": [
+      "data-v-247c313f"
+    ],
+    "owners": [
+      {
+        "id": "c184",
+        "source": "views/CustomerLevel.vue",
+        "view": 1,
+        "scope": "data-v-247c313f"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-247c313f"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerList~31ecd969.df74bb52.css",
+    "sha256": "e4850c996e93125ee0fdb865f82d02255d0af8a96b51892ae24ebfa791bfbfce",
+    "source": "views/CustomerList.vue",
+    "scopes": [
+      "data-v-3a7c7393"
+    ],
+    "owners": [
+      {
+        "id": "41f5",
+        "source": "views/CustomerList.vue",
+        "view": 0,
+        "scope": "data-v-3a7c7393"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-3a7c7393"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerLog~31ecd969.e72fd6aa.css",
+    "sha256": "1bd22c76aa1ff56878bdc48b6d1a4fe4b48e4ca896ec7f4503cfab64ebe19e7b",
+    "source": "views/Log.vue",
+    "scopes": [
+      "data-v-ef9c45f2"
+    ],
+    "owners": [
+      {
+        "id": "b8ce",
+        "source": "views/Log.vue",
+        "view": 0,
+        "scope": "data-v-ef9c45f2"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-ef9c45f2"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerNoticelog~31ecd969.2ff179f9.css",
+    "sha256": "46cf9b95f3efadf231ac8d19fa9fb18e66afa9ef5afc49fe85596293e428e0ed",
+    "source": "styles/CustomerNoticelog~31ecd969.vue",
+    "scopes": [
+      "data-v-4be5aa6f",
+      "data-v-15a474cc"
+    ],
+    "owners": [
+      {
+        "id": "9965",
+        "source": "views/Emaillog.vue",
+        "view": 0,
+        "scope": "data-v-4be5aa6f"
+      },
+      {
+        "id": "9965",
+        "source": "components/CustomerNoticelog~31ecd969/9965.vue",
+        "view": 0,
+        "scope": "data-v-4be5aa6f"
+      },
+      {
+        "id": "8b1d",
+        "source": "components/CustomerNoticelog~31ecd969/8b1d.vue",
+        "view": 0,
+        "scope": "data-v-15a474cc"
+      },
+      {
+        "id": "8b1d",
+        "source": "views/CustomerStationLetterList.vue",
+        "view": 0,
+        "scope": "data-v-15a474cc"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-4be5aa6f"
+      },
+      {
+        "mode": "scoped",
+        "scope": "data-v-15a474cc"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerPerson~f71cff67.36a7d3df.css",
+    "sha256": "6bec2108f1c7991e02ca6e80c3412eb9bd62bba372ba6b56bf77b4e756c1603a",
+    "source": "views/Person.vue",
+    "scopes": [
+      "data-v-f40d8fe4"
+    ],
+    "owners": [
+      {
+        "id": "5899d",
+        "source": "views/Person.vue",
+        "view": 0,
+        "scope": "data-v-f40d8fe4"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-f40d8fe4"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerProductInnerpage~7d49c497.94b4aa2e.css",
+    "sha256": "62ecb69edd54704db7fc06a70c31e5090436649617e8a0a4cdb3419c7b9b4357",
+    "source": "views/CustomerProductInnerpage.vue",
+    "scopes": [
+      "data-v-fb095eb0"
+    ],
+    "owners": [
+      {
+        "id": "538f",
+        "source": "views/CustomerProductInnerpage.vue",
+        "view": 0,
+        "scope": "data-v-fb095eb0"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-fb095eb0"
+      }
+    ]
+  },
+  {
+    "original": "css/CustomerProductInnerpage~852bc656.cd0dcb53.css",
+    "sha256": "cf390e0fbea711b14478a66294f8aae515e62da82f18003a530e547e7c68a6ce",
+    "source": "components/CustomerProductInnerpage~852bc656/1fae.vue",
+    "scopes": [
+      "data-v-fceb5584"
+    ],
+    "owners": [
+      {
+        "id": "1fae",
+        "source": "components/CustomerProductInnerpage~852bc656/1fae.vue",
+        "view": 0,
+        "scope": "data-v-fceb5584"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-fceb5584"
+      }
+    ]
+  }
+]

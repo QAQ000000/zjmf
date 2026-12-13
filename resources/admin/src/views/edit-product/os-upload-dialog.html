@@ -1,0 +1,38 @@
+    <el-dialog :visible="uploadDialog" :title="$lang.quick_upload" @update:visible="uploadDialog = $event" @closed="uploadClose">
+      <el-row :gutter="15">
+        <el-form ref="uploadFormRef" :model="uploadFormData" :rules="uploadFormRules" label-width="150px">
+          <el-col :span="23">
+            <el-row :gutter="15">
+              <el-col :span="24">
+                <el-form-item :label="$lang.category" prop="catid">
+                  <el-select :style='{   width: "100%" }' size="small" :placeholder="$lang.select_category" v-model="uploadFormData.catid">
+                    <el-option-group v-for="(t, l) in hierarchy_cats" :key="l" :label="t.name">
+                      <el-option v-for="(e, t) in t.child" :key="t" :label="e.name" :value="e.id"></el-option>
+                    </el-option-group>
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="24">
+                <el-form-item :label="$lang.file_name_two" prop="title">
+                  <el-input size="small" :placeholder="$lang.enter_file_name" clearable="" v-model="uploadFormData.title"></el-input>
+                </el-form-item>
+              </el-col>
+              <el-col :span="24">
+                <el-form-item :label="$lang.file_description" prop="description">
+                  <el-input size="small" :placeholder="$lang.enter_file_description" clearable="" v-model="uploadFormData.description"></el-input>
+                </el-form-item>
+              </el-col>
+              <el-col :span="24">
+                <el-form-item :label="$lang.select_file">
+                  <el-button size="small">{{ $lang.select_file }}</el-button>
+                </el-form-item>
+              </el-col>
+            </el-row>
+          </el-col>
+        </el-form>
+      </el-row>
+      <div slot="footer">
+        <el-button size="small" type="primary" @click="addUpload">{{ $lang.confirm }}</el-button>
+        <el-button size="small" @click="uploadCancel">{{ $lang.cancel }}</el-button>
+      </div>
+    </el-dialog>

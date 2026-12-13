@@ -1,0 +1,214 @@
+  <el-row class="content" style="margin: 0" :gutter="20">
+    <el-col v-for="(e, n) in showModules" :key='"modules" + n' class="mb-20" :xs="24" :sm='"trade" === e.name ? 16 : 8'>
+      <el-card style="min-height: 206px">
+        <el-row>
+          <el-col class="content-module-title" :span="12">
+            <router-link v-if='"system_log" === e.name' style="color: #333" :to='{   name: "systemLog" }'>&#32;{{ e.desc }}&#32;</router-link>
+            <span v-else>{{ e.desc }}</span>
+          </el-col>
+          <el-col class="tar" :span="12">
+            <span style="font-size: 16px" @mouseleave="e.show_more = false">
+              <i v-if="e.show_more" class="el-icon-refresh cursor-pointer mr-5" @click="getBaseInfo(e.name)"></i>
+              <i v-if="e.show_more" class="el-icon-rank cursor-grabbing mr-5"></i>
+              <i v-if="e.show_more" class="el-icon-delete cursor-pointer mr-20" @click="removeModule(e.id)"></i>
+              <i v-if="!e.show_more" class="el-icon-more cursor-pointer" @click="e.show_more = true"></i>
+            </span>
+          </el-col>
+        </el-row>
+        <el-row v-if='"income" === e.name' class="content-module-income">
+          <el-col class="module-body-today mt-20" :xs="24" :md="12">
+            <div class="income">&#32;{{ pageData.modules.income.todaytotal ? Number(pageData.modules.income.todaytotal).toFixed(2) : 0 }}</div>
+            <div class="label">{{ $lang.today_income }}</div>
+          </el-col>
+          <el-col class="module-body-7days mt-20" :xs="24" :md="12">
+            <div class="income">&#32;{{ pageData.modules.income.thismonth ? Number(pageData.modules.income.thismonth).toFixed(2) : 0 }}</div>
+            <div class="label">{{ $lang.month_income }}</div>
+          </el-col>
+          <el-col class="module-body-month mt-20 mb-10" :xs="24" :md="12">
+            <div class="income">&#32;{{ pageData.modules.income.toyear ? Number(pageData.modules.income.toyear).toFixed(2) : 0 }}</div>
+            <div class="label">{{ $lang.year_income }}</div>
+          </el-col>
+          <el-col class="module-body-total mt-20 mb-10" :xs="24" :md="12">
+            <div class="income">&#32;{{ pageData.modules.income.amounts ? Number(pageData.modules.income.amounts).toFixed(2) : 0 }}</div>
+            <div class="label">{{ $lang.total_income }}</div>
+          </el-col>
+        </el-row>
+        <el-row v-if='"order" === e.name' class="content-module-order">
+          <el-col class="module-body-order mt-20" :xs="12" :md="6">
+            <div class="order-view" @click='toOrder("day", "Paid")'>
+              <div class="label">{{ $lang.order_paid_today }}</div>
+              <div class="num mt-10">{{ pageData.modules.order.today_paid_order_count }}</div>
+              <div class="total mt-10">{{ $lang.blanket_order }}: {{ pageData.modules.order.today_total_order_count }}{{ $lang.every }}</div>
+            </div>
+          </el-col>
+          <el-col class="module-body-order mt-20" :xs="12" :md="6">
+            <div class="order-view" @click='toOrder("month", "Paid")'>
+              <div class="label">{{ $lang.order_has_been_paid_month }}</div>
+              <div class="num mt-10">{{ pageData.modules.order.tomonth_paid_order_count }}</div>
+              <div class="total mt-10">{{ $lang.blanket_order }}: {{ pageData.modules.order.tomonth_total_order_count }}{{ $lang.every }}</div>
+            </div>
+          </el-col>
+          <el-col class="module-body-order mt-20" :xs="12" :md="6">
+            <div class="order-view" @click='toOrder("sevenDay", "Paid")'>
+              <div class="label">{{ $lang.paid_order_last_seven_days }}</div>
+              <div class="num mt-10">{{ pageData.modules.order.latest_7_paid_order_count }}</div>
+              <div class="total mt-10">{{ $lang.blanket_order }}: {{ pageData.modules.order.latest_7_total_order_count }}{{ $lang.every }}</div>
+            </div>
+          </el-col>
+          <el-col class="module-body-order mt-20" :xs="12" :md="6">
+            <div class="order-view" @click='toOrder("sevenDay", "Unpaid")'>
+              <div class="label">{{ $lang.pending_orders_nearly_seven_days }}</div>
+              <div class="num mt-10">{{ pageData.modules.order.latest_7_waiting_paid_order_count }}</div>
+              <div class="total mt-10">{{ $lang.blanket_order }}: {{ pageData.modules.order.latest_7_total_order_count }}{{ $lang.every }}</div>
+            </div>
+          </el-col>
+        </el-row>
+        <el-row v-if='"todo" === e.name' class="content-module-commission">
+          <el-col class="module-body-commission mt-20" :xs="24" :md="12">
+            <router-link :to='{   name: "supportTicket" }'>
+              <div class="commission-box mr-10">
+                <div class="label" :style='{   backgroundColor: "#0089f0" }'>
+                  <i class="custom el-icon-s-order"></i>
+                </div>
+                <div class="ml-20 cont">
+                  <div class="num ">{{ pageData.modules.todo.waiting_ticket_count }}</div>
+                  <div class="total ">{{ $lang.pending_work_order }}</div>
+                </div>
+              </div>
+            </router-link>
+          </el-col>
+          <el-col class="module-body-commission mt-20" :xs="24" :md="12">
+            <router-link :to='{   name: "orderList",   query: {     status: "Pending"   } }'>
+              <div class="commission-box mr-10">
+                <div class="label" :style='{   backgroundColor: "#64b524" }'>
+                  <i class="custom el-icon-s-order"></i>
+                </div>
+                <div class="ml-20 cont">
+                  <div class="num ">{{ pageData.modules.todo.waiting_check_order_count }}</div>
+                  <div class="total ">{{ $lang.orders_verified }}</div>
+                </div>
+              </div>
+            </router-link>
+          </el-col>
+          <el-col class="module-body-commission mt-20" :xs="24" :md="12">
+            <router-link :to='{   name: "CustomerAuthentication" }'>
+              <div class="commission-box mr-10">
+                <div class="label" :style='{   backgroundColor: "#f38900" }'>
+                  <i class="custom el-icon-s-custom"></i>
+                </div>
+                <div class="ml-20 cont">
+                  <div class="num ">{{ pageData.modules.todo.verified_count }}</div>
+                  <div class="total ">{{ $lang.name_authentication }}</div>
+                </div>
+              </div>
+            </router-link>
+          </el-col>
+          <el-col class="module-body-commission mt-20" :xs="24" :md="12">
+            <router-link :to='{   name: "WithdrawalAudit" }'>
+              <div class="commission-box mr-10">
+                <div class="label" :style='{   backgroundColor: "#40c9c6" }'>
+                  <i class="custom el-icon-s-finance"></i>
+                </div>
+                <div class="ml-20 cont">
+                  <div class="num ">{{ pageData.modules.todo.withdraw_count }}</div>
+                  <div class="total ">{{ $lang.application_withdrawal }}</div>
+                </div>
+              </div>
+            </router-link>
+          </el-col>
+        </el-row>
+        <el-row v-if='"client" === e.name' class="content-module-custom">
+          <div class="custom-box">
+            <div class="custom-box-head mt-20">
+              <div class="custom-box-type"><span class="num">{{ pageData.modules.client.today_add_client_count }}</span>{{ $lang.today_new }}</div>
+              <div class="custom-box-type"><span class="num now">{{ pageData.modules.client.now_online_count }}</span>{{ $lang.number_current_online }}</div>
+              <div class="custom-box-type"><span class="num">{{ pageData.modules.client.total_client_count }}</span>{{ $lang.total_system_quantity }}</div>
+            </div>
+            <div class="custom-box-content mt-20">
+              <div v-if="!pageData.modules.client.latest_online_clinet.length" class="tac" style="margin-top: 100px">&#32;{{ $lang.no_data }}</div>
+              <div v-for="(e, a) in pageData.modules.client.latest_online_clinet" :key="a" class="custom-cont-item mt-20">
+                <div class="item-left">
+                  <div class="item-left-name">
+                    <router-link :to='{   path: "/customer-view/abstract",   query: {     id: e.id   } }'>
+                      <el-link>{{ e.username }}</el-link>
+                    </router-link>
+                  </div>
+                  <div class="item-left-ip mt-10">{{ e.lastloginip }}</div>
+                </div>
+                <div class="item-right item-left-ip">{{ $timeDiff(1e3 * e.lastlogin) }}</div>
+              </div>
+            </div>
+          </div>
+        </el-row>
+        <el-row v-if='"expiring" === e.name' class="content-module-expire">
+          <div class="expire-list ">
+            <div v-for="(e, a) in pageData.modules.expiring" :key="a" class="expire-item mt-20 tac">
+              <router-link :to='{   name: "customerProduct",   query: {     from: "home-page",     productType: e.type   } }'>
+                <div class="expire-item-num">{{ e.expiring_count }}</div>
+                <div class="expire-item-desc ">{{ e.name }}</div>
+              </router-link>
+            </div>
+          </div>
+        </el-row>
+        <el-row v-if='"system_log" === e.name' class="content-module-log">
+          <div class="log-list">
+            <div v-if="!pageData.modules.system_log.length" class="tac" style="margin-top: 140px">{{ $lang.no_data }}</div>
+            <div v-for="(e, a) in pageData.modules.system_log" :key="a" class="log-item mt-20">
+              <div class="log-title"><log-description :parts="e.description_parts" :text="e.new_desc"></log-description></div>
+              <div class="log-ip mt-10">
+                <span>{{ e.ipaddr }}</span>
+                <span>{{ e.create_time }}</span>
+              </div>
+            </div>
+          </div>
+        </el-row>
+        <el-row v-if='"online_admin" === e.name' class="content-module-management">
+          <div class="management-person mt-20">{{ $lang.online_number }}: {{ pageData.modules.online_admin.length }}</div>
+          <div class="management-list  mt-20">
+            <div v-for="(e, a) in pageData.modules.online_admin" :key="a" class="management-item">
+              <div class="label">&#32;{{ e.admin_name.charAt(0).toUpperCase() }}&#32;</div>
+              <div class="ml-10 cont">
+                <div class="name">{{ e.admin_name }}</div>
+                <div class="minite">{{ $lang.recently }}: {{ e.last_act_time }}</div>
+              </div>
+            </div>
+          </div>
+        </el-row>
+        <el-row v-if='"waiting_ticket" === e.name' class="content-module-workOrder">
+          <div class="mt-30">
+            <div v-if="!pageData.modules.waiting_ticket.length" class="tac" style="margin-top: 140px">{{ $lang.no_data }}</div>
+            <div v-for="(e, a) in pageData.modules.waiting_ticket" :key="a" class="workOrder-cont-item mt-20">
+              <div class="item-left">
+                <div class="label mr-10">
+                  <span class="text">{{ $lang.the_open }}</span>
+                </div>
+                <router-link style="color: #333" :to='{   path: "support-ticket-detail",   query: {     id: e.id,     tid: e.tid   } }'>
+                  <div class="item-left-name">#{{ e.tid }}-{{ e.title }}</div>
+                  <div class="item-left-ip mt-10">{{ e.username }}</div>
+                </router-link>
+              </div>
+              <div class="item-right item-left-ip">{{ e.create_time || "-" }}</div>
+            </div>
+          </div>
+        </el-row>
+        <el-row v-if='"trade" === e.name' class="content-module-trade">
+          <el-col class="flexc" style="height: 300px" :span="24">
+            <img v-if="tradeEmpty" src="img/empty.777b990e.svg" height="100" width="100" :alt="$lang.no_data" :title="$lang.no_data">
+            <div v-if="!tradeEmpty" class="w-100 h-100" style="height: 300px" id="tradeChartBox"></div>
+          </el-col>
+        </el-row>
+        <el-row v-if='"sales_ranking" === e.name' class="content-module-trade">
+          <el-col class="flexc" style="height: 300px" :span="24">
+            <img v-if="salesRankingEmpty" src="img/empty.777b990e.svg" height="100" width="100" :alt="$lang.no_data" :title="$lang.no_data">
+            <div v-if="!salesRankingEmpty" class="w-100" style="height: 300px" id="monthRankChartBox"></div>
+          </el-col>
+        </el-row>
+        <el-row v-if='"staff_sales_ranking" === e.name' class="content-module-trade">
+          <el-col class="flexc" style="height: 300px" :span="24">
+            <img v-if="staffSalesRankingEmpty" src="img/empty.777b990e.svg" height="100" width="100" :alt="$lang.no_data" :title="$lang.no_data">
+            <div v-if="!staffSalesRankingEmpty" class="w-100" style="height: 300px" id="monthStaffRankChartBox"></div>
+          </el-col>
+        </el-row>
+      </el-card>
+    </el-col>
+  </el-row>

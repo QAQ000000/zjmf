@@ -4,6 +4,7 @@ const {compileStyle} = require('@vue/component-compiler-utils');
 const {parseComponent} = require('vue-template-compiler');
 const fs = require('node:fs');
 const path = require('node:path');
+const {resolveSourcePart} = require('./source-files.cjs');
 
 const scopePattern = /^data-v-[a-f0-9]{8}$/;
 const embeddedScopePattern = /data-v-[a-f0-9]{8}\b/;
@@ -225,12 +226,17 @@ function writeStyleSource(blocks) {
     }).join('\n');
 }
 
-function parseStyleSource(source, filename) {
+function parseStyleSource(source, filename, sourceRoot, onInclude = () => {}) {
     return parseComponent(source, {deindent: false}).styles.map(style => {
         const reason = style.attrs['data-compiled'];
         const scope = style.attrs['data-scope'] ?? null;
-        const content = (style.src ? fs.readFileSync(path.resolve(path.dirname(filename), style.src), 'utf8') : style.content)
-            .replace(/^\n|\n$/g, '');
+        let content = style.content;
+        if (style.src) {
+            const included = resolveSourcePart(path.dirname(filename), style.src, sourceRoot);
+            onInclude(included);
+            content = fs.readFileSync(included, 'utf8');
+        }
+        content = content.replace(/^\n|\n$/g, '');
         if (typeof reason === 'string') return {mode: 'compiled', scope: null, content, reason};
         return {mode: style.scoped ? 'scoped' : 'global', scope, content};
     });

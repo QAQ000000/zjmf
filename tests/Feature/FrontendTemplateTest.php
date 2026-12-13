@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Home\UserController;
 use App\Http\Controllers\Home\ViewBaseController;
+use App\Services\Clients\ClientProfile;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -38,6 +38,7 @@ class FrontendTemplateTest extends TestCase
     #[PreserveGlobalState(false)]
     public function test_shared_page_passes_a_legacy_request_with_the_authenticated_identity(): void
     {
+        define('VIEW_TEMPLATE_DIRECTORY', 'clientarea');
         define('VIEW_TEMPLATE_SETTING_NAME', 'clientarea_default_themes');
         define('VIEW_TEMPLATE_DEFAULT', 'QRuser');
         Schema::create('configuration', function (Blueprint $table) {
@@ -49,13 +50,13 @@ class FrontendTemplateTest extends TestCase
         $request->attributes->set('uid', 7);
         $this->app->instance('request', $request);
 
-        $user = Mockery::mock(UserController::class);
-        $user->shouldReceive('index')->once()->with(Mockery::on(
+        $profile = Mockery::mock(new ClientProfile());
+        $profile->shouldReceive('read')->once()->with(Mockery::on(
             fn ($legacy) => $legacy instanceof ThinkRequest
                 && $legacy->uid === 7
                 && $legacy->param('page') === 2
-        ))->andThrow(new RuntimeException('Reached the legacy user action'));
-        $this->app->instance(UserController::class, $user);
+        ), false, true, false)->andThrow(new RuntimeException('Reached the client profile read'));
+        $this->app->instance(ClientProfile::class, $profile);
 
         $page = new class extends ViewBaseController {
             public $ViewModel;
@@ -77,7 +78,7 @@ class FrontendTemplateTest extends TestCase
         };
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Reached the legacy user action');
+        $this->expectExceptionMessage('Reached the client profile read');
         $page->view('clientarea');
     }
 

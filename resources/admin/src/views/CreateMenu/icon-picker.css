@@ -1,0 +1,22 @@
+.icon-body {
+  padding: 10px;
+}
+.icon-body .icon-list {
+  min-height: 100px;
+  overflow-y: scroll;
+  font-size: 16px;
+}
+.icon-body .icon-list div {
+  height: 30px;
+  line-height: 30px;
+  margin-bottom: -5px;
+  cursor: pointer;
+  width: 33%;
+  float: left;
+}
+.icon-body .icon-list span {
+  display: inline-block;
+  vertical-align: -.15em;
+  fill: currentColor;
+  overflow: hidden;
+}

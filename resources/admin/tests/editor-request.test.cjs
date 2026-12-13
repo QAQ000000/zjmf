@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+const {readSource} = require('../tools/source-files.cjs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
@@ -9,7 +9,7 @@ const regeneratorRuntime = require('regenerator-runtime');
 const {parseComponent} = require('vue-template-compiler');
 
 function loadFactory(file, globals, dependencies) {
-    const source = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
+    const source = readSource(path.join(__dirname, '../src', file));
     const script = file.endsWith('.vue') ? parseComponent(source).script.content : source;
     const factory = vm.runInNewContext('(' + script.replace('export default ', '') + ')', globals);
     const requireModule = id => dependencies[id] ?? {};

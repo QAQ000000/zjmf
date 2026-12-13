@@ -1,0 +1,63 @@
+        <el-tab-pane v-if="1 != isResource" :label="$lang.product_promotion_rogram" name="proRecommend">
+          <el-form-item label="是否启用推介">
+            <span slot="label">&#32;{{ $lang.enable_promotion_not }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ _f("openProRecommend")(editProductFormData.affiliate_enabled) }}&#32;</el-col><el-col class="tar" :span="24"><router-link :to='{   path: "/promotion_plan" }' target="_blank"><el-link type="primary">{{ $lang.travel_to_referral_settings }}</el-link></router-link></el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
+            <el-radio-group :disabled='"zjmf_api" === savedApiType' v-model="editProductFormData.affiliate_enabled">
+              <el-radio :label="0">{{ $lang.follow_system }}</el-radio>
+              <el-radio :label="1">{{ $lang.custom }}</el-radio>
+              <el-radio :label="2">{{ $lang.shut_down }}</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <template v-if="1 == editProductFormData.affiliate_enabled">
+            <el-form-item :label="$lang.referral_plan_type" prop="affiliate_type">
+              <el-col :span="24">
+                <el-row :gutter="15">
+                  <el-col :span="22" :xs="20" :sm="20" :md="22" :lg="22" :xl="22">
+                    <el-select :style='{   width: "100%" }' size="small" :placeholder="$lang.select_proportion_type" :disabled='"zjmf_api" === savedApiType' v-model="editProductFormData.affiliate_type">
+                      <el-option v-for="(e, t) in affiliateOptions" :key="t" :label="e.label" :value="e.value"></el-option>
+                    </el-select>
+                  </el-col>
+                </el-row>
+              </el-col>
+            </el-form-item>
+            <el-form-item prop="affiliate_bates" :label="2 == editProductFormData.affiliate_type ? $lang.referral_plan_proportion : $lang.recommend_scheme_amount">
+              <el-col :span="24">
+                <el-row :gutter="15">
+                  <el-col :span="22" :xs="20" :sm="20" :md="22" :lg="22" :xl="22">
+                    <el-input-number :style='{   width: "100%" }' :disabled='"zjmf_api" === savedApiType' :precision="2" size="small" :min="0" :max="100" :label="$lang.referral_plan_proportion" :controls="false" v-model="editProductFormData.affiliate_bates"></el-input-number>
+                  </el-col>
+                  <el-col :span="2">
+                    <span class="unit">{{ 2 === editProductFormData.affiliate_type ? "%" : $lang.yuan }}</span>
+                  </el-col>
+                </el-row>
+              </el-col>
+            </el-form-item>
+            <el-form-item :label="$lang.whether_open_renewal">
+              <el-switch :active-value="1" :inactive-value="0" v-model.number="editProductFormData.affiliate_is_renew"></el-switch>
+            </el-form-item>
+            <template v-if="editProductFormData.affiliate_is_renew">
+              <el-form-item :label="$lang.renewal_way" prop="affiliate_renew_type">
+                <el-col :span="24">
+                  <el-row :gutter="15">
+                    <el-col :span="22" :xs="20" :sm="20" :md="22" :lg="22" :xl="22">
+                      <el-select :style='{   width: "100%" }' size="small" :disabled='"zjmf_api" === savedApiType' :placeholder="$lang.select_proportion_type" v-model="editProductFormData.affiliate_renew_type">
+                        <el-option v-for="(e, t) in affiliate_renewOptions" :key="t" :label="e.label" :value="e.value"></el-option>
+                      </el-select>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-form-item>
+              <el-form-item prop="affiliate_renew" :label="2 == editProductFormData.affiliate_renew_type ? $lang.proportion_of_renewal : $lang.renewal_amount">
+                <el-col :span="24">
+                  <el-row :gutter="15">
+                    <el-col :span="22" :xs="20" :sm="20" :md="22" :lg="22" :xl="22">
+                      <el-input-number :style='{   width: "100%" }' :disabled='"zjmf_api" === savedApiType' :precision="2" size="small" :min="0" :max="100" :label="$lang.proportion_of_renewal" :controls="false" v-model.number="editProductFormData.affiliate_renew"></el-input-number>
+                    </el-col>
+                    <el-col :span="2">
+                      <span class="unit">{{ 2 === editProductFormData.affiliate_renew_type ? "%" : $lang.yuan }}</span>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-form-item>
+            </template>
+          </template>
+        </el-tab-pane>

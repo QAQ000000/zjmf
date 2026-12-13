@@ -1,0 +1,182 @@
+<div>
+  <el-dialog :title="$lang.adjust_amount" :visible="dialogFormVisible" width="500px" @update:visible="dialogFormVisible = $event">
+    <div style="padding-bottom: 10px">{{ $lang.current_total_amount }}：￥{{ creditLimitData.credit_limit }}{{ $lang.yuan }}</div>
+    <div style="padding-bottom: 15px">{{ $lang.enter_adjusted_amount }}: <el-input style="width: 180px" type="number" :value="creditForm.credit_limit" placeholder="" v-model="creditForm.credit_limit"></el-input></div>
+    <div class="dialog-footer" slot="footer">
+      <el-button type="primary" @click='putCreditLimit("edu")'>{{ $lang.confirm }}</el-button>
+      <el-button @click="dialogFormVisible = false">{{ $lang.cancel }}</el-button>
+    </div>
+  </el-dialog>
+  <el-dialog :title="$lang.adjust_time" :visible="dialogTime" width="500px" @update:visible="dialogTime = $event">
+    <div>{{ $lang.a_month }}&#32;<el-select style="width: 90px" placeholder="" v-model="creditForm.bill_generation_date"><el-option v-for="(e, t) in days" :key="t" :label="e.label" :value="e.value"></el-option></el-select>{{ $lang.daily_generating_bill }}</div>
+    <div class="mt-10">{{ $lang.bill_repayment_period }}&#32;<el-input style="width: 60px" value="5" type="number" min="1" max="31" placeholder="" v-model="creditForm.bill_repayment_period"></el-input>&#32;{{ $lang.day }}</div>
+    <div class="dialog-footer" slot="footer">
+      <el-button type="primary" @click='putCreditLimit("time")'>{{ $lang.confirm_the_change }}</el-button>
+      <el-button @click="dialogTime = false">{{ $lang.cancel }}</el-button>
+    </div>
+  </el-dialog>
+  <div class="title" style="padding: 20px 0">{{ $lang.information }}</div>
+  <div class="info_cerdit_box">
+    <ul class="info_cerdit">
+      <li>{{ $lang.remain_available_amount }}：{{ creditLimitData.prefix }}{{ creditLimitData.credit_limit_balance }}{{ creditLimitData.suffix }}</li>
+      <li>{{ $lang.name_authentication }}：{{ creditLimitData.certify ? $lang.individual_has_realname : $lang.unverified }}</li>
+      <li>{{ $lang.have_used_limit }}：{{ creditLimitData.prefix }}{{ creditLimitData.credit_limit_used }}{{ creditLimitData.suffix }}</li>
+      <li>{{ $lang.mobile_bind }}：{{ creditLimitData.phonenumber ? $lang.is_bind : $lang.no_bind }}</li>
+      <li>{{ $lang.total_amount }}：{{ creditLimitData.prefix }}{{ creditLimitData.credit_limit }}{{ creditLimitData.suffix }}&#32;<el-button style="margin-left: 10px" type="primary" size="mini" @click="dialogFormVisible = true">{{ $lang.adjust_amount }}</el-button>&#32;<span class="zhushi" @click="dialogTableVisible = true">{{ $lang.view_adjustment_record }}</span></li>
+      <li>{{ $lang.email_address }}：{{ creditLimitData.email ? $lang.is_bind : $lang.no_bind }}</li>
+    </ul>
+    <div class="cerdit_cierfix cierfix">
+      <div class="left" style="margin: 0"><span v-if="!creditLimitData.this_month_bill">{{ $lang.bill_of_month }}</span><span v-if='creditLimitData.this_month_bill &amp;&amp; "Unpaid" == creditLimitData.this_month_bill.status'>{{ $lang.bill_of_month }}</span><span v-if='creditLimitData.this_month_bill &amp;&amp; "Paid" == creditLimitData.this_month_bill.status'>{{ $lang.bill_paid_month }}</span>&#32;{{ creditLimitData.prefix }}{{ creditLimitData.this_month_bill ? creditLimitData.this_month_bill.total : "0" }}&#32;<span v-if='creditLimitData.this_month_bill &amp;&amp; "Unpaid" == creditLimitData.this_month_bill.status'> （{{ $lang.reimbursement }}：{{ creditLimitData.this_month_bill ? creditLimitData.this_month_bill.due_time : "" }}） </span><br>{{ $lang.amount_to_liquidat }}{{ creditLimitData.prefix }}{{ creditLimitData.amount_to_be_settled }}{{ creditLimitData.suffix }}&#32;</div>
+      <div class="left">
+        <el-button size="mini" @click="deleteCreditLimit">{{ $lang.close_credit }}</el-button>
+      </div>
+    </div>
+    <div class="tishi">{{ $lang.a_month }}{{ creditLimitData.bill_generation_date }}{{ $lang.daily_bill_generation }}{{ creditLimitData.bill_repayment_period }}{{ $lang.day }}&#32;<el-button style="margin-left: 10px" type="primary" size="mini" @click="dialogTime = true">{{ $lang.adjust_date }}</el-button></div>
+  </div>
+  <div class="title" style="padding: 20px 0">{{ $lang.credit_bill }}</div>
+  <div class="content custom-tabs">
+    <transition name="el-zoom-in-top">
+      <el-form ref="elForm" inline="" :model="search" label-width="85px" size="small">
+        <el-form-item :label="$lang.bill_generation_day" prop="">
+          <el-date-picker :style='{   width: "350px" }' type="datetimerange" :start-placeholder="$lang.start_date" :end-placeholder="$lang.date_closed" v-model="chuyicreate_time"></el-date-picker>
+        </el-form-item>
+        <el-form-item :label="$lang.bill_overdue_date" prop="">
+          <el-date-picker :style='{   width: "350px" }' type="datetimerange" :start-placeholder="$lang.start_date" :end-placeholder="$lang.date_closed" v-model="chuyidue_time"></el-date-picker>
+        </el-form-item>
+        <el-form-item :label="$lang.payment_term" prop="">
+          <el-select :style='{   width: "160px" }' :placeholder="$lang.select_payment_term" v-model="search.payment">
+            <el-option v-for="(e, t) in paymentOptions" :key="t" :label="e.title" :value="e.name"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="$lang.payment_status" prop="">
+          <el-select :style='{   width: "160px" }' :placeholder="$lang.select_payment_status" v-model="search.status">
+            <el-option v-for="(e, t) in invoice_status" :key="t" :label="e.label" :value="e.value"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label=" ">
+          <el-button size="mini" type="primary" :loading="btnLoading" @click="searchHandeClick">{{ $lang.search }}</el-button>
+          <el-button size="mini" @click="clearSearchHandleClick">{{ $lang.empty }}</el-button>
+        </el-form-item>
+      </el-form>
+    </transition>
+    <el-table ref="dataTable" class="mt-10" style="width: 100%" :data="billTableData" border="" @selection-change="handleSelectionChange" @sort-change="sortChange">
+      <div slot="empty">
+        <span v-if="!billTableData.length &amp;&amp; tableLoading"><i class="el-icon-loading"></i>&#32;{{ $lang.loading }} ... </span>
+        <span v-if="!(billTableData.length || tableLoading)">{{ $lang.no_data }}</span>
+      </div>
+      <el-table-column type="selection" width="55"></el-table-column>
+      <el-table-column prop="id" :label='$lang.bill + "#"' sortable="" width="105" align="center">
+        <template slot-scope="t">
+          <router-link :to='{   path: "/bill-detail",   query: {     id: t.row.id,     uid: t.row.uid   } }'>
+            <el-link @click="function (i) {   editBillHandleClick(t.row.id, t.row.uid); }">{{ t.row.id }}</el-link>
+          </router-link>
+        </template>
+      </el-table-column>
+      <el-table-column prop="subtotal" width="160" :label="$lang.sum"></el-table-column>
+      <el-table-column prop="create_time" :label="$lang.bill_generation_day" sortable="" align="center">
+        <template slot-scope="t">
+          <span>{{ t.row.create_time ? $moment(1e3 * t.row.create_time).format("YYYY-MM-DD HH:mm") : "-" }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="due_time" :label="$lang.bill_overdue_date" sortable="" align="center">
+        <template slot-scope="t">
+          <span>{{ t.row.due_time ? $moment(1e3 * t.row.due_time).format("YYYY-MM-DD HH:mm") : "-" }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="type" :label="$lang.payment_term" align="center"></el-table-column>
+      <el-table-column prop="status" :label="$lang.state" sortable="" width="180" align="center">
+        <template slot-scope="t">
+          <span v-if='"Cancelled" == t.row.status' style="color: #808080">{{ $lang.be_cancelled }}</span>
+          <span v-if='"Collections" == t.row.status' style="color: #808080">{{ $lang.already_collected }}</span>
+          <span v-if='"Draft" == t.row.status' style="color: #808080">{{ $lang.draft_have }}</span>
+          <span v-if='"Overdue" == t.row.status' style="color: #FFA500">{{ $lang.overdue }}</span>
+          <span v-if='"Paid" == t.row.status' style="color: #008000">{{ $lang.pay_have }}</span>
+          <span v-if='"Refunded" == t.row.status' style="color: #000000">{{ $lang.refund_have }}</span>
+          <span v-if='"Unpaid" == t.row.status' style="color: #FF0000">{{ $lang.pay_not }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="" label="操作" width="160" align="center">
+        <template slot-scope="t">
+          <el-button class="span-primary" size="small" type="text" icon="el-icon-edit" @click="function (i) {   editBillHandleClick(t.row.id, t.row.uid); }">{{ $lang.edit }}</el-button>
+          <el-button class="span-primary" size="small" type="text" @click="showDialogOrderVisible(t.row.id)">{{ $lang.to_view }}</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <el-row class="mt-10">
+      <el-col :sm="12" :xs="24">&#32;{{ $lang.selected_item }}: <div class="mulBtns"><el-button size="small" type="success" :loading="paidLoading" @click="markPaidHandleClick">{{ $lang.mark_paid }}</el-button><el-button size="small" :loading="cancelLoading" @click="markCancelledHandleClick">{{ $lang.marked_cancell }}</el-button><el-button size="small" :loading="copyLoading" @click="copyBillHandleClick">{{ $lang.copy_bill }}</el-button><el-button size="small" type="danger" :loading="deleteLoading" @click="deleteOrderHandleClick">{{ $lang.delete }}</el-button></div></el-col>
+    </el-row>
+    <el-pagination v-if="adPageFlag &amp;&amp; !OriginalSearch" :current-page="search.page" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="search.limit" layout="total, prev, pager, next, jumper" :total="vuexTotal" @current-change="adSizeChange" @update:currentPage='$set(search, "page", $event)' @update:current-page='$set(search, "page", $event)' @update:pageSize='$set(search, "limit", $event)' @update:page-size='$set(search, "limit", $event)'></el-pagination>
+    <el-pagination v-else class="mt-10" :current-page="search.page" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="search.limit" :total="total" layout="total, sizes, prev, pager, next, jumper" @size-change="handleSizeChange" @current-change="handleCurrentChange"></el-pagination>
+  </div>
+  <el-dialog :title="$lang.adjust_record" :visible="dialogTableVisible" @update:visible="dialogTableVisible = $event">
+    <transition name="el-zoom-in-top">
+      <el-form ref="elForm" class="mt-10 mb-20 unfold-search" inline="" :model="search" label-width="68px" size="small">
+        <el-form-item :label="$lang.type" label-width="40px">
+          <el-select :style='{   width: "160px" }' :placeholder="$lang.select_bill_type" v-model="logSearch.type">
+            <el-option v-for="(e, t) in logType" :key="t" :label="e.label" :value="e.value"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="$lang.operating_time">
+          <el-date-picker :style='{   width: "230px" }' type="datetimerange" :range-separator="$lang.to" :clearable="false" :start-placeholder="$lang.start_date" :end-placeholder="$lang.date_closed" value-format="timestamp" v-model="logSearch.selectTime"></el-date-picker>
+        </el-form-item>
+        <el-form-item :label="$lang.description_information" prop="">
+          <el-input :style='{   width: "160px" }' :placeholder="$lang.enter_content" v-model="logSearch.keywords"></el-input>
+        </el-form-item>
+        <el-form-item label="">
+          <el-button size="mini" type="primary" :loading="btnLoading" @click="searchLog">{{ $lang.search }}</el-button>
+          <el-button size="mini" @click="clearLog">{{ $lang.empty }}</el-button>
+        </el-form-item>
+      </el-form>
+    </transition>
+    <el-table :data="limitLogData.data">
+      <div slot="empty">
+        <span v-if="!limitLogData.data &amp;&amp; limitLogLoading"><i class="el-icon-loading"></i>&#32;{{ $lang.loading }} ... </span>
+        <span v-if="!(limitLogData.data || limitLogLoading)">{{ $lang.no_data }}</span>
+      </div>
+      <el-table-column property="id" label="ID" align="center" width="50"></el-table-column>
+      <el-table-column property="description" align="center" :label="$lang.describe" width="240"></el-table-column>
+      <el-table-column property="type" align="center" :label="$lang.type" width="160"></el-table-column>
+      <el-table-column :label="$lang.operating_time" align="center" property="create_time"></el-table-column>
+      <el-table-column property="user_nickname" :label="$lang.operator" align="center" width="100"></el-table-column>
+      <el-table-column property="ip" :label="$lang.operation_of_IP" align="center" width="160"></el-table-column>
+    </el-table>
+    <el-pagination class="mt-10" :current-page="logpage" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="logsize" :total="limitLogData.count" layout="total, sizes, prev, pager, next, jumper" @size-change="handleSizeChangeAr" @current-change="handleCurrentChangeAr"></el-pagination>
+  </el-dialog>
+  <el-dialog :title="$lang.credit_bill_detail" :visible="dialogOrderVisible" @update:visible="dialogOrderVisible = $event">
+    <transition name="el-zoom-in-top">
+      <el-form ref="elForm" inline="" :model="search" label-width="85px" size="small">
+        <el-form-item :label="$lang.bill_generation_day" prop="">
+          <el-date-picker :style='{   width: "350px" }' type="datetimerange" :start-placeholder="$lang.start_date" :end-placeholder="$lang.date_closed" value-format="timestamp" v-model="invoicedetail.create_time"></el-date-picker>
+        </el-form-item>
+        <el-form-item :label="$lang.bill_overdue_date" prop="">
+          <el-date-picker :style='{   width: "350px" }' type="datetimerange" :start-placeholder="$lang.start_date" :end-placeholder="$lang.date_closed" value-format="timestamp" v-model="invoicedetail.due_time"></el-date-picker>
+        </el-form-item>
+        <el-form-item :label="$lang.payment_status" prop="">
+          <el-select :style='{   width: "150px" }' :placeholder="$lang.select_payment" clearable="" v-model="invoicedetail.status">
+            <el-option v-for="(e, t) in invoice_status" :key="t" :label="e.label" :value="e.value"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label=" ">
+          <el-button size="mini" type="primary" :loading="btnLoading" @click="showDialogOrderVisible(invoicedetail.invoice_id)">{{ $lang.search }}</el-button>
+          <el-button size="mini" @click="searchinvoicedetailClick">{{ $lang.empty }}</el-button>
+        </el-form-item>
+      </el-form>
+    </transition>
+    <el-table ref="dataTable" class="mt-10" style="width: 100%" :data="orderDetail.invoices" border="" @sort-change="orderSortChange">
+      <div slot="empty">
+        <span v-if="!orderDetail.length &amp;&amp; orderDetailLoading"><i class="el-icon-loading"></i>&#32;{{ $lang.loading }} ... </span>
+        <span v-if="!(orderDetail.length || orderDetailLoading)">{{ $lang.no_data }}</span>
+      </div>
+      <el-table-column property="id" sortable="" :label="$lang.bill_id" width="150" align="center">
+        <template slot-scope="t">
+          <span>#{{ t.row.id }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column property="subtotal" sortable="" :label="$lang.sum" width="200" align="center"></el-table-column>
+      <el-table-column property="name" sortable="" :label="$lang.product" align="center"></el-table-column>
+      <el-table-column property="type" sortable="" :label="$lang.type" align="center"></el-table-column>
+      <el-table-column property="create_time" sortable="" :label="$lang.bill_generation_day" align="center"></el-table-column>
+    </el-table>
+    <el-pagination class="mt-10" :current-page="orderpage" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="ordersize" :total="orderDetail.count" layout="total, sizes, prev, pager, next, jumper" @size-change="handleSizeChange1" @current-change="handleCurrentChange1"></el-pagination>
+  </el-dialog>
+</div>

@@ -1,0 +1,490 @@
+        <el-tab-pane :label="$lang.pricing_two" name="pricing">
+          <el-row class="pricing-box" :gutter="15">
+            <el-col v-if='"zjmf_api" === zjmfApitypeShow' :span="24">
+              <el-form-item :label="$lang.pricing_scheme" prop="pay_type">
+                <el-select size="small" @change="priceTypeChange" v-model="editProductFormData.upstream_price_type">
+                  <el-option value="percent" :label="$lang.percentage"></el-option>
+                  <el-option value="custom" :label="$lang.custom"></el-option>
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col v-if='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' :span="24">
+              <el-form-item :label="$lang.percentage" prop="pay_type">
+                <span style="position: relative">
+                  <el-input-number size="small" :controls="false" v-model="editProductFormData.upstream_price_value"></el-input-number>
+                  <span style="position: absolute; right: 5px">%</span>
+                </span>
+              </el-form-item>
+            </el-col>
+            <el-col v-if='"zjmf_api" === zjmfApitypeShow &amp;&amp; flag.bates' :span="24">
+              <el-form-item :label="$lang.agent_discount">
+                <span style="position: relative">
+                  <el-input style="width: 170px" size="small" disabled="" v-model="flag.bates"></el-input>
+                  <span v-if="1 === flag.type" style="position: absolute; right: 5px">%</span>
+                </span>
+              </el-form-item>
+            </el-col>
+            <el-col class="pay_type" :span="24">
+              <el-form-item :label="$lang.type_payment" prop="pay_type">
+                <el-radio-group :disabled='"zjmf_api" === zjmfApitypeShow' v-model="editProductFormData.pay_type">
+                  <el-radio v-for="(t, l) in pay_typeOptions" :key="l" :label="t.value">{{ t.label }}&#32;</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </el-col>
+            <el-col v-if='"onetime" === editProductFormData.pay_type' class="onetime_table" :xs="24" :sm="24" :md="{   span: 2 === optType ? 24 : 20,   offset: 2 === optType ? 0 : 2 }" :lg="{   span: 2 === optType ? 18 : 16,   offset: 2 }" :xl="{   span: 2 === optType ? 12 : 10,   offset: 2 }">
+              <el-table style="width: 100%" :data="tableData" border="">
+                <el-table-column v-if="3 === optType" key="1" :label="$lang.currency" width="80" align="center">
+                  <template slot-scope="{ row: l }">
+                    <span v-if="l.currency">{{ l.currency.code }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="1 === optType" key="2" :label="$lang.currency" width="80" align="center">
+                  <template slot-scope="{ row: l }">
+                    <span v-if="l.currencyCost">{{ l.currencyCost.code }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="2 === optType" key="3" :label="$lang.currency" width="80" align="center">
+                  <template slot-scope="{ row: l }">
+                    <span v-if="l.currencyCost">{{ l.currencyCost.code }}/{{ l.currency.code }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="1 === optType" key="5" :label="$lang.initial_installation_cost" align="center">
+                  <template slot-scope="{ row: row }">
+                    <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.osetupfee"></el-input-number>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="2 === optType" key="6" :label="$lang.initial_installation_cost_installation_fee" align="center">
+                  <template slot-scope="{ row: row }"><el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.osetupfee"></el-input-number> / <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedOne" v-model="row.currency.osetupfee"></el-input-number></template>
+                </el-table-column>
+                <el-table-column v-if="3 === optType" key="7" :label="$lang.installation_fee" align="center">
+                  <template slot-scope="{ row: row }">
+                    <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedOne" v-model="row.currency.osetupfee"></el-input-number>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="1 === optType" key="8" :label="$lang.price_cost" align="center">
+                  <template slot-scope="{ row: row }">
+                    <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.onetime"></el-input-number>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="2 === optType" key="9" :label="$lang.price_cost_price" align="center">
+                  <template slot-scope="{ row: row }"><el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.onetime"></el-input-number> / <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedOne" v-model="row.currency.onetime"></el-input-number></template>
+                </el-table-column>
+                <el-table-column v-if="3 === optType" key="10" :label="$lang.price" align="center">
+                  <template slot-scope="{ row: row }">
+                    <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedOne" v-model="row.currency.onetime"></el-input-number>
+                  </template>
+                </el-table-column>
+                <el-table-column key="11" :label="$lang.start_using" width="60" align="center">
+                  <template slot-scope="{ row: row }">
+                    <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeOne($event, row)" v-model="row.checkedOne"></el-checkbox>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </el-col>
+            <el-col v-if='"recurring" === editProductFormData.pay_type' class="recurring_table" :xs="24" :sm="24" :md="{   span: 2 === optType ? 24 : 20,   offset: 2 === optType ? 0 : 2 }" :lg="{   span: 2 === optType ? 18 : 16,   offset: 2 }" :xl="{   span: 2 === optType ? 12 : 10,   offset: 2 }">
+              <div class="tar mb-10 fz-14">
+                <i class="el-icon-refresh"></i>
+                <el-link class="cursor-pointer" style="color: #2F54EA; font-size: 14px" :disabled="1 == isResource" @click="resetPrice">{{ $lang.replacement_price_1 }}&#32;</el-link>
+              </div>
+              <el-table :key="timer" style="width: 100%" :data="tableData" border="">
+                <el-table-column v-if="3 === optType" key="1" :label="$lang.currency" width="80" align="center">
+                  <template slot-scope="{ row: l }">
+                    <span v-if="l.currency">{{ l.currency.code }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="1 === optType" key="2" :label="$lang.currency" width="80" align="center">
+                  <template slot-scope="{ row: l }">
+                    <span v-if="l.currencyCost">{{ l.currencyCost.code }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="2 === optType" key="3" :label="$lang.currency" width="80" align="center">
+                  <template slot-scope="{ row: l }">
+                    <span v-if="l.currencyCost">{{ l.currencyCost.code }}/{{ l.currency.code }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column key="4" width="120" align="center">
+                  <template>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.monthly_payment }}</div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.quarterly_payment }}</div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.half_a_year }}</div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.annual_payment }}</div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.two_years_limit }}</div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.three_years_limit }}</div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.four_years_limit }}</div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.five_years_limit }}</div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.six_years_limit }}</div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.seven_years_limit }}</div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.eight_year_limit }}</div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.nine_year_limit }}</div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>&#32;{{ $lang.ten_year_limit }}</div>
+                    <div class="dayhour" :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-input-number style="width: 50%" size="small" :controls="false" :disabled='"zjmf_api" === savedApiType &amp;&amp; "payment" != upstream_auto_setup' v-model="editProductFormData.pay_day_cycle"></el-input-number>
+                      <span class="ml-5">{{ $lang.day }}</span>
+                    </div>
+                    <div class="dayhour" :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-input-number style="width: 50%" size="small" :controls="false" :precision="0" :disabled='"zjmf_api" === savedApiType &amp;&amp; "payment" != upstream_auto_setup' v-model="editProductFormData.pay_hour_cycle"></el-input-number>
+                      <span class="ml-5">{{ $lang.hour }}</span>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="1 === optType" key="5" :label="$lang.initial_installation_cost" align="center">
+                  <template slot-scope="{ row: row }">
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.msetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.qsetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.ssetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.asetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.bsetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.tsetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.foursetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.fivesetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.sixsetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.sevensetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.eightsetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.ninesetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.tensetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.dsetupfee"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number v-if="row.currencyCost" class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.hsetupfee"></el-input-number>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="2 === optType" key="6" :label="$lang.initial_installation_cost_installation_fee" align="center">
+                  <template slot-scope="{ row: row }">
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.msetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedMonth" @input="monthlySetfeeChange(row)" v-model="row.currency.msetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.qsetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedQuarter" @input="function (t) {   quarterlySetfeeChange(row); }" v-model="row.currency.qsetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.ssetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedHafe" @input="semiannuallySetfeeChange(row)" v-model="row.currency.ssetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.asetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedYear" @input="annuallySetfeeChange(row)" v-model="row.currency.asetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.bsetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedTwo" @input="bienniallySetfeeChange(row)" v-model="row.currency.bsetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.tsetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedThree" @input="trienniallySetfeeChange(row)" v-model="row.currency.tsetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.foursetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedFour" @input="fourlySetfeeChange(row)" v-model="row.currency.foursetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.fivesetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedFive" @input="fivelySetfeeChange(row)" v-model="row.currency.fivesetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.sixsetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedSix" @input="sixlySetfeeChange(row)" v-model="row.currency.sixsetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.sevensetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedSeven" @input="sevenlySetfeeChange(row)" v-model="row.currency.sevensetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.eightsetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedEight" @input="eightlySetfeeChange(row)" v-model="row.currency.eightsetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.ninesetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedNine" @input="ninelySetfeeChange(row)" v-model="row.currency.ninesetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.tensetupfee"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedTen" v-model="row.currency.tensetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input v-if="row.currencyCost" type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.dsetupfee"></el-input> / <el-input v-if="row.currency" type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedDay" v-model="row.currency.dsetupfee"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.hsetupfee"></el-input> / <el-input v-if="row.currency" type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedHour" v-model="row.currency.hsetupfee"></el-input></div>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="3 === optType" key="7" :label="$lang.installation_fee" align="center">
+                  <template slot-scope="{ row: row }">
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedMonth" @input="monthlySetfeeChange(row)" v-model="row.currency.msetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedQuarter" @input="quarterlySetfeeChange(row)" v-model="row.currency.qsetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedHafe" @input="semiannuallySetfeeChange(row)" v-model="row.currency.ssetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedYear" @input="annuallySetfeeChange(row)" v-model="row.currency.asetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedTwo" @input="bienniallySetfeeChange(row)" v-model="row.currency.bsetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedThree" @input="trienniallySetfeeChange(row)" v-model="row.currency.tsetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedFour" @input="fourlySetfeeChange(row)" v-model="row.currency.foursetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedFive" @input="fivelySetfeeChange(row)" v-model="row.currency.fivesetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedSix" @input="sixlySetfeeChange(row)" v-model="row.currency.sixsetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedSeven" @input="sevenlySetfeeChange(row)" v-model="row.currency.sevensetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedEight" @input="eightlySetfeeChange(row)" v-model="row.currency.eightsetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedNine" @input="ninelySetfeeChange(row)" v-model="row.currency.ninesetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedTen" v-model="row.currency.tensetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input v-if="row.currency" type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedDay" v-model="row.currency.dsetupfee"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input v-if="row.currency" type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedHour" v-model="row.currency.hsetupfee"></el-input>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="1 === optType" key="8" :label="$lang.price_cost" align="center">
+                  <template slot-scope="{ row: row }" v-if="row.currencyCost">
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.monthly"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.quarterly"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.semiannually"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.annually"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.biennially"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.triennially"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.fourly"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.fively"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.sixly"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.sevenly"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.eightly"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.ninely"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.tenly"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.day"></el-input-number>
+                    </div>
+                    <div class="tablebox">
+                      <el-input-number class="w-100" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.hour"></el-input-number>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="2 === optType" key="9" :label="$lang.price_cost_price" align="center">
+                  <template slot-scope="{ row: row }">
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.monthly"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedMonth" @input="monthlyPriceChange(row)" v-model="row.currency.monthly"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.quarterly"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedQuarter" @input="quarterlyPriceChange(row)" v-model="row.currency.quarterly"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.semiannually"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedHafe" @input="semiannuallyPriceChange(row)" v-model="row.currency.semiannually"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.annually"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedYear" @input="annuallyPriceChange(row)" v-model="row.currency.annually"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.biennially"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedTwo" @input="bienniallyPriceChange(row)" v-model="row.currency.biennially"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.triennially"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedThree" @input="trienniallyPriceChange(row)" v-model="row.currency.triennially"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.fourly"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedFour" @input="fourlyPriceChange(row)" v-model="row.currency.fourly"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.fively"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedFive" @input="fivelyPriceChange(row)" v-model="row.currency.fively"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.sixly"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedSix" @input="sixlyPriceChange(row)" v-model="row.currency.sixly"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.sevenly"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedSeven" @input="sevenlyPriceChange(row)" v-model="row.currency.sevenly"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.eightly"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedEight" @input="eightlyPriceChange(row)" v-model="row.currency.eightly"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.ninely"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedNine" @input="ninelyPriceChange(row)" v-model="row.currency.ninely"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.tenly"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedTen" v-model="row.currency.tenly"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.day"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedDay" v-model="row.currency.day"></el-input></div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768,   "tablebox-mobile-price": screenWidth &lt; 768 }'><el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="true" v-model="row.currencyCost.hour"></el-input> / <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedHour" v-model="row.currency.hour"></el-input></div>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="3 === optType" key="10" :label="$lang.price" align="center">
+                  <template slot-scope="{ row: row }">
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" oninput="if(value&lt;0) {value = 0}" :disabled="!row.checkedMonth" @input="monthlyPriceChange(row)" v-model="row.currency.monthly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedQuarter" @input="quarterlyPriceChange(row)" v-model="row.currency.quarterly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedHafe" @input="semiannuallyPriceChange(row)" v-model="row.currency.semiannually"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedYear" @input="annuallyPriceChange(row)" v-model="row.currency.annually"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedTwo" @input="bienniallyPriceChange(row)" v-model="row.currency.biennially"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedThree" @input="trienniallyPriceChange(row)" v-model="row.currency.triennially"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedFour" @input="fourlyPriceChange(row)" v-model="row.currency.fourly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedFive" @input="fivelyPriceChange(row)" v-model="row.currency.fively"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedSix" @input="sixlyPriceChange(row)" v-model="row.currency.sixly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedSeven" @input="sevenlyPriceChange(row)" v-model="row.currency.sevenly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedEight" @input="eightlyPriceChange(row)" v-model="row.currency.eightly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedNine" @input="ninelyPriceChange(row)" v-model="row.currency.ninely"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedTen" v-model="row.currency.tenly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedDay" v-model="row.currency.day"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input type="number" size="small" :precision="2" :min="0" :controls="false" :disabled="!row.checkedHour" v-model="row.currency.hour"></el-input>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column key="12" label="" width="120" align="center">
+                  <template v-slot:header>
+                    <el-select style="width: 100px" size="mini" :placeholder="$lang.please_set_price_automatically" :disabled='1 == isResource || "zjmf_api" === savedApiType &amp;&amp; "payment" != upstream_auto_setup' @change="planSelectChange" v-model="pricePlan">
+                      <el-option v-for="(t, l) in plans" :key='"plan" + l' :value="t.value" :label='"close" === t.value ? $lang.closed_text : t.label'>&#32;{{ t.label }}</el-option>
+                    </el-select>
+                    <el-popover placement="top-start" title="" width="200" trigger="hover">
+                      <el-row>
+                        <el-col :span="24">{{ $lang.automatic_price_calculation_tips_text }}&#32;</el-col>
+                      </el-row>
+                      <i class="el-icon-question blue_qus" slot="reference"></i>
+                    </el-popover>
+                  </template>
+                  <template slot-scope="{ row: row }">
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="monthlyPlanChange(row)" v-model="row.price_plan.monthly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="quarterlyPlanChange(row)" v-model="row.price_plan.quarterly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="semiannuallyPlanChange(row)" v-model="row.price_plan.semiannually"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="annuallyPlanChange(row)" v-model="row.price_plan.annually"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="bienniallyPlanChange(row)" v-model="row.price_plan.biennially"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="trienniallyPlanChange(row)" v-model="row.price_plan.triennially"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="fourlyPlanChange(row)" v-model="row.price_plan.fourly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="fivelyPlanChange(row)" v-model="row.price_plan.fively"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="sixlyPlanChange(row)" v-model="row.price_plan.sixly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="sevenlyPlanChange(row)" v-model="row.price_plan.sevenly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="eightlyPlanChange(row)" v-model="row.price_plan.eightly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="ninelyPlanChange(row)" v-model="row.price_plan.ninely"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" @change="tenlyPlanChange(row)" v-model="row.price_plan.tenly"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" v-model="zero"></el-input>
+                    </div>
+                    <div class="tablebox">
+                      <el-input class="w-100" size="small" disabled="" v-model="zero"></el-input>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column key="11" :label="$lang.start_using" width="60" align="center">
+                  <template slot-scope="{ row: row }">
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeMonth($event, row)" v-model="row.checkedMonth"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeQuarter($event, row)" v-model="row.checkedQuarter"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeHafe($event, row)" v-model="row.checkedHafe"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeYear($event, row)" v-model="row.checkedYear"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeTwo($event, row)" v-model="row.checkedTwo"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeThree($event, row)" v-model="row.checkedThree"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeFour($event, row)" v-model="row.checkedFour"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeFive($event, row)" v-model="row.checkedFive"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeSix($event, row)" v-model="row.checkedSix"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeSeven($event, row)" v-model="row.checkedSeven"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeEight($event, row)" v-model="row.checkedEight"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeNine($event, row)" v-model="row.checkedNine"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeTen($event, row)" v-model="row.checkedTen"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeDay($event, row)" v-model="row.checkedDay"></el-checkbox>
+                    </div>
+                    <div :class='{   tablebox: screenWidth &gt;= 768 || 2 !== optType,   "tablebox-mobile-cycle": screenWidth &lt; 768 &amp;&amp; 2 === optType }'>
+                      <el-checkbox :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow' @change="changeHour($event, row)" v-model="row.checkedHour"></el-checkbox>
+                    </div>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </el-col>
+            <el-col v-if="$hiddenFunc" :span="24">
+              <el-form-item :label="$lang.way_payment" prop="pay_method">
+                <el-radio-group v-model="editProductFormData.pay_method">
+                  <el-radio v-for="(t, l) in pay_methodOptions" :key="l" :label="t.value">{{ t.label }}&#32;</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </el-col>
+            <el-col v-if="$hiddenFunc" :xs="23" :sm="12" :md="11" :lg="10" :xl="9">
+              <el-form-item :label="$lang.product_deletion_notification_mail" prop="auto_terminate_email">
+                <el-select :style='{   width: "100%" }' size="small" :placeholder="$lang.select_product_deletion_notification_mail" v-model="editProductFormData.auto_terminate_email">
+                  <el-option v-for="(e, t) in auto_terminate_emailOptions" :key="t" :label="e.name" :value="e.id"></el-option>
+                </el-select>
+              </el-form-item>
+            </el-col>
+          </el-row>
+        </el-tab-pane>

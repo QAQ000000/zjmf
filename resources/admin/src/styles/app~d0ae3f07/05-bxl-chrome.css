@@ -1,0 +1,444 @@
+.bxl-chrome:before {
+  content: "\e918";
+}
+.bxl-codepen:before {
+  content: "\e919";
+}
+.bxl-creative-commons:before {
+  content: "\e91a";
+}
+.bxl-css3:before {
+  content: "\e91b";
+}
+.bxl-dailymotion:before {
+  content: "\e91c";
+}
+.bxl-deviantart:before {
+  content: "\e91d";
+}
+.bxl-digg:before {
+  content: "\e91e";
+}
+.bxl-digitalocean:before {
+  content: "\e91f";
+}
+.bxl-discord:before {
+  content: "\e920";
+}
+.bxl-discourse:before {
+  content: "\e921";
+}
+.bxl-dribbble:before {
+  content: "\e922";
+}
+.bxl-dropbox:before {
+  content: "\e923";
+}
+.bxl-drupal:before {
+  content: "\e924";
+}
+.bxl-ebay:before {
+  content: "\e925";
+}
+.bxl-edge:before {
+  content: "\e926";
+}
+.bxl-facebook:before {
+  content: "\e927";
+}
+.bxl-facebook-square:before {
+  content: "\e928";
+}
+.bxl-firefox:before {
+  content: "\e929";
+}
+.bxl-flickr:before {
+  content: "\e92a";
+}
+.bxl-flickr-square:before {
+  content: "\e92b";
+}
+.bxl-foursquare:before {
+  content: "\e92c";
+}
+.bxl-git:before {
+  content: "\e92d";
+}
+.bxl-github:before {
+  content: "\e92e";
+}
+.bxl-google:before {
+  content: "\e92f";
+}
+.bxl-google-plus:before {
+  content: "\e930";
+}
+.bxl-google-plus-circle:before {
+  content: "\e931";
+}
+.bxl-html5:before {
+  content: "\e932";
+}
+.bxl-instagram:before {
+  content: "\e933";
+}
+.bxl-instagram-alt:before {
+  content: "\e934";
+}
+.bxl-internet-explorer:before {
+  content: "\e935";
+}
+.bxl-invision:before {
+  content: "\e936";
+}
+.bxl-javascript:before {
+  content: "\e937";
+}
+.bxl-joomla:before {
+  content: "\e938";
+}
+.bxl-jsfiddle:before {
+  content: "\e939";
+}
+.bxl-kickstarter:before {
+  content: "\e93a";
+}
+.bxl-less:before {
+  content: "\e93b";
+}
+.bxl-linkedin:before {
+  content: "\e93c";
+}
+.bxl-linkedin-square:before {
+  content: "\e93d";
+}
+.bxl-magento:before {
+  content: "\e93e";
+}
+.bxl-mailchimp:before {
+  content: "\e93f";
+}
+.bxl-mastercard:before {
+  content: "\e940";
+}
+.bxl-medium:before {
+  content: "\e941";
+}
+.bxl-medium-old:before {
+  content: "\e942";
+}
+.bxl-medium-square:before {
+  content: "\e943";
+}
+.bxl-messenger:before {
+  content: "\e944";
+}
+.bxl-microsoft:before {
+  content: "\e945";
+}
+.bxl-nodejs:before {
+  content: "\e946";
+}
+.bxl-opera:before {
+  content: "\e947";
+}
+.bxl-paypal:before {
+  content: "\e948";
+}
+.bxl-periscope:before {
+  content: "\e949";
+}
+.bxl-pinterest:before {
+  content: "\e94a";
+}
+.bxl-play-store:before {
+  content: "\e94b";
+}
+.bxl-pocket:before {
+  content: "\e94c";
+}
+.bxl-product-hunt:before {
+  content: "\e94d";
+}
+.bxl-quora:before {
+  content: "\e94e";
+}
+.bxl-react:before {
+  content: "\e94f";
+}
+.bxl-reddit:before {
+  content: "\e950";
+}
+.bxl-redux:before {
+  content: "\e951";
+}
+.bxl-sass:before {
+  content: "\e952";
+}
+.bxl-shopify:before {
+  content: "\e953";
+}
+.bxl-skype:before {
+  content: "\e954";
+}
+.bxl-slack:before {
+  content: "\e955";
+}
+.bxl-slack-old:before {
+  content: "\e956";
+}
+.bxl-snapchat:before {
+  content: "\e957";
+}
+.bxl-soundcloud:before {
+  content: "\e958";
+}
+.bxl-spotify:before {
+  content: "\e959";
+}
+.bxl-squarespace:before {
+  content: "\e95a";
+}
+.bxl-stack-overflow:before {
+  content: "\e95b";
+}
+.bxl-stripe:before {
+  content: "\e95c";
+}
+.bxl-telegram:before {
+  content: "\e95d";
+}
+.bxl-trello:before {
+  content: "\e95e";
+}
+.bxl-tumblr:before {
+  content: "\e95f";
+}
+.bxl-twitch:before {
+  content: "\e960";
+}
+.bxl-twitter:before {
+  content: "\e961";
+}
+.bxl-unsplash:before {
+  content: "\e962";
+}
+.bxl-vimeo:before {
+  content: "\e963";
+}
+.bxl-visa:before {
+  content: "\e964";
+}
+.bxl-vk:before {
+  content: "\e965";
+}
+.bxl-vuejs:before {
+  content: "\e966";
+}
+.bxl-whatsapp:before {
+  content: "\e967";
+}
+.bxl-whatsapp-square:before {
+  content: "\e968";
+}
+.bxl-wikipedia:before {
+  content: "\e969";
+}
+.bxl-windows:before {
+  content: "\e96a";
+}
+.bxl-wix:before {
+  content: "\e96b";
+}
+.bxl-wordpress:before {
+  content: "\e96c";
+}
+.bxl-yahoo:before {
+  content: "\e96d";
+}
+.bxl-yelp:before {
+  content: "\e96e";
+}
+.bxl-youtube:before {
+  content: "\e96f";
+}
+.bx-accessibility:before {
+  content: "\e970";
+}
+.bx-add-to-queue:before {
+  content: "\e971";
+}
+.bx-adjust:before {
+  content: "\e972";
+}
+.bx-alarm:before {
+  content: "\e973";
+}
+.bx-alarm-add:before {
+  content: "\e974";
+}
+.bx-alarm-off:before {
+  content: "\e975";
+}
+.bx-album:before {
+  content: "\e976";
+}
+.bx-align-justify:before {
+  content: "\e977";
+}
+.bx-align-left:before {
+  content: "\e978";
+}
+.bx-align-middle:before {
+  content: "\e979";
+}
+.bx-align-right:before {
+  content: "\e97a";
+}
+.bx-analyse:before {
+  content: "\e97b";
+}
+.bx-anchor:before {
+  content: "\e97c";
+}
+.bx-angry:before {
+  content: "\e97d";
+}
+.bx-aperture:before {
+  content: "\e97e";
+}
+.bx-archive:before {
+  content: "\e97f";
+}
+.bx-archive-in:before {
+  content: "\e980";
+}
+.bx-archive-out:before {
+  content: "\e981";
+}
+.bx-area:before {
+  content: "\e982";
+}
+.bx-arrow-back:before {
+  content: "\e983";
+}
+.bx-at:before {
+  content: "\e984";
+}
+.bx-award:before {
+  content: "\e985";
+}
+.bx-badge:before {
+  content: "\e986";
+}
+.bx-badge-check:before {
+  content: "\e987";
+}
+.bx-ball:before {
+  content: "\e988";
+}
+.bx-band-aid:before {
+  content: "\e989";
+}
+.bx-bar-chart:before {
+  content: "\e98a";
+}
+.bx-bar-chart-alt:before {
+  content: "\e98b";
+}
+.bx-bar-chart-alt-2:before {
+  content: "\e98c";
+}
+.bx-bar-chart-square:before {
+  content: "\e98d";
+}
+.bx-barcode:before {
+  content: "\e98e";
+}
+.bx-basket:before {
+  content: "\e98f";
+}
+.bx-basketball:before {
+  content: "\e990";
+}
+.bx-bath:before {
+  content: "\e991";
+}
+.bx-battery:before {
+  content: "\e992";
+}
+.bx-bed:before {
+  content: "\e993";
+}
+.bx-bell:before {
+  content: "\e994";
+}
+.bx-bell-minus:before {
+  content: "\e995";
+}
+.bx-bell-off:before {
+  content: "\e996";
+}
+.bx-bell-plus:before {
+  content: "\e997";
+}
+.bx-bitcoin:before {
+  content: "\e998";
+}
+.bx-block:before {
+  content: "\e999";
+}
+.bx-bluetooth:before {
+  content: "\e99a";
+}
+.bx-body:before {
+  content: "\e99b";
+}
+.bx-bold:before {
+  content: "\e99c";
+}
+.bx-bolt-circle:before {
+  content: "\e99d";
+}
+.bx-book:before {
+  content: "\e99e";
+}
+.bx-book-bookmark:before {
+  content: "\e99f";
+}
+.bx-book-content:before {
+  content: "\e9a0";
+}
+.bx-bookmark:before {
+  content: "\e9a1";
+}
+.bx-bookmark-minus:before {
+  content: "\e9a2";
+}
+.bx-bookmark-plus:before {
+  content: "\e9a3";
+}
+.bx-bookmarks:before {
+  content: "\e9a4";
+}
+.bx-book-open:before {
+  content: "\e9a5";
+}
+.bx-border-all:before {
+  content: "\e9a6";
+}
+.bx-border-bottom:before {
+  content: "\e9a7";
+}
+.bx-border-left:before {
+  content: "\e9a8";
+}
+.bx-border-radius:before {
+  content: "\e9a9";
+}
+.bx-border-right:before {
+  content: "\e9aa";
+}
+.bx-border-top:before {
+  content: "\e9ab";
+}

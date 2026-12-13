@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+const {readSource} = require('../tools/source-files.cjs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {test} = require('node:test');
@@ -12,7 +12,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const success = data => ({data: {status: 200, data}});
 function load(file, services = {}) {
-    const descriptor = parseComponent(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8'));
+    const descriptor = parseComponent(readSource(path.join(__dirname, '../src', file)));
     const factory = vm.runInNewContext('(' + descriptor.script.content.replace('export default ', '') + ')', {
         __adminRender0() {}, __adminStaticRenderFns0: [], regeneratorRuntime,
         window: {zjmf_cw_lang: {}, document: {body: {clientWidth: 1440}}}, document: {body: {clientWidth: 1440}},

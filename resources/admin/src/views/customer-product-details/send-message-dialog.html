@@ -1,0 +1,20 @@
+  <el-dialog :visible="sendMsgVisible" :title="$lang.send_message" width="500px" :show-close="true" @update:visible="sendMsgVisible = $event" @open="sendDialogOpen">
+    <el-form ref="sendMsgForm" :model="sendMsgformData" :rules="sendMsgrules" label-width="auto">
+      <el-form-item :label="$lang.send_text_message" prop="msgid">
+        <el-select style="width: 90%" size="small" :placeholder="$lang.please_choose" filterable="" clearable="" :disabled="!sendMsgformData.msgtype" @change="msgSelectChange" v-model="sendMsgformData.msgid">
+          <el-option v-for="(e, t) in msgOptions" :key="t" :label="e.title" :value="e.id"></el-option>
+        </el-select>
+        <el-checkbox class="ml-10" :true-label="1" :false-label="0" @change="msgCheckChange" v-model="sendMsgformData.msgtype"></el-checkbox>
+      </el-form-item>
+      <el-form-item :label="$lang.sendmail" prop="emaid">
+        <el-select style="width: 90%" size="small" :placeholder="$lang.please_choose" filterable="" clearable="" :disabled="!sendMsgformData.ematype" @change="emailSelectChange" v-model="sendMsgformData.emaid">
+          <el-option v-for="(e, t) in emailOptions" :key="t" :label="e.name" :value="e.id"></el-option>
+        </el-select>
+        <el-checkbox class="ml-10" :true-label="1" :false-label="0" @change="emailCheckChange" v-model="sendMsgformData.ematype"></el-checkbox>
+      </el-form-item>
+    </el-form>
+    <div slot="footer">
+      <el-button size="small" @click="sendMsgVisible = false">{{ $lang.cancel }}</el-button>
+      <el-button size="small" type="primary" :loading="submitLoading" @click="sendMsgHandleClick">&#32;{{ $lang.delivery_confirm }}</el-button>
+    </div>
+  </el-dialog>

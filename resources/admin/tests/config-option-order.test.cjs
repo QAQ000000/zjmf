@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
+const {readSource} = require('../tools/source-files.cjs');
 const path = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
@@ -31,7 +31,7 @@ test('each linkage level registers and submits only its current ordered IDs', as
     };
     const readModule = id => services[id] ?? {};
     readModule.r = () => {};
-    const component = readFileSync(path.join(__dirname, '../src/views/EditConfigurableOption1.vue'), 'utf8');
+    const component = readSource(path.join(__dirname, '../src/views/EditConfigurableOption1.vue'));
     const {script} = parseComponent(component);
     const module = {exports: {}};
     const factory = vm.runInNewContext('(' + script.content.replace('export default ', '') + ')', {

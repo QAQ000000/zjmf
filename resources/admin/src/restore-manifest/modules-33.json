@@ -1,0 +1,590 @@
+[
+  {
+    "id": "2532",
+    "source": "factories/authenticationSetting~31ecd969.js",
+    "original": "js/authenticationSetting~31ecd969.d736173e.js",
+    "registrationIndex": 0,
+    "factorySha256": "ba5ac36dab5c344ca7c052c04d4271d9ac4b8da0fac047bd781b64b844744184",
+    "position": [
+      1,
+      166
+    ],
+    "exportKey": "0:2532"
+  },
+  {
+    "id": "5a34",
+    "source": "factories/authenticationSetting~31ecd969.js",
+    "original": "js/authenticationSetting~31ecd969.d736173e.js",
+    "registrationIndex": 0,
+    "factorySha256": "0a4981916af350b44963e2be25a817a7b53aa79c1bfcea308e1c374b670acd8e",
+    "position": [
+      1,
+      409
+    ],
+    "exportKey": "0:5a34"
+  },
+  {
+    "id": "6a8e",
+    "source": "factories/authenticationSetting~31ecd969.js",
+    "original": "js/authenticationSetting~31ecd969.d736173e.js",
+    "registrationIndex": 0,
+    "factorySha256": "69a58216b4d895866db1a218232a3cdad8d0b6e5317335b6541eeb18ca964548",
+    "position": [
+      1,
+      554
+    ],
+    "exportKey": "0:6a8e"
+  },
+  {
+    "id": "9afb",
+    "source": "views/AuthenticationSetting.vue",
+    "original": "js/authenticationSetting~31ecd969.d736173e.js",
+    "registrationIndex": 0,
+    "factorySha256": "922a615d15f71502ab04a545ed5f738d3ad3c60a851b822110088de1f594c391",
+    "position": [
+      1,
+      1740
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-0c380670",
+          "renderOffset": 1781,
+          "assets": {},
+          "requireName": "a"
+        },
+        {
+          "index": 1,
+          "template": true,
+          "scope": "data-v-383b06be",
+          "renderOffset": 10241,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "ab13",
+    "source": "factories/authenticationSetting~31ecd969.js",
+    "original": "js/authenticationSetting~31ecd969.d736173e.js",
+    "registrationIndex": 0,
+    "factorySha256": "5a2584c65bab00c25a8cc0d528ce2d3068de610f4da463a09e2ab78e92137890",
+    "position": [
+      1,
+      29720
+    ],
+    "exportKey": "0:ab13"
+  },
+  {
+    "id": "ba28",
+    "source": "factories/authenticationSetting~31ecd969.js",
+    "original": "js/authenticationSetting~31ecd969.d736173e.js",
+    "registrationIndex": 0,
+    "factorySha256": "750b8c38e866db32bd49639dd648caf88587fe5308f521fd50c44ed5b4c9e078",
+    "position": [
+      1,
+      29880
+    ],
+    "exportKey": "0:ba28"
+  },
+  {
+    "id": "baa5",
+    "source": "factories/authenticationSetting~31ecd969.js",
+    "original": "js/authenticationSetting~31ecd969.d736173e.js",
+    "registrationIndex": 0,
+    "factorySha256": "e1a486a5afdf9749c09349dea1fe45d5e64677875fb2c2ff731aa451778ed21e",
+    "position": [
+      1,
+      30842
+    ],
+    "exportKey": "0:baa5"
+  },
+  {
+    "id": "caad",
+    "source": "factories/authenticationSetting~31ecd969.js",
+    "original": "js/authenticationSetting~31ecd969.d736173e.js",
+    "registrationIndex": 0,
+    "factorySha256": "65474c0c69cfb7d5fb73b41819c4a4aa75676ff11103f956c18434f1d33b466e",
+    "position": [
+      1,
+      30963
+    ],
+    "exportKey": "0:caad"
+  },
+  {
+    "id": "cfff",
+    "source": "factories/authenticationSetting~31ecd969.js",
+    "original": "js/authenticationSetting~31ecd969.d736173e.js",
+    "registrationIndex": 0,
+    "factorySha256": "64b67fe2f13c1e6288b755b0c302fec43e7ecd8f160f8ce20c2504aae133ce48",
+    "position": [
+      1,
+      31226
+    ],
+    "exportKey": "0:cfff"
+  },
+  {
+    "id": "e58c",
+    "source": "factories/authenticationSetting~31ecd969.js",
+    "original": "js/authenticationSetting~31ecd969.d736173e.js",
+    "registrationIndex": 0,
+    "factorySha256": "50ab7b005edb5088237d1e091af0efdf5e4be4c27cd2afc405e917ccc5a81d80",
+    "position": [
+      1,
+      31249
+    ],
+    "exportKey": "0:e58c"
+  },
+  {
+    "id": "129f",
+    "source": "factories/automaticTaskLog~31ecd969.js",
+    "original": "js/automaticTaskLog~31ecd969.ac7382f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "2031476d2c0f335f9bf70e38655675c2ee74d3cf6fecf0e39d21209fdb09c9df",
+    "position": [
+      1,
+      97
+    ],
+    "exportKey": "0:129f"
+  },
+  {
+    "id": "26c3",
+    "source": "factories/automaticTaskLog~31ecd969.js",
+    "original": "js/automaticTaskLog~31ecd969.ac7382f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "48172246cdb20766b9b5b74630428270aa24bd278eb47ca6f533b5fb89d340c0",
+    "position": [
+      1,
+      196
+    ],
+    "exportKey": "0:26c3"
+  },
+  {
+    "id": "3750",
+    "source": "factories/automaticTaskLog~31ecd969.js",
+    "original": "js/automaticTaskLog~31ecd969.ac7382f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "3f6046c098115c8732f220bf55184b66c891d275859fec2589ce7d759d77572d",
+    "position": [
+      1,
+      219
+    ],
+    "exportKey": "0:3750"
+  },
+  {
+    "id": "5b02",
+    "source": "views/AutomaticTaskLog.vue",
+    "original": "js/automaticTaskLog~31ecd969.ac7382f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "4ec9b7ef6ff54a3c9ea67f15edafa4f3687df7e7a71ac4a8b79f123fe67f3229",
+    "position": [
+      1,
+      285
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-4ffa071a",
+          "renderOffset": 326,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "841c",
+    "source": "factories/automaticTaskLog~31ecd969.js",
+    "original": "js/automaticTaskLog~31ecd969.ac7382f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "d32009566f322fc2dedada9ed074af3d41c694c93a8ee78ea63b27fb917ad32a",
+    "position": [
+      1,
+      5766
+    ],
+    "exportKey": "0:841c"
+  },
+  {
+    "id": "90ba",
+    "source": "factories/automaticTaskLog~31ecd969.js",
+    "original": "js/automaticTaskLog~31ecd969.ac7382f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "b7da55823d096f062f9bbbda3bcdcbb33b2024c14b4c5e75274696e404313564",
+    "position": [
+      1,
+      6211
+    ],
+    "exportKey": "0:90ba"
+  },
+  {
+    "id": "a0d2",
+    "source": "views/BlackList.vue",
+    "original": "js/blackList~f71cff67.91965b32.js",
+    "registrationIndex": 0,
+    "factorySha256": "563d5146490b4dd6e1914bca2eeb22ed90724935cdabdb3947e3a6d5af7856d4",
+    "position": [
+      1,
+      88
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-1b95b668",
+          "renderOffset": 129,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "c9da",
+    "source": "factories/blackList~f71cff67.js",
+    "original": "js/blackList~f71cff67.91965b32.js",
+    "registrationIndex": 0,
+    "factorySha256": "289215371453d9259aaa37b19a59532cc56d3d5e71238da9709a0c7d3b7f07d4",
+    "position": [
+      1,
+      2521
+    ],
+    "exportKey": "0:c9da"
+  },
+  {
+    "id": "129f",
+    "source": "factories/businessManagement~31ecd969.js",
+    "original": "js/businessManagement~31ecd969.46ceb176.js",
+    "registrationIndex": 0,
+    "factorySha256": "d9d0b46b595e7e3c4052a57ec7dfc12290bcce39c727dc469ad4c9ad96af752a",
+    "position": [
+      1,
+      99
+    ],
+    "exportKey": "0:129f"
+  },
+  {
+    "id": "1e1f",
+    "source": "views/BusinessManagement.vue",
+    "original": "js/businessManagement~31ecd969.46ceb176.js",
+    "registrationIndex": 0,
+    "factorySha256": "81f6120687a7e8196cab295cb6de646d5fd392100c521159ee696b74c93b5dcd",
+    "position": [
+      1,
+      198
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-23d8385b",
+          "renderOffset": 239,
+          "assets": {},
+          "requireName": "n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "1ee9",
+    "source": "factories/businessManagement~31ecd969.js",
+    "original": "js/businessManagement~31ecd969.46ceb176.js",
+    "registrationIndex": 0,
+    "factorySha256": "c87c02e2e31cb655f28b2d4007754098b572a7605ba7dac2d761db66e39d984a",
+    "position": [
+      1,
+      4318
+    ],
+    "exportKey": "0:1ee9"
+  },
+  {
+    "id": "841c",
+    "source": "factories/businessManagement~31ecd969.js",
+    "original": "js/businessManagement~31ecd969.46ceb176.js",
+    "registrationIndex": 0,
+    "factorySha256": "b5eff394b709a449f79f0b489ad63a8f14c1a1005aa841b15e20ffcb0bc7ea1f",
+    "position": [
+      1,
+      4384
+    ],
+    "exportKey": "0:841c"
+  },
+  {
+    "id": "b2bf",
+    "source": "factories/businessManagement~31ecd969.js",
+    "original": "js/businessManagement~31ecd969.46ceb176.js",
+    "registrationIndex": 0,
+    "factorySha256": "bac3537279b0a2b2745d4202db5e8bc3c4158cf96a9ecffb93cb9ba4cbb382d0",
+    "position": [
+      1,
+      4827
+    ],
+    "exportKey": "0:b2bf"
+  },
+  {
+    "id": "db75",
+    "source": "factories/businessManagement~31ecd969.js",
+    "original": "js/businessManagement~31ecd969.46ceb176.js",
+    "registrationIndex": 0,
+    "factorySha256": "24fa0f9f2486fd66a8e0c2a7df875a84cdf38ae63a383aed9c43f9d0ab7d25ba",
+    "position": [
+      1,
+      4850
+    ],
+    "exportKey": "0:db75"
+  },
+  {
+    "id": "26476",
+    "source": "factories/cateManagement~f71cff67.js",
+    "original": "js/cateManagement~f71cff67.33b6880f.js",
+    "registrationIndex": 0,
+    "factorySha256": "64c83e4ccd88a558b7b90ed8b07abf250723984e15552e0e839dcda185ed3195",
+    "position": [
+      1,
+      94
+    ],
+    "exportKey": "0:26476"
+  },
+  {
+    "id": "7dff",
+    "source": "views/CateManagement.vue",
+    "original": "js/cateManagement~f71cff67.33b6880f.js",
+    "registrationIndex": 0,
+    "factorySha256": "c00620890332296daf381a051af3f275ce1265bde60411af1df1224c12aa48ce",
+    "position": [
+      1,
+      3897
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-1d2e0f8f",
+          "renderOffset": 3938,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "a7f9",
+    "source": "factories/cateManagement~f71cff67.js",
+    "original": "js/cateManagement~f71cff67.33b6880f.js",
+    "registrationIndex": 0,
+    "factorySha256": "72d899d35685c87976a2b20694b52f154af07f2e09f121910b34e747979a6540",
+    "position": [
+      1,
+      8668
+    ],
+    "exportKey": "0:a7f9"
+  },
+  {
+    "id": "dbbd",
+    "source": "factories/cateManagement~f71cff67.js",
+    "original": "js/cateManagement~f71cff67.33b6880f.js",
+    "registrationIndex": 0,
+    "factorySha256": "64b67fe2f13c1e6288b755b0c302fec43e7ecd8f160f8ce20c2504aae133ce48",
+    "position": [
+      1,
+      8732
+    ],
+    "exportKey": "0:dbbd"
+  },
+  {
+    "id": "0085",
+    "source": "factories/commodityList~31ecd969.js",
+    "original": "js/commodityList~31ecd969.9a4217b4.js",
+    "registrationIndex": 0,
+    "factorySha256": "6d6a49f590c067ae6c85496e00366910c67ef48fcd56a169106eb4678152e023",
+    "position": [
+      1,
+      94
+    ],
+    "exportKey": "0:0085"
+  },
+  {
+    "id": "129f",
+    "source": "factories/commodityList~31ecd969.js",
+    "original": "js/commodityList~31ecd969.9a4217b4.js",
+    "registrationIndex": 0,
+    "factorySha256": "4685ca7c1fbc67f03278be62e67b18573395c2c771ff344f6388fa1116a4c39d",
+    "position": [
+      1,
+      1459
+    ],
+    "exportKey": "0:129f"
+  },
+  {
+    "id": "4de4",
+    "source": "factories/commodityList~31ecd969.js",
+    "original": "js/commodityList~31ecd969.9a4217b4.js",
+    "registrationIndex": 0,
+    "factorySha256": "f38e93311bcb0d9cf8eb2dabf2be147c5b001f218b8d100c237e3a7a60f774c8",
+    "position": [
+      1,
+      1558
+    ],
+    "exportKey": "0:4de4"
+  },
+  {
+    "id": "5530",
+    "source": "factories/commodityList~31ecd969.js",
+    "original": "js/commodityList~31ecd969.9a4217b4.js",
+    "registrationIndex": 0,
+    "factorySha256": "d41a3554eef5832feeb5b5e4a76e1e6f14afda183878d4c32ca890eb3d5b579b",
+    "position": [
+      1,
+      1801
+    ],
+    "exportKey": "0:5530"
+  },
+  {
+    "id": "8418",
+    "source": "factories/commodityList~31ecd969.js",
+    "original": "js/commodityList~31ecd969.9a4217b4.js",
+    "registrationIndex": 0,
+    "factorySha256": "4fc27fa4c92dd0989cd5f851d7709962c5137b283429480000929a6a930975a8",
+    "position": [
+      1,
+      2545
+    ],
+    "exportKey": "0:8418"
+  },
+  {
+    "id": "841c",
+    "source": "factories/commodityList~31ecd969.js",
+    "original": "js/commodityList~31ecd969.9a4217b4.js",
+    "registrationIndex": 0,
+    "factorySha256": "d7583ec0f0ade12d14e2bf94dc41c2271b7219e83c154eed2297a1e39b891d7d",
+    "position": [
+      1,
+      2690
+    ],
+    "exportKey": "0:841c"
+  },
+  {
+    "id": "ade3",
+    "source": "factories/commodityList~31ecd969.js",
+    "original": "js/commodityList~31ecd969.9a4217b4.js",
+    "registrationIndex": 0,
+    "factorySha256": "f46300757e95b30ff36a9687f03669fdf234ef2dcf287f40a3bc2079ea0a4f0e",
+    "position": [
+      1,
+      3133
+    ],
+    "exportKey": "0:ade3"
+  },
+  {
+    "id": "b64b",
+    "source": "factories/commodityList~31ecd969.js",
+    "original": "js/commodityList~31ecd969.9a4217b4.js",
+    "registrationIndex": 0,
+    "factorySha256": "572142848a9a35845f905a7cd39268883e51c8fe44d13a952dd829b027d718eb",
+    "position": [
+      1,
+      3322
+    ],
+    "exportKey": "0:b64b"
+  },
+  {
+    "id": "dbb4",
+    "source": "factories/commodityList~31ecd969.js",
+    "original": "js/commodityList~31ecd969.9a4217b4.js",
+    "registrationIndex": 0,
+    "factorySha256": "9aa91a42e4df6265bde10f5a0d1335cc528fdf662f4d459164faed0261249cff",
+    "position": [
+      1,
+      3493
+    ],
+    "exportKey": "0:dbb4"
+  },
+  {
+    "id": "e439",
+    "source": "factories/commodityList~31ecd969.js",
+    "original": "js/commodityList~31ecd969.9a4217b4.js",
+    "registrationIndex": 0,
+    "factorySha256": "5dcf1a7b660707764a96ba97da4bdab6c1c610e78506652373c45b54833f472d",
+    "position": [
+      1,
+      3769
+    ],
+    "exportKey": "0:e439"
+  },
+  {
+    "id": "e7ca",
+    "source": "views/CommodityList.vue",
+    "original": "js/commodityList~31ecd969.9a4217b4.js",
+    "registrationIndex": 0,
+    "factorySha256": "4eed65a060e367da333c9a3ae743ccf59420d1c6db52264e28f7710b54c785eb",
+    "position": [
+      1,
+      3994
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": null,
+          "renderOffset": 4035,
+          "assets": {},
+          "requireName": "e"
+        }
+      ]
+    }
+  },
+  {
+    "id": "129f",
+    "source": "factories/commodityManagement~31ecd969.js",
+    "original": "js/commodityManagement~31ecd969.d223acdd.js",
+    "registrationIndex": 0,
+    "factorySha256": "d9d0b46b595e7e3c4052a57ec7dfc12290bcce39c727dc469ad4c9ad96af752a",
+    "position": [
+      1,
+      100
+    ],
+    "exportKey": "0:129f"
+  },
+  {
+    "id": "2118",
+    "source": "factories/commodityManagement~31ecd969.js",
+    "original": "js/commodityManagement~31ecd969.d223acdd.js",
+    "registrationIndex": 0,
+    "factorySha256": "e15fc176eafe94903a17ec1b1df84a86c9e1c06141c3be59ca90a17ba3fd1dec",
+    "position": [
+      1,
+      197
+    ],
+    "exportKey": "0:2118"
+  },
+  {
+    "id": "29d6",
+    "source": "views/CommodityManagement.vue",
+    "original": "js/commodityManagement~31ecd969.d223acdd.js",
+    "registrationIndex": 0,
+    "factorySha256": "eddf7354823f520c9e73538ee7b7d8c6681e07723800e163975f4e3a4e546b43",
+    "position": [
+      1,
+      460
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": false,
+          "scope": "data-v-38b9b688",
+          "renderOffset": 501,
+          "reason": "Recompiled render differs from baseline at component.render[3][1].elements[3][4]"
+        }
+      ]
+    }
+  }
+]

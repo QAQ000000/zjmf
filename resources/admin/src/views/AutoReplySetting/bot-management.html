@@ -1,0 +1,103 @@
+<div>
+  <el-table style="width: 100%" :data="tableData">
+    <el-table-column prop="id" label="ID"></el-table-column>
+    <el-table-column prop="author" :label="$lang.author"></el-table-column>
+    <el-table-column prop="version" :label="$lang.current_version"></el-table-column>
+    <el-table-column prop="name" :label="$lang.the_plugin_name"></el-table-column>
+    <el-table-column prop="title" :label="$lang.plug_in_title"></el-table-column>
+    <el-table-column prop="status" :label="$lang.state" align="center">
+      <template slot-scope="{ row: n }">
+        <div>
+          <i v-if="3 !== n.status" :class='n.status ? "el-icon-circle-check" : "el-icon-circle-close"'></i>
+        </div>
+      </template>
+    </el-table-column>
+    <el-table-column prop="address" :label="$lang.operation">
+      <template slot-scope="{ row: n }">
+        <el-row>
+          <div v-if="3 !== n.status">
+            <a class="mr-10" style="color: #ee5186" href="javascript:void(0);" @click='openDialog(n, "toggle")'>&#32;{{ n.status ? $lang.forbidden : $lang.start_using }}&#32;</a>
+            <a class="mr-10" style="color: #999" href="javascript:void(0);" @click='openDialog(n, "setting")'>{{ $lang.configuration }}</a>
+            <a class="mr-10" style="color: #ffa000" href="javascript:void(0);" @click='openDialog(n, "uninstall")'>{{ $lang.uninstall }}</a>
+            <a style="color: #ffa000" href="javascript:void(0);" @click='openDialog(n, "account")'>{{ $lang.account_number + $lang.management }}</a>
+          </div>
+          <div v-else>
+            <a class="mr-10" style="color: #03a93a" href="javascript:void(0);" @click='openDialog(n, "install")'>{{ $lang.install }}</a>
+          </div>
+        </el-row>
+      </template>
+    </el-table-column>
+  </el-table>
+  <el-dialog :title="dialog.title" :visible="dialog.dialogVisible" width="600px" @update:visible='$set(dialog, "dialogVisible", $event)' @close="closeDialog">
+    <el-form ref="dialogForm" :model="dialogForm" label-width="100px">
+      <template v-if='"install" === dialog.type || "setting" === dialog.type'>
+        <el-form-item v-if='"setting" !== dialog.type' :label="$lang.deployment_settings" prop="type">
+          <el-radio label="self" v-model="dialogForm.type">{{ $lang.their_deployment }}</el-radio>
+          <el-radio label="system" v-model="dialogForm.type">{{ $lang.system_deployment }}</el-radio>
+        </el-form-item>
+        <template v-if='"self" === dialogForm.type'>
+          <el-form-item :label="$lang.service_address" prop="bot_serve_url">
+            <el-input size="small" v-model="dialogForm.bot_serve_url"></el-input>
+          </el-form-item>
+          <el-form-item label="sign_key" prop="sign_key">
+            <el-input size="small" v-model="dialogForm.sign_key"></el-input>
+          </el-form-item>
+        </template>
+        <template v-if='"system" === dialogForm.type'>
+          <el-form-item :label="$lang.message_receiving_address" prop="bot_client_url">
+            <el-input size="small" v-model="dialogForm.bot_client_url"></el-input>
+          </el-form-item>
+          <el-form-item label="app_id" prop="app_id">
+            <el-input size="small" v-model="dialogForm.app_id"></el-input>
+          </el-form-item>
+          <el-form-item label="app_key" prop="app_key">
+            <el-input size="small" v-model="dialogForm.app_key"></el-input>
+          </el-form-item>
+        </template>
+      </template>
+      <template v-if='"account" === dialog.type'>
+        <el-row type="flex" justify="end">
+          <el-button v-if="dialogForm.botList.length &lt; 3" size="small" type="primary" @click="addBotDialogVisible = true">添加</el-button>
+        </el-row>
+        <br>
+        <el-table style="width: 100%" :data="dialogForm.botList">
+          <el-table-column prop="account" :label="$lang.qq_num"></el-table-column>
+          <el-table-column prop="description" :label="$lang.remark"></el-table-column>
+          <el-table-column prop="description" :label="$lang.operation">
+            <template slot-scope="{ row: n }">
+              <div>
+                <a v-if='"offline" === n.status' class="mr-10" style="color: #ffa000" href="javascript:void(0);" @click="loginBot(n)">&#32;{{ $lang.login }}&#32;</a>
+                <a v-else-if='"online" === n.status' class="mr-10" style="color: #ffa000" href="javascript:void(0);" @click="loginOutBot(n)">{{ $lang.login_out }}</a>
+                <a class="mr-10" style="color: #ee5186" href="javascript:void(0);" @click="delBot(n)">{{ $lang.delete }}</a>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+      </template>
+    </el-form>
+    <span v-if='"account" !== dialog.type' class="dialog-footer" slot="footer">
+      <el-button @click="dialog.dialogVisible = false">{{ $lang.cancel }}</el-button>
+      <el-button type="primary" @click="submit">{{ $lang.confirm }}</el-button>
+    </span>
+  </el-dialog>
+  <el-dialog :title="dialog.title" :visible="addBotDialogVisible" width="400px" @update:visible="addBotDialogVisible = $event" @close="closeBotDialog">
+    <el-form label-width="60px">
+      <el-form-item :label="$lang.qq_num">
+        <el-input v-model="addBotForm.account"></el-input>
+      </el-form-item>
+      <el-form-item :label="$lang.remark">
+        <el-input v-model="addBotForm.description"></el-input>
+      </el-form-item>
+    </el-form>
+    <span class="dialog-footer" slot="footer">
+      <el-button @click="addBotDialogVisible = false">{{ $lang.cancel }}</el-button>
+      <el-button type="primary" @click="addBotSubmit">{{ $lang.confirm }}</el-button>
+    </span>
+  </el-dialog>
+  <el-dialog :title="$lang.login" :visible="imageDialogVisible" width="400px" @update:visible="imageDialogVisible = $event" @close="closeLoginDialog">
+    <el-row style="text-align: center">
+      <div>&#32;{{ $lang.please_scan }}&#32;</div>
+      <div><img :src="imgSrc" alt=""><br>&#32;{{ $lang.secure_login }}&#32;</div>
+    </el-row>
+  </el-dialog>
+</div>

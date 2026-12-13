@@ -4,9 +4,10 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const {compile, parseComponent} = require('vue-template-compiler');
+const {readSource} = require('../tools/source-files.cjs');
 
 const sourceRoot = path.join(__dirname, '../src');
-const general = parseComponent(fs.readFileSync(path.join(sourceRoot, 'views/General.vue'), 'utf8'));
+const general = parseComponent(readSource(path.join(sourceRoot, 'views/General.vue')));
 const plain = value => JSON.parse(JSON.stringify(value));
 const settled = () => new Promise(resolve => setImmediate(resolve));
 const pages = [
@@ -23,7 +24,7 @@ const pages = [
 ];
 
 function loadApi(filename, send) {
-    const factories = vm.runInNewContext('(' + fs.readFileSync(filename, 'utf8').replace('export default ', '') + ')');
+    const factories = vm.runInNewContext('(' + readSource(filename).replace('export default ', '') + ')');
     const exports = {};
     const imports = id => {
         assert.equal(id, 'a27e');
@@ -118,12 +119,15 @@ test('all settings API copies keep their active request contracts without debug 
         h: {url: 'config_general/new_login', method: 'post'},
         i: {url: 'contract/setting', method: 'post'},
     };
-    const files = fs.readdirSync(path.join(sourceRoot, 'factories')).filter(file =>
-        fs.readFileSync(path.join(sourceRoot, 'factories', file), 'utf8').includes('"0:ce3c"'));
+    const directory = path.join(sourceRoot, 'factories');
+    const files = fs.readdirSync(directory, {withFileTypes: true})
+        .filter(entry => entry.isFile() && entry.name.endsWith('.js'))
+        .map(entry => entry.name)
+        .filter(file => readSource(path.join(directory, file)).includes('"0:ce3c"'));
     assert.equal(files.length, 9);
     for (const file of files) {
         const calls = [];
-        const api = loadApi(path.join(sourceRoot, 'factories', file), request => calls.push(plain(request)));
+        const api = loadApi(path.join(directory, file), request => calls.push(plain(request)));
         assert.deepEqual(Object.keys(api).sort(), Object.keys(expected));
         for (const [key, request] of Object.entries(expected)) {
             const input = {message: '参数 a+b/?#&中', enabled: 0};

@@ -1,0 +1,244 @@
+  <el-dialog :title="$lang.rescue_system" :visible="rescueDialogFormVisible" width="500px" @update:visible="rescueDialogFormVisible = $event">
+    <el-form ref="rescueFormRef" :model="rescueForm" label-width="80px">
+      <el-form-item class="fixSelcet" :label="$lang.operate_system">
+        <el-select style="width: 100%" size="small" :placeholder="$lang.select_operate_system" v-model="rescueForm.system">
+          <el-option label="Linux" :value="1"></el-option>
+          <el-option label="Windows" :value="2"></el-option>
+        </el-select>
+      </el-form-item>
+    </el-form>
+    <div class="dialog-footer" slot="footer">
+      <el-button size="small" @click="rescueDialogFormVisible = false">{{ $lang.cancel }}</el-button>
+      <el-button size="small" type="primary" :loading="submitLoading" @click="rescueSubmit">{{ $lang.confirm }}&#32;</el-button>
+    </div>
+  </el-dialog>
+  <el-dialog :title="$lang.reset_password" :visible="isCrack" width="600px" height="600px" @update:visible="isCrack = $event" @closed="crackPassFunc">
+    <el-form ref="crackPassObj" class="demo-reloadSystemData" :model="crackPassObj" :rules="crackRules" label-width="95px">
+      <el-form-item label="">
+        <span>{{ $lang.default_crack_password }}</span>
+      </el-form-item>
+      <el-form-item :label="$lang.password" prop="password">
+        <el-input size="small" type="text" autocomplete="off" clearable="" v-model="crackPassObj.password"></el-input>
+      </el-form-item>
+      <el-form-item :label="$lang.crack_other">
+        <el-checkbox-group v-model="crackRest">
+          <el-checkbox value="1" label="1">{{ $lang.select_crack_user_password }}</el-checkbox>
+        </el-checkbox-group>
+      </el-form-item>
+      <el-form-item v-show="crackRest.length === 0 ? false : true" :label="$lang.custom_user">
+        <el-input size="small" type="text" placeholder="" autocomplete="off" clearable="" v-model="crackPassObj.user"></el-input>
+      </el-form-item>
+    </el-form>
+    <div class="dialog-footer" slot="footer">
+      <el-button size="small" @click="isCrack = false">{{ $lang.cancel }}</el-button>
+      <el-button size="small" type="primary" :loading="submitLoading" @click="crackSubmit">{{ $lang.confirm }}&#32;</el-button>
+    </div>
+  </el-dialog>
+  <el-dialog :title="$lang.allocation_server" :visible="dcimAssignDialog" width="90%" @update:visible="dcimAssignDialog = $event" @opened="getDcimServerList" @closed="dcimDialogClosed">
+    <el-row :gutter="10">
+      <el-col :span="3" :offset="12">
+        <el-input size="small" :placeholder="$lang.please_ip" clearable="" @keyup.enter.native="getDcimServerList" v-model="search.search"></el-input>
+      </el-col>
+      <el-col :span="3">
+        <el-select :style='{   width: "100%" }' size="small" clearable="" :placeholder="$lang.search_state" v-model="search.status">
+          <el-option v-for="e in statusOptions" :key="e.value" :style="{   color: e.color }" :label="e.label" :value="e.value"></el-option>
+        </el-select>
+      </el-col>
+      <el-col :span="3">
+        <el-select :style='{   width: "100%" }' size="small" clearable="" :placeholder="$lang.search_group" v-model="search.group">
+          <el-option v-for="e in server_groupOptions" :key="e.id" :label="e.name" :value="e.id"></el-option>
+        </el-select>
+      </el-col>
+      <el-col :span="3">
+        <el-button size="small" type="primary" icon="el-icon-search" @click="getDcimServerList">{{ $lang.search }}&#32;</el-button>
+      </el-col>
+    </el-row>
+    <el-table class="mt-10" :data="dcimTableData" max-height="500">
+      <el-table-column prop="id" :label="$lang.ID_tag">
+        <template slot-scope="{ row: a }">
+          <a class="dcim_a" :href="a.dcim_url" target="blank">{{ a.id }}-{{ a.wltag }}</a>
+        </template>
+      </el-table-column>
+      <el-table-column prop="typename" :label="$lang.model"></el-table-column>
+      <el-table-column prop="ip_num" :label="$lang.IP_number">
+        <template slot-scope="{ row: row }">
+          <span v-show="!row.ip.length"></span>
+          <el-popover v-show="row.ip.length" trigger="hover" placement="right" height="600" popper-class="mypopper">
+            <table style="border-spacing: 0">
+              <thead>
+                <tr>
+                  <th class="popover_table_th1">IP</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(t, a) in row.ip" :key="a" class="popover_table_tr">
+                  <td class="popover_table_th1">{{ t.ipaddress }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="name-wrapper" slot="reference">
+              <span>{{ row.mainip }}</span>
+              <span style="color: #409EFF">{{ 1 !== row.ip_num ? "(" + row.ip_num + ")" : "" }}</span>
+            </div>
+          </el-popover>
+        </template>
+      </el-table-column>
+      <el-table-column prop="in_bw" :label="$lang.bandwidth">
+        <template slot-scope="{ row: a }">
+          <span>{{ parseInt(a.in_bw) || "0" }} / {{ a.out_bw || "0Mbps" }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="remarks" :label="$lang.remark"></el-table-column>
+      <el-table-column prop="status" :label="$lang.state">
+        <template slot-scope="{ row: a }">
+          <span :style="{   color: statusColor[a.status] }">{{ _f("dcimStatusFilter")(a.status) }}</span>
+          <a v-if="a.self" class="dcim_a" href="#" @click="toInnerPage(a.uid, a.hostid)">{{ a.email ? "(" + a.email + ")" : "" }}</a>
+        </template>
+      </el-table-column>
+      <el-table-column prop="group_name" :label="$lang.group"></el-table-column>
+      <el-table-column :label="$lang.operation" width="80">
+        <template slot-scope="{ row: a }">
+          <el-button size="small" type="text" :disabled='!["1", "5"].includes(a.status)' @click="assignHandleClick(a.id)">{{ $lang.distribution }}&#32;</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <el-pagination class="mt-10" :current-page="search.page" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="search.limit" :total="total" layout="total, sizes, prev, pager, next, jumper" @size-change="handleSizeChange" @current-change="handleCurrentChange" @update:currentPage='$set(search, "page", $event)' @update:current-page='$set(search, "page", $event)' @update:pageSize='$set(search, "limit", $event)' @update:page-size='$set(search, "limit", $event)'></el-pagination>
+  </el-dialog>
+  <el-dialog :title="$lang.pause" :visible="pauseDialogVisible" width="500px" @update:visible="pauseDialogVisible = $event" @open="pausePage">
+    <el-form ref="pauseFormRef" :model="pauseForm" label-width="120px">
+      <el-form-item :label="$lang.pause_reason_type">
+        <el-select style="width: 100%" size="small" :placeholder="$lang.select_pause_reason_type" @change='"other" == pauseForm.reason_type &amp;&amp; (pauseForm.reason = "")' v-model="pauseForm.reason_type">
+          <el-option :label="$lang.excess_dosage" value="flow"></el-option>
+          <el-option :label="$lang.due" value="due"></el-option>
+          <el-option :disabled="1 == uncertifi" :label="$lang.no_certify" value="uncertifi"></el-option>
+          <el-option :label="$lang.other" value="other"></el-option>
+        </el-select>
+      </el-form-item>
+      <el-form-item v-if='"other" == pauseForm.reason_type' :label="$lang.pause_reason" :rules='{   required: true,   message: $lang.enter_pause_reason,   trigger: "blur" }'>
+        <el-input size="small" maxlength="20" :placeholder="$lang.enter_pause_reason" show-word-limit="" v-model="pauseForm.reason"></el-input>
+      </el-form-item>
+    </el-form>
+    <div class="dialog-footer" slot="footer">
+      <el-button size="small" @click="pauseDialogVisible = false">{{ $lang.cancel }}</el-button>
+      <el-button size="small" type="primary" :loading="suspendLoading" @click="pauseSubmit">{{ $lang.confirm }}&#32;</el-button>
+    </div>
+  </el-dialog>
+  <el-dialog class="reloadSystem" :title="$lang.reinstall_the_system" :visible="isReloadSystem" width="700px" @update:visible="isReloadSystem = $event" @colsed="onClosed" @open="reloadSystemPopup">
+    <el-form ref="reloadSystemDataRef" class="demo-reloadSystemData" :model="reloadSystemData" :rules="reinstallRules" label-width="80px">
+      <el-row :gutter="10">
+        <el-col :span="10">
+          <el-form-item class="reload-deta theme_color" label-width="80px" :label='$lang.host_name + ":"'>&#32;{{ reInstallOsInfo.host_data ? reInstallOsInfo.host_data.domain : "" }}</el-form-item>
+        </el-col>
+        <el-col :span="7">
+          <el-form-item class="reload-deta theme_color" label-width="60px" :label='$lang.lord_ip + ":"'>&#32;{{ reInstallOsInfo.host_data ? reInstallOsInfo.host_data.dedicatedip : "" }}</el-form-item>
+        </el-col>
+        <el-col :span="7">
+          <el-form-item class="reload-deta theme_color" label-width="60px" :label='$lang.remark + ":"'>&#32;{{ reInstallOsInfo.host_data ? reInstallOsInfo.host_data.remark : "" }}</el-form-item>
+        </el-col>
+      </el-row>
+      <el-form-item :label="$lang.operate_system" prop="systemVal">
+        <el-select class="systemVal" :style='{   width: "190px" }' size="small" :placeholder="$lang.please_choose" @change="systemChang" v-model="reloadSystemData.systemVal">
+          <template slot="prefix">
+            <img style="height: 20px; margin-right: 10px; margin-top: 10px" :src='"/upload/common/system/" + osSelectedSvg + ".svg"' alt="">
+          </template>
+          <el-option v-for="t in systemArray" :key="t.value" :label="t.label" :value="t.value"><img style="height: 15px; marginRight: 10px" :src='"/upload/common/system/" + getOsSvg(t.value) + ".svg"' alt="">{{ t.label }}&#32;</el-option>
+        </el-select>
+        <el-select class="versionsVal" :style='{   marginLeft: "10px",   width: "calc(100% - 200px)" }' size="small" :placeholder="$lang.please_choose" @change="versionsChang" v-model="reloadSystemData.versionsVal">
+          <el-option v-for="t in versionsArray" :key="t.id" :label="t.label" :value="t.value">&#32;{{ t.label }}&#32;</el-option>
+        </el-select>
+      </el-form-item>
+      <el-form-item :label="$lang.password" prop="rootPass">
+        <el-input size="small" type="password" show-password="" autocomplete="off" clearable="" v-model="reloadSystemData.rootPass"></el-input>
+      </el-form-item>
+      <el-form-item :label="$lang.port" prop="port">
+        <el-input size="small" :placeholder="$lang.port" v-model="reloadSystemData.port">
+          <template slot="append">
+            <el-button style="background: #409eff; color: #ffffff; border-radius: 0 4px 4px 0" size="small" type="primary" @click="portRandom">{{ $lang.random_port }}&#32;</el-button>
+          </template>
+        </el-input>
+      </el-form-item>
+      <el-form-item v-show="showSubType" :label="$lang.partition_type" prop="subareaType">
+        <el-row>
+          <el-col :span="16">
+            <el-radio-group @change="subTypeFunc" v-model="reloadSystemData.subareaType">
+              <el-radio label="0">{{ $lang.full_format }}</el-radio>
+              <el-radio label="1">{{ $lang.first_partition_format }}</el-radio>
+            </el-radio-group>
+          </el-col>
+          <el-col :span="8">
+            <el-checkbox-group class="advanced" @change="advancedFunc" v-model="advanced">
+              <el-checkbox value="1" :label="$lang.senior">{{ $lang.senior }}</el-checkbox>
+            </el-checkbox-group>
+          </el-col>
+        </el-row>
+      </el-form-item>
+      <el-form-item v-show="showDisk" :label="$lang.disk">
+        <el-select class="disk-w" size="small" :placeholder="$lang.please_choose" v-model="reloadSystemData.disk">
+          <el-option v-for="t in diskArray" :key="t.id" :label="t.name" :value="t.id">&#32;{{ t.name }}&#32;</el-option>
+        </el-select>
+      </el-form-item>
+      <p v-if='"1" === reloadSystemData.subareaType' class="hintStr">&#32;{{ hintStr }}&#32;</p>
+    </el-form>
+    <div class="dialog-footer" slot="footer">
+      <el-button size="small" @click="isReloadSystem = false">{{ $lang.cancel }}</el-button>
+      <el-button size="small" type="primary" :loading="submitLoading" @click="saveReloadSystem">{{ $lang.confirm }}&#32;</el-button>
+    </div>
+  </el-dialog>
+  <el-dialog :title="$lang.reinstall_the_system" :visible="reinstallDialog" width="600px" @update:visible="reinstallDialog = $event" @close="osReinstallFrom.osSelected = []">
+    <el-form ref="osReinstall" :model="osReinstallFrom" :rules="osReinstallRules" label-width="80px">
+      <el-form-item :label="$lang.operate_system" prop="osSelected" :rules="{   required: true,   message: $lang.system_not_empty }">
+        <el-cascader :style='{   width: "100%" }' :options="osArr" :props='{   expandTrigger: "hover" }' @change="osChange" v-model="osReinstallFrom.osSelected"></el-cascader>
+      </el-form-item>
+      <el-form-item v-if="pageData.reinstall_random_port" class="creakInput" style="width: 60%" :label="$lang.port" prop="port">
+        <el-input-number :controls="false" :precision="0" v-model="osReinstallFrom.port"></el-input-number>
+        <img class="creakInputRandom" style="width: 18px; cursor: pointer; margin-left: 10px" src="img/random.7d25fffa.svg" alt="" @click="randomPort">
+      </el-form-item>
+    </el-form>
+    <div class="dialog-footer" slot="footer">
+      <el-button size="small" @click="reinstallDialog = false">{{ $lang.cancel }}</el-button>
+      <el-button size="small" type="primary" :loading="submitLoading" @click="saveReinstall">{{ $lang.confirm }}&#32;</el-button>
+    </div>
+  </el-dialog>
+  <el-dialog :title="$lang.reset_password" :visible="crackDialog" width="600px" @update:visible="crackDialog = $event" @open="creatCode(12)" @close='crackFrom.password = ""'>
+    <el-form ref="crackPassword" :model="crackFrom" :rules="crackFromRules" label-width="80px">
+      <el-form-item :label="$lang.password" prop="password">
+        <el-input show-password="" v-model="crackFrom.password"></el-input>
+        <img class="creakInputRandom" src="img/random.7d25fffa.svg" alt="" @click="creatCode(12)">
+      </el-form-item>
+      <div v-if="errorMsg" class="el-form-item__content">
+        <div class="el-form-item__error" style="left: 80px">{{ errorMsg }}</div>
+      </div>
+    </el-form>
+    <div v-if='"on" === powerStatus &amp;&amp; ("dcimcloud" === productType || "dcim" === productType &amp;&amp; "bms" === product.config_option1)' class="force_off_tips mb-20">
+      <div class="mb-20">{{ $lang.operation_require_shutdown }}：</div>
+      <div class="mb-10"><span class="red-point"></span>&#32;{{ $lang.will_shutdown_interrupt }}&#32;</div>
+      <div><span class="red-point"></span>&#32;{{ $lang.force_shutdown_loss }}&#32;</div>
+    </div>
+    <div v-if='"on" === powerStatus &amp;&amp; ("dcimcloud" === productType || "dcim" === productType &amp;&amp; "bms" === product.config_option1)' class="force_off_item">
+      <label class="tar"><span style="color: #f66e6e; margin-right: 5px">*</span>{{ $lang.force_shutdown }}</label>
+      <el-checkbox v-model="agreeOff">{{ $lang.agree_forced_shutdown }}</el-checkbox>
+    </div>
+    <div class="dialog-footer" slot="footer">
+      <el-button size="small" @click="crackDialog = false">{{ $lang.cancel }}</el-button>
+      <el-button size="small" type="primary" :loading="submitLoading" :disabled='!agreeOff &amp;&amp; "on" === powerStatus &amp;&amp; ("dcimcloud" === productType || "dcim" === productType &amp;&amp; "bms" === product.config_option1)' @click="saveCrack">&#32;{{ $lang.confirm }}</el-button>
+    </div>
+  </el-dialog>
+  <el-dialog :title="$lang.pause" :visible="suspendDialog" width="600px" @update:visible="suspendDialog = $event" @close='suspendFrom.reason = ""'>
+    <el-form ref="suspendRef" :model="suspendFrom" label-width="120px">
+      <el-form-item :label="$lang.pause_reason_type">
+        <el-select style="width: 100%" size="small" :placeholder="$lang.select_pause_reason_type" @change='"other" == suspendFrom.reason_type &amp;&amp; (suspendFrom.reason = "")' v-model="suspendFrom.reason_type">
+          <el-option :label="$lang.excess_dosage" value="flow"></el-option>
+          <el-option :label="$lang.due" value="due"></el-option>
+          <el-option :disabled="1 == uncertifi" :label="$lang.no_certify" value="uncertifi"></el-option>
+          <el-option :label="$lang.other" value="other"></el-option>
+        </el-select>
+      </el-form-item>
+      <el-form-item v-if='"other" == suspendFrom.reason_type' :label="$lang.pause_reason" prop="reason" :rules='{   required: true,   message: $lang.enter_pause_reason,   trigger: "blur" }'>
+        <el-input size="small" maxlength="20" :placeholder="$lang.enter_pause_reason" show-word-limit="" v-model="suspendFrom.reason"></el-input>
+      </el-form-item>
+    </el-form>
+    <div class="dialog-footer" slot="footer">
+      <el-button size="small" @click="suspendDialog = false">{{ $lang.cancel }}</el-button>
+      <el-button size="small" type="primary" :loading="submitLoading" @click="saveSuspend">{{ $lang.confirm }}&#32;</el-button>
+    </div>
+  </el-dialog>

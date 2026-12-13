@@ -1,0 +1,66 @@
+.red {
+  color: #f56c6c;
+}
+::v-deep .el-table .cell {
+  line-height: 24px !important;
+}
+::v-deep .el-form-item {
+  margin-bottom: 15px !important;
+}
+.unit {
+  position: absolute;
+  right: 7%;
+  top: 18px;
+  -webkit-transform: translateY(-50%);
+  transform: translateY(-50%);
+  display: inline-block;
+  height: 36px;
+  line-height: 36px;
+}
+.title {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-align: center;
+  -ms-flex-align: center;
+  align-items: center;
+  margin-bottom: 30px;
+}
+.limit {
+  position: relative;
+}
+.limit .percentage {
+  position: absolute;
+  right: 15px;
+  top: 50%;
+  -webkit-transform: translateY(-50%);
+  transform: translateY(-50%);
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  cursor: text;
+}
+.popover_table_th1 {
+  width: 100px;
+  border-bottom: 1px solid #ebeef5;
+  padding: 8px 0;
+}
+.popover_table_th2 {
+  width: 450px;
+  border-bottom: 1px solid #ebeef5;
+  padding: 8px 0;
+}
+.popover_table_th3,.popover_table_th4 {
+  width: 100px;
+  border-bottom: 1px solid #ebeef5;
+  padding: 8px 0;
+}
+.popover_table_th5 {
+  width: 50px;
+  border-bottom: 1px solid #ebeef5;
+  padding: 8px 0;
+}
+.popover_table_tr:hover {
+  background-color: #f5f7fa !important;
+}

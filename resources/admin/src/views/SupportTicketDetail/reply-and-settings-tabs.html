@@ -1,0 +1,86 @@
+  <div class="detail_second">
+    <el-tabs @tab-click="tabChange" v-model="activeName">
+      <el-tab-pane style="width: 99.5%" :label="$lang.add_reply" name="addReplyTab">
+        <tinymce-editor ref="replyEditor" @blur="onReplyEditorBlur($event)" @focus="onReplyEditorFocus($event)" @change="onReplyEditorChange($event)" v-model="replyContent"></tinymce-editor>
+        <el-col class="mt-10 flex" :span="12">
+          <el-button style="margin-right: 10px; height: 33px" size="small" icon="el-icon-edit" type="primary" :loading="btnLoading" @click="replyHandleClick">&#32;{{ $lang.reply }}</el-button>
+          <el-button style="margin-right: 10px; height: 33px" size="small" icon="el-icon-edit" type="primary" :loading="racBtnLoding" @click="replyAndCloseHandleClick">&#32;{{ $lang.reply_close_order }}</el-button>
+          <el-upload ref="attachment" :action="attachmentAction" :on-success="attachmentSuccessUpload" with-credentials="" multiple="" name="file" accept=".png,.jpg,.gif">
+            <el-button size="small" icon="el-icon-upload">{{ $lang.upload_attachment }}</el-button>
+          </el-upload>
+        </el-col>
+      </el-tab-pane>
+      <el-tab-pane style="width: 99.5%" :label="$lang.add_remark" name="addRemarksTab">
+        <tinymce-editor ref="remarkEditor" class="tinymce" @blur="onRemarkEditorBlur($event)" @focus="onRemarkEditorFocus($event)" @change="onRemarkEditorChange($event)" v-model="remarkContent"></tinymce-editor>
+        <el-col class="mt-10" :span="24">
+          <el-button size="small" icon="el-icon-edit" type="primary" :loading="btnLoading" @click="addTicketNoteHandleClick">{{ $lang.add_remark }}</el-button>
+        </el-col>
+      </el-tab-pane>
+      <el-tab-pane :label="$lang.option" name="optionsTab">
+        <el-form ref="elForm" :model="formData" label-width="100px">
+          <el-row :gutter="15">
+            <el-row>
+              <el-col style="opacity: 0" :md="4" :lg="4" :xl="4">.</el-col>
+              <el-col :sm="24" :md="8" :lg="8" :xl="8">
+                <el-form-item :label="$lang.department" prop="dptid">
+                  <el-select :style='{   width: "100%" }' size="small" :placeholder="$lang.select_department" clearable="" v-model="formData.dptid">
+                    <el-option v-for="(t, e) in dptidOptions" :key="e" :label="t.name" :value="t.id"></el-option>
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :xs="24" :sm="24" :md="8" :lg="8" :xl="8">
+                <el-form-item :label="$lang.client_name" prop="uid">
+                  <el-autocomplete :style='{   width: "100%" }' :trigger-on-focus="true" size="small" :fetch-suggestions="querySearchAsync" :placeholder="$lang.enter_associated_with_user" @input="clearUid" @select="handleSelect" v-model="formData.username">
+                    <template slot-scope="{ item: r }">
+                      <el-row>
+                        <el-col :span="24">
+                          <span style="font-size: 14px">{{ r.username }}</span>
+                          <span>{{ r.companyname ? " (" + r.companyname + ")" : "" }}</span>
+                          <span>{{ r.id ? " - #" + r.id : "" }}</span>
+                        </el-col>
+                        <el-col style="margin-top: -10px" :span="24">
+                          <span style="font-size: 12px; color: #999">{{ r.email }}</span>
+                        </el-col>
+                      </el-row>
+                    </template>
+                  </el-autocomplete>
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row>
+              <el-col style="opacity: 0" :md="4" :lg="4" :xl="4">.</el-col>
+              <el-col :sm="24" :md="8" :lg="8" :xl="8">
+                <el-form-item :label="$lang.work_order_title" prop="title">
+                  <el-input :style='{   width: "100%" }' size="small" :placeholder="$lang.enter_work_order_title" clearable="" v-model="formData.title"></el-input>
+                </el-form-item>
+              </el-col>
+              <el-col :sm="24" :md="8" :lg="8" :xl="8">
+                <el-form-item :label="$lang.state" prop="status">
+                  <el-select :style='{   width: "100%" }' size="small" :placeholder="$lang.select_state" clearable="" v-model="formData.status">
+                    <el-option v-for="(t, e) in statusOptions" :key="e" :style="{   color: t.color }" :label="t.title" :value="t.id"></el-option>
+                  </el-select>
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row v-for="(e, r) in customfields" :key="r">
+              <el-col style="opacity: 0" :md="4" :lg="4" :xl="4">.</el-col>
+              <el-col v-for="(child, r) in e" :key="r" :sm="24" :md="8" :lg="8" :xl="8">
+                <el-form-item :label="child.fieldname">
+                  <el-input :style='{   width: "100%" }' size="small" clearable="" disabled="" v-model="child.value"></el-input>
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-col class="tac" :span="24">
+              <el-form-item>
+                <el-button size="small" type="primary" :loading="btnLoading" @click="submitForm">&#32;{{ $lang.save_the_changes }}</el-button>
+                <el-button size="small" @click="resetForm">{{ $lang.cancel_changes }}</el-button>
+              </el-form-item>
+            </el-col>
+          </el-row>
+        </el-form>
+      </el-tab-pane>
+      <el-tab-pane lazy="" :label="$lang.product_info" name="productInfo">
+        <ticketTable :uid="search.uid" :hostid="search.hostid"></ticketTable>
+      </el-tab-pane>
+    </el-tabs>
+  </div>

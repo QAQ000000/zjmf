@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
+const {readSource} = require('../tools/source-files.cjs');
 const path = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
@@ -9,7 +9,7 @@ const regeneratorRuntime = require('regenerator-runtime');
 const plain = value => JSON.parse(JSON.stringify(value));
 
 function mount(file, services = {}) {
-    const source = parseComponent(readFileSync(path.join(__dirname, '../src', file), 'utf8'));
+    const source = parseComponent(readSource(path.join(__dirname, '../src', file)));
     const factory = vm.runInNewContext('(' + source.script.content.replace('export default ', '') + ')', {
         __adminRender0() {}, __adminStaticRenderFns0: [], regeneratorRuntime,
         window: {zjmf_cw_lang: {}, document: {body: {clientWidth: 1440}}}, document: {body: {clientWidth: 1440}},

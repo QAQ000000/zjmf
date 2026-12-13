@@ -1,0 +1,41 @@
+    <el-tab-pane :label="$lang.registration_record" name="ladder">
+      <el-row :style='{   marginBottom: "15px" }'>
+        <el-col :span="24">
+          <el-button size="small" @click="showSearchArea2 = !showSearchArea2">{{ showSearchArea2 ? $lang.pack_up_the_search : $lang.advanced_search }}&#32;</el-button>
+        </el-col>
+      </el-row>
+      <transition name="el-zoom-in-top">
+        <el-form v-show="showSearchArea2" ref="elForm" class="mt-10 mb-20 unfold-search" inline="" :model="pageInfo2" label-width="55px" size="small">
+          <el-form-item :label="$lang.user_name" prop="username">
+            <el-input :style='{   width: "100%" }' :placeholder="$lang.please_enter_user_name" clearable="" @keyup.enter.native="searchHandeClick2" v-model="pageInfo2.username"></el-input>
+          </el-form-item>
+          <el-form-item label="">
+            <el-button size="mini" type="primary" @click="searchHandeClick2">{{ $lang.search }}</el-button>
+            <el-button size="mini" @click="clearSearchHandleClick2">{{ $lang.empty }}</el-button>
+          </el-form-item>
+        </el-form>
+      </transition>
+      <el-table style="width: 100%" :data="tableData02">
+        <div slot="empty">
+          <span v-if="!tableData02.length &amp;&amp; tableLoading02"><i class="el-icon-loading"></i>&#32;{{ $lang.load_data }}&#32;</span>
+          <span v-if="!(tableData02.length || tableLoading02)">{{ $lang.no_data }}</span>
+        </div>
+        <el-table-column prop="id" :label="$lang.user_id"></el-table-column>
+        <el-table-column :label="$lang.username_company">
+          <template slot-scope="{ row: r }">
+            <el-link @click="goToView(r.id)">{{ r.username_label ? r.username_label.text : r.username }}</el-link>
+          </template>
+        </el-table-column>
+        <el-table-column prop="create_time" :label="$lang.registration_time" sortable="" width="200" align="center">
+          <template slot-scope="t">
+            <span>{{ t.row.create_time ? $moment(1e3 * t.row.create_time).format("YYYY-MM-DD HH:mm") : "-" }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="lastlogin" :label="$lang.last_login_time" width="200" align="center">
+          <template slot-scope="t">
+            <span>{{ t.row.lastlogin ? $moment(1e3 * t.row.lastlogin).format("YYYY-MM-DD HH:mm") : "-" }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination class="mt-10" :current-page="pageInfo2.page" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="pageInfo2.limit" layout="total, sizes, prev, pager, next, jumper" :total="total02" @size-change="handleSizeChange02" @current-change="currentChange02"></el-pagination>
+    </el-tab-pane>

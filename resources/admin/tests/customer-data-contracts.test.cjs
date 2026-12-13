@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const {readSource} = require('../tools/source-files.cjs');
 const {webcrypto} = require('node:crypto');
 const {readFileSync} = require('node:fs');
 const path = require('node:path');
@@ -15,7 +16,7 @@ const response = fields => ({data: {status: 200, ...fields}});
 
 function mount(name, services, props = {}) {
     const externalScript = name.endsWith('.js');
-    const file = readFileSync(path.join(__dirname, '../src/views', externalScript ? name : name + '.vue'), 'utf8');
+    const file = readSource(path.join(__dirname, '../src/views', externalScript ? name : name + '.vue'));
     const source = externalScript ? file : parseComponent(file).script.content;
     const history = {state: {key: 'fixture'}, replaceState(state, title, href) {
         assert.equal(state, this.state);

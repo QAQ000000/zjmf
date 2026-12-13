@@ -1,0 +1,88 @@
+.content::v-deep .el-table td {
+  height: 45px !important;
+  padding: 0 !important;
+}
+.content::v-deep .el-table .not_first_group td {
+  padding: 0 !important;
+}
+.content::v-deep .el-input-number .el-input__inner {
+  text-align: left;
+}
+.income::v-deep .el-card__body {
+  padding: 10px;
+  line-height: 20px;
+}
+.Paid {
+  color: green;
+}
+.Unpaid {
+  color: red;
+}
+.Overdue {
+  color: #000;
+}
+.font-600 {
+  font-weight: 600;
+}
+.mulBtns {
+  display: inline-block;
+}
+.mulBtns .el-button {
+  margin-left: 5px;
+}
+.total-label {
+  font-size: 12px;
+}
+.info_cerdit_box {
+  padding: 30px 60px 30px 60px;
+  font-size: 13px;
+  line-height: 28px;
+}
+.info_cerdit {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-wrap: wrap;
+  flex-wrap: wrap;
+  -webkit-box-pack: justify;
+  -ms-flex-pack: justify;
+  justify-content: space-between;
+  padding: 0;
+  margin: 0 0 40px 0;
+}
+.info_cerdit li {
+  width: 50%;
+}
+.zhushi {
+  color: #409eff;
+  text-decoration: underline;
+  margin: 0 10px;
+  cursor: pointer;
+}
+.cerdit_cierfix .left {
+  width: 360px;
+  float: left;
+  margin-left: 30px;
+}
+.tishi {
+  font-size: 12px;
+  color: #f56c6c;
+}
+@media screen and (max-width:768px) {
+  .mulBtns {
+    display: -webkit-box;
+    display: -ms-flexbox;
+    display: flex;
+    -webkit-box-orient: vertical;
+    -webkit-box-direction: normal;
+    -ms-flex-direction: column;
+    flex-direction: column;
+    -webkit-box-align: start;
+    -ms-flex-align: start;
+    align-items: flex-start;
+  }
+  .mulBtns .el-button {
+    margin-left: 0;
+    margin-top: 8px;
+  }
+}

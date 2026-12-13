@@ -1,0 +1,17 @@
+  <el-dialog v-on="$listeners" v-bind="$attrs" :visible="renewDialogVis" :title="$lang.create_bill_use_balance" width="450px" @update:visible="renewDialogVis = $event">
+    <el-radio-group :style='{   width: "100%" }' v-model="renewUseCredit">
+      <div v-if="parseFloat(pageData.credit) &gt; 0" class="mt-10">
+        <el-radio :label="1">{{ $lang.remain_sum }}{{ pageData.credit }}，{{ $lang.apply_to_bill }}</el-radio>
+      </div>
+      <div class="mt-10">
+        <el-radio :label="2">{{ $lang.marked_paid_account }}</el-radio>
+      </div>
+      <div class="mt-10">
+        <el-radio :label="3">{{ $lang.not_account_bill }}</el-radio>
+      </div>
+    </el-radio-group>
+    <div slot="footer">
+      <el-button size="small" @click="renewDialogVis = false">{{ $lang.cancel }}</el-button>
+      <el-button size="small" type="primary" :loading="btnLoading" @click="renewSubmit">{{ $lang.confirm }}&#32;</el-button>
+    </div>
+  </el-dialog>

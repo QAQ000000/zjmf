@@ -1,0 +1,591 @@
+<div class="customerabstract">
+  <div class="customerabstract_view">
+    <el-row :gutter="20">
+      <el-col class="el-yz-left" :span="24" :xs="24" :sm="24" :md="5">
+        <div class="customerabstract_card">
+          <div class="customerabstract_card_header">
+            <div class="customerabstract_card_header_title">&#32;{{ summary.username }}&#32;</div>
+            <div class="customerabstract_card_header_status" :class="statusClassName" @click="toAddRecords">&#32;{{ statusName }}&#32;</div>
+            <div style="margin-left: 10px">
+              <div class="fr icon el-icon-edit-outline" slot="reference" @click="toAddRecords"></div>
+            </div>
+          </div>
+          <div class="customerabstract_card_info">
+            <div v-if="2 === certificationInfo.type" class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title" style="letter-spacing: 8.5px !important">
+                    <div class="yz-w4">&#32;{{ $lang.enterprise_name }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <el-input v-if="personInfoInput.companyName.input" :placeholder="$lang.enter_content" v-model="personInfoInput.companyName.text">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click="personInfoInput.companyName.input = false"></i>
+                        </el-input>
+                        <span v-else>{{ certificationInfo.company_name ? certificationInfo.company_name : "-" }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div v-if="2 === certificationInfo.type" class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title" style="letter-spacing: 8.5px !important">
+                    <div class="yz-w4">{{ $lang.business_license }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <el-input v-if="personInfoInput.businessLicense.input" :placeholder="$lang.enter_content" v-model="personInfoInput.businessLicense.text">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click="personInfoInput.businessLicense.input = false"></i>
+                        </el-input>
+                        <span v-else>{{ certificationInfo.company_organ_code ? certificationInfo.company_organ_code : "-" }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div v-if="hasCertificationInfo" class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title" style="letter-spacing: 3.5px !important">
+                    <div class="yz-w5">{{ $lang.name_author }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <el-input v-if="personInfoInput.submitPeopleName.input" :placeholder="$lang.enter_content" v-model="certificationInfo.name">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click='editUserData("name")'></i>
+                        </el-input>
+                        <span v-else>{{ certificationInfo.name ? certificationInfo.name : "-" }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div v-if="hasCertificationInfo" class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title" style="letter-spacing: 8.5px !important">
+                    <div class="yz-w4">{{ $lang.id_number }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <el-input v-if="personInfoInput.cardNumber.input" :placeholder="$lang.enter_content" v-model="certificationInfo.idcard">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click="personInfoInput.cardNumber.input = false"></i>
+                        </el-input>
+                        <span v-else>{{ certificationInfo.idcard ? certificationInfo.idcard : "-" }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+          </div>
+          <div v-if="personInfo.plugins_oauth.length" class="oauth_wrapper">
+            <div class="oauth_title">{{ $lang.third_party_login }}</div>
+            <template v-for="(e, n) in personInfo.plugins_oauth">
+              <el-tooltip :key="n" class="item" effect="light" placement="top">
+                <div slot="content">{{ e.name }}<br>{{ $lang.nickname }}:{{ e.username || "-" }}</div>
+                <div class="oauth_item">
+                  <div class="oauth_img">
+                    <div class="oauth_img_box" v-html="$safeIconHtml(e.img)"></div>
+                  </div>
+                </div>
+              </el-tooltip>
+            </template>
+          </div>
+          <div class="customerabstract_card_info second">
+            <div class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title">
+                    <div class="item_title_font">{{ $lang.firm }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
+                        <el-input v-if="personInfoInput.companyCopyName.input" :placeholder="$lang.enter_content" v-model="summary.companyname">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click="personInfoInput.companyCopyName.input = false"></i>
+                        </el-input>
+                        <span v-else>{{ summary.companyname }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title">
+                    <div class="item_title_font">QQ</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <el-input v-if="personInfoInput.QQ.input" :placeholder="$lang.enter_content" v-model="summary.qq">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click="personInfoInput.QQ.input = false"></i>
+                        </el-input>
+                        <span v-else>{{ summary.qq }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title">
+                    <div class="item_title_font">{{ $lang.cellphone }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <el-input v-if="personInfoInput.phone.input" :placeholder="$lang.enter_content" v-model="summary.phonenumber">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click='editUserData("phone")'></i>
+                        </el-input>
+                        <span v-else>{{ summary.phonenumber }}</span>
+                      </div>
+                    </el-col>
+                    <el-col :span="2">
+                      <el-tooltip v-if='summary.phonenumber &amp;&amp; "" !== summary.phonenumber' effect="light" :content="$lang.is_bind" placement="right">
+                        <div class="icon el-icon-success" style="color: #67c23a"></div>
+                      </el-tooltip>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title">
+                    <div class="item_title_font">{{ $lang.email }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
+                        <el-input v-if="personInfoInput.email.input" :placeholder="$lang.enter_content" v-model="summary.email">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click='editUserData("email")'></i>
+                        </el-input>
+                        <span v-else>&#32;{{ summary.email }}</span>
+                      </div>
+                    </el-col>
+                    <el-col :span="2">
+                      <el-tooltip v-if='summary.email &amp;&amp; "" !== summary.email' effect="light" :content="$lang.is_bind" placement="right">
+                        <div class="icon el-icon-success" style="color: #67c23a"></div>
+                      </el-tooltip>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div class="card_info_item" style="margin-top: 20px">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title">
+                    <div class="item_title_font">{{ $lang.state }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <div class="card_info_item_content">
+                    <el-switch :value="statusSwitch" @change="closeCustomer"></el-switch>
+                  </div>
+                </el-col>
+              </el-row>
+            </div>
+            <div class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title">
+                    <div class="item_title_font">{{ $lang.group }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <el-input v-if="personInfoInput.group.input" :placeholder="$lang.enter_content" v-model="other_info.groupname">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click="personInfoInput.group.input = false"></i>
+                        </el-input>
+                        <span v-else>{{ other_info.groupname }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title">
+                    <div class="item_title_font">{{ $lang.sale }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <el-input v-if="personInfoInput.sale.input" :placeholder="$lang.enter_content" v-model="summary.saler">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click="personInfoInput.sale.input = false"></i>
+                        </el-input>
+                        <span v-else>{{ summary.saler }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title" style="letter-spacing: 8.5px !important">
+                    <div class="yz-w4">{{ $lang.create_time }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <el-input v-if="personInfoInput.createTime.input" :placeholder="$lang.enter_content" v-model="personInfoInput.createTime.text">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click="personInfoInput.createTime.input = false"></i>
+                        </el-input>
+                        <span v-else>{{ other_info.create_time ? $moment(1e3 * other_info.create_time).format("YYYY-MM-DD HH:mm") : "-" }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title" style="letter-spacing: 8.5px !important">
+                    <div class="yz-w4">{{ $lang.register_time }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <el-input v-if="personInfoInput.gitterTime.input" :placeholder="$lang.enter_content" v-model="other_info.register_time">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click="personInfoInput.gitterTime.input = false"></i>
+                        </el-input>
+                        <span v-else>{{ other_info.register_time }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title" style="letter-spacing: 8.5px !important">
+                    <div class="yz-w5">{{ $lang.referrer_information }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <span v-if="personInfo.summary.promoter">{{ personInfo.summary.promoter.username }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div class="card_info_item" style="margin-top: 20px">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title">
+                    <div>{{ $lang.last_login_time }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <el-input v-if="personInfoInput.lastLoginTime.input" :placeholder="$lang.enter_content" v-model="personInfoInput.lastLoginTime.text">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click="personInfoInput.lastLoginTime.input = false"></i>
+                        </el-input>
+                        <span v-else>{{ other_info.last_login ? $moment(1e3 * other_info.last_login).format("YYYY-MM-DD HH:mm") : "-" }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title">
+                    <div class="yz-w6">{{ $lang.last_Login_ip }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <el-input v-if="personInfoInput.lastLoginIp.input" :placeholder="$lang.enter_content" v-model="other_info.last_login_ip">
+                          <i class="el-input__icon el-icon-circle-check" slot="suffix" @click="personInfoInput.lastLoginIp.input = false"></i>
+                        </el-input>
+                        <span v-else>{{ other_info.last_login_ip }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+          </div>
+          <div class="customerabstract_card_info second">
+            <div class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title">
+                    <div class="yz-w6">{{ $lang.admin_remark }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <span v-if="!editNotes">
+                          <span>{{ personInfo.summary.notes }}</span>
+                          <i class="el-icon-edit-outline fz-16" style="color: #316eea; cursor: pointer" @click="editNotes = true"></i>
+                        </span>
+                        <el-input v-if="editNotes" type="textarea" @blur.capture.native="notesChangeSubmit($event)" v-model="personInfo.summary.notes"></el-input>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+            <div v-for="(e, n) in personInfo.customfields" :key='n + "customfields"' class="card_info_item">
+              <el-row style="width: 100%">
+                <el-col :xs="10" :md="10">
+                  <div class="card_info_item_title">
+                    <div class="yz-w6">{{ e.fieldname }}</div>
+                  </div>
+                </el-col>
+                <el-col :xs="14" :md="14">
+                  <el-row>
+                    <el-col :span="22">
+                      <div class="card_info_item_content">
+                        <span>{{ e.value }}</span>
+                      </div>
+                    </el-col>
+                  </el-row>
+                </el-col>
+              </el-row>
+            </div>
+          </div>
+          <a style="cursor: pointer" id="customerLogin" :href="currentDomain" target="_blank" @click="function (e) {   return (e.preventDefault(), getJwt(e)); }" @mousedown="rightHandleClick">
+            <div class="loginButton-wrapper">
+              <el-button style="width: 100%" type="primary">{{ $lang.log_customer }}</el-button>
+            </div>
+          </a>
+        </div>
+      </el-col>
+      <el-col class="el-yz-right" style="padding-left: 40px" :span="19" :xs="24" :sm="14" :md="19">
+        <el-row>
+          <el-col :span="19" :xs="24" :lg="5" :md="24">
+            <router-link :to='{   path: "/customer-view/tickets",   query: {     id: id   } }'>
+              <div class="order-wrapper" style="cursor: pointer">
+                <div class="order-wrapper-title">{{ $lang.work_order }}</div>
+                <div class="order-content-item">
+                  <div class="item-img-wrapper order">
+                    <img src="img/yz-fix.ba32e122.png">
+                  </div>
+                  <div class="item-content">
+                    <div class="item-content-title">&#32;{{ $lang.work_singular }}&#32;</div>
+                    <div class="item-content-num order">{{ ticket.total }}</div>
+                  </div>
+                </div>
+                <div class="order-content-item">
+                  <div class="item-img-wrapper warn">
+                    <img src="img/yz-jg.5ece87fe.png">
+                  </div>
+                  <div class="item-content">
+                    <div class="item-content-title">&#32;{{ $lang.in_process }}&#32;</div>
+                    <div class="item-content-num warn">{{ ticket.deal }}</div>
+                  </div>
+                </div>
+                <div class="order-content-item">
+                  <div class="item-img-wrapper message">
+                    <img src="img/yz-message.ccec086b.png">
+                  </div>
+                  <div class="item-content">
+                    <div class="item-content-title">&#32;{{ $lang.replied }}&#32;</div>
+                    <div class="item-content-num message">{{ ticket.reply }}</div>
+                  </div>
+                </div>
+                <div class="order-content-item">
+                  <div class="item-img-wrapper closed">
+                    <img src="img/yz-success.e1686a78.png">
+                  </div>
+                  <div class="item-content">
+                    <div class="item-content-title">&#32;{{ $lang.closed }}&#32;</div>
+                    <div class="item-content-num closed">{{ ticket.close }}</div>
+                  </div>
+                </div>
+              </div>
+            </router-link>
+          </el-col>
+          <el-col :span="19" :xs="24" :md="24" :lg="19">
+            <div class="cw-wrapper">
+              <div class="cw-header">
+                <div class="cw-header-title">{{ $lang.financial_bill }}</div>
+                <div class="cw-header-button-wrapper">
+                  <el-button type="primary" @click="addBillHandleClick">{{ $lang.add_bill }}</el-button>
+                </div>
+              </div>
+              <div class="cw-content-wrapper">
+                <el-row style="display: flex; -ms-flex-wrap: wrap; flex-wrap: wrap">
+                  <el-col :xs="24" :lg="8" :md="12">
+                    <router-link :to='{   path: "/customer-view/transactions",   query: {     id: id   } }'>
+                      <div class="cw-content-item" :class="{   active: cwBackBg.totalIn }" style="cursor: pointer" @mouseenter="cwBackBg.totalIn = true" @mouseleave="cwBackBg.totalIn = false">
+                        <div class="item-title">&#32;{{ $lang.total_income }}&#32;</div>
+                        <div class="item-money-wrapper">&#32;{{ personInfo.intotal }}&#32;</div>
+                        <div class="item-num">&#32;{{ accounts_count }}/{{ $lang.every }}&#32;</div>
+                      </div>
+                    </router-link>
+                  </el-col>
+                  <el-col :xs="24" :lg="8" :md="12">
+                    <router-link :to='{   path: "/customer-view/transactions",   query: {     id: id   } }'>
+                      <div class="cw-content-item" :class="{   active: cwBackBg.totalOut }" style="cursor: pointer" @mouseenter="(cwBackBg.totalOut = true, cwBackBg.totalIn = false)" @mouseleave="cwBackBg.totalOut = false">
+                        <div class="item-title">&#32;{{ $lang.total_spend }}&#32;</div>
+                        <div class="item-money-wrapper">&#32;{{ personInfo.outtotal }}&#32;</div>
+                        <div class="item-num">&#32;{{ personInfo.accounts_out_count }}/{{ $lang.every }}&#32;</div>
+                      </div>
+                    </router-link>
+                  </el-col>
+                  <el-col :xs="24" :lg="8" :md="12">
+                    <router-link :to='{   path: "/customer-view/bill",   query: {     id: id   } }'>
+                      <div class="cw-content-item" :class="{   active: cwBackBg.noPay }" style="cursor: pointer" @mouseenter="(cwBackBg.noPay = true, cwBackBg.totalIn = false)" @mouseleave="cwBackBg.noPay = false">
+                        <div class="item-title">&#32;{{ $lang.not_pay }}&#32;</div>
+                        <div class="item-money-wrapper">&#32;{{ unpaid ? unpaid.total : 0 }}&#32;</div>
+                        <div class="item-num">&#32;{{ unpaid ? unpaid.num : 0 }}/{{ $lang.every }}&#32;</div>
+                      </div>
+                    </router-link>
+                  </el-col>
+                  <el-col :xs="24" :lg="8" :md="12">
+                    <div class="cw-content-item" :class="{   active: cwBackBg.upcomingPro }" @mouseenter="(cwBackBg.upcomingPro = true, cwBackBg.totalIn = false)" @mouseleave="cwBackBg.upcomingPro = false">
+                      <div class="item-title">&#32;{{ $lang.maturing_product }}&#32;</div>
+                      <div class="item-money-wrapper">&#32;{{ personInfo.being_due_host ? personInfo.being_due_host.total : 0 }}&#32;</div>
+                      <div class="item-num">&#32;{{ personInfo.being_due_host ? personInfo.being_due_host.count : 0 }}/{{ $lang.every }}&#32;</div>
+                    </div>
+                  </el-col>
+                  <el-col :xs="24" :lg="8" :md="12">
+                    <div class="cw-content-item" :class="{   active: cwBackBg.alredyPro }" @mouseenter="(cwBackBg.alredyPro = true, cwBackBg.totalIn = false)" @mouseleave="cwBackBg.alredyPro = false">
+                      <div class="item-title">&#32;{{ $lang.matured_product }}&#32;</div>
+                      <div class="item-money-wrapper">&#32;{{ personInfo.due_host ? personInfo.due_host.total : 0 }}&#32;</div>
+                      <div class="item-num">&#32;{{ personInfo.due_host ? personInfo.due_host.count : 0 }}/{{ $lang.every }}&#32;</div>
+                    </div>
+                  </el-col>
+                  <el-col :xs="24" :lg="8" :md="12">
+                    <div class="cw-content-item" :class="{   active: cwBackBg.balance }" style="padding-bottom: 20px" @mouseenter="(cwBackBg.balance = true, cwBackBg.totalIn = false)" @mouseleave="cwBackBg.balance = false">
+                      <div class="item-title">&#32;{{ $lang.remain_sum }}&#32;</div>
+                      <div class="item-money-wrapper" style="margin-bottom: 6px">&#32;{{ credit }}&#32;</div>
+                      <el-button type="danger" round="" @click="toBalance">{{ $lang.manage_balance }}</el-button>
+                    </div>
+                  </el-col>
+                  <el-col v-if="0 != creditLimitData.is_open_credit_limit &amp;&amp; 200 == clApiStatus" :xs="24" :lg="8" :md="12">
+                    <div class="cw-content-item" :class="{   active: cwBackBg.Credit }" @mouseenter="(cwBackBg.Credit = true, cwBackBg.totalIn = false)" @mouseleave="cwBackBg.Credit = false">
+                      <div class="item-title">&#32;{{ $lang.credits }}&#32;</div>
+                      <div class="item-money-wrapper">&#32;{{ creditLimitData.prefix }}{{ creditLimitData.credit_limit_balance }}{{ creditLimitData.suffix }}&#32;</div>
+                      <div class="item-num">&#32;{{ $lang.total_amount }}：{{ creditLimitData.prefix }}{{ creditLimitData.credit_limit }}{{ creditLimitData.suffix }}&#32;</div>
+                    </div>
+                  </el-col>
+                </el-row>
+              </div>
+            </div>
+          </el-col>
+        </el-row>
+        <el-row>
+          <el-col :span="24" :xs="24" :sm="24" :md="24">
+            <div class="productService-wrapper">
+              <div class="productService-header">
+                <div class="productService-header-title">{{ $lang.product_service }}</div>
+                <div class="productService-header-button">
+                  <el-button type="primary" @click="goOrderView">{{ $lang.select_order }}</el-button>
+                  <el-button type="primary" @click="goAddOrder">{{ $lang.add_order }}</el-button>
+                </div>
+              </div>
+              <div class="productService-echart-wrapper">
+                <el-row :gutter="20">
+                  <el-col v-for="(e, n, s) in host_server" :key="s" :span="19" :xs="24" :sm="24" :md="12" :lg="5">
+                    <div v-if='"ticket" !== n' class="productService-echart">
+                      <div class="echart-wrapper">
+                        <echarts :datas="e" :keyword="n"></echarts>
+                      </div>
+                      <div class="productService-content">
+                        <div class="productService-content-text">&#32;{{ e.type_zh }}&#32;</div>
+                        <div class="productService-content-status">&#32;{{ $lang.open }}&#32;</div>
+                      </div>
+                    </div>
+                  </el-col>
+                </el-row>
+              </div>
+              <div class="productService-line-wrapper">
+                <div v-for="(e, n, s) in host_server" :key="s" class="line-item-wrapper" :style="{   width: e.ratio }">
+                  <div v-if='"server" === n' class="line-item" :style='{   backgroundColor: "#316eea" }'></div>
+                  <div v-else-if='"hostingaccount" === n' class="line-item" :style='{   backgroundColor: "#8950fc" }'></div>
+                  <div v-else-if='"other" === n' class="line-item" :style='{   backgroundColor: "#7dd43c" }'></div>
+                  <div v-else-if='"dcimcloud" === n' class="line-item" :style='{   backgroundColor: "#ffa800" }'></div>
+                  <div v-else-if='"cdn" === n' class="line-item" :style='{   backgroundColor: "#f64e60" }'></div>
+                  <div v-else-if='"dcim" === n' class="line-item" :style='{   backgroundColor: "#46c9ff" }'></div>
+                  <div v-else-if='"software" === n' class="line-item" :style='{   backgroundColor: "#47997b" }'></div>
+                  <div v-else-if='"cloud" === n' class="line-item" :style='{   backgroundColor: "#e16abb" }'></div>
+                </div>
+              </div>
+              <div class="line-info">
+                <div class="info-num">
+                  <span style="color: #333333">{{ productUseNum }}</span>
+                  <span>/{{ productTotalNum }}</span>
+                </div>
+                <div class="info-text">{{ $lang.in_use }}</div>
+              </div>
+              <div class="delete-wrapper" style="display: flex; justify-content: flex-end">
+                <div class="fr icon el-icon-delete" style="font-size: 20px; color: #f64e60; cursor: pointer; margin-top: 10px" @click="deleteCustomer"></div>
+              </div>
+            </div>
+          </el-col>
+        </el-row>
+      </el-col>
+    </el-row>
+  </div>
+  <el-dialog :title="$lang.create_bill" :visible="dialogVisible" width="30%" @update:visible="dialogVisible = $event">
+    <div>{{ $lang.charge_account }}</div>
+    <div class="mt-20 tac">&#32;{{ $lang.sum }}: <el-input-number size="small" :controls="false" :precision="2" v-model="rechargeAmount"></el-input-number></div>
+    <span class="dialog-footer" slot="footer">
+      <el-button size="small" type="primary" @click="creatBillHandleClick">{{ $lang.confirm }}</el-button>
+      <el-button size="small" @click="dialogVisible = false">{{ $lang.cancel }}</el-button>
+    </span>
+  </el-dialog>
+</div>

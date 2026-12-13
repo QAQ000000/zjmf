@@ -1,0 +1,239 @@
+    <el-tab-pane :label="$lang.personal_set" name="grouping">
+      <div>
+        <h4>{{ $lang.introduction_configuration }}</h4>
+        <el-divider></el-divider>
+        <el-row :gutter="15">
+          <el-form ref="tab1elForm" :model="dataFormData" :rules="rules" size="medium" :label-width="labelWidth">
+            <el-col :offset="6" :span="12" :xs="{   span: 24,   offset: 0 }" :sm="{   span: 18,   offset: 3 }" :md="{   span: 12,   offset: 6 }">
+              <el-row :gutter="15">
+                <el-col :span="24">
+                  <el-col :span="24">
+                    <el-row :gutter="15">
+                      <el-col :span="24">
+                        <el-form-item :label="$lang.promotion_plan" prop="affiliate_enabled">
+                          <el-row :gutter="15">
+                            <el-col :span="22">
+                              <el-radio :label="0" v-model="dataFormData.affiliate_enabled">{{ $lang.follow_system }}</el-radio>
+                              <el-radio :label="1" v-model="dataFormData.affiliate_enabled">{{ $lang.custom }}</el-radio>
+                            </el-col>
+                          </el-row>
+                        </el-form-item>
+                      </el-col>
+                      <el-col v-if="1 === dataFormData.affiliate_enabled" :span="24">
+                        <el-col :span="24">
+                          <el-form-item :label="$lang.referral_plan_type" prop="affiliate_type">
+                            <el-col :span="24">
+                              <el-row :gutter="15">
+                                <el-col :span="22">
+                                  <el-select style="width: 95%" :placeholder="$lang.select_referral_plan_type" clearable="" v-model="dataFormData.affiliate_type">
+                                    <el-option v-for="(e, t) in affiliateTypeSelectOptions" :key="t" :label="e.name" :value="e.type" :disabled="e.disabled"></el-option>
+                                  </el-select>
+                                </el-col>
+                              </el-row>
+                            </el-col>
+                          </el-form-item>
+                        </el-col>
+                        <el-col :span="24">
+                          <el-form-item v-if="dataFormData.affiliate_type" :label="1 === dataFormData.affiliate_type ? $lang.recommend_scheme_amount : $lang.referral_plan_proportion" prop="affiliate_bates">
+                            <el-col :span="24">
+                              <el-row :gutter="15">
+                                <el-col :span="22">
+                                  <div style="position: relative">
+                                    <el-input-number :style='{   width: "95%" }' :controls="false" :precision="2" :placeholder="1 === dataFormData.affiliate_type ? $lang.enter_recommend_scheme_amount : $lang.enter_recommend_project_ratio" clearable="" v-model="dataFormData.affiliate_bates"></el-input-number>
+                                    <span class="unit">{{ 1 === dataFormData.affiliate_type ? $lang.dollar : "%" }}</span>
+                                  </div>
+                                </el-col>
+                              </el-row>
+                            </el-col>
+                          </el-form-item>
+                        </el-col>
+                      </el-col>
+                    </el-row>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item :label="$lang.second_order" prop="affiliate_is_reorder">
+                      <el-row :gutter="15">
+                        <el-col :span="22">
+                          <el-radio :label="0" v-model="dataFormData.affiliate_is_reorder">{{ $lang.follow_system }}</el-radio>
+                          <el-radio :label="1" v-model="dataFormData.affiliate_is_reorder">{{ $lang.custom }}</el-radio>
+                        </el-col>
+                      </el-row>
+                    </el-form-item>
+                  </el-col>
+                  <el-col v-if="1 === dataFormData.affiliate_is_reorder" :span="24">
+                    <el-row :gutter="15">
+                      <el-col :span="24">
+                        <el-form-item :label="$lang.second_order_proportion_type" prop="affiliate_reorder_type">
+                          <el-col :span="24">
+                            <el-row :gutter="15">
+                              <el-col :span="22">
+                                <el-select style="width: 95%" :placeholder="$lang.select_second_order_proportion_type" clearable="" v-model="dataFormData.affiliate_reorder_type">
+                                  <el-option v-for="(e, t) in affiliateTypeSelectOptions" :key="t" :label="e.name" :value="e.type" :disabled="e.disabled"></el-option>
+                                </el-select>
+                              </el-col>
+                            </el-row>
+                          </el-col>
+                        </el-form-item>
+                      </el-col>
+                      <el-col :span="24">
+                        <el-form-item v-if="dataFormData.affiliate_reorder_type" :label="1 === dataFormData.affiliate_reorder_type ? $lang.second_order_amount : $lang.second_order_ratio" prop="affiliate_reorder">
+                          <el-col :span="24">
+                            <el-row :gutter="15">
+                              <el-col :span="22">
+                                <div style="position: relative">
+                                  <el-input-number :style='{   width: "95%" }' :controls="false" :precision="2" :placeholder="1 === dataFormData.affiliate_reorder_type ? $lang.enter_second_order_amount : $lang.enter_second_order_ratio" clearable="" v-model="dataFormData.affiliate_reorder"></el-input-number>
+                                  <span class="unit">{{ 1 === dataFormData.affiliate_reorder_type ? $lang.dollar : "%" }}</span>
+                                </div>
+                              </el-col>
+                            </el-row>
+                          </el-col>
+                        </el-form-item>
+                      </el-col>
+                    </el-row>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item :label="$lang.renew" prop="affiliate_is_renew">
+                      <el-col :span="24">
+                        <el-row :gutter="15">
+                          <el-col :span="22">
+                            <el-radio :label="0" v-model="dataFormData.affiliate_is_renew">{{ $lang.follow_system }}</el-radio>
+                            <el-radio :label="1" v-model="dataFormData.affiliate_is_renew">{{ $lang.custom }}</el-radio>
+                          </el-col>
+                        </el-row>
+                      </el-col>
+                    </el-form-item>
+                  </el-col>
+                  <el-col v-if="1 === dataFormData.affiliate_is_renew" :span="24">
+                    <el-row :gutter="15">
+                      <el-col :span="24">
+                        <el-form-item :label="$lang.renewal_proportion_type" prop="affiliate_renew_type">
+                          <el-col :span="24">
+                            <el-row :gutter="15">
+                              <el-col :span="22">
+                                <el-select style="width: 95%" :placeholder="$lang.select_renewal_proportion_type" clearable="" v-model="dataFormData.affiliate_renew_type">
+                                  <el-option v-for="(e, t) in affiliateTypeSelectOptions" :key="t" :label="e.name" :value="e.type" :disabled="e.disabled"></el-option>
+                                </el-select>
+                              </el-col>
+                            </el-row>
+                          </el-col>
+                        </el-form-item>
+                      </el-col>
+                      <el-col :span="24">
+                        <el-form-item v-if="dataFormData.affiliate_renew_type" :label="1 === dataFormData.affiliate_renew_type ? $lang.renewal_amount : $lang.proportion_of_renewal" prop="affiliate_renew">
+                          <el-col :span="24">
+                            <el-row :gutter="15">
+                              <el-col :span="22">
+                                <div style="position: relative">
+                                  <el-input-number :style='{   width: "95%" }' :controls="false" :precision="2" :placeholder="1 === dataFormData.affiliate_renew_type ? $lang.enter_renewal_amount : $lang.enter_proportion_of_renewal" clearable="" v-model="dataFormData.affiliate_renew"></el-input-number>
+                                  <span class="unit">{{ 1 === dataFormData.affiliate_renew_type ? $lang.dollar : "%" }}</span>
+                                </div>
+                              </el-col>
+                            </el-row>
+                          </el-col>
+                        </el-form-item>
+                      </el-col>
+                    </el-row>
+                  </el-col>
+                </el-col>
+              </el-row>
+            </el-col>
+            <el-col class="tac" :span="23">
+              <el-form-item size="large">
+                <el-button type="primary" :loading="btnLoading" @click="submitForm">{{ $lang.submit }}</el-button>
+                <el-button @click="resetForm">{{ $lang.reset }}</el-button>
+              </el-form-item>
+            </el-col>
+          </el-form>
+        </el-row>
+        <h4>{{ $lang.promote_information }}</h4>
+        <el-divider></el-divider>
+        <el-row :gutter="15">
+          <el-form ref="tab1elForm2" :model="dataUserFormData" :rules="rules" size="medium" :label-width="labelWidth">
+            <el-col :offset="6" :span="12" :xs="{   span: 24,   offset: 0 }" :sm="{   span: 18,   offset: 3 }" :md="{   span: 12,   offset: 6 }">
+              <el-row :gutter="15">
+                <el-col :span="24">
+                  <el-col :span="24">
+                    <el-form-item :label="$lang.access_number" prop="visitors">
+                      <span slot="label">&#32;{{ $lang.access_number }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ $lang.recommended_link }}</el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
+                      <el-col :span="24">
+                        <el-row :gutter="15">
+                          <el-col :span="22">
+                            <el-input :style='{   width: "95%" }' :disabled="true" clearable="" v-model="dataUserFormData.visitors"></el-input>
+                          </el-col>
+                        </el-row>
+                      </el-col>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item :label="$lang.register_num" prop="registcount">
+                      <span slot="label">&#32;{{ $lang.register_num }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ $lang.referrer_referral_link }}</el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
+                      <el-col :span="24">
+                        <el-row :gutter="15">
+                          <el-col :span="22">
+                            <el-input :style='{   width: "95%" }' :disabled="true" clearable="" v-model="dataUserFormData.registcount"></el-input>
+                          </el-col>
+                        </el-row>
+                      </el-col>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item :label="$lang.ordere_number" prop="payamount">
+                      <span slot="label">&#32;{{ $lang.ordere_number }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ $lang.number_of_statistical }}</el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
+                      <el-col :span="24">
+                        <el-row :gutter="15">
+                          <el-col :span="22">
+                            <el-input :style='{   width: "95%" }' :disabled="true" clearable="" v-model="dataUserFormData.payamount"></el-input>
+                          </el-col>
+                        </el-row>
+                      </el-col>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item :label="$lang.withdrawable_commission" prop="balance">
+                      <span slot="label">&#32;{{ $lang.withdrawable_commission }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ $lang.commission_withdraw }}</el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
+                      <el-col :span="24">
+                        <el-row :gutter="15">
+                          <el-col :span="22">
+                            <el-input-number :style='{   width: "95%" }' :controls="false" :precision="2" :placeholder="$lang.enter_withdrawable_commission" clearable="" v-model="dataUserFormData.balance"></el-input-number>
+                          </el-col>
+                        </el-row>
+                      </el-col>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item :label="$lang.commission_in_review" prop="audited_balance">
+                      <span slot="label">&#32;{{ $lang.commission_in_review }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ $lang.referrer_still_X_amount }}</el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
+                      <el-col :span="24">
+                        <el-row :gutter="15">
+                          <el-col :span="22">
+                            <el-input-number :style='{   width: "95%" }' :disabled="true" :controls="false" :precision="2" clearable="" v-model="dataUserFormData.audited_balance"></el-input-number>
+                          </el-col>
+                        </el-row>
+                      </el-col>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item :label="$lang.have_withdrawal_commission" prop="withdrawn">
+                      <span slot="label">&#32;{{ $lang.have_withdrawal_commission }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ $lang.total_amount_commissions_withdrawn }}</el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
+                      <el-col :span="24">
+                        <el-row :gutter="15">
+                          <el-col :span="22">
+                            <el-input-number :style='{   width: "95%" }' :controls="false" :precision="2" :placeholder="$lang.enter_have_withdrawal_commission" clearable="" v-model="dataUserFormData.withdrawn"></el-input-number>
+                          </el-col>
+                        </el-row>
+                      </el-col>
+                    </el-form-item>
+                  </el-col>
+                </el-col>
+              </el-row>
+            </el-col>
+            <el-col class="tac" :span="23">
+              <el-form-item size="large">
+                <el-button type="primary" :loading="btnLoading" @click="submitForm2">{{ $lang.submit }}</el-button>
+                <el-button @click="resetForm2">{{ $lang.reset }}</el-button>
+              </el-form-item>
+            </el-col>
+          </el-form>
+        </el-row>
+      </div>
+    </el-tab-pane>

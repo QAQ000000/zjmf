@@ -1,0 +1,588 @@
+[
+  {
+    "original": "css/About~f71cff67.b3d3b25c.css",
+    "sha256": "afd188db881bfe6fbca73760338d22b204ce68bcbbbad49b0fac094a863607ea",
+    "source": "views/About.vue",
+    "scopes": [
+      "data-v-686a1c30"
+    ],
+    "owners": [
+      {
+        "id": "4c5e",
+        "source": "views/About.vue",
+        "view": 0,
+        "scope": "data-v-686a1c30"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-686a1c30"
+      }
+    ]
+  },
+  {
+    "original": "css/AddCustomFields~f71cff67.474ee370.css",
+    "sha256": "d6dc8968d2545e8803386409dfdcd849129295dc695a8106f4a29fabb936cddd",
+    "source": "views/AddCustomFields.vue",
+    "scopes": [
+      "data-v-0207a097"
+    ],
+    "owners": [
+      {
+        "id": "d0fe",
+        "source": "views/AddCustomFields.vue",
+        "view": 0,
+        "scope": "data-v-0207a097"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-0207a097"
+      }
+    ]
+  },
+  {
+    "original": "css/AddGroup~31ecd969.3b94e6fe.css",
+    "sha256": "aff188827b0a4b43eb5bbde75e83683a44659283c28e1aeaa78458611b9597a4",
+    "source": "views/AddGroup.vue",
+    "scopes": [
+      "data-v-2bd0d438"
+    ],
+    "owners": [
+      {
+        "id": "0108",
+        "source": "views/AddGroup.vue",
+        "view": 0,
+        "scope": "data-v-2bd0d438"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-2bd0d438"
+      }
+    ]
+  },
+  {
+    "original": "css/AddInterface~31ecd969.6cbfec14.css",
+    "sha256": "e7c68f8a7a742dd071102d9f561424490989da06b9b0f427d9883655dda728fc",
+    "source": "views/AddInterface.vue",
+    "scopes": [
+      "data-v-8a93e366"
+    ],
+    "owners": [
+      {
+        "id": "67a5",
+        "source": "views/AddInterface.vue",
+        "view": 0,
+        "scope": "data-v-8a93e366"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-8a93e366"
+      }
+    ]
+  },
+  {
+    "original": "css/AddOrEditResource~31ecd969.76c8c0d4.css",
+    "sha256": "28ca0a9d538915af2704790d738caf823c4c7f1a8366a06df04b5a442b9d5641",
+    "source": "views/AddOrEditResource.vue",
+    "scopes": [
+      "data-v-6d9c50d6"
+    ],
+    "owners": [
+      {
+        "id": "b002",
+        "source": "views/AddOrEditResource.vue",
+        "view": 0,
+        "scope": "data-v-6d9c50d6"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-6d9c50d6"
+      }
+    ]
+  },
+  {
+    "original": "css/AddOrder~31ecd969.28d5e917.css",
+    "sha256": "49d61889d77215fb1c708a0c96e786ad480864d2484e07a78626e1675af8c7a8",
+    "source": "views/AddOrder.vue",
+    "scopes": [
+      "data-v-646ecb1a"
+    ],
+    "owners": [
+      {
+        "id": "a673",
+        "source": "views/AddOrder.vue",
+        "view": 0,
+        "scope": "data-v-646ecb1a"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-646ecb1a"
+      }
+    ]
+  },
+  {
+    "original": "css/AddProductGroup~f71cff67.31a342e5.css",
+    "sha256": "e398b0b75758dc6a724d1b0495f3b5a081070923873d5bf73d8c47902209a187",
+    "source": "views/AddProductGroup.vue",
+    "scopes": [
+      "data-v-3a5e122a"
+    ],
+    "owners": [
+      {
+        "id": "9493",
+        "source": "views/AddProductGroup.vue",
+        "view": 0,
+        "scope": "data-v-3a5e122a"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-3a5e122a"
+      }
+    ]
+  },
+  {
+    "original": "css/AddRecords~31ecd969.c571428a.css",
+    "sha256": "6f2f1c64e665f599b372d3f7474ae6e7db30cd58bc2653f60c84b7448f272d7b",
+    "source": "views/AddRecords.vue",
+    "scopes": [
+      "data-v-10120036"
+    ],
+    "owners": [
+      {
+        "id": "c663",
+        "source": "views/AddRecords.vue",
+        "view": 0,
+        "scope": "data-v-10120036"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-10120036"
+      }
+    ]
+  },
+  {
+    "original": "css/AddServer~31ecd969.dcf06794.css",
+    "sha256": "6ce569b4853d4a09ad27c5ca118d1495cb5e1d8dbbc7d377c685edf57ef71a99",
+    "source": "views/AddServer.vue",
+    "scopes": [
+      "data-v-3d5cd214"
+    ],
+    "owners": [
+      {
+        "id": "1f7a",
+        "source": "views/AddServer.vue",
+        "view": 0,
+        "scope": "data-v-3d5cd214"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-3d5cd214"
+      }
+    ]
+  },
+  {
+    "original": "css/AddSupportTicket~f71cff67.a372a521.css",
+    "sha256": "cb2821c74cc57bf938c1d3610c7c31702b16e6bec1ab25a07316cbcb49452552",
+    "source": "views/AddSupportTicket.vue",
+    "scopes": [
+      "data-v-1a92f09a"
+    ],
+    "owners": [
+      {
+        "id": "85e3",
+        "source": "views/AddSupportTicket.vue",
+        "view": 0,
+        "scope": "data-v-1a92f09a"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-1a92f09a"
+      }
+    ]
+  },
+  {
+    "original": "css/AdminEdit~31ecd969.0f223e7d.css",
+    "sha256": "c0908dab4dbacd107f8d2dd183135313a10a21f33a830e1ea5b5539775438f04",
+    "source": "views/AdminEdit.vue",
+    "scopes": [
+      "data-v-67239e5a"
+    ],
+    "owners": [
+      {
+        "id": "343a",
+        "source": "views/AdminEdit.vue",
+        "view": 0,
+        "scope": "data-v-67239e5a"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-67239e5a"
+      }
+    ]
+  },
+  {
+    "original": "css/AnnualStatistics~31ecd969.de69c496.css",
+    "sha256": "0a695af991935046e71f144b94495080d80762ce661e4ba4ca1ef0102a328fd2",
+    "source": "views/AnnualStatistics.vue",
+    "scopes": [
+      "data-v-6753f37b"
+    ],
+    "owners": [
+      {
+        "id": "4ce9",
+        "source": "views/AnnualStatistics.vue",
+        "view": 0,
+        "scope": "data-v-6753f37b"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-6753f37b"
+      }
+    ]
+  },
+  {
+    "original": "css/ApiSetUp~f71cff67.ad27b800.css",
+    "sha256": "c011839ae438e7e844ade11eea4ad0bef2f292b1a3b1f54e4ec581f39066dd45",
+    "source": "styles/ApiSetUp~f71cff67.vue",
+    "scopes": [],
+    "owners": [],
+    "blocks": [
+      {
+        "mode": "global",
+        "scope": null
+      }
+    ]
+  },
+  {
+    "original": "css/AutomaticTasks~3dfaf398.f5d2b295.css",
+    "sha256": "19aa5998770c0dd9e9d4bf6a03f29e643ed6b5fa636c648faf91e55f3df29ba5",
+    "source": "views/AutomaticTasks.vue",
+    "scopes": [
+      "data-v-c1f88282"
+    ],
+    "owners": [
+      {
+        "id": "f4f4",
+        "source": "views/AutomaticTasks.vue",
+        "view": 0,
+        "scope": "data-v-c1f88282"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-c1f88282"
+      }
+    ]
+  },
+  {
+    "original": "css/BaseInfo~31ecd969.36483496.css",
+    "sha256": "1f42f5362085d929530d424d2e8b1dd03ac478475fcbcdfdca4713a97c3934b9",
+    "source": "views/BaseInfo.vue",
+    "scopes": [
+      "data-v-30d7fb16",
+      "data-v-472d63b4"
+    ],
+    "owners": [
+      {
+        "id": "323d",
+        "source": "views/BaseInfo.vue",
+        "view": 1,
+        "scope": "data-v-30d7fb16"
+      },
+      {
+        "id": "323d",
+        "source": "views/BaseInfo.vue",
+        "view": 0,
+        "scope": "data-v-472d63b4"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "compiled",
+        "scope": null,
+        "reason": "Selector list merged across scopes"
+      }
+    ]
+  },
+  {
+    "original": "css/BillDetail~31ecd969.3381d7e5.css",
+    "sha256": "a71cb68da0a3aeb8bc31cac75e9d1d1a078badec1127d0fffb2fe5125b7dac3a",
+    "source": "views/BillDetail.vue",
+    "scopes": [
+      "data-v-be31a696"
+    ],
+    "owners": [
+      {
+        "id": "9e24",
+        "source": "views/BillDetail.vue",
+        "view": 0,
+        "scope": "data-v-be31a696"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-be31a696"
+      },
+      {
+        "mode": "global",
+        "scope": null
+      }
+    ]
+  },
+  {
+    "original": "css/BillManagement~31ecd969.5d08f971.css",
+    "sha256": "d4eaeb8a8c1144f7c08f275dfc596407c98fc760c88eff47f7a7c389cdddbe59",
+    "source": "views/BillManagement.vue",
+    "scopes": [
+      "data-v-615a6870"
+    ],
+    "owners": [
+      {
+        "id": "6dec",
+        "source": "views/BillManagement.vue",
+        "view": 0,
+        "scope": "data-v-615a6870"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-615a6870"
+      }
+    ]
+  },
+  {
+    "original": "css/BusinessStatement~31ecd969.a5bf0e1f.css",
+    "sha256": "243669f9d95a06e1e0c9221478e10f4e0ad4337038fed7ecd67ea4f0292ddd78",
+    "source": "views/BusinessStatement.vue",
+    "scopes": [
+      "data-v-4b621598"
+    ],
+    "owners": [
+      {
+        "id": "c9e0",
+        "source": "views/BusinessStatement.vue",
+        "view": 0,
+        "scope": "data-v-4b621598"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-4b621598"
+      }
+    ]
+  },
+  {
+    "original": "css/Captcha~f71cff67.72b1ce6b.css",
+    "sha256": "5e009f7869f54bb0b3618abf180f588d49488784db1a1edf4b3c975aa3f19224",
+    "source": "views/Captcha.vue",
+    "scopes": [
+      "data-v-4308f7f0"
+    ],
+    "owners": [
+      {
+        "id": "c925",
+        "source": "views/Captcha.vue",
+        "view": 0,
+        "scope": "data-v-4308f7f0"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-4308f7f0"
+      }
+    ]
+  },
+  {
+    "original": "css/Class~31ecd969.96dfbe36.css",
+    "sha256": "8c51807ac37bec52b4bad23933481846c013f1fab1121d213b06d63ab00c956a",
+    "source": "views/Class.vue",
+    "scopes": [
+      "data-v-e2a0b4ca",
+      "data-v-689196c6"
+    ],
+    "owners": [
+      {
+        "id": "99c0",
+        "source": "views/Class.vue",
+        "view": 1,
+        "scope": "data-v-e2a0b4ca"
+      },
+      {
+        "id": "99c0",
+        "source": "views/Class.vue",
+        "view": 0,
+        "scope": "data-v-689196c6"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-e2a0b4ca"
+      },
+      {
+        "mode": "scoped",
+        "scope": "data-v-689196c6"
+      }
+    ]
+  },
+  {
+    "original": "css/CloudServer~31ecd969.c302d32d.css",
+    "sha256": "5b9c5c2d8441cd6a5b642698e73cf8e56aa247ef4c06e0c18ecf378df860d893",
+    "source": "views/Zjmfcloud.vue",
+    "scopes": [
+      "data-v-04a66c5c"
+    ],
+    "owners": [
+      {
+        "id": "f01c",
+        "source": "views/Zjmfcloud.vue",
+        "view": 0,
+        "scope": "data-v-04a66c5c"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-04a66c5c"
+      }
+    ]
+  },
+  {
+    "original": "css/ConfigurableOption~31ecd969.526d0d93.css",
+    "sha256": "5bed6b05815bdf02f0fd0ff6c563da221450135a818161308175e11d1df7f6ae",
+    "source": "views/ConfigurableOption.vue",
+    "scopes": [
+      "data-v-43189f15"
+    ],
+    "owners": [
+      {
+        "id": "14c2",
+        "source": "views/ConfigurableOption.vue",
+        "view": 0,
+        "scope": "data-v-43189f15"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-43189f15"
+      }
+    ]
+  },
+  {
+    "original": "css/ConfigureEdit~commodityList~31ecd969.6d7f5d58.css",
+    "sha256": "90be6b106f04ccc48e650c3bcf665e0cbe7e4c16b1059cacb8de3e2ca57450d6",
+    "source": "components/ConfigureEdit~commodityList~31ecd969/d1c8.vue",
+    "scopes": [
+      "data-v-41f88a6a"
+    ],
+    "owners": [
+      {
+        "id": "d1c8",
+        "source": "components/ConfigureEdit~commodityList~31ecd969/d1c8.vue",
+        "view": 0,
+        "scope": "data-v-41f88a6a"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-41f88a6a"
+      }
+    ]
+  },
+  {
+    "original": "css/ConfigureEdit~f71cff67.0a6fb013.css",
+    "sha256": "4bf5a08cd027d036e1fe6f7a2270f0aa6077110978ca19bc2193036b0fd7f6be",
+    "source": "views/ConfigureEdit.vue",
+    "scopes": [
+      "data-v-7762f26e",
+      "data-v-fee1c8d6"
+    ],
+    "owners": [
+      {
+        "id": "e04a",
+        "source": "views/ConfigureEdit.vue",
+        "view": 1,
+        "scope": "data-v-7762f26e"
+      },
+      {
+        "id": "e04a",
+        "source": "views/ConfigureEdit.vue",
+        "view": 0,
+        "scope": "data-v-fee1c8d6"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-7762f26e"
+      },
+      {
+        "mode": "scoped",
+        "scope": "data-v-fee1c8d6"
+      }
+    ]
+  },
+  {
+    "original": "css/ConfigureEdit~taskQueue~31ecd969.eca9a3a6.css",
+    "sha256": "42d468eaec72acaf2c19d9e7aa68cbb45411cdfe195ea23906610eb2aaa78493",
+    "source": "styles/ConfigureEdit~taskQueue~31ecd969.vue",
+    "scopes": [
+      "data-v-475eb812",
+      "data-v-9febc440"
+    ],
+    "owners": [
+      {
+        "id": "1789",
+        "source": "components/ConfigureEdit~taskQueue~31ecd969/1789.vue",
+        "view": 0,
+        "scope": "data-v-475eb812"
+      },
+      {
+        "id": "fb63",
+        "source": "views/SupplierOrderList.vue",
+        "view": 0,
+        "scope": "data-v-9febc440"
+      }
+    ],
+    "blocks": [
+      {
+        "mode": "scoped",
+        "scope": "data-v-475eb812"
+      },
+      {
+        "mode": "scoped",
+        "scope": "data-v-9febc440"
+      }
+    ]
+  }
+]

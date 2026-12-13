@@ -1,0 +1,590 @@
+[
+  {
+    "id": "167c",
+    "source": "views/StatisticalInformation.vue",
+    "original": "js/statisticalInformation~31ecd969.757f14f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "e3be57ed048081fad08e45fe9338d373426ff569e3eaa96d94429a72b585fb67",
+    "position": [
+      1,
+      1735
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": null,
+          "renderOffset": 1776,
+          "assets": {},
+          "requireName": "a"
+        },
+        {
+          "index": 1,
+          "template": false,
+          "scope": "data-v-54d29c10",
+          "renderOffset": 2182,
+          "reason": "Recompiled render differs from baseline at component.render[3][1].elements[1][3][1].elements[0][3][1].elements[6][3][1].elements[0][3][1].elements[0][3][1].elements[1][3][1].elements[0][1].consequent[2][1].properties[0][2][1].properties[0][2][1].callee[1].callee"
+        },
+        {
+          "index": 2,
+          "template": true,
+          "scope": "data-v-661f5fb9",
+          "renderOffset": 6830,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "1c3d",
+    "source": "factories/statisticalInformation~31ecd969.js",
+    "original": "js/statisticalInformation~31ecd969.757f14f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "fccf8ab19044e20ec9376f6941728ec355f717b7115012fdb37419cf8fb66825",
+    "position": [
+      1,
+      10213
+    ],
+    "exportKey": "0:1c3d"
+  },
+  {
+    "id": "6c6c",
+    "source": "factories/statisticalInformation~31ecd969.js",
+    "original": "js/statisticalInformation~31ecd969.757f14f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "fae6ec9a7b9d0f03afd117db1ac6ce9cd10a2230625ad6e813fe7a67d25c87c6",
+    "position": [
+      1,
+      11634
+    ],
+    "exportKey": "0:6c6c"
+  },
+  {
+    "id": "6e9e",
+    "source": "factories/statisticalInformation~31ecd969.js",
+    "original": "js/statisticalInformation~31ecd969.757f14f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "6a06197e4866158109b67ef465f0bf3fea58643e70214ae2904b5c53c0bb1e72",
+    "position": [
+      1,
+      12907
+    ],
+    "exportKey": "0:6e9e"
+  },
+  {
+    "id": "8019",
+    "source": "factories/statisticalInformation~31ecd969.js",
+    "original": "js/statisticalInformation~31ecd969.757f14f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "676dbc4929646c95943142a6ac6f0e0ec55a0e0a9f5a1802ec704ba37f82ce7c",
+    "position": [
+      1,
+      13266
+    ],
+    "exportKey": "0:8019"
+  },
+  {
+    "id": "841c",
+    "source": "factories/statisticalInformation~31ecd969.js",
+    "original": "js/statisticalInformation~31ecd969.757f14f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "f98ef0162586fc9a9a5ee24637c45bc28673908dcdd21a1eba65d93616d12c33",
+    "position": [
+      1,
+      13332
+    ],
+    "exportKey": "0:841c"
+  },
+  {
+    "id": "a478",
+    "source": "factories/statisticalInformation~31ecd969.js",
+    "original": "js/statisticalInformation~31ecd969.757f14f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "74ca6368f9f63ebb4584111b0be477b5c70e8f125075dececeb7742a8c259884",
+    "position": [
+      1,
+      13775
+    ],
+    "exportKey": "0:a478"
+  },
+  {
+    "id": "db75",
+    "source": "factories/statisticalInformation~31ecd969.js",
+    "original": "js/statisticalInformation~31ecd969.757f14f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "376c7d242539351ade83ce284673a2307e896058639aa91ceff581cd098d7a7e",
+    "position": [
+      1,
+      13839
+    ],
+    "exportKey": "0:db75"
+  },
+  {
+    "id": "e026",
+    "source": "factories/statisticalInformation~31ecd969.js",
+    "original": "js/statisticalInformation~31ecd969.757f14f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "64b67fe2f13c1e6288b755b0c302fec43e7ecd8f160f8ce20c2504aae133ce48",
+    "position": [
+      1,
+      16781
+    ],
+    "exportKey": "0:e026"
+  },
+  {
+    "id": "e651",
+    "source": "factories/statisticalInformation~31ecd969.js",
+    "original": "js/statisticalInformation~31ecd969.757f14f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "3878fe8b4d3618581e4bfd9cec013dc0e8e64a7fae9b8c578532ccafb2da54a1",
+    "position": [
+      1,
+      16804
+    ],
+    "exportKey": "0:e651"
+  },
+  {
+    "id": "f72f",
+    "source": "factories/statisticalInformation~31ecd969.js",
+    "original": "js/statisticalInformation~31ecd969.757f14f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "b3f8aaeb8f2e5218d3c3aca0e2c39d7eb8a9afc5ad7aa4f6c4beaa82a342735d",
+    "position": [
+      1,
+      18323
+    ],
+    "exportKey": "0:f72f"
+  },
+  {
+    "id": "ffd9",
+    "source": "factories/statisticalInformation~31ecd969.js",
+    "original": "js/statisticalInformation~31ecd969.757f14f4.js",
+    "registrationIndex": 0,
+    "factorySha256": "64b67fe2f13c1e6288b755b0c302fec43e7ecd8f160f8ce20c2504aae133ce48",
+    "position": [
+      1,
+      19790
+    ],
+    "exportKey": "0:ffd9"
+  },
+  {
+    "id": "0d1f",
+    "source": "views/StatisticstaskQueue.vue",
+    "original": "js/statisticstaskQueue~31ecd969.a015e876.js",
+    "registrationIndex": 0,
+    "factorySha256": "ed538b5fe2e462429c6e2dcdc790eba0794a1b87b4d28914877f369b6ffc7367",
+    "position": [
+      1,
+      100
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-138faa3b",
+          "renderOffset": 141,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "129f",
+    "source": "factories/statisticstaskQueue~31ecd969.js",
+    "original": "js/statisticstaskQueue~31ecd969.a015e876.js",
+    "registrationIndex": 0,
+    "factorySha256": "d9d0b46b595e7e3c4052a57ec7dfc12290bcce39c727dc469ad4c9ad96af752a",
+    "position": [
+      1,
+      8445
+    ],
+    "exportKey": "0:129f"
+  },
+  {
+    "id": "2fbf",
+    "source": "factories/statisticstaskQueue~31ecd969.js",
+    "original": "js/statisticstaskQueue~31ecd969.a015e876.js",
+    "registrationIndex": 0,
+    "factorySha256": "64b67fe2f13c1e6288b755b0c302fec43e7ecd8f160f8ce20c2504aae133ce48",
+    "position": [
+      1,
+      8544
+    ],
+    "exportKey": "0:2fbf"
+  },
+  {
+    "id": "3e83",
+    "source": "factories/statisticstaskQueue~31ecd969.js",
+    "original": "js/statisticstaskQueue~31ecd969.a015e876.js",
+    "registrationIndex": 0,
+    "factorySha256": "b402f7b27cb773be5e594f3e0fd40ed104f755748f79cd699a59d270d6b7ec33",
+    "position": [
+      1,
+      8569
+    ],
+    "exportKey": "0:3e83"
+  },
+  {
+    "id": "4e25",
+    "source": "factories/statisticstaskQueue~31ecd969.js",
+    "original": "js/statisticstaskQueue~31ecd969.a015e876.js",
+    "registrationIndex": 0,
+    "factorySha256": "76922ea8446db9f5c972ed12bbf9efd09bc040b23884e6d3edae30e82fe3859d",
+    "position": [
+      1,
+      8635
+    ],
+    "exportKey": "0:4e25"
+  },
+  {
+    "id": "8418",
+    "source": "factories/statisticstaskQueue~31ecd969.js",
+    "original": "js/statisticstaskQueue~31ecd969.a015e876.js",
+    "registrationIndex": 0,
+    "factorySha256": "754611d7a359cb9f50550c52d804d61b078ae0e91372b5607c5474306f5f6b2c",
+    "position": [
+      1,
+      12075
+    ],
+    "exportKey": "0:8418"
+  },
+  {
+    "id": "841c",
+    "source": "factories/statisticstaskQueue~31ecd969.js",
+    "original": "js/statisticstaskQueue~31ecd969.a015e876.js",
+    "registrationIndex": 0,
+    "factorySha256": "34cafcc45e2766103a676416214f7980a7a369ae42dfcb32e3c671974d5f5f94",
+    "position": [
+      1,
+      12220
+    ],
+    "exportKey": "0:841c"
+  },
+  {
+    "id": "99af",
+    "source": "factories/statisticstaskQueue~31ecd969.js",
+    "original": "js/statisticstaskQueue~31ecd969.a015e876.js",
+    "registrationIndex": 0,
+    "factorySha256": "c36a5e0dcb8bd9877051fd3d1ae0c6ed46314f9644de610833a36a4ff795d882",
+    "position": [
+      1,
+      12665
+    ],
+    "exportKey": "0:99af"
+  },
+  {
+    "id": "b64b",
+    "source": "factories/statisticstaskQueue~31ecd969.js",
+    "original": "js/statisticstaskQueue~31ecd969.a015e876.js",
+    "registrationIndex": 0,
+    "factorySha256": "558f6a8449a8f429b34e3dbcaf089e7adccd015ba22040e6a8e346da548fa057",
+    "position": [
+      1,
+      13390
+    ],
+    "exportKey": "0:b64b"
+  },
+  {
+    "id": "129f",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "d9d0b46b595e7e3c4052a57ec7dfc12290bcce39c727dc469ad4c9ad96af752a",
+    "position": [
+      1,
+      90
+    ],
+    "exportKey": "0:129f"
+  },
+  {
+    "id": "14b6",
+    "source": "views/CommodityTaskQueue.vue",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "500ab910d6a5ac9251f7d4600a79bdceee5ee5188738c5cdce10829902aa03ce",
+    "position": [
+      1,
+      189
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": null,
+          "renderOffset": 230,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "4a45",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "41555fbd1b87433d543667b4b4c07353657fc2d6094a528d182620cbcb29f7ff",
+    "position": [
+      1,
+      513
+    ],
+    "exportKey": "0:4a45"
+  },
+  {
+    "id": "4cdc",
+    "source": "views/ContractsAudit.vue",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "d777a41b58777fe0a54b46f36184e1eb7a7f329172d84ccb75aea44d0b78d0e9",
+    "position": [
+      1,
+      579
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-46b7ca75",
+          "renderOffset": 620,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "4e25",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "4cb9bfe85842eba6dca5eeb2bedede9d9ea7ceae963570548b6a6920637151db",
+    "position": [
+      1,
+      12308
+    ],
+    "exportKey": "0:4e25"
+  },
+  {
+    "id": "4e28",
+    "source": "views/ContractsSetting.vue",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "f8660995f79b9f2e48f71bd54f4a7d4464afd4b770232d6ae15a8754bba6bc60",
+    "position": [
+      1,
+      15750
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-47d9f2ef",
+          "renderOffset": 15791,
+          "assets": {},
+          "requireName": "a"
+        },
+        {
+          "index": 1,
+          "template": true,
+          "scope": "data-v-46ebfe5e",
+          "renderOffset": 16353,
+          "assets": {},
+          "requireName": "a"
+        },
+        {
+          "index": 2,
+          "template": true,
+          "scope": "data-v-743e0614",
+          "renderOffset": 27286,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "780a",
+    "source": "views/AddContract.vue",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "59ce9d4d8b49823a9ab187168ed9632e6362a7573c5c9c73a09854b108634e52",
+    "position": [
+      1,
+      33593
+    ],
+    "component": {
+      "views": [
+        {
+          "index": 0,
+          "template": true,
+          "scope": "data-v-3cef0fce",
+          "renderOffset": 33634,
+          "assets": {},
+          "requireName": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "8418",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "da9de85e130034e0b3014d4eeca7f172ad206f4d8a03c44cf156d173466ddec8",
+    "position": [
+      1,
+      46403
+    ],
+    "exportKey": "0:8418"
+  },
+  {
+    "id": "841c",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "331fc07cd9fd4f0f894ed4c0492106a9a6396f0fe07767a859e700f2d399ac18",
+    "position": [
+      1,
+      46548
+    ],
+    "exportKey": "0:841c"
+  },
+  {
+    "id": "99af",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "ac007b33370a059699117ef5c3adffc004e8f1b63f0aca8104cd88a742e49bdb",
+    "position": [
+      1,
+      46993
+    ],
+    "exportKey": "0:99af"
+  },
+  {
+    "id": "a62d",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "64b67fe2f13c1e6288b755b0c302fec43e7ecd8f160f8ce20c2504aae133ce48",
+    "position": [
+      1,
+      47718
+    ],
+    "exportKey": "0:a62d"
+  },
+  {
+    "id": "b3e2",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "74f50b4eda948b0ebc586188da84b0a4d3ee726123ea92926aecd61f89ec8c98",
+    "position": [
+      1,
+      47741
+    ],
+    "exportKey": "0:b3e2"
+  },
+  {
+    "id": "ce3c",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "b191821d422cdce7ce8451583406c22e239e8bcb93298d66a3790805b2211851",
+    "position": [
+      1,
+      47805
+    ],
+    "exportKey": "0:ce3c"
+  },
+  {
+    "id": "d2ac",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "b8b7e150cb52e223db5f7cbe53eb6b15897b853fcb267bebb1ccef3d4abadc66",
+    "position": [
+      1,
+      48909
+    ],
+    "exportKey": "0:d2ac"
+  },
+  {
+    "id": "dc7e",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "64b67fe2f13c1e6288b755b0c302fec43e7ecd8f160f8ce20c2504aae133ce48",
+    "position": [
+      1,
+      48973
+    ],
+    "exportKey": "0:dc7e"
+  },
+  {
+    "id": "e2e5",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "64b67fe2f13c1e6288b755b0c302fec43e7ecd8f160f8ce20c2504aae133ce48",
+    "position": [
+      1,
+      48996
+    ],
+    "exportKey": "0:e2e5"
+  },
+  {
+    "id": "e4fb",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "64b67fe2f13c1e6288b755b0c302fec43e7ecd8f160f8ce20c2504aae133ce48",
+    "position": [
+      1,
+      49019
+    ],
+    "exportKey": "0:e4fb"
+  },
+  {
+    "id": "f32a",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "7784bfa661c833742ab25dfc7373d6081e89620b3a43ef1a61024ab1c17476ee",
+    "position": [
+      1,
+      49042
+    ],
+    "exportKey": "0:f32a"
+  },
+  {
+    "id": "fb46",
+    "source": "factories/taskQueue~31ecd969.js",
+    "original": "js/taskQueue~31ecd969.cd10ea73.js",
+    "registrationIndex": 0,
+    "factorySha256": "c36499aeeed57fd13208cddad9fbb384168e371e80afb71c54f033b1207dcae6",
+    "position": [
+      1,
+      49798
+    ],
+    "exportKey": "0:fb46"
+  },
+  {
+    "id": "db4d",
+    "source": "polyfill.js",
+    "original": "js/vendors~index~5d5f8003.0edd28d4.js",
+    "registrationIndex": 0,
+    "factorySha256": "b660c75fb4d068df2935b856cb0c8696d28a9fdb44e4b84f634d4bbc3176a4ac",
+    "position": [
+      1,
+      81277
+    ]
+  }
+]

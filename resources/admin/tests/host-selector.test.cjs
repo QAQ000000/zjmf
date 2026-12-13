@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+const {readSource} = require('../tools/source-files.cjs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {test} = require('node:test');
@@ -9,7 +9,7 @@ const regeneratorRuntime = require('regenerator-runtime');
 const plain = value => JSON.parse(JSON.stringify(value));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function factory(file, dependencies = {}, globals = {}) {
-    const input = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
+    const input = readSource(path.join(__dirname, '../src', file));
     const script = file.endsWith('.vue') ? parseComponent(input).script.content : input;
     const f = vm.runInNewContext('(' + script.replace('export default ', '') + ')', {
         __adminRender0() {}, __adminStaticRenderFns0: [], __adminRender1() {}, __adminStaticRenderFns1: [], regeneratorRuntime, Set,
@@ -41,7 +41,7 @@ function selector(request) {
 
 test('bounded selector and parent templates compile', () => {
     for (const file of ['components/AdminHostSelector.vue', 'views/CustomerProductInnerpage.vue']) {
-        const sfc = parseComponent(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8'));
+        const sfc = parseComponent(readSource(path.join(__dirname, '../src', file)));
         assert.deepEqual(compile(sfc.template.content).errors, []);
     }
 });

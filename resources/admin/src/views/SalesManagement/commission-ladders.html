@@ -1,0 +1,71 @@
+    <el-tab-pane :label="$lang.ladder_set" name="ladder">
+      <span slot="label">&#32;{{ $lang.ladder_set }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ $lang.sales_reach_turnover_X }}</el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
+      <div class="title">
+        <el-button size="small" type="success" @click="addLadder">{{ $lang.add_ladder }}</el-button>
+      </div>
+      <el-table style="width: 100%" :data="tableData02">
+        <div slot="empty">
+          <span v-if="!tableData02.length &amp;&amp; tableLoading02"><i class="el-icon-loading"></i>&#32;{{ $lang.load_data }}&#32;</span>
+          <span v-if="!(tableData02.length || tableLoading02)">{{ $lang.no_data }}</span>
+        </div>
+        <el-table-column prop="turnover" :label="$lang.turnover">
+          <template slot="header">
+            <span class="mr-5">{{ $lang.turnover }}</span>
+            <el-popover placement="top-start" title="" width="200" trigger="hover">
+              <el-row>
+                <el-col :span="24">{{ $lang.under_sale_name }}</el-col>
+              </el-row>
+              <i class="el-icon-question blue_qus" slot="reference"></i>
+            </el-popover>
+          </template>
+        </el-table-column>
+        <el-table-column prop="bates" :label="$lang.additional_commission_incentive">
+          <template slot="header">
+            <span class="mr-5">{{ $lang.additional_commission_incentive }}</span>
+            <el-popover placement="top-start" title="" width="200" trigger="hover">
+              <el-row>
+                <el-col :span="24">{{ $lang.set_percentage }}</el-col>
+              </el-row>
+              <i class="el-icon-question blue_qus" slot="reference"></i>
+            </el-popover>
+          </template>
+          <template slot-scope="{ row: r }">
+            <span>&#32;{{ r.bates }}% </span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="$lang.operation" width="140">
+          <template slot-scope="{ row: r }">
+            <el-button class="span-primary" size="small" type="text" icon="el-icon-edit" @click="editRow02(r)">{{ $lang.edit }}&#32;</el-button>
+            <el-button class="span-danger" size="small" type="text" icon="el-icon-delete" @click="deleteRow02(r)">{{ $lang.delete }}&#32;</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination class="mt-10" :current-page="currentPage02" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="limit02" layout="total, sizes, prev, pager, next, jumper" :total="total02" @size-change="handleSizeChange02" @current-change="currentChange02"></el-pagination>
+      <el-dialog v-on="$listeners" v-bind="$attrs" :visible="ladderVis" :title="isLadderAdd ? $lang.add : $lang.modify" @open="onLadderOpen" @close="onLadderClose">
+        <el-row :gutter="15">
+          <el-form ref="elLadderForm" :model="ladderFormData" :rules="addRules" label-width="107px">
+            <el-col :span="22">
+              <el-row>
+                <el-col :span="24">
+                  <el-form-item :label="$lang.turnover" prop="turnover">
+                    <el-input-number :style='{   width: "100%" }' size="small" :min="1" :max="9999999" :precision="2" :controls="false" :placeholder="$lang.enter_turnover_tips_text" clearable="" v-model="ladderFormData.turnover"></el-input-number>
+                  </el-form-item>
+                </el-col>
+                <el-col :span="24">
+                  <el-form-item :label="$lang.additional_commission_incentive" prop="bates">
+                    <div class="limit">
+                      <el-input-number :style='{   width: "100%" }' size="small" :precision="2" :min="0" :max="100" :controls="false" :placeholder="$lang.enter_additional_commission_incentive" clearable="" v-model="ladderFormData.bates"></el-input-number>
+                      <div class="percentage">%</div>
+                    </div>
+                  </el-form-item>
+                </el-col>
+              </el-row>
+            </el-col>
+          </el-form>
+        </el-row>
+        <div slot="footer">
+          <el-button size="small" @click="ladderclose">{{ $lang.cancel }}</el-button>
+          <el-button size="small" type="primary" :loading="btnLoading" @click="handelLadderConfirm">{{ $lang.confirm }}</el-button>
+        </div>
+      </el-dialog>
+    </el-tab-pane>

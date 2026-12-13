@@ -1,0 +1,83 @@
+        <el-tab-pane :label="$lang.custom_field" name="custom">
+          <div v-for="(item, l) in customfields" :key="l" class="wrapper__from mb-20 h40" :data-title="item.fieldname">
+            <div class="product_btnGroup">
+              <el-button style="color: #fff; border: solid 1px #E64A19" size="small" type="danger" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' @click="deleteCustom(item.id)">&#32;{{ $lang.delete }}</el-button>
+            </div>
+            <el-row class="max-1200 ml-23">
+              <el-form-item :label="$lang.field_name">
+                <el-input :style='{   width: "260px" }' size="small" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="item.fieldname"></el-input>
+              </el-form-item>
+              <el-form-item :label="$lang.filed_type">
+                <el-select :style='{   width: "260px" }' size="small" :placeholder="$lang.please_select_field_type" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="item.fieldtype">
+                  <el-option v-for="(e, t, l) in type_listOption" :key="l" :label="e" :value="t"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item :label="$lang.describe">
+                <el-row>
+                  <el-input :style='{   width: "260px" }' size="small" clearable="" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="item.description"></el-input>
+                  <span class="ml-20">{{ $lang.customer_description }}</span>
+                </el-row>
+              </el-form-item>
+              <el-form-item :label="$lang.validation">
+                <el-row>
+                  <el-input :style='{   width: "260px" }' size="small" clearable="" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="item.regexpr"></el-input>
+                  <span class="ml-20">{{ $lang.validation_hint }}</span>
+                </el-row>
+              </el-form-item>
+              <el-form-item :label="$lang.option">
+                <el-row>
+                  <el-input :style='{   width: "260px" }' size="small" :disabled='"dropdown" !== item.fieldtype || "zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="item.fieldoptions"></el-input>
+                  <span class="ml-20">{{ $lang.only_valid_dropdown }}</span>
+                </el-row>
+              </el-form-item>
+              <el-form-item :label="$lang.according_to_sorting">
+                <el-input :style='{   width: "260px" }' size="small" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="item.sortorder"></el-input>
+              </el-form-item>
+              <el-form-item class="other-settings" :label="$lang.other_set">
+                <el-checkbox :label="$lang.visible_only_admin" :true-label="1" :false-label="0" :disabled='"zjmf_api" === zjmfApitypeShow || 1 == item.showorder || 1 == item.showdetail || "zjmf_api" === savedApiType' v-model="item.adminonly"></el-checkbox>
+                <el-checkbox :label="$lang.show_the_order_bill" :true-label="1" :false-label="0" :disabled='"zjmf_api" === zjmfApitypeShow || 1 == item.adminonly || "zjmf_api" === savedApiType' v-model="item.showorder"></el-checkbox>
+                <el-checkbox :label="$lang.pages_related_product_show" :true-label="1" :false-label="0" :disabled='"zjmf_api" === zjmfApitypeShow || 1 == item.adminonly || "zjmf_api" === savedApiType' v-model="item.showdetail "></el-checkbox>
+                <el-checkbox :label="$lang.must_fill_in" :true-label="1" :false-label="0" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="item.required"></el-checkbox>
+              </el-form-item>
+            </el-row>
+          </div>
+          <div class="wrapper__from mb-20" :data-title="$lang.add_a_custom_field">
+            <el-row class="max-1200 ml-23">
+              <el-form-item :label="$lang.field_name">
+                <el-input :style='{   width: "260px" }' size="small" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="editProductFormData.addfieldname"></el-input>
+              </el-form-item>
+              <el-form-item :label="$lang.filed_type">
+                <el-select :style='{   width: "260px" }' size="small" :placeholder="$lang.select_filed_type" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="editProductFormData.addfieldtype">
+                  <el-option v-for="(e, t, l) in type_listOption" :key="l" :label="e" :value="t"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item :label="$lang.describe">
+                <el-row>
+                  <el-input :style='{   width: "260px" }' size="small" clearable="" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="editProductFormData.addcustomfielddesc"></el-input>
+                  <span class="ml-20">{{ $lang.customer_description }}</span>
+                </el-row>
+              </el-form-item>
+              <el-form-item :label="$lang.validation">
+                <el-row>
+                  <el-input :style='{   width: "260px" }' size="small" clearable="" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="editProductFormData.addregexpr"></el-input>
+                  <span class="ml-20">{{ $lang.validation_hint }}</span>
+                </el-row>
+              </el-form-item>
+              <el-form-item :label="$lang.option">
+                <el-row>
+                  <el-input :style='{   width: "260px" }' size="small" :disabled='"dropdown" !== editProductFormData.addfieldtype || "zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="editProductFormData.addfieldoptions"></el-input>
+                  <span class="ml-20">{{ $lang.only_valid_dropdown }}</span>
+                </el-row>
+              </el-form-item>
+              <el-form-item :label="$lang.according_to_sorting">
+                <el-input :style='{   width: "260px" }' size="small" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="editProductFormData.addsortorder"></el-input>
+              </el-form-item>
+              <el-form-item class="other-settings" :label="$lang.other_set">
+                <el-checkbox :label="$lang.visible_only_admin" :true-label="1" :false-label="0" :disabled='"zjmf_api" === zjmfApitypeShow || 1 == editProductFormData.addshoworder || 1 == editProductFormData.addshowdetail || "zjmf_api" === savedApiType' v-model="editProductFormData.addadminonly"></el-checkbox>
+                <el-checkbox :label="$lang.display_when_order_bill" :true-label="1" :false-label="0" :disabled='"zjmf_api" === zjmfApitypeShow || 1 == editProductFormData.addadminonly || "zjmf_api" === savedApiType' v-model="editProductFormData.addshoworder"></el-checkbox>
+                <el-checkbox :label="$lang.pages_related_product_show" :true-label="1" :false-label="0" :disabled='"zjmf_api" === zjmfApitypeShow || 1 == editProductFormData.addadminonly || "zjmf_api" === savedApiType' v-model="editProductFormData.addshowdetail"></el-checkbox>
+                <el-checkbox :label="$lang.must_fill_in" :true-label="1" :false-label="0" :disabled='"zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' v-model="editProductFormData.addrequired"></el-checkbox>
+              </el-form-item>
+            </el-row>
+          </div>
+        </el-tab-pane>

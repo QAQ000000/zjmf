@@ -1,0 +1,592 @@
+[
+  {
+    "fullPath": "/login",
+    "name": "login",
+    "moduleId": "9ed6",
+    "sources": [
+      "views/Login.vue"
+    ],
+    "loadChunk": [
+      "vendors~Login~987e6011",
+      "Login~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/forbidden",
+    "name": "Forbidden",
+    "moduleId": "1227",
+    "sources": [
+      "views/Forbidden.vue"
+    ],
+    "loadChunk": [
+      "Forbidden~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/404",
+    "name": "404",
+    "moduleId": "75b4",
+    "sources": [
+      "views/404.vue"
+    ],
+    "loadChunk": [
+      "notFound~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/500",
+    "name": "500",
+    "moduleId": "7af1",
+    "sources": [
+      "views/500.vue"
+    ],
+    "loadChunk": [
+      "serverError~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/edit-configurable-option1",
+    "name": "editConfigurableOption1",
+    "moduleId": "46fe",
+    "sources": [
+      "views/EditConfigurableOption1.vue"
+    ],
+    "loadChunk": [
+      "vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e",
+      "EditConfigurableOption1~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/email-log-detail1",
+    "name": "emailLogDetail1",
+    "moduleId": "61ac",
+    "sources": [
+      "views/EmailLogDetail1.vue"
+    ],
+    "loadChunk": [
+      "EmailLogDetail1~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/balance-details1",
+    "name": "balanceDetails1",
+    "moduleId": "65e9",
+    "sources": [
+      "views/BalanceDetails1.vue"
+    ],
+    "loadChunk": [
+      "BalanceDetails1~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/email-preview",
+    "name": "EmailPreview",
+    "moduleId": "cf6b",
+    "sources": [
+      "views/EmailPreview.vue"
+    ],
+    "loadChunk": [
+      "EmailPreview~3a12634d"
+    ]
+  },
+  {
+    "fullPath": "/senior-config",
+    "name": "SeniorConfig",
+    "moduleId": "b0e2",
+    "sources": [
+      "views/SeniorConfig.vue"
+    ],
+    "loadChunk": [
+      "SeniorConfig~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/system-updata",
+    "name": "systemUpdata",
+    "moduleId": "cf23",
+    "sources": [
+      "views/SystemUpdata.vue"
+    ],
+    "loadChunk": [
+      "SystemMessage~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/",
+    "name": "home",
+    "redirect": "home-page",
+    "moduleId": "7abe",
+    "sources": [
+      "views/MainLayout.vue"
+    ],
+    "loadChunk": [
+      "Home~31ecd969",
+      "Home~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/home-page",
+    "name": "homePage",
+    "moduleId": "0537",
+    "sources": [
+      "views/HomePage.vue"
+    ],
+    "loadChunk": [
+      "vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e",
+      "homePage~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-list",
+    "name": "customerList",
+    "moduleId": "41f5",
+    "sources": [
+      "views/CustomerList.vue"
+    ],
+    "loadChunk": [
+      "CustomerList~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/base-info",
+    "name": "baseInfo",
+    "moduleId": "323d",
+    "sources": [
+      "views/BaseInfo.vue"
+    ],
+    "loadChunk": [
+      "BaseInfo~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/theme-template",
+    "name": "themeTemplate",
+    "moduleId": "3508",
+    "sources": [
+      "views/ThemeTemplate.vue"
+    ],
+    "loadChunk": [
+      "ThemeTemplate~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/login-register",
+    "name": "loginRegister",
+    "moduleId": "3f8c8",
+    "sources": [
+      "views/LoginRegister.vue"
+    ],
+    "loadChunk": [
+      "LoginRegister~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/order-product",
+    "name": "orderProduct",
+    "moduleId": "68d0",
+    "sources": [
+      "views/OrderProduct.vue"
+    ],
+    "loadChunk": [
+      "OrderProduct~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/twice-confirm",
+    "name": "twiceConfirm",
+    "moduleId": "2b45",
+    "sources": [
+      "views/TwiceConfirm.vue"
+    ],
+    "loadChunk": [
+      "TwiceConfirm~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/third-login",
+    "name": "thirdLogin",
+    "moduleId": "f957",
+    "sources": [
+      "views/ThirdLogin.vue"
+    ],
+    "loadChunk": [
+      "ThirdLogin~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view",
+    "name": "customerView",
+    "moduleId": "5a39",
+    "sources": [
+      "views/CustomerView.vue"
+    ],
+    "loadChunk": [
+      "CustomerView~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/abstract",
+    "name": "abstract",
+    "moduleId": "cc92",
+    "sources": [
+      "views/Abstract.vue"
+    ],
+    "loadChunk": [
+      "CustomerAbstract~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/station-letterlog",
+    "name": "customerStationLetterList",
+    "moduleId": "8b1d",
+    "sources": [
+      "views/CustomerStationLetterList.vue"
+    ],
+    "loadChunk": [
+      "CustomerStationLetterList~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/abstractOld",
+    "name": "abstractOld",
+    "moduleId": "114e",
+    "sources": [
+      "views/AbstractOld.vue"
+    ],
+    "loadChunk": [
+      "CustomerAbstractOld~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/bill",
+    "name": "bill",
+    "moduleId": "3d9c",
+    "sources": [
+      "views/Bill.vue"
+    ],
+    "loadChunk": [
+      "CustomerBill~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/transactions",
+    "name": "transactions",
+    "moduleId": "2e73",
+    "sources": [
+      "views/Transactions.vue"
+    ],
+    "loadChunk": [
+      "CustomerTransactions~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/credit",
+    "name": "credit",
+    "moduleId": "6334",
+    "sources": [
+      "views/Credit.vue"
+    ],
+    "loadChunk": [
+      "CustomerCredit~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/tickets",
+    "name": "tickets",
+    "moduleId": "fd26",
+    "sources": [
+      "views/Tickets.vue"
+    ],
+    "loadChunk": [
+      "CustomerTickets~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/log",
+    "name": "log",
+    "moduleId": "b8ce",
+    "sources": [
+      "views/Log.vue"
+    ],
+    "loadChunk": [
+      "CustomerLog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/noticelog",
+    "name": "noticelog",
+    "moduleId": "b9e7",
+    "sources": [
+      "views/Noticelog.vue"
+    ],
+    "loadChunk": [
+      "CustomerNoticelog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/annex",
+    "name": "annex",
+    "moduleId": "a505",
+    "sources": [
+      "views/Annex.vue"
+    ],
+    "loadChunk": [
+      "CustomerAnnex~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/smslog",
+    "name": "smslog",
+    "moduleId": "a951",
+    "sources": [
+      "views/Smslog.vue"
+    ],
+    "loadChunk": [
+      "CustomerSmsLog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/emaillog",
+    "name": "emaillog",
+    "moduleId": "9965",
+    "sources": [
+      "views/Emaillog.vue"
+    ],
+    "loadChunk": [
+      "CustomerEmailLog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/person",
+    "name": "person",
+    "moduleId": "5899d",
+    "sources": [
+      "views/Person.vue"
+    ],
+    "loadChunk": [
+      "CustomerPerson~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/product-innerpage",
+    "name": "productInnerpage",
+    "moduleId": "dda3",
+    "sources": [
+      "views/CustomerProductInnerpage.entry.js",
+      "views/CustomerProductInnerpage.vue",
+      "views/CustomerProductInnerpage.script.js"
+    ],
+    "loadChunk": [
+      "vendors~CustomerProductInnerpage~SupportTicket~appInner~appStoreNew~myApp~690b702c",
+      "ConfigureEdit~CustomerProductInnerpage~MunualResource~31ecd969",
+      "CustomerProductInnerpage~31ecd969",
+      "CustomerProductInnerpage~852bc656",
+      "CustomerProductInnerpage~7d49c497"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/product-list",
+    "name": "productList",
+    "moduleId": "bc20",
+    "sources": [
+      "views/ProductList.vue"
+    ],
+    "loadChunk": [
+      "CustomerProductList~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/promotion_plan",
+    "name": "promotion_plan",
+    "moduleId": "479b",
+    "sources": [
+      "views/Promotion_plan.vue"
+    ],
+    "loadChunk": [
+      "promotionPlan~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/follow-status",
+    "name": "FollowStatus",
+    "moduleId": "5cdc",
+    "sources": [
+      "views/FollowStatus.vue"
+    ],
+    "loadChunk": [
+      "FollowStatus~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-view/api-overview",
+    "name": "CustomerApiOverview",
+    "moduleId": "fe5e",
+    "sources": [
+      "views/CustomerApiOverview.vue"
+    ],
+    "loadChunk": [
+      "CustomerAdd~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/set",
+    "name": "Set",
+    "redirect": "customer-custom",
+    "sources": [],
+    "loadChunk": []
+  },
+  {
+    "fullPath": "/customer-add",
+    "name": "customerAdd",
+    "moduleId": "7542",
+    "sources": [
+      "views/CustomerAdd.vue"
+    ],
+    "loadChunk": [
+      "CustomerAdd~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-group",
+    "name": "customerGroup",
+    "moduleId": "50b8",
+    "sources": [
+      "views/CustomerGroup.vue"
+    ],
+    "loadChunk": [
+      "CustomerGroup~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-custom",
+    "name": "customerCustom",
+    "moduleId": "9094",
+    "sources": [
+      "views/CustomerCustom.vue"
+    ],
+    "loadChunk": [
+      "CustomerCustom~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/customer-product",
+    "name": "customerProduct",
+    "moduleId": "2e50",
+    "sources": [
+      "views/CustomerProduct.vue"
+    ],
+    "loadChunk": [
+      "CustomerProduct~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-authentication",
+    "name": "CustomerAuthentication",
+    "moduleId": "44d25",
+    "sources": [
+      "views/CustomerAuthentication.vue"
+    ],
+    "loadChunk": [
+      "CustomerAuthentication~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/add-records",
+    "name": "AddRecords",
+    "moduleId": "c663",
+    "sources": [
+      "views/AddRecords.vue"
+    ],
+    "loadChunk": [
+      "AddRecords~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/cancel-request",
+    "name": "cancelRequest",
+    "moduleId": "4b27",
+    "sources": [
+      "views/CancelRequest.vue"
+    ],
+    "loadChunk": [
+      "CancelRequest~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/sales-management",
+    "name": "salesManagement",
+    "moduleId": "8de4",
+    "sources": [
+      "views/SalesManagement.vue"
+    ],
+    "loadChunk": [
+      "SalesManagement~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/sales-statistics",
+    "name": "SalesStatistics",
+    "moduleId": "27cf",
+    "sources": [
+      "views/SalesStatistics.vue"
+    ],
+    "loadChunk": [
+      "SalesStatistics~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-promotionplan",
+    "name": "CustomerPromotionplan",
+    "moduleId": "07e9",
+    "sources": [
+      "views/CustomerPromotionplan.vue"
+    ],
+    "loadChunk": [
+      "CustomerPromotionplan~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-withdrawal",
+    "name": "WithdrawalAudit",
+    "moduleId": "4d11",
+    "sources": [
+      "views/WithdrawalAudit.vue"
+    ],
+    "loadChunk": [
+      "WithdrawalAudit~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/customer-cancelreq",
+    "name": "CustomerCancelReq",
+    "moduleId": "551f2",
+    "sources": [
+      "views/CustomerCancelReq.vue"
+    ],
+    "loadChunk": [
+      "CustomerCancelReq~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-resources",
+    "name": "CustomerResources",
+    "moduleId": "3f74",
+    "sources": [
+      "views/CustomerResources.vue"
+    ],
+    "loadChunk": [
+      "CustomerResources~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/customer-level",
+    "name": "CustomerLevel",
+    "moduleId": "c184",
+    "sources": [
+      "views/CustomerLevel.vue"
+    ],
+    "loadChunk": [
+      "CustomerLevel~31ecd969"
+    ]
+  }
+]

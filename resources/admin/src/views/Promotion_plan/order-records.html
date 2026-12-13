@@ -1,0 +1,65 @@
+    <el-tab-pane :label="$lang.order_record" name="record">
+      <el-table style="width: 100%" :data="tableData03">
+        <div slot="empty">
+          <span v-if="!tableData03.length &amp;&amp; tableLoading03"><i class="el-icon-loading"></i>&#32;{{ $lang.load_data }}&#32;</span>
+          <span v-if="!(tableData03.length || tableLoading03)">{{ $lang.no_data }}</span>
+        </div>
+        <el-table-column prop="uid" :label="$lang.user_id"></el-table-column>
+        <el-table-column prop="username" label="用户名">
+          <template slot-scope="{ row: r }">
+            <div>
+              <el-link @click="goToView(r.uid)">{{ r.username }}</el-link>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="child_name" :label="$lang.product_name" sortable="">
+          <template slot-scope="t">
+            <el-popover placement="bottom" width="400" trigger="hover">
+              <table style="border-spacing: 0">
+                <thead>
+                  <tr>
+                    <th class="popover_table_th2">{{ $lang.product_name }}</th>
+                    <th class="popover_table_th3">{{ $lang.sum }}</th>
+                    <th class="popover_table_th4">{{ $lang.commissions }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(t, r) in t.row.child" :key="r" class="popover_table_tr">
+                    <td class="popover_table_th2">{{ t.names_prefix }}<router-link v-if="t.names_link" class="el-link el-link--primary is-underline" :to='{ path: "/customer-view/product-innerpage", query: { hid: t.names_link.hostid, id: t.names_link.uid } }'>{{ t.names_label }}</router-link><template v-else>{{ t.names_label || t.names }}</template></td>
+                    <td class="popover_table_th3">{{ t.amount }}</td>
+                    <td class="popover_table_th4">{{ t.commission }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <span slot="reference">
+                <el-link>{{ t.row.child_name }}</el-link>
+              </span>
+            </el-popover>
+          </template>
+        </el-table-column>
+        <el-table-column prop="create_time" :label="$lang.order_time" sortable="" width="135" align="center">
+          <template slot-scope="t">
+            <span>{{ t.row.create_time ? $moment(1e3 * t.row.create_time).format("YYYY-MM-DD HH:mm") : "-" }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="aff_sure_time" :label="$lang.payment_time" sortable="" width="135" align="center">
+          <template slot-scope="t">
+            <span>{{ t.row.paid_time ? $moment(1e3 * t.row.paid_time).format("YYYY-MM-DD HH:mm") : "-" }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="type" :label="$lang.type" sortable=""></el-table-column>
+        <el-table-column prop="commission" :label="$lang.commissions">
+          <template slot-scope="{ row: r }">
+            <span v-if="1 === r.is_refound">&#32;{{ r.commission }}&#32;<el-tooltip class="item" effect="light" placement="right"><div slot="content">{{ $lang.have_a_refund }}<br>{{ refoundMoney(r) }}</div><span class="red"><i class="el-icon-error"></i></span></el-tooltip></span>
+            <span v-else>&#32;{{ r.commission }}&#32;</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop=" status" :label="$lang.state" width="100" sortable="" align="center">
+          <template slot-scope="{ row: r }">
+            <el-tag v-if='"延迟期内" === r.paid_status' size="small" type="danger">{{ r.paid_status }}</el-tag>
+            <el-tag v-else-if='"已确认" === r.paid_status' size="small" type="success">{{ r.paid_status }}</el-tag>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination class="mt-10" :current-page="pageInfo3.page" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="pageInfo3.limit" layout="total, sizes, prev, pager, next, jumper" :total="total03" @size-change="handleSizeChange03" @current-change="currentChange03"></el-pagination>
+    </el-tab-pane>

@@ -1,0 +1,83 @@
+::v-deep,:after,:before {
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+}
+.creadit_main {
+  max-width: 1200px;
+  height: 500px;
+  -webkit-box-pack: center;
+  -ms-flex-pack: center;
+  justify-content: center;
+  background-color: #fff;
+  -webkit-box-shadow: 0 4px 20px 2px rgba(6,75,179,.08);
+  box-shadow: 0 4px 20px 2px rgba(6,75,179,.08);
+  margin: 90px auto 0;
+}
+.creadit_main .creadit_content_wrapper,.creadit_main {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-align: center;
+  -ms-flex-align: center;
+  align-items: center;
+}
+.creadit_main .creadit_content_wrapper {
+  width: 80%;
+  max-width: 850px;
+  -webkit-box-pack: justify;
+  -ms-flex-pack: justify;
+  justify-content: space-between;
+}
+.creadit_main .creadit_main_info .main_info_item {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-align: center;
+  -ms-flex-align: center;
+  align-items: center;
+  width: 360px;
+  height: 60px;
+  padding-left: 25px;
+  border-bottom: thin solid #ced1e2;
+}
+.creadit_main .creadit_main_info .main_info_item .main_info_certification {
+  width: 81px;
+  height: 21px;
+  background-color: #ffa800;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #fff;
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-align: center;
+  -ms-flex-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  -ms-flex-pack: center;
+  justify-content: center;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+.creadit_main .creadit_main_info .main_info_item span:first-child {
+  width: 115px;
+}
+.creadit_main .creadit_main_info .main_info_btn {
+  width: 360px;
+  height: 48px;
+  margin-top: 40px;
+  -webkit-box-shadow: 0 16px 25px 5px #cdd8ff;
+  box-shadow: 0 16px 25px 5px #cdd8ff;
+}
+@media screen and (max-width:1050px) {
+  .creadit_img {
+    display: none !important;
+  }
+  .creadit_content_wrapper {
+    -webkit-box-pack: center !important;
+    -ms-flex-pack: center !important;
+    justify-content: center !important;
+  }
+}

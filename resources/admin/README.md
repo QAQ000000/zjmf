@@ -26,12 +26,14 @@ chmod 0755 "$admin_f2_work"
 
 ## 源码定位
 
-- `src/restore-manifest.json` 记录每条路由的源码、懒加载 chunk、factory 位置与 SHA256，也记录样式与组件 scope 的配对。`src/coverage.md` 列出模板校验结果及逐条回退原因。
+- `src/restore-manifest.json` 索引 `src/restore-manifest/` 中按顺序读取的分卷，记录每条路由的源码、懒加载 chunk、factory 位置与 SHA256，以及样式与组件 scope 的配对。`src/coverage.md` 列出模板校验结果及逐条回退原因。
 - 清单的 `retiredChunks`、`retiredFactories` 明确记录停止输出的整块资源和单个 factory；保留原冻结来源信息用于严格对照。应用商店的专属页面、在线购买和更新已删除，本地驱动管理、主题切换和资源池继续保留。
 - `src/views/` 按路由页面命名。商品详情沿用分包里的三部分，`CustomerProductInnerpage.entry.js` 装配组件，`CustomerProductInnerpage.vue` 持有 render 或模板，`CustomerProductInnerpage.script.js` 持有业务逻辑。主路由、布局、编辑器和已打补丁的页面有固定名称。
 - `src/components/` 存放未直接映射到路由的组件。一个 factory 内的子模板通过带索引的 `legacy-template` 块重新编回原位置。`src/factories/` 按 chunk 存放公用逻辑、资源引用与编译形成的模块边界，键为 `注册序号:模块ID`。
 - 单一组件独占的样式随组件保存。共享、跨文件和全局样式在 `src/styles/` 按原加载顺序编译。`data-scope` 记录原作用域 ID。无法逆推出唯一选择器的合并规则以 `data-compiled` 片段保留。
 - 已验证的模板使用 Vue 和模板编译器同版 `2.6.11`，经 render 与 staticRenderFns 结构往返检测后参与构建。回退的组件保留可读 render 及来源说明。冻结 vendor 字节与独立编辑器静态资源随候选输出。
+
+JS 和 Vue 源码可用独占一行的 `// @include ./path.js`，Vue 模板可用 `<!-- @include ./path.html -->`。构建先按原位置展开片段，再解析工厂和模板。路径相对于引用文件，构建会拒绝循环引用和越出引用文件目录的路径。样式使用 `<style src="./path.css"></style>`，按声明顺序编译，路径须位于源码目录内，CSS 中的资源 URL 以产出样式的位置为准。`npm run restore` 从冻结输入生成分卷和可直接构建的源码。验收测试核对分卷内容及仓库内每个片段的引用。
 
 构建时 `4328`、`cee4`、`2ef0`、`c1df` 四个入口分别使用锁定的 qs、Axios、Lodash、Moment 浏览器发行文件，优先于冻结 vendor 实现。其他冻结依赖及独立 TinyMCE 不会随 npm 安装自动更新。
 

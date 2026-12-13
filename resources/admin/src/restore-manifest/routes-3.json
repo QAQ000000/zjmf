@@ -1,0 +1,590 @@
+[
+  {
+    "fullPath": "/general-settings/class",
+    "name": "class",
+    "moduleId": "99c0",
+    "sources": [
+      "views/Class.vue"
+    ],
+    "loadChunk": [
+      "vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e",
+      "Class~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/general-settings/source-api",
+    "name": "sourceApi",
+    "moduleId": "e485",
+    "sources": [
+      "views/SourceApi.vue"
+    ],
+    "loadChunk": [
+      "SourceApi~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/second",
+    "name": "second",
+    "moduleId": "6d57",
+    "sources": [
+      "views/Second.vue"
+    ],
+    "loadChunk": [
+      "Second~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/voucher-setting",
+    "name": "InvoiceSetting",
+    "moduleId": "f0e8",
+    "sources": [
+      "views/InvoiceSetting.vue"
+    ],
+    "loadChunk": [
+      "InvoiceSetting~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/invoice-audit",
+    "name": "InvoiceAudit",
+    "moduleId": "dde9",
+    "sources": [
+      "views/InvoiceAudit.vue"
+    ],
+    "loadChunk": [
+      "InvoiceAudit~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/admin-management",
+    "name": "adminManagement",
+    "moduleId": "b98d",
+    "sources": [
+      "views/AdminManagement.vue"
+    ],
+    "loadChunk": [
+      "AdminManagement~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/admin-edit",
+    "name": "adminEdit",
+    "moduleId": "343a",
+    "sources": [
+      "views/AdminEdit.vue"
+    ],
+    "loadChunk": [
+      "AdminEdit~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/black-list",
+    "name": "blackList",
+    "moduleId": "a0d2",
+    "sources": [
+      "views/BlackList.vue"
+    ],
+    "loadChunk": [
+      "blackList~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/email-list",
+    "name": "emailList",
+    "moduleId": "bd23",
+    "sources": [
+      "views/EmailList.vue"
+    ],
+    "loadChunk": [
+      "EmailList~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/email-edit",
+    "name": "emailEdit",
+    "moduleId": "45d6",
+    "sources": [
+      "views/EmailEdit.vue"
+    ],
+    "loadChunk": [
+      "EmailEdit~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/currency-settings",
+    "name": "currencySettings",
+    "moduleId": "faa5",
+    "sources": [
+      "views/CurrencySettings.vue"
+    ],
+    "loadChunk": [
+      "CurrencySettings~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/permissions-managment",
+    "name": "permissionsManagment",
+    "moduleId": "42e6",
+    "sources": [
+      "views/PermissionsManagment.vue"
+    ],
+    "loadChunk": [
+      "PermissionsManagment~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/permissions-edit",
+    "name": "permissionsEdit",
+    "moduleId": "7db2",
+    "sources": [
+      "views/PermissionsEdit.vue"
+    ],
+    "loadChunk": [
+      "PermissionsEdit~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/automatic-tasks",
+    "name": "automaticTasks",
+    "moduleId": "f4f4",
+    "sources": [
+      "views/AutomaticTasks.vue"
+    ],
+    "loadChunk": [
+      "TimingResults~31ecd969",
+      "AutomaticTasks~3dfaf398"
+    ]
+  },
+  {
+    "fullPath": "/timing-results",
+    "name": "timingResults",
+    "moduleId": "1185",
+    "sources": [
+      "views/TimingResults.vue"
+    ],
+    "loadChunk": [
+      "TimingResults~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/promotion_plan",
+    "name": "PromotionPlan",
+    "moduleId": "9902",
+    "sources": [
+      "views/PromotionPlan.vue"
+    ],
+    "loadChunk": [
+      "PromotionPlan~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/authentication-setting",
+    "name": "authenticationSetting",
+    "moduleId": "9afb",
+    "sources": [
+      "views/AuthenticationSetting.vue"
+    ],
+    "loadChunk": [
+      "vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e",
+      "authenticationSetting~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/payment-interface",
+    "name": "paymentInterface",
+    "moduleId": "ae17",
+    "sources": [
+      "views/PaymentInterface.vue"
+    ],
+    "loadChunk": [
+      "vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e",
+      "PaymentInterface~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/promo-code",
+    "name": "promoCode",
+    "moduleId": "729a",
+    "sources": [
+      "views/PromoCode.vue"
+    ],
+    "loadChunk": [
+      "PromoCode~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/promo-code-add",
+    "name": "promoCodeAdd",
+    "moduleId": "5486",
+    "sources": [
+      "views/PromoCodeAdd.vue"
+    ],
+    "loadChunk": [
+      "PromoCodeAdd~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/work-order-dept",
+    "name": "workOrderDept",
+    "moduleId": "e653",
+    "sources": [
+      "views/WorkOrderDept.vue"
+    ],
+    "loadChunk": [
+      "WorkOrderDept~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/new-work-order-dept",
+    "name": "newWorkOrderDept",
+    "moduleId": "40ef",
+    "sources": [
+      "views/NewWorkOrderDept.vue"
+    ],
+    "loadChunk": [
+      "NewWorkOrderDept~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/add-custom-fields",
+    "name": "addCustomFields",
+    "moduleId": "d0fe",
+    "sources": [
+      "views/AddCustomFields.vue"
+    ],
+    "loadChunk": [
+      "AddCustomFields~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/work-order-status",
+    "name": "workOrderStatus",
+    "moduleId": "5a4e",
+    "sources": [
+      "views/WorkOrderStatus.vue"
+    ],
+    "loadChunk": [
+      "WorkOrderStatus~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/work-order-rules",
+    "name": "WorkOrderRules",
+    "moduleId": "47bf",
+    "sources": [
+      "views/WorkOrderRules.vue"
+    ],
+    "loadChunk": [
+      "WorkOrderRules~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/product-server",
+    "name": "productServer",
+    "moduleId": "1cb9",
+    "sources": [
+      "views/ProductServer.vue"
+    ],
+    "loadChunk": [
+      "vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e",
+      "ProductServer~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/add-product-group",
+    "name": "addProductGroup",
+    "moduleId": "9493",
+    "sources": [
+      "views/AddProductGroup.vue"
+    ],
+    "loadChunk": [
+      "AddProductGroup~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/edit-product",
+    "name": "editProduct",
+    "moduleId": "00bc",
+    "sources": [
+      "views/EditProduct.vue"
+    ],
+    "loadChunk": [
+      "EditProduct~31ecd969",
+      "EditProduct~ca2dc83e",
+      "EditProduct~3b812b8f"
+    ]
+  },
+  {
+    "fullPath": "/configurable-option",
+    "name": "configurableOption",
+    "moduleId": "14c2",
+    "sources": [
+      "views/ConfigurableOption.vue"
+    ],
+    "loadChunk": [
+      "ConfigurableOption~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/edit-configurable-option-group",
+    "name": "editConfigurableOptionGroup",
+    "moduleId": "c0e4",
+    "sources": [
+      "views/EditConfigurableOptionGroup.vue"
+    ],
+    "loadChunk": [
+      "EditConfigurableOptionGroup~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/server-settings",
+    "name": "serverSettings",
+    "moduleId": "376e",
+    "sources": [
+      "views/ServerSettings.vue"
+    ],
+    "loadChunk": [
+      "ServerSettings~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/add-server",
+    "name": "addServer",
+    "moduleId": "1f7a",
+    "sources": [
+      "views/AddServer.vue"
+    ],
+    "loadChunk": [
+      "AddServer~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/group-list",
+    "name": "groupList",
+    "moduleId": "0057",
+    "sources": [
+      "views/GroupList.vue"
+    ],
+    "loadChunk": [
+      "GroupList~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/add-group",
+    "name": "addGroup",
+    "moduleId": "0108",
+    "sources": [
+      "views/AddGroup.vue"
+    ],
+    "loadChunk": [
+      "AddGroup~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/add-interface",
+    "name": "addInterface",
+    "moduleId": "67a5",
+    "sources": [
+      "views/AddInterface.vue"
+    ],
+    "loadChunk": [
+      "AddInterface~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/dcim",
+    "name": "dcim",
+    "moduleId": "2229",
+    "sources": [
+      "views/Dcim.vue"
+    ],
+    "loadChunk": [
+      "DcimServer~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/dcim-view",
+    "name": "dcimView",
+    "moduleId": "5fbe",
+    "sources": [
+      "views/DcimView.vue"
+    ],
+    "loadChunk": [
+      "DcimServerView~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/dcim-traffic",
+    "name": "dcimTraffic",
+    "moduleId": "8e8d",
+    "sources": [
+      "views/DcimTraffic.vue"
+    ],
+    "loadChunk": [
+      "DcimTraffic~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/dcim-traffic-log",
+    "name": "dcimLog",
+    "moduleId": "71f4",
+    "sources": [
+      "views/DcimLog.vue"
+    ],
+    "loadChunk": [
+      "DcimLog~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/dcim-product",
+    "name": "productManagement",
+    "moduleId": "9897",
+    "sources": [
+      "views/ProductManagement.vue"
+    ],
+    "loadChunk": [
+      "vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e",
+      "ProductManagement~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/zjmfcloud",
+    "name": "zjmfcloud",
+    "moduleId": "f01c",
+    "sources": [
+      "views/Zjmfcloud.vue"
+    ],
+    "loadChunk": [
+      "CloudServer~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/zjmfcloud-product",
+    "name": "zjmfcloudProduct",
+    "moduleId": "916f",
+    "sources": [
+      "views/ZjmfcloudProduct.vue"
+    ],
+    "loadChunk": [
+      "vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e",
+      "DCloudProduct~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/munual-resource",
+    "name": "munualResource",
+    "moduleId": "7179",
+    "sources": [
+      "views/MunualResource.vue"
+    ],
+    "loadChunk": [
+      "ConfigureEdit~CustomerProductInnerpage~MunualResource~31ecd969",
+      "MunualResource~e74b0f58"
+    ]
+  },
+  {
+    "fullPath": "/upStream-edit",
+    "name": "upStreamEdit",
+    "moduleId": "94d8",
+    "sources": [
+      "views/UpStreamEdit.vue"
+    ],
+    "loadChunk": [
+      "UpStreamEdit~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/addOrEdit-resource",
+    "name": "addOrEditResource",
+    "moduleId": "b002",
+    "sources": [
+      "views/AddOrEditResource.vue"
+    ],
+    "loadChunk": [
+      "AddOrEditResource~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/task-queue",
+    "name": "TaskQueue",
+    "moduleId": "c95f",
+    "sources": [
+      "views/TaskQueue.vue"
+    ],
+    "loadChunk": [
+      "TaskQueue~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/configure-edit",
+    "name": "ConfigureEdit",
+    "moduleId": "e04a",
+    "sources": [
+      "views/ConfigureEdit.vue"
+    ],
+    "loadChunk": [
+      "ConfigureEdit~CustomerProductInnerpage~MunualResource~31ecd969",
+      "ConfigureEdit~taskQueue~31ecd969",
+      "MunualResource~e74b0f58",
+      "ConfigureEdit~commodityList~31ecd969",
+      "ConfigureEdit~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/api-setup",
+    "name": "ApiSetUp",
+    "moduleId": "fdb8",
+    "sources": [
+      "views/ApiSetUp.vue"
+    ],
+    "loadChunk": [
+      "ApiSetUp~f71cff67"
+    ]
+  },
+  {
+    "fullPath": "/statistics-taskQueue",
+    "name": "statisticstaskQueue",
+    "moduleId": "0d1f",
+    "sources": [
+      "views/StatisticstaskQueue.vue"
+    ],
+    "loadChunk": [
+      "statisticstaskQueue~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/commodity-list",
+    "name": "commodityList",
+    "moduleId": "e7ca",
+    "sources": [
+      "views/CommodityList.vue"
+    ],
+    "loadChunk": [
+      "ConfigureEdit~commodityList~31ecd969",
+      "commodityList~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/commodity-product",
+    "name": "commodityProduct",
+    "moduleId": "ced8",
+    "sources": [
+      "views/CommodityProduct.vue"
+    ],
+    "loadChunk": [
+      "productList~31ecd969"
+    ]
+  },
+  {
+    "fullPath": "/commodity-taskQueue",
+    "name": "commodityTaskQueue",
+    "moduleId": "14b6",
+    "sources": [
+      "views/CommodityTaskQueue.vue"
+    ],
+    "loadChunk": [
+      "ConfigureEdit~taskQueue~31ecd969",
+      "taskQueue~31ecd969"
+    ]
+  }
+]

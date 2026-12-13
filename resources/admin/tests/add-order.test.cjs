@@ -1,12 +1,12 @@
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
+const {readSource} = require('../tools/source-files.cjs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {test} = require('node:test');
 const asyncToGenerator = require('@babel/runtime/helpers/asyncToGenerator');
 const regeneratorRuntime = require('regenerator-runtime');
 
-const vue = readFileSync(path.join(__dirname, '../src/views/AddOrder.vue'), 'utf8');
+const vue = readSource(path.join(__dirname, '../src/views/AddOrder.vue'));
 const factory = vue.match(/<script>([\s\S]*?)<\/script>/)[1].replace('export default function', '(function') + ')';
 const config = (name, fields = {}) => ({data: {status: 200, product: {name}, option: [], custom_fields: [], ...fields}});
 const periods = (...values) => ({data: {data: {product: {cycle: values.map(value => ({label: value, value}))}}}});
