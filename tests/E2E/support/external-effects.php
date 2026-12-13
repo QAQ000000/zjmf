@@ -61,3 +61,13 @@ namespace App\Services\Orders {
         return \App\Http\Controllers\Admin\asyncCurlMulti($data, $timeout);
     }
 }
+
+namespace App\Services\Tickets\Home {
+    function asyncCurlMulti($data, $timeout = 5)
+    {
+        if ($data) {
+            return \App\Http\Controllers\Home\asyncCurlMulti($data, $timeout);
+        }
+        return false;
+    }
+}

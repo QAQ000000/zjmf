@@ -102,6 +102,19 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
             ->assertJsonPath('data.Login.allow_login_phone', 0);
     }
 
+    public function test_client_details_receives_the_configured_country_options(): void
+    {
+        $countries = [['id' => 1, 'name' => 'Fixture country', 'sort' => 0]];
+        config(['country.country' => $countries]);
+        $this->app->instance(ViewClientsController::class, new class extends ViewClientsController {
+            public function __construct() {}
+            public function view($template, $data = [], $config = []) { return compact('template', 'data'); }
+        });
+
+        $this->getJson('/details', $this->authorization())->assertOk()
+            ->assertJsonPath('template', 'details')->assertJsonPath('data.Details.areas.country', $countries);
+    }
+
     public static function registrationModes(): array
     {
         return [

@@ -243,8 +243,7 @@ class ViewClientsController extends ViewBaseController
 				$data["ErrorMsg"] = $result["msg"];
 			}
 		}
-		$getAreas = $User->getAreas();
-		$dataDetails["areas"]["country"] = $getAreas["data"]["country"];
+		$dataDetails["areas"]["country"] = config("country.country");
 		$data["Details"] = $dataDetails;
 		$data["Title"] = get_title_lang("title_details");
 		return $this->view("details", $data);

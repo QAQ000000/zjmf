@@ -272,17 +272,6 @@ return static function (array $input): array {
             'app_url' => getenv('APP_URL') ?: '',
         ];
     }
-    if ($step === 'disable-async') {
-        // A ticket submission notifies admins and the client through a self-request to
-        // /admin/async_curl_multi. php -S is single-threaded, so the request can only time
-        // out. Remove the department admins and disable the client SMS/e-mail channels so
-        // the dispatch list is empty and asyncCurlMulti returns before issuing any request.
-        // (The domain setting is left alone: it also builds client-facing redirect URLs.)
-        DB::table('ticket_department_admin')->where('dptid', 970)->delete();
-        DB::table('clients')->where('id', 2)->update(['send_close' => 1]);
-        DB::table('configuration')->updateOrInsert(['setting' => 'curlTime'], ['value' => '1']);
-        return ['department_admins' => 0, 'send_close' => 1];
-    }
     if ($step === 'prepare-writes') {
         // The write loop needs upgrade eligibility (an Active host whose product appears in
         // product_upgrade_products) and a contract/voucher catalogue that answers clearly.

@@ -21,12 +21,6 @@ async function main() {
     const save = (name, data) => fs.writeFileSync(path.join(output, name + '.json'), JSON.stringify(data, null, 2));
     try {
         const fixture = await app.scenario('home', {step: 'seed', password: app.password});
-        // A ticket submission notifies the department admins and the client through a
-        // self-request to /admin/async_curl_multi. The harness serves PHP with a
-        // single-threaded built-in server, so that request can only time out; point it at
-        // a closed loopback port so the notification is skipped immediately instead of
-        // blocking for the full curl timeout.
-        await app.scenario('home', {step: 'disable-async'});
         save('fixture', fixture);
         browser = await chromium.launch({executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
         context = await browser.newContext({viewport: {width: 1440, height: 1000}});

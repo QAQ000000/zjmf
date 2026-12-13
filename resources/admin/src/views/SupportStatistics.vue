@@ -67,7 +67,7 @@ export default function (t, e, a) {
       },
       created: function () {
         var t = location.href.split("searchObj")[1] ? this.$arrangeUrl(encodeURI(location.href.split("searchObj")[1])) : void 0;
-        t && (this.dateSelect = JSON.parse(t)["dateSelect"]), this.searchHandle(), this.getTicketStatistics();
+        t && (this.dateSelect = JSON.parse(t)["dateSelect"]), this.searchHandle();
       },
       mounted: function () {},
       methods: {
