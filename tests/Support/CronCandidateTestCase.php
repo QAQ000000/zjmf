@@ -14,8 +14,6 @@ use PDO;
 use PDOStatement;
 use Tests\TestCase;
 
-require_once __DIR__.'/../Fixtures/cron_candidate_effects.php';
-
 final class CronCandidateEffects
 {
     public static array $counts = [];
@@ -134,14 +132,6 @@ return true;
     }
 }
 final class CronCandidateSms {}
-foreach (['Host' => CronCandidateHost::class, 'RunMap' => CronCandidateMap::class, 'Email' => CronCandidateEmail::class, 'Sms' => CronCandidateSms::class] as $name => $class) {
-    if (! class_exists('app\\common\\logic\\'.$name, false)) {
-        class_alias($class, 'app\\common\\logic\\'.$name);
-    }
-}
-if (! class_exists('app\\common\\model\\HostModel', false)) {
-    class_alias(CronCandidateHostModel::class, 'app\\common\\model\\HostModel');
-}
 
 final class CronCandidateMeter
 {
@@ -274,6 +264,17 @@ abstract class CronCandidateTestCase extends TestCase
 
     protected function setUp(): void
     {
+        // Install legacy doubles only inside the isolated test process, before Laravel registers its aliases.
+        require_once __DIR__.'/../Fixtures/cron_candidate_effects.php';
+        foreach ([
+            'app\\common\\logic\\Host' => CronCandidateHost::class,
+            'app\\common\\logic\\RunMap' => CronCandidateMap::class,
+            'app\\common\\logic\\Email' => CronCandidateEmail::class,
+            'app\\common\\logic\\Sms' => CronCandidateSms::class,
+            'app\\common\\model\\HostModel' => CronCandidateHostModel::class,
+        ] as $legacy => $double) {
+            class_alias($double, $legacy);
+        }
         parent::setUp();
         $this->assertSame('1', getenv('ZJMF_TEST_MYSQL'));
         $this->assertIsolatedTestDatabase();
