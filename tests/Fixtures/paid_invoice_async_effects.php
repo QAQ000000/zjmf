@@ -81,8 +81,14 @@ $mail->shouldReceive('sendEmailBaseFinal')->andReturnUsing(static function ($id,
 });
 $app->instance(Email::class, $mail);
 $app->instance(ClientNotifications::class, Mockery::mock(ClientNotifications::class)->shouldReceive('smsRecipient')->andReturn(false)->getMock());
-$app->instance(Host::class, Mockery::mock(Host::class)->shouldReceive('createFinal')->andReturnUsing(static function () use (&$calls) {
-    $calls['create']++;
+$app->instance(Host::class, Mockery::mock(Host::class)->shouldReceive('createFinal')->andReturnUsing(static function () use (&$calls, $mode) {
+    $attempt = ++$calls['create'];
+    if ($mode === 'billing_retryable_create' && $attempt === 1) {
+        return \App\Services\Logic\DcimCreationAllocation::waitingForDetails();
+    }
+    if ($mode === 'billing_uncertain_create') {
+        throw new RuntimeException('Synthetic uncertain provisioning outcome');
+    }
     DB::table('host')->where('id', 51)->update(['domainstatus' => 'Active']);
     return ['status' => 200, 'msg' => 'created'];
 })->getMock());
@@ -118,16 +124,16 @@ $observe = static function () use ($dispatchId): array {
         'error' => $effects->where('action', 'mail:default')->value('last_error'),
     ];
 };
-try {
-    $job->handle();
-} catch (RuntimeException $e) {
-    if (!str_starts_with($e->getMessage(), 'Invoice 71 incomplete')) {
-        throw $e;
+foreach (['after_first', 'after_retry'] as $attempt) {
+    try {
+        $job->handle();
+    } catch (RuntimeException $e) {
+        if (!str_starts_with($e->getMessage(), 'Invoice 71 incomplete')) {
+            throw $e;
+        }
     }
+    AsyncPipeline::$result[$attempt] = $observe();
 }
-AsyncPipeline::$result['after_first'] = $observe();
-$job->handle();
-AsyncPipeline::$result['after_retry'] = $observe();
 AsyncPipeline::$result['calls'] = $calls;
 AsyncPipeline::$result['ledger_rows'] = DB::table('credit')->count();
 AsyncPipeline::$result['balance'] = DB::table('clients')->where('id', 7)->value('credit');

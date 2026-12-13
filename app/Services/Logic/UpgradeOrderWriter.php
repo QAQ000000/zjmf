@@ -6,7 +6,10 @@ use Illuminate\Support\Facades\DB;
 
 final class UpgradeOrderWriter
 {
-    /** @param list<array{type: string, description: string, amount: string}> $invoiceItems */
+    /**
+     * @param list<array{type: string, description: string, amount: string}> $invoiceItems
+     * @param array{?array, string, string, string}|null $downgrade Currency, credit refund, source product, target product
+     */
     public function writeProductOrder(
         int $hostId,
         int $uid,
@@ -15,10 +18,11 @@ final class UpgradeOrderWriter
         string $promoCode,
         bool $promoQualifies,
         array $upgradeData,
-        array $invoiceItems
+        array $invoiceItems,
+        ?array $downgrade = null,
     ): array {
         try {
-            return DB::transaction(function () use ($hostId, $uid, $payment, $total, $promoCode, $promoQualifies, $upgradeData, $invoiceItems): array {
+            return DB::transaction(function () use ($hostId, $uid, $payment, $total, $promoCode, $promoQualifies, $upgradeData, $invoiceItems, $downgrade): array {
                 $storedHost = DB::table('host')->where('id', $hostId)->where('uid', $uid)->lockForUpdate()->first();
                 $target = DB::table('products')->where('id', $upgradeData['new_value'])->lockForUpdate()->first();
                 if ($storedHost === null || (int) $storedHost->productid !== (int) $upgradeData['original_value'] || $target === null
@@ -26,7 +30,7 @@ final class UpgradeOrderWriter
                     return ['status' => 400, 'msg' => Upgrade::INCOMPATIBLE_PRODUCT_BINDING];
                 }
 
-                $this->deleteUpgradeInvoices($hostId);
+                $this->replaceUnpaidInvoices($hostId);
                 if ($promoCode && !$promoQualifies) {
                     $promoCode = '';
                 }
@@ -38,16 +42,6 @@ final class UpgradeOrderWriter
                     $promoType = ($upgradeConfig['upgrade_value_type'] ?? '') ?: ($promo->type ?? '');
                     $promoValue = ($upgradeConfig['upgrade_value'] ?? '') ?: ($promo->value ?? '');
                     DB::table('promo_code')->where('code', $promoCode)->increment('used');
-                }
-
-                $previousInvoice = DB::table('invoices')->where('uid', $uid)
-                    ->where('type', 'upgrade')->where('status', 'Unpaid')->orderByDesc('id')->first(['id', 'credit']);
-                if (($previousInvoice->credit ?? 0) > 0) {
-                    DB::table('clients')->where('id', $uid)->increment('credit', $previousInvoice->credit);
-                    credit_log([
-                        'uid' => $uid, 'desc' => 'Credit Removed from Invoice #'.$previousInvoice->id,
-                        'amount' => -$previousInvoice->credit, 'relid' => $previousInvoice->id, 'operation_type' => 'invoice_remove', 'invoice_id' => $previousInvoice->id,
-                    ]);
                 }
 
                 $order = [
@@ -71,16 +65,10 @@ final class UpgradeOrderWriter
                     }
                     unset($line);
                     DB::table('invoice_items')->insert($invoiceItems);
+                } elseif ($downgrade !== null) {
+                    $this->recordProductDowngrade($hostId, $uid, $upgradeId, $payment, ...$downgrade);
                 }
 
-                $renewalInvoiceIds = DB::table('invoice_items as a')
-                    ->leftJoin('invoices as b', 'a.invoice_id', '=', 'b.id')->where('a.type', 'renew')->where('a.rel_id', $hostId)
-                    ->where('a.uid', $uid)->where('b.delete_time', 0)->where('a.delete_time', 0)
-                    ->where('b.status', 'Unpaid')->pluck('b.id')->all();
-                if ($renewalInvoiceIds) {
-                    DB::table('invoices')->whereIn('id', $renewalInvoiceIds)->delete();
-                    DB::table('invoice_items')->whereIn('invoice_id', $renewalInvoiceIds)->delete();
-                }
                 active_log_final(sprintf(' 产品升降级成功#User ID:%d - #Host ID:%d', $uid, $hostId), $uid, 2, $hostId);
 
                 return ['status' => 200, 'orderid' => $orderId, 'invoiceid' => $invoiceId, 'upgradeid' => $upgradeId];
@@ -90,50 +78,27 @@ final class UpgradeOrderWriter
         }
     }
 
-    public function recordProductDowngrade(
+    private function recordProductDowngrade(
         int $hostId,
         int $uid,
         int $upgradeId,
         ?string $payment,
         ?array $currency,
-        int|float $creditRefund,
+        string $creditRefund,
         string $oldProductName,
         string $newProductName
     ): void {
-        if ($creditRefund <= 0) {
+        if (bccomp($creditRefund, '0', 2) <= 0) {
             $this->recordDowngradeWithoutCredit($hostId, $uid, $payment, 'Refunded', "从{$oldProductName}降级至{$newProductName}");
-
             return;
         }
 
-        try {
-            DB::transaction(function () use ($hostId, $uid, $upgradeId, $payment, $currency, $creditRefund, $oldProductName): void {
-                $invoiceId = $this->insertUpgradeInvoice($hostId, $uid, $payment, $creditRefund, 'Refunded');
-                $account = [
-                    'uid' => $uid, 'currency' => $currency['code'] ?? '', 'gateway' => $payment, 'fees' => '',
-                    'rate' => 1, 'trans_id' => '', 'invoice_id' => $invoiceId,
-                ];
-                $accountId = DB::table('accounts')->insertGetId($account + [
-                    'create_time' => time(), 'pay_time' => time(), 'amount_in' => $creditRefund, 'amount_out' => 0,
-                    'refund' => 0, 'description' => "产品'{$oldProductName}'降级退款,充值至余额",
-                ]);
-                DB::table('accounts')->insert($account + [
-                    'create_time' => time(), 'pay_time' => time(), 'amount_in' => 0, 'amount_out' => $creditRefund,
-                    'refund' => $accountId, 'description' => "产品'{$oldProductName}'降级退款",
-                ]);
-                DB::table('invoice_items')->insert([
-                    'invoice_id' => $invoiceId, 'uid' => $uid, 'type' => 'upgrade', 'rel_id' => 0,
-                    'description' => '', 'amount' => $creditRefund, 'due_time' => time(), 'payment' => $payment,
-                ]);
-                DB::table('clients')->where('id', $uid)->increment('credit', $creditRefund);
-                credit_log(['uid' => $uid, 'desc' => 'Upgrade/Downgrade Credit', 'amount' => $creditRefund, 'relid' => $upgradeId]);
-            });
-        } catch (\Exception) {
-        }
+        $this->recordDowngradeRefund($hostId, $uid, $payment, $currency, $creditRefund, $oldProductName, '', 'Upgrade/Downgrade Credit', $upgradeId);
     }
 
     /**
      * @param list<array{item: array, invoice_amount: int|float|string}> $changes
+     * @param array{?array, string, string}|null $downgrade Currency, product, description
      * @return array{order_id: int, invoice_id: int, upgrade_ids: list<int>}
      */
     public function writeConfigurationOrder(
@@ -145,10 +110,14 @@ final class UpgradeOrderWriter
         bool $promoQualifies,
         string $hostName,
         array $changes,
-        ?string $customerDiscount
+        ?string $customerDiscount,
+        ?array $downgrade = null,
     ): array {
-        return DB::transaction(function () use ($hostId, $uid, $payment, $total, $promoCode, $promoQualifies, $hostName, $changes, $customerDiscount): array {
-            $this->deleteUpgradeInvoices($hostId);
+        return DB::transaction(function () use ($hostId, $uid, $payment, $total, $promoCode, $promoQualifies, $hostName, $changes, $customerDiscount, $downgrade): array {
+            if (DB::table('host')->where('id', $hostId)->where('uid', $uid)->lockForUpdate()->first(['id']) === null) {
+                throw new \RuntimeException('产品不存在');
+            }
+            $this->replaceUnpaidInvoices($hostId);
             $promoType = $promoValue = '';
             if ($promoCode && $promoQualifies) {
                 $promo = DB::table('promo_code')->where('code', $promoCode)->value('upgrade_config');
@@ -213,6 +182,8 @@ final class UpgradeOrderWriter
                 $roundingRemainder = bcsub($total, $lineTotal, 2);
                 $items[0]['amount'] = bcadd($items[0]['amount'], $roundingRemainder, 2);
                 DB::table('invoice_items')->insert($items);
+            } elseif ($downgrade !== null) {
+                $this->recordConfigurationDowngrade($hostId, $uid, $payment, $total, ...$downgrade);
             }
 
             $description = $total > 0 ? ' 可配置项升级成功' : ' 可配置项降级成功';
@@ -221,7 +192,7 @@ final class UpgradeOrderWriter
         });
     }
 
-    public function recordConfigurationDowngrade(
+    private function recordConfigurationDowngrade(
         int $hostId,
         int $uid,
         ?string $payment,
@@ -230,81 +201,125 @@ final class UpgradeOrderWriter
         string $productName,
         string $description
     ): void {
-        $creditRefund = -$total;
-        if (configuration('upgrade_down_product_config') && $creditRefund > 0) {
-            try {
-                DB::transaction(function () use ($hostId, $uid, $payment, $currency, $creditRefund, $productName, $description): void {
-                    $invoiceId = $this->insertUpgradeInvoice($hostId, $uid, $payment, $creditRefund, 'Refunded');
-                    $account = [
-                        'uid' => $uid, 'currency' => $currency['code'] ?? '', 'gateway' => $payment, 'create_time' => time(),
-                        'pay_time' => time(), 'amount_in' => $creditRefund, 'fees' => '', 'amount_out' => 0,
-                        'rate' => 1, 'trans_id' => '', 'invoice_id' => $invoiceId, 'refund' => 0,
-                        'description' => "产品'{$productName}'降级退款,充值至余额",
-                    ];
-                    $accountId = DB::table('accounts')->insertGetId($account);
-                    DB::table('accounts')->insert([
-                        'uid' => $uid, 'currency' => $currency['code'] ?? '', 'gateway' => $payment, 'create_time' => time(),
-                        'pay_time' => time(), 'amount_in' => 0, 'fees' => '', 'amount_out' => $creditRefund,
-                        'rate' => 1, 'trans_id' => '', 'invoice_id' => $invoiceId, 'refund' => $accountId,
-                        'description' => "产品'{$productName}'降级退款",
-                    ]);
-                    DB::table('invoice_items')->insert([
-                        'invoice_id' => $invoiceId, 'uid' => $uid, 'type' => 'upgrade', 'rel_id' => 0,
-                        'description' => $description, 'amount' => $creditRefund, 'due_time' => time(), 'payment' => $payment,
-                    ]);
-                    DB::table('clients')->where('id', $uid)->increment('credit', $creditRefund);
-                    credit_log(['uid' => $uid, 'desc' => '降级退款至余额', 'amount' => $creditRefund, 'relid' => 0]);
-                });
-            } catch (\Exception) {
-            }
-        } else {
-            $this->recordDowngradeWithoutCredit($hostId, $uid, $payment, $total == 0 ? 'Paid' : 'Refunded', $description);
+        if (configuration('upgrade_down_product_config') && bccomp($total, '0', 2) < 0) {
+            $this->recordDowngradeRefund($hostId, $uid, $payment, $currency, bcsub('0', $total, 2),
+                $productName, $description, '降级退款至余额', 0);
+            return;
+        }
+
+        $this->recordDowngradeWithoutCredit($hostId, $uid, $payment, $total == 0 ? 'Paid' : 'Refunded', $description);
+    }
+
+    private function recordDowngradeRefund(
+        int $hostId,
+        int $uid,
+        ?string $payment,
+        ?array $currency,
+        string $amount,
+        string $product,
+        string $description,
+        string $creditDescription,
+        int $upgradeId
+    ): void {
+        $invoiceId = $this->insertUpgradeInvoice($hostId, $uid, $payment, $amount, 'Refunded');
+        $account = [
+            'uid' => $uid, 'currency' => $currency['code'] ?? '', 'gateway' => $payment, 'fees' => '',
+            'rate' => 1, 'trans_id' => '', 'invoice_id' => $invoiceId, 'create_time' => time(), 'pay_time' => time(),
+        ];
+        $accountId = DB::table('accounts')->insertGetId($account + [
+            'amount_in' => $amount, 'amount_out' => 0, 'refund' => 0, 'description' => "产品'{$product}'降级退款,充值至余额",
+        ]);
+        DB::table('accounts')->insert($account + [
+            'amount_in' => 0, 'amount_out' => $amount, 'refund' => $accountId, 'description' => "产品'{$product}'降级退款",
+        ]);
+        $this->writeDowngradeInvoiceItem($invoiceId, $uid, $payment, $amount, $description);
+        if (DB::table('clients')->where('id', $uid)->increment('credit', $amount) !== 1
+            || !credit_log(['uid' => $uid, 'desc' => $creditDescription, 'amount' => $amount, 'relid' => $upgradeId])) {
+            throw new \RuntimeException('无法记录降级退款');
         }
     }
 
     private function recordDowngradeWithoutCredit(int $hostId, int $uid, ?string $payment, string $status, string $description): void
     {
-        DB::transaction(function () use ($hostId, $uid, $payment, $status, $description): void {
-            $invoiceId = $this->insertUpgradeInvoice($hostId, $uid, $payment, 0, $status);
-            DB::table('invoice_items')->insert([
-                'invoice_id' => $invoiceId, 'uid' => $uid, 'type' => 'upgrade', 'rel_id' => 0,
-                'description' => $description, 'amount' => 0, 'due_time' => time(), 'payment' => $payment,
-            ]);
-        });
+        $invoiceId = $this->insertUpgradeInvoice($hostId, $uid, $payment, 0, $status);
+        $this->writeDowngradeInvoiceItem($invoiceId, $uid, $payment, '0.00', $description);
     }
 
-    public function deleteUpgradeInvoices($hostId): void
+    private function writeDowngradeInvoiceItem(int $invoiceId, int $uid, ?string $payment, string $amount, string $description): void
     {
-        $ids = DB::table('invoices as a')->leftJoin('invoice_items as b', 'a.id', '=', 'b.invoice_id')
-            ->where('b.rel_id', $hostId)->where('b.type', 'renew')->where('a.status', 'Unpaid')->where('a.delete_time', 0)
-            ->pluck('a.id')->all();
-        if ($ids) {
-            DB::table('invoices')->whereIn('id', $ids)->delete();
-            DB::table('invoice_items')->whereIn('invoice_id', $ids)->where('type', 'renew')->delete();
+        DB::table('invoice_items')->insert([
+            'invoice_id' => $invoiceId, 'uid' => $uid, 'type' => 'upgrade', 'rel_id' => 0,
+            'description' => $description, 'amount' => $amount, 'due_time' => time(), 'payment' => $payment,
+        ]);
+    }
+
+    private function replaceUnpaidInvoices(int $hostId): void
+    {
+        $pending = DB::table('upgrades as a')->leftJoin('orders as b', 'b.id', '=', 'a.order_id')
+            ->leftJoin('invoices as c', 'c.id', '=', 'b.invoiceid')
+            ->where('a.relid', $hostId)->where('a.status', 'Pending')->where(function ($query) {
+                $query->where('a.paid', 'Y')->orWhere('c.status', 'Paid')->orWhere('c.payment_status', 'Paid');
+            })->exists();
+        if ($pending) {
+            throw new \RuntimeException('已有已付款的升降级待处理');
         }
 
-        $upgrades = DB::table('upgrades as a')
-            ->leftJoin('host as b', 'a.relid', '=', 'b.id')->leftJoin('orders as c', 'a.order_id', '=', 'c.id')
-            ->leftJoin('invoices as d', 'c.invoiceid', '=', 'd.id')
-            ->where('a.relid', $hostId)->where('d.type', 'upgrade')
-            ->get(['a.id', 'a.order_id', 'd.id as invoice_id', 'a.status', 'd.status as invoice_status', 'a.amount', 'a.uid']);
-        foreach ($upgrades as $upgrade) {
-            if ($upgrade->status != 'Completed' || $upgrade->invoice_status != 'Paid') {
-                DB::table('invoices')->where('id', $upgrade->invoice_id)->delete();
-                DB::table('orders')->where('id', $upgrade->order_id)->delete();
-                DB::table('upgrades')->where('id', $upgrade->id)->delete();
-                DB::table('invoice_items')->where('invoice_id', $upgrade->invoice_id)->where('rel_id', $upgrade->id)->delete();
-            }
-            if ($upgrade->status != 'Completed' && $upgrade->invoice_status == 'Paid') {
-                if ($upgrade->amount > 0) {
-                    DB::table('clients')->where('id', $upgrade->uid)->increment('credit', $upgrade->amount);
-                    credit_log(['uid' => $upgrade->uid, 'desc' => '升级失败,退款至余额', 'amount' => $upgrade->amount, 'relid' => $upgrade->invoice_id]);
-                } else {
-                    DB::table('clients')->where('id', $upgrade->uid)->decrement('credit', -$upgrade->amount);
-                    credit_log(['uid' => $upgrade->uid, 'desc' => '降级失败,扣除所退余额', 'amount' => $upgrade->amount, 'relid' => $upgrade->invoice_id]);
+        $this->deleteUpgradeInvoices($hostId, replacing: true);
+    }
+
+    public function deleteUpgradeInvoices($hostId, bool $replacing = false): void
+    {
+        DB::transaction(function () use ($hostId, $replacing): void {
+            $orders = DB::table('upgrades as a')->join('orders as b', 'b.id', '=', 'a.order_id')
+                ->where('a.relid', $hostId)->distinct()->get(['b.id', 'b.invoiceid', 'a.status']);
+            $renewals = DB::table('invoice_items')->where('rel_id', $hostId)->where('type', 'renew')
+                ->where('delete_time', 0)->pluck('invoice_id');
+            $invoices = DB::table('invoices')->where('delete_time', 0)
+                ->where(function ($query) use ($orders, $renewals) {
+                    $query->where(fn ($query) => $query->where('type', 'renew')->whereIn('id', $renewals))
+                        ->orWhere(fn ($query) => $query->where('type', 'upgrade')->whereIn('id', $orders->pluck('invoiceid')));
+                })->orderBy('id')->lockForUpdate()->get();
+
+            $balance = app(InvoiceBalance::class);
+            foreach ($invoices as $invoice) {
+                $invoiceOrders = $orders->where('invoiceid', $invoice->id);
+                $funded = $invoice->status === 'Paid' || $invoice->payment_status === 'Paid' || $invoice->paid_time > 0;
+                if ($replacing && $funded && $invoiceOrders->contains('status', 'Pending')) {
+                    throw new \RuntimeException('已有已付款的升降级待处理');
                 }
+                if (!in_array($invoice->status, InvoiceBalance::PAYABLE_STATUSES, true) || $funded) {
+                    continue;
+                }
+                $ordersForInvoice = $invoiceOrders->pluck('id')->unique();
+                if ($invoice->type === 'renew' && DB::table('invoice_items')->where('invoice_id', $invoice->id)
+                    ->where('delete_time', 0)->where(fn ($query) => $query->whereNotIn('type', ['renew', 'discount'])
+                        ->orWhere('rel_id', '<>', $hostId))->exists()) {
+                    throw new \RuntimeException('原续费账单包含其他产品');
+                }
+                if ($invoice->type === 'upgrade' && DB::table('orders')->where('invoiceid', $invoice->id)
+                    ->whereNotIn('id', $ordersForInvoice)->exists()) {
+                    throw new \RuntimeException('升降级账单关联其他订单');
+                }
+                if (DB::table('upgrades')->whereIn('order_id', $ordersForInvoice)
+                    ->where(fn ($query) => $query->where('relid', '<>', $hostId)->orWhere('paid', 'Y')->orWhere('status', 'Completed'))->exists()) {
+                    throw new \RuntimeException('升降级账单已有已付款的项目');
+                }
+                if (app(InvoiceCombination::class)->isReserved((array) $invoice)
+                    || (int) ($invoice->invoice_id ?? 0) > 0
+                    || DB::table('accounts')->where('invoice_id', $invoice->id)->where('delete_time', 0)
+                        ->where('amount_in', '>', 0)->lockForUpdate()->first(['id']) !== null) {
+                    throw new \RuntimeException('原账单已关联组合账单或有收款记录');
+                }
+                if ($invoice->credit > 0 && !$balance->remove((array) $invoice)) {
+                    throw new \RuntimeException('无法返还原账单余额');
+                }
+
+                DB::table('invoice_items')->where('invoice_id', $invoice->id)->delete();
+                DB::table('invoices')->where('id', $invoice->id)->delete();
+                DB::table('upgrades')->whereIn('order_id', $ordersForInvoice)->delete();
+                DB::table('orders')->whereIn('id', $ordersForInvoice)->delete();
             }
-        }
+        });
     }
 
     private function insertUpgradeInvoice(int $hostId, int $uid, ?string $payment, int|float|string $total, string $status): int

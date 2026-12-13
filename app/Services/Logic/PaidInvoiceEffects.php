@@ -138,7 +138,10 @@ final class PaidInvoiceEffects
 
         return $effects->run((int) $task['item_id'], $action, static function () use ($action, $payload, $dispatch): bool {
             return match (true) {
-                $action === 'create' => (new AutoCreate())->handle(['hid' => $dispatch->rel_id, 'is_admin' => (bool) $dispatch->is_admin] + $payload) === true,
+                $action === 'create' => (new AutoCreate())->handle(
+                    ['hid' => $dispatch->rel_id, 'is_admin' => (bool) $dispatch->is_admin] + $payload,
+                    retryByCaller: true,
+                ) === true,
                 $action === 'sms' => (new SendSmsJob($payload))->deliver(),
                 str_starts_with($action, 'mail:') => (new SendMailJob($payload))->deliver(tracked: true),
                 default => false,

@@ -366,14 +366,14 @@ final class ConfigurationUpgrade
 		try {
 			$order = $writer->writeConfigurationOrder(
 				$hid, $uid, $payment, $total, (string) $promo_code, $newPromo !== null, $data["name"],
-				$changes, $flag ? $quote["invoice_sale_discount"] : null
+				$changes, $flag ? $quote["invoice_sale_discount"] : null,
+				$total <= 0 ? [$currency, $product_name, $downgradeDescription] : null
 			);
 		} catch (\Exception $e) {
 			return ["status" => 400, "msg" => lang("CHECKOUT FAIL") . $e->getMessage()];
 		}
 
 		if ($total <= 0) {
-			$writer->recordConfigurationDowngrade($hid, $uid, $payment, $total, $currency, $product_name, $downgradeDescription);
 			$completed = true;
 			foreach ($order["upgrade_ids"] as $upgradeId) {
 				$completed = $this->context->doUpgrade($upgradeId) && $completed;

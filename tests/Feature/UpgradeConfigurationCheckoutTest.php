@@ -431,7 +431,8 @@ class UpgradeConfigurationCheckoutTest extends TestCase
                 recurring INTEGER DEFAULT 0, upgrade_config TEXT DEFAULT '');
             CREATE TABLE invoices (id INTEGER PRIMARY KEY, uid INTEGER, status TEXT, type TEXT, create_time INTEGER, due_time INTEGER,
                 subtotal NUMERIC, credit NUMERIC, total NUMERIC, payment TEXT, url TEXT, delete_time INTEGER DEFAULT 0,
-                invoice_num TEXT DEFAULT '', is_delete INTEGER DEFAULT 0);
+                invoice_num TEXT DEFAULT '', is_delete INTEGER DEFAULT 0, paid_time INTEGER DEFAULT 0, payment_status TEXT DEFAULT '');
+            CREATE TABLE accounts (id INTEGER PRIMARY KEY, invoice_id INTEGER, amount_in NUMERIC, amount_out NUMERIC, delete_time INTEGER DEFAULT 0);
             CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, uid INTEGER, type TEXT, rel_id INTEGER, description TEXT,
                 amount NUMERIC, due_time INTEGER, payment TEXT, delete_time INTEGER DEFAULT 0);
             CREATE TABLE orders (id INTEGER PRIMARY KEY, uid INTEGER, ordernum TEXT, status TEXT, create_time INTEGER, amount NUMERIC,

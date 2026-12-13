@@ -80,7 +80,7 @@ final class BatchRenewal
 			$payment_name_list = array_column($this->context->gateway_list("gateways"), "name");
 			$payment = $payment_name_list[0] ?? "";
 		}
-		$invoice_items_data = $renew_items_data = $discountedHosts = [];
+		$invoice_items_data = $renew_items_data = $discountedHosts = $dueDates = [];
 		$total = 0;
 		foreach ($hids as $hid) {
 			$billingcycle = $billingcycles[$hid];
@@ -126,6 +126,7 @@ final class BatchRenewal
 			$domainstatus = $host_data["domainstatus"];
 			$create_time = $this->context->time();
 			$expire_time = $host_data["nextduedate"];
+			$dueDates[$hid] = (int) $expire_time;
 			if (!in_array($domainstatus, ["Active", "Suspended"])) {
 				throw new \DomainException(lang("产品状态必须是已激活或已暂停"));
 			}
@@ -148,7 +149,7 @@ final class BatchRenewal
 				$discountedHosts[] = $hid;
 			}
 		}
-		$amount_old = (new RenewalInvoiceReplacement($this->context))->removeReplaceableRenewalInvoices($uid, $expectedInvoices);
+		$amount_old = (new RenewalInvoiceReplacement($this->context))->removeReplaceableRenewalInvoices($uid, $expectedInvoices, $dueDates);
 		if ($discountedHosts) {
 			DB::table("host")->whereIn("id", $discountedHosts)->where("flag", "<>", 1)->update(["flag" => 1]);
 		}

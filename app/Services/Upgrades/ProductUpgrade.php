@@ -203,13 +203,14 @@ final class ProductUpgrade
 				}
 			}
 			$writer = new UpgradeOrderWriter();
-			$result = $writer->writeProductOrder($hid, $uid, $payment, $amount_total, $promo_code, $promoqualifies, $upgradeData, $invoiceItems);
+			$downgrade = $amount_total <= 0
+				? [$currency, configuration("upgrade_down_product_config") ? bcsub("0", $amountdue, 2) : "0.00", $old_product_name, $new_product_name]
+				: null;
+			$result = $writer->writeProductOrder($hid, $uid, $payment, $amount_total, $promo_code, $promoqualifies, $upgradeData, $invoiceItems, $downgrade);
 			if ($result["status"] != 200) {
 				return $result;
 			}
 			if ($amount_total <= 0) {
-				$creditRefund = configuration("upgrade_down_product_config") ? -$amountdue : 0;
-				$writer->recordProductDowngrade($hid, $uid, $result["upgradeid"], $payment, $currency, $creditRefund, $old_product_name, $new_product_name);
 				$completed = $this->context->doUpgrade($result["upgradeid"]);
 				return ["status" => 1001, "msg" => $completed ? lang("BUY SUCCESS") : "结算完成，模块升降级待确认", "data" => ["orderid" => $result["orderid"]]];
 			}

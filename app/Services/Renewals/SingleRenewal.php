@@ -107,7 +107,7 @@ final class SingleRenewal
 					$insert_invoices["handling"] = floatval($this->context->configuration("shd_resource_handling_model"));
 				}
 			}
-			$amount_old = (new RenewalInvoiceReplacement($this->context))->removeReplaceableRenewalInvoices($uid, $expectedInvoices);
+			$amount_old = (new RenewalInvoiceReplacement($this->context))->removeReplaceableRenewalInvoices($uid, $expectedInvoices, [$hid => (int) $expire_time]);
 			if ($amount <= 0) {
 				if (!$this->context->renewHandleIn($billingcycle, $hid)) {
 					throw new \DomainException(lang("产品状态必须是已激活或已暂停"));

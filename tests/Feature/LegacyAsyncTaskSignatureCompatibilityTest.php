@@ -107,6 +107,7 @@ class LegacyAsyncTaskSignatureCompatibilityTest extends TestCase
     public static function billingFailures(): array
     {
         return ['partial delivery' => ['billing_partial', ['mail:default' => 'completed', 'mail:client' => 'failed', 'create' => 'completed'], [1, 2, 1]],
+            'provisioning awaits details' => ['billing_retryable_create', ['mail:default' => 'completed', 'mail:client' => 'completed', 'create' => 'failed'], [1, 1, 2]],
             'no HTTP response' => ['billing_timeout', ['mail:default' => 'failed', 'mail:client' => 'failed', 'create' => 'failed'], [1, 1, 1]],
             'reply lost after delivery' => ['billing_lost_reply', ['mail:default' => 'completed', 'mail:client' => 'completed', 'create' => 'completed'], [1, 1, 1]]];
     }
@@ -126,6 +127,16 @@ class LegacyAsyncTaskSignatureCompatibilityTest extends TestCase
         if ($mode === 'billing_timeout') {
             $this->assertSame('HTTP 100, cURL 28', $result['after_first']['error']);
         }
+    }
+
+    public function test_billing_does_not_repeat_provisioning_with_an_uncertain_outcome(): void
+    {
+        $result = $this->runPipeline('billing_uncertain_create');
+
+        $this->assertSame('unknown', $result['after_first']['states']['create']);
+        $this->assertSame('unknown', $result['after_retry']['states']['create']);
+        $this->assertSame('queued', $result['after_retry']['dispatch']);
+        $this->assertSame(1, $result['calls']['create']);
     }
 
     public static function rejectedPayloads(): array

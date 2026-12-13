@@ -15,7 +15,7 @@ class AutoCreate extends \app\queue\common\JobCommon
 	 * 逻辑处理
 	 * @param $data
 	 */
-	public function handle($data)
+	public function handle($data, bool $retryByCaller = false)
 	{
 		parent::handle($data);
 		$host_logic = app(\App\Services\Logic\Host::class);
@@ -26,6 +26,9 @@ class AutoCreate extends \app\queue\common\JobCommon
 			return true;
 		}
 		if (($result["retryable"] ?? false) === true) {
+			if ($retryByCaller) {
+				return false;
+			}
 			throw new \RuntimeException($result["msg"]);
 		}
 		$logic_run_map = new \app\common\logic\RunMap();

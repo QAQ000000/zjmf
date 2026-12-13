@@ -19,7 +19,7 @@ final class UpgradeOrderWriterTransactionTest extends TestCase
         parent::setUp();
 
         $tables = ['configuration', 'clients', 'products', 'host', 'invoices', 'invoice_items',
-            'orders', 'upgrades', 'promo_code', 'credit', 'accounts'];
+            'orders', 'upgrades', 'promo_code', 'credit', 'accounts', 'activity_log'];
         $this->createProductEditTables($tables);
         foreach ($tables as $table) {
             Schema::rename($table, 'shd_'.$table);
@@ -82,16 +82,28 @@ final class UpgradeOrderWriterTransactionTest extends TestCase
     public function test_downgrade_refund_records_the_currency_code_and_rolls_back_a_late_failure(string $type): void
     {
         $this->rejectInsert('credit');
-        $this->recordRefund($type);
+        try {
+            $result = $this->writeDowngrade($type);
+            $this->assertSame(400, $result['status']);
+            $this->assertStringContainsString('fixture insert rejected', $result['msg']);
+        } catch (QueryException $error) {
+            $this->assertSame('configuration', $type);
+            $this->assertStringContainsString('fixture insert rejected', $error->getMessage());
+        }
 
         $this->assertSame(0, DB::transactionLevel());
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 10]);
-        foreach (['invoices', 'invoice_items', 'accounts', 'credit'] as $table) {
+        foreach (['invoices', 'invoice_items', 'accounts', 'credit', 'orders', 'upgrades'] as $table) {
             $this->assertDatabaseEmpty($table);
         }
 
         DB::unprepared('DROP TRIGGER reject_fixture_insert');
-        $this->recordRefund($type);
+        $result = $this->writeDowngrade($type);
+        if ($type === 'product') {
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+        }
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('upgrades', 1);
 
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 12.25]);
         $this->assertDatabaseHas('credit', ['uid' => 7, 'amount' => 2.25, 'balance' => 12.25]);
@@ -106,15 +118,91 @@ final class UpgradeOrderWriterTransactionTest extends TestCase
         ]);
     }
 
-    private function recordRefund(string $type): void
+    #[TestWith(['product'])]
+    #[TestWith(['configuration'])]
+    public function test_replacing_an_upgrade_restores_only_the_cancelled_invoices_credit(string $type): void
+    {
+        $this->seedUpgradeInvoice(41, 'Unpaid', 3.25);
+        $other = $this->seedUpgradeInvoice(42, 'Unpaid', 4.50);
+
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $result = $this->writeOrder($type, '9.00');
+            if ($type === 'product') {
+                $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            }
+        }
+
+        $this->assertDatabaseHas('invoices', ['id' => $other, 'credit' => 4.50]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 13.25]);
+        $this->assertDatabaseCount('orders', 2);
+        $this->assertDatabaseCount('upgrades', 2);
+        $this->assertDatabaseCount('credit', 1);
+    }
+
+    #[TestWith(['Paid'])]
+    #[TestWith(['Unpaid'])]
+    public function test_funded_upgrade_invoice_survives_replacement(string $status): void
+    {
+        $invoice = $this->seedUpgradeInvoice(41, $status, 0);
+        DB::table('accounts')->insert(['uid' => 7, 'invoice_id' => $invoice, 'amount_in' => '3.25']);
+
+        $result = $this->writeOrder('product', '9.00');
+
+        $this->assertSame(400, $result['status']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 10]);
+        $this->assertDatabaseHas('invoices', ['id' => $invoice, 'status' => $status]);
+        $this->assertDatabaseHas('accounts', ['invoice_id' => $invoice, 'amount_in' => '3.25']);
+        $this->assertDatabaseCount('invoice_items', 1);
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('upgrades', 1);
+        $this->assertDatabaseEmpty('credit');
+    }
+
+    public function test_replacing_an_upgrade_preserves_an_invoice_shared_with_another_host(): void
+    {
+        $invoice = $this->seedUpgradeInvoice(41, 'Unpaid', 3.25);
+        $order = DB::table('orders')->insertGetId(['uid' => 7, 'invoiceid' => $invoice]);
+        DB::table('upgrades')->insert(['uid' => 7, 'order_id' => $order, 'relid' => 42, 'type' => 'product',
+            'paid' => 'N', 'status' => 'Pending']);
+
+        $this->assertSame(400, $this->writeOrder('product', '9.00')['status']);
+
+        $this->assertDatabaseHas('invoices', ['id' => $invoice, 'status' => 'Unpaid', 'credit' => '3.25']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '10.00']);
+        $this->assertDatabaseCount('orders', 2);
+        $this->assertDatabaseCount('upgrades', 2);
+        $this->assertDatabaseEmpty('credit');
+    }
+
+    private function seedUpgradeInvoice(int $hostId, string $status, float $credit): int
+    {
+        $invoice = DB::table('invoices')->insertGetId(['uid' => 7, 'status' => $status, 'type' => 'upgrade', 'credit' => $credit]);
+        $order = DB::table('orders')->insertGetId(['uid' => 7, 'invoiceid' => $invoice]);
+        $upgrade = DB::table('upgrades')->insertGetId(['uid' => 7, 'order_id' => $order, 'relid' => $hostId, 'type' => 'product',
+            'paid' => $status === 'Paid' ? 'Y' : 'N', 'status' => 'Pending']);
+        DB::table('invoice_items')->insert(['uid' => 7, 'invoice_id' => $invoice, 'type' => 'upgrade', 'rel_id' => $upgrade]);
+
+        return $invoice;
+    }
+
+    private function writeDowngrade(string $type): array
+    {
+        return $this->writeOrder($type, '-2.25', ['code' => 'USD']);
+    }
+
+    private function writeOrder(string $type, string $total, ?array $currency = null): array
     {
         $writer = new UpgradeOrderWriter();
-        $currency = ['id' => 2, 'code' => 'USD', 'prefix' => '$', 'suffix' => ''];
         if ($type === 'product') {
-            $writer->recordProductDowngrade(41, 7, 4, '', $currency, 2.25, 'Original', 'Target');
-        } else {
-            $writer->recordConfigurationDowngrade(41, 7, '', '-2.25', $currency, 'Original', 'Fixture');
+            return $writer->writeProductOrder(41, 7, '', $total, '', false,
+                ['original_value' => 10, 'new_value' => 20], [['type' => 'upgrade', 'description' => 'Fixture', 'amount' => $total]],
+                $total < 0 ? [$currency, '2.25', 'Original', 'Target'] : null);
         }
+
+        return $writer->writeConfigurationOrder(41, 7, '', $total, '', false, 'Fixture', [['item' => [
+            'original_value' => '1', 'new_value' => '2', 'amountdue' => $total, 'recurring_change' => '0',
+            'upgrade_description' => 'Fixture', 'invoices_item_description' => 'Fixture',
+        ], 'invoice_amount' => $total]], null, $total < 0 ? [$currency, 'Original', 'Fixture'] : null);
     }
 
     private function rejectInsert(string $table): void

@@ -25,7 +25,7 @@ final class RenewalInvoiceReplacement
 		return $invoices;
 	}
 	// Check the snapshot taken before waiting for the customer lock so a duplicate request cannot replace a freshly issued invoice.
-	public function removeReplaceableRenewalInvoices(int $uid, array $expectedInvoices): ?string
+	public function removeReplaceableRenewalInvoices(int $uid, array $expectedInvoices, array $dueDates): ?string
 	{
 		$hostIds = array_keys($expectedInvoices);
 		$invoices = [];
@@ -34,7 +34,19 @@ final class RenewalInvoiceReplacement
 			if ($invoice?->id !== $expected?->id || $invoice?->status !== $expected?->status) {
 				throw new \DomainException("续费账单已变化，请刷新后重试");
 			}
-			if ($invoice && $invoice->status !== "Paid") {
+			if (!$invoice) {
+				continue;
+			}
+			$paidItem = DB::table("invoice_items as item")->join("invoices as i", "i.id", "=", "item.invoice_id")
+				->join("renew_cycle as cycle", "cycle.relid", "=", "item.id")
+				->where("item.uid", $uid)->where("i.uid", $uid)->where("item.type", "renew")->where("item.rel_id", $hostId)
+				->where("item.delete_time", 0)->where("i.delete_time", 0)->where("i.is_delete", 0)->where("i.status", "Paid")
+				->where("cycle.delete_time", 0)->where("cycle.status", "Pending")->where("cycle.paid", "N")
+				->where("cycle.expire_time", $dueDates[$hostId])->lockForUpdate()->first(["item.id"]);
+			if ($paidItem) {
+				throw new \DomainException("当前到期日的续费账单已支付，请等待续费处理");
+			}
+			if ($invoice->status !== "Paid") {
 				$invoices[$invoice->id] = $invoice;
 			}
 		}
