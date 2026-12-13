@@ -1,6 +1,6 @@
 {
   "baseline": "2012eacff48761c8a702f2ada13a3c1bd76e5d4a",
-  "entrySha256": "5218b2ce9460a84abf1996f5edf446fda7683107c5a6c49096ac24e91a6ba5a4",
+  "entrySha256": "848088d69b0475c1f067dc137c2563cdb63bc30606f945120161a92cba680231",
   "assets": {
     "css/About~f71cff67.afd188db.css": "afd188db881bfe6fbca73760338d22b204ce68bcbbbad49b0fac094a863607ea",
     "css/AddCustomFields~f71cff67.d6dc8968.css": "d6dc8968d2545e8803386409dfdcd849129295dc695a8106f4a29fabb936cddd",
@@ -242,7 +242,7 @@
     "js/AutomaticTasks~3dfaf398.669298b4.js": "669298b4902e1e2b99f0708d4a6a070fde2c794a438af290bd070c4d9aa58fb8",
     "js/BalanceDetails1~f71cff67.a55e7a39.js": "a55e7a3913079ba53ef9f151145d483919139da4023a1ae7b0c3f36a6e0fe10e",
     "js/BaseInfo~31ecd969.a4f1bdc5.js": "a4f1bdc5392bf64c6f9d909c45a3ef02f8b0c0563801828f3473b899ed3e665d",
-    "js/BillDetail~31ecd969.c40690ce.js": "c40690ce57b0c2d0101e75a3906995126ff622777be075078fec807593b14320",
+    "js/BillDetail~31ecd969.0b417a2a.js": "0b417a2a7911ba6f87d7ec8ae040f52e48ccfdf794cea9b9e083c7a1be29ab03",
     "js/BillManagement~31ecd969.4113f4a3.js": "4113f4a3677b263496f9a00768eb379ea81184ad0968fd5b6875c4626ee2ae89",
     "js/BusinessStatement~31ecd969.bb309da6.js": "bb309da6d151264da7bea40ff0227843a227815156713c1fdd00ee75e9938b70",
     "js/CancelRequest~f71cff67.b270216e.js": "b270216ee1a9cdb55b4c95c49b04c73366a0a72cc31c846a04dfb9bac3e12993",
@@ -390,7 +390,7 @@
     "js/ZjmfApi~31ecd969.80e66a81.js": "80e66a81470953a44dd4212c3f1c44fa1005f1a169307bbc27ae0110940b0abe",
     "js/addSupplier~f71cff67.ecd79f90.js": "ecd79f9091b29f5b2f3a45095b1782c7ad37aa48af01d0957b22d27ae4ed1663",
     "js/app~40302777.2c46df08.js": "ea5a5800f91152e4dbb2e2bc9ad3f35dfec5ce07cb8e2241b2180e645ac27518",
-    "js/app~5a11b65b.d6f9a5b2.js": "d6f9a5b24afa6f0c0ef0a5d9ae1cd33c4ceb2ad0fa0b209daeb7b74153bf5f91",
+    "js/app~5a11b65b.2611ab0d.js": "2611ab0d316f277a5a6874d0b7dd8d648303a40ee3e91590ab884c7f2b8ecce0",
     "js/app~d0ae3f07.cb65c843.js": "cb65c843f342d5a0a8b079be4fee4aba2c47878b3ae781e9f3126eca3925410d",
     "js/assistApply~f71cff67.92b63dab.js": "92b63dabaa0da8f6e8684d84b277fa36064f7d9f3f7c5d8424105b237585bec5",
     "js/assistDetail~f71cff67.50626f61.js": "50626f616e6250ec5e8aed94f29e30c1559abd6a827a7c24a7dcb9ce3d91e4d4",
@@ -914,8 +914,8 @@
     "routeRootRecords": 11,
     "uniqueRouteModules": 216,
     "uniqueRouteChunks": 203,
-    "factories": 3120,
-    "uniqueModuleIds": 2325,
+    "factories": 3122,
+    "uniqueModuleIds": 2327,
     "duplicatedFactoryIds": 101,
     "nonidenticalDuplicateIds": 98,
     "uniqueScopeIdsByCss": 175,
@@ -1130,7 +1130,7 @@
     "js/AutomaticTasks~3dfaf398.8ffdff17.js": "js/AutomaticTasks~3dfaf398.669298b4.js",
     "js/BalanceDetails1~f71cff67.b350549b.js": "js/BalanceDetails1~f71cff67.a55e7a39.js",
     "js/BaseInfo~31ecd969.034dfc6c.js": "js/BaseInfo~31ecd969.a4f1bdc5.js",
-    "js/BillDetail~31ecd969.01f940b0.js": "js/BillDetail~31ecd969.c40690ce.js",
+    "js/BillDetail~31ecd969.01f940b0.js": "js/BillDetail~31ecd969.0b417a2a.js",
     "js/BillManagement~31ecd969.d37d8269.js": "js/BillManagement~31ecd969.4113f4a3.js",
     "js/BusinessStatement~31ecd969.8107ebee.js": "js/BusinessStatement~31ecd969.bb309da6.js",
     "js/CancelRequest~f71cff67.296c77ab.js": "js/CancelRequest~f71cff67.b270216e.js",
@@ -1312,7 +1312,7 @@
     "js/vendors~app~253ae210.731e5409.js": "js/vendors~app~253ae210.40be2cc5.js",
     "js/vendors~app~77bf5e45.c579400d.js": "js/vendors~app~77bf5e45.56b26dec.js",
     "js/vendors~app~9c5b28f6.7bbebbad.js": "js/vendors~app~9c5b28f6.2bef514d.js",
-    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.d6f9a5b2.js"
+    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.2611ab0d.js"
   },
   "restoredModules": [
     "4c5e",
@@ -2925,6 +2925,16 @@
       "id": "admin-layout-aside",
       "chunk": "Home~f71cff67",
       "source": "factories/layout-aside.js"
+    },
+    {
+      "id": "bill-detail-queries",
+      "chunk": "BillDetail~31ecd969",
+      "source": "factories/bill-detail-queries.js"
+    },
+    {
+      "id": "bill-detail-actions",
+      "chunk": "BillDetail~31ecd969",
+      "source": "factories/bill-detail-actions.js"
     },
     {
       "id": "supplier-product-import",
