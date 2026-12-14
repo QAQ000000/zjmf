@@ -114,6 +114,7 @@
   <div class="form-group">
 <label for="formrow-firstname-input">{{ $Lang['marketing_information'] ?? '' }}</label>
 <div class="custom-control custom-checkbox">
+  <input type="hidden" name="marketing_emails_opt_in" value="0">
   <input type="checkbox" class="custom-control-input" id="marketing_emails_opt_in"
 name="marketing_emails_opt_in" value="1" @if(($Userinfo['user']['marketing_emails_opt_in'] ?? null)==1)
 checked="checked" @endif>

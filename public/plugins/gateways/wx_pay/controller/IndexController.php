@@ -23,6 +23,9 @@ class IndexController extends Controller
 
         $class = new WxPayPlugin();
         $config = $class->config();
+        if ($config === null || $config['appsecret'] === '') {
+            return $this->showerrmsg(WxPayPlugin::CONFIG_ERROR);
+        }
 
         try{
 			$tools = new JsApiTool($config['appid'], $config['appsecret']);

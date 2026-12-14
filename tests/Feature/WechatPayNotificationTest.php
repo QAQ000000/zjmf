@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use gateways\wx_pay\WxPayPlugin;
 use gateways\wx_pay\lib\PaymentService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,29 @@ final class WechatPayNotificationTest extends TestCase
         yield 'empty configuration' => ['{}'];
         yield 'missing merchant key' => ['{"AppId":"fixture-app","MerchantId":"fixture-merchant"}'];
         yield 'whitespace merchant key' => ['{"AppId":"fixture-app","MerchantId":"fixture-merchant","Key":" "}'];
+    }
+
+    public function test_payment_start_reports_missing_merchant_configuration(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage(WxPayPlugin::CONFIG_ERROR);
+        (new WxPayPlugin())->WxPayHandle([]);
+    }
+
+    public function test_jsapi_requires_a_secret_before_creating_a_payment_link(): void
+    {
+        DB::table('plugin')->insert(['name' => 'WxPay', 'config' => json_encode([
+            'AppId' => 'fixture-app', 'MerchantId' => 'fixture-merchant', 'Key' => 'fixture-key', 'ProductJsapi' => 1,
+        ], JSON_THROW_ON_ERROR)]);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage(WxPayPlugin::CONFIG_ERROR);
+        (new WxPayPlugin())->WxPayHandle([]);
+    }
+
+    public function test_cached_jsapi_order_renders_configuration_error_when_configuration_is_removed(): void
+    {
+        cache()->put('wxjspay_fixture', ['out_trade_no' => 'fixture'], 60);
+        $this->get('/gateway/wx_pay/index/jsapipay?orderid=fixture')->assertOk()->assertSee(WxPayPlugin::CONFIG_ERROR);
     }
 
     #[DataProvider('missingConfigurations')]

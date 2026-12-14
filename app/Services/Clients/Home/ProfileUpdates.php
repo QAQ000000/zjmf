@@ -13,11 +13,10 @@ final class ProfileUpdates
     {
         $id = $request->uid;
         $data = $params = $this->request->only(["username", "sex", "avatar", "profession", "signature", "companyname", "country", "province", "city", "region", "address1", "postcode", "currency", "defaultgateway", "notes", "language", "know_us", "custom", "qq", "marketing_emails_opt_in", "send_close"]);
-        if (empty($data["marketing_emails_opt_in"])) {
-            $data["marketing_emails_opt_in"] = 0;
-        }
-        if (empty($data["send_close"])) {
-            $data["send_close"] = 0;
+        foreach (['marketing_emails_opt_in', 'send_close'] as $flag) {
+            if (array_key_exists($flag, $data) && empty($data[$flag])) {
+                $data[$flag] = 0;
+            }
         }
         $validate = new \app\home\validate\UserValidate();
         if (true !== $validate->remove("country", "require")->check($data)) {
@@ -54,9 +53,8 @@ final class ProfileUpdates
             }
         }
         $data["update_time"] = time();
-        $currency_id = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
-        if (empty($data["currency"])) {
-            $data["currency"] = $currency_id;
+        if (empty($data['currency'])) {
+            unset($data['currency']);
         }
         $resultuid = db("clients")->where("id", $id)->find();
         $dec = "";

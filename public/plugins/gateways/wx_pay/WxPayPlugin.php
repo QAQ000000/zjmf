@@ -32,15 +32,23 @@ class WxPayPlugin extends Plugin
         return true;
     }
 
+    public const CONFIG_ERROR = '微信支付商户信息未配置完整';
+
     public function WxPayHandle($param)
     {
         $config = $this->config();
+        if ($config === null) {
+            throw new \RuntimeException(self::CONFIG_ERROR);
+        }
 
         if(in_array('wap', $config['product']) && $this->isMobile() && strpos($_SERVER['HTTP_USER_AGENT'], 'MicroMessenger')===false){
             return $this->wapPay($config, $param);
         }elseif(in_array('native', $config['product'])){
             return $this->nativePay($config, $param);
         }elseif(in_array('jsapi', $config['product'])){
+            if ($config['appsecret'] === '') {
+                throw new \RuntimeException(self::CONFIG_ERROR);
+            }
             return $this->jsapiPay($config, $param);
         }else{
             throw new \Exception('未选择任何可用的支付产品');
@@ -121,7 +129,7 @@ class WxPayPlugin extends Plugin
         return $reData;
     }
 
-    public function config()
+    public function config(): ?array
     {
         $name = $this->info['name'];
 
@@ -129,7 +137,7 @@ class WxPayPlugin extends Plugin
         $config = is_string($stored) ? json_decode($stored, true) : null;
         foreach (['AppId', 'MerchantId', 'Key'] as $field) {
             if (!is_string($config[$field] ?? null) || trim($config[$field]) === '') {
-                return json(['msg'=>'请先将配置好商户信息','status'=>400]);
+                return null;
             }
         }
 
@@ -142,7 +150,7 @@ class WxPayPlugin extends Plugin
             'appid' => $config['AppId'],
             'mchid' => $config['MerchantId'],
             'apikey' => $config['Key'],
-            'appsecret' => $config['AppSecret'] ?? '',
+            'appsecret' => is_string($config['AppSecret'] ?? null) ? trim($config['AppSecret']) : '',
             'product' => $product
         ];
     }

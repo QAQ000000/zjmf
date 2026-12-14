@@ -33,6 +33,20 @@ final class ClientOptionalRequestDefaultsTest extends TestCase
         return [['/start_pay', '406'], ['/openapi/pay', 400]];
     }
 
+    public function test_profile_preserves_currency_and_preferences_until_explicitly_changed(): void
+    {
+        DB::table('currencies')->insert(['id' => 2, 'code' => 'USD', 'default' => 0, 'prefix' => '$', 'suffix' => '']);
+        $original = ['currency' => 2, 'send_close' => 1, 'marketing_emails_opt_in' => 1];
+        DB::table('clients')->where('id', 7)->update($original);
+        $headers = $this->authorization();
+        $this->putJson('/user_info', ['username' => 'Updated'], $headers)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'username' => 'Updated'] + $original);
+
+        $this->putJson('/user_info', ['username' => 'Updated', 'marketing_emails_opt_in' => '0', 'currency' => ''], $headers)
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'marketing_emails_opt_in' => 0, 'currency' => 2, 'send_close' => 1]);
+    }
+
     public function test_profile_omitted_custom_preserves_values_and_explicit_fields_still_validate(): void
     {
         DB::table('customfields')->insert([
