@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Http\Controllers\Admin\OrderController;
 use App\Services\Cart\CheckoutLinePricing;
 use App\Services\Logic\Invoices;
+use App\Services\Logic\Shop;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use PDO;
@@ -66,6 +68,8 @@ final class AdminAddOrderMysqlContractTest extends TestCase
             $this->exerciseAddOrder();
             $this->exerciseDiscountedInvoice();
             $this->exercisePromotionPrices();
+            $this->exercisePromotionWithIneligibleOption();
+            $this->exerciseQuantityOptionOrder();
         } finally {
             DB::purge($connection);
             config(['database.default' => $original]);
@@ -296,6 +300,97 @@ final class AdminAddOrderMysqlContractTest extends TestCase
             $this->assertSame($first, DB::table('invoices')->where('id', $order->invoiceid)->value('total'));
             $this->assertSame($first, DB::table('invoice_items')->where('invoice_id', $order->invoiceid)->sum('amount'));
         }
+    }
+
+    private function exercisePromotionWithIneligibleOption(): void
+    {
+        DB::table('products')->where('id', 11)->update([
+            'api_type' => '', 'upstream_pid' => 0, 'host' => '{}', 'qty' => 20, 'stock_control' => 0,
+        ]);
+        DB::table('clients')->where('id', 7)->update(['status' => 1, 'groupid' => 678, 'defaultgateway' => 'FixturePay']);
+        DB::table('user_product_bates')->where('user', 678)->update(['bates' => '80.00']);
+        DB::table('product_config_options')->where('id', 41)->update(['is_rebate' => 1, 'is_discount' => 2]);
+        DB::table('pricing')->where('currency', 2)->where('relid', 11)->update(['fourly' => '10.00', 'foursetupfee' => '0.00']);
+        DB::table('pricing')->where('currency', 2)->where('relid', 51)->update(['fourly' => '5.00']);
+        $code = 'OPTIONELIGIBILITY';
+        DB::table('promo_code')->insert([
+            'code' => $code, 'type' => 'percent', 'value' => '50.00', 'recurring' => 1, 'is_discount' => 1,
+            'cycles' => '', 'appliesto' => '', 'requires' => '', 'upgrade_config' => '', 'notes' => '',
+        ]);
+        $line = ['pid' => 11, 'billingcycle' => 'fourly', 'qty' => 1, 'configoptions' => [41 => 51]];
+        $adminQuote = $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/get_total', [
+            'uid' => 7, 'pid' => [11], 'billingcycle' => ['fourly'], 'qty' => [1], 'configoption' => [[41 => 51]], 'code' => $code,
+        ])->assertOk()->assertJsonPath('status', 200)->assertJsonPath('subtotal', '15.00')
+            ->assertJsonPath('saleproducts', '3.00')->assertJsonPath('discount', '4.00')->assertJsonPath('total', '8.00');
+        $this->assertSame('8.00', $adminQuote->json('products.0.product_price_total_recurring'));
+
+        $adminOrder = $this->postJson('/admin/order/create', [
+            'uid' => 7, 'payment' => 'FixturePay', 'status' => 'Pending', 'admingenerateinvoice' => 1, 'promo_code' => $code,
+            'ops' => [$line],
+        ])->assertOk()->assertJsonPath('status', 200)->json('data.orderid');
+        $this->assertDiscountedOrder($adminOrder);
+
+        config(['zjmf.jwt_key' => str_repeat('discount-quote-fixture', 3)]);
+        $token = \Firebase\JWT\JWT::encode([
+            'userinfo' => ['id' => 7, 'username' => 'Pricing fixture'], 'nbf' => time() - 10, 'exp' => time() + 600,
+        ], config('zjmf.jwt_key'), 'HS256');
+        Cache::put('client_user_login_token_'.$token, 7);
+        $this->withHeader('Authorization', 'JWT '.$token);
+        foreach (['/cart/settle' => 'pos', '/openapi/cart/checkout' => 'position'] as $route => $positions) {
+            DB::table('cart_session')->updateOrInsert(['uid' => 7], [
+                'cart_data' => json_encode(['products' => [$line], 'promo' => $code], JSON_THROW_ON_ERROR),
+            ]);
+            $shop = new Shop(7, false);
+            $cartQuote = $route === '/cart/settle' ? $shop->getShopPageData(2, [0]) : $shop->getShopPageDataOpenAPI(2, [0]);
+            $this->assertSame('3.00', $cartQuote['saleproducts']);
+            $this->assertSame('8.00', $cartQuote['total_price']);
+            $saved = $this->postJson($route, [$positions => [0]])->assertOk();
+            $this->assertSame(200, $saved->json('status'), (string) $saved->json('msg'));
+            $this->assertDiscountedOrder(DB::table('orders')->max('id'));
+        }
+        $this->assertSame(3, DB::table('promo_code')->where('code', $code)->value('used'));
+    }
+
+    private function exerciseQuantityOptionOrder(): void
+    {
+        DB::table('product_config_options')->insert([
+            'id' => 42, 'gid' => 31, 'option_type' => 4, 'option_name' => 'Storage', 'qty_minimum' => 1, 'qty_maximum' => 10,
+        ]);
+        DB::table('product_config_options_sub')->insert([
+            'id' => 52, 'config_id' => 42, 'option_name' => 'Storage unit', 'qty_minimum' => 1, 'qty_maximum' => 10,
+        ]);
+        DB::table('pricing')->insert([
+            'type' => 'configoptions', 'relid' => 52, 'currency' => 2, 'fourly' => '2.00', 'foursetupfee' => '0.00',
+        ]);
+        foreach ([[42 => 3], [41 => 51, 42 => 3]] as $configuration) {
+            $saved = $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/order/create', [
+                'uid' => 7, 'payment' => 'FixturePay', 'status' => 'Pending', 'admingenerateinvoice' => 1,
+                'ops' => [['pid' => 11, 'billingcycle' => 'fourly', 'qty' => 1, 'configoptions' => $configuration]],
+            ])->assertOk();
+            $this->assertSame(200, $saved->json('status'), (string) $saved->json('msg'));
+            $host = DB::table('host')->where('orderid', $saved->json('data.orderid'))->sole();
+            $options = DB::table('host_config_options')->where('relid', $host->id)->get()->keyBy('configid');
+            $this->assertCount(count($configuration), $options);
+            $this->assertSame(52, $options[42]->optionid);
+            $this->assertSame(3, $options[42]->qty);
+            if (isset($configuration[41])) {
+                $this->assertSame(51, $options[41]->optionid);
+            }
+        }
+    }
+
+    private function assertDiscountedOrder(int $orderId): void
+    {
+        $order = DB::table('orders')->find($orderId);
+        $this->assertSame('8.00', $order->amount);
+        $invoice = DB::table('invoices')->find($order->invoiceid);
+        $this->assertSame('8.00', $invoice->total);
+        $lines = DB::table('invoice_items')->where('invoice_id', $invoice->id);
+        $this->assertSame('8.00', $lines->sum('amount'));
+        $this->assertSame('-4.00', $lines->where('type', 'promo')->value('amount'));
+        $host = DB::table('host')->where('orderid', $orderId)->sole();
+        $this->assertSame('8.00', $host->firstpaymentamount);
+        $this->assertSame('8.00', $host->amount);
     }
 
 }

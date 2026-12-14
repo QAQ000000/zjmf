@@ -3,11 +3,12 @@
 namespace App\Services\Cart;
 
 use App\Models\Product;
+use App\Services\Pricing\CustomerDiscount;
 use App\Services\Pricing\CustomerPriceMultiplier;
 use App\Services\Pricing\PriceDecimal;
-use App\Services\Pricing\PriceFixedAllocation;
 use App\Services\Pricing\PricePercentageAllocation;
 use App\Services\Pricing\ProductBasePrice;
+use App\Services\Pricing\PurchaseOptionPrice;
 use App\Services\Pricing\PurchasePromotion;
 use App\Support\ThinkDbBridge;
 
@@ -57,11 +58,7 @@ final class CheckoutLinePricing
         $discountParts = array_map(static fn (array $part): array => [
             'cycle' => $part['cycle'], 'setup' => $part['setup'], 'eligible' => $part['is_rebate'],
         ], $parts);
-        $payable = match ((int) ($rule['type'] ?? 0)) {
-            1 => PricePercentageAllocation::apply($discountParts, PriceDecimal::clamp($rule['bates'], 100, 8)),
-            2 => PriceFixedAllocation::apply($discountParts, $rule['bates']),
-            default => $discountParts,
-        };
+        $payable = CustomerDiscount::apply($discountParts, $rule);
         foreach ($parts as $index => &$part) {
             $part['sale_cycle'] = $payable[$index]['cycle'];
             $part['sale_setup'] = $payable[$index]['setup'];
@@ -108,19 +105,11 @@ final class CheckoutLinePricing
             return $result;
         }
 
-        $eligibleSetup = $line['base']['sale_setup'];
-        $eligibleCycle = $line['base']['sale_cycle'];
-        if ($promo['type'] === 'percent') {
-            foreach ($line['options'] as $part) {
-                if ($part['is_discount']) {
-                    $eligibleSetup = bcadd($eligibleSetup, $part['sale_setup'], 2);
-                    $eligibleCycle = bcadd($eligibleCycle, $part['sale_cycle'], 2);
-                }
-            }
-        }
-        $reduction = PurchasePromotion::reductions(
-            $promo, $line['sale_total'], $line['sale_cycle'], $line['sale_setup'], $eligibleCycle, $eligibleSetup,
-        );
+        $reduction = PurchasePromotion::lineReductions($promo, $line['sale_total'], $line['sale_cycle'], $line['sale_setup'],
+            ['cycle' => $line['base']['sale_cycle'], 'setup' => $line['base']['sale_setup']],
+            array_map(static fn (array $part): array => [
+                'cycle' => $part['sale_cycle'], 'setup' => $part['sale_setup'], 'is_discount' => $part['is_discount'],
+            ], $line['options']));
         if ($reduction['first'] <= 0) {
             return $result;
         }
@@ -148,19 +137,8 @@ final class CheckoutLinePricing
             }
         }
         $sub = $option['sub'][$subId] ?? [];
-        $setup = $recurring = 0;
-        if ($sub && !$option['hidden'] && $cycle !== 'free') {
-            if (judgeQuantityStage($option['option_type'])) {
-                [$recurring, $setup] = quantityStagePrice($option['id'], $currencyId, $quantity, $cycle, 0, 0,
-                    $preloaded === null ? null : ($preloaded['stage_prices'][$option['id']] ?? []));
-            } elseif ($quantityOption) {
-                $setup = $quantity > 0 ? $sub['price_setup'] : 0;
-                $recurring = bcmul($this->decimal($sub['price_cycle']), $this->decimal($quantity), 8);
-            } else {
-                $setup = $sub['price_setup'];
-                $recurring = $sub['price_cycle'];
-            }
-        }
+        [$recurring, $setup] = PurchaseOptionPrice::amounts($option, $sub, $quantityOption ? $quantity : null, $cycle,
+            $currencyId, $preloaded === null ? null : ($preloaded['stage_prices'][$option['id']] ?? []));
 
         return [
             'id' => $option['id'], 'sub_id' => $sub ? $subId : 0, 'quantity' => $quantity,

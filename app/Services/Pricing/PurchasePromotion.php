@@ -5,6 +5,23 @@ namespace App\Services\Pricing;
 final class PurchasePromotion
 {
     /** @return array{first: string, recurring: string} */
+    public static function lineReductions(array $promo, string $first, string $recurring, string $setup, array $base, array $options): array
+    {
+        $eligibleCycle = $base['cycle'];
+        $eligibleSetup = $base['setup'];
+        if ($promo['type'] === 'percent') {
+            foreach ($options as $option) {
+                if ($option['is_discount'] == 1) {
+                    $eligibleCycle = bcadd($eligibleCycle, $option['cycle'], 2);
+                    $eligibleSetup = bcadd($eligibleSetup, $option['setup'], 2);
+                }
+            }
+        }
+
+        return self::reductions($promo, $first, $recurring, $setup, $eligibleCycle, $eligibleSetup);
+    }
+
+    /** @return array{first: string, recurring: string} */
     public static function reductions(array $promo, string $first, string $recurring, string $setup, string $eligibleCycle, string $eligibleSetup): array
     {
         $value = PriceDecimal::normalize($promo['value']);

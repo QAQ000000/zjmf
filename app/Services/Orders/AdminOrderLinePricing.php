@@ -3,11 +3,12 @@
 namespace App\Services\Orders;
 
 use App\Models\Product;
+use App\Services\Pricing\CustomerDiscount;
 use App\Services\Pricing\CustomerPriceMultiplier;
 use App\Services\Pricing\PriceDecimal;
-use App\Services\Pricing\PriceFixedAllocation;
 use App\Services\Pricing\PricePercentageAllocation;
 use App\Services\Pricing\ProductBasePrice;
+use App\Services\Pricing\PurchaseOptionPrice;
 use App\Services\Pricing\PurchasePromotion;
 use InvalidArgumentException;
 
@@ -86,7 +87,7 @@ final class AdminOrderLinePricing
             if (!$option || empty($option['option_type'])) {
                 throw new InvalidArgumentException(lang('ERROR_OPERATE'));
             }
-            $quantity = null;
+            $quantity = $childId = null;
             $children = $option['sub'] ?? [];
             if (judgeQuantity($option['option_type'])) {
                 $integer = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
@@ -108,18 +109,11 @@ final class AdminOrderLinePricing
                 throw new InvalidArgumentException(lang('ERROR_OPERATE'));
             }
 
-            $recurring = $setup = 0;
-            if ($cycle !== 'free' && empty($option['hidden'])) {
-                if (!is_numeric($child['price_cycle'] ?? null) || $child['price_cycle'] < 0) {
-                    throw new InvalidArgumentException("请配置配置项'".$child['option_name']."'在货币'".$currency['code']."'下的价格");
-                }
-                if ($quantity !== null && judgeQuantityStage($option['option_type'])) {
-                    [$recurring, $setup] = quantityStagePrice($id, $currency['id'], $quantity, $cycle);
-                } elseif ($quantity === null || $quantity > 0) {
-                    $recurring = $quantity === null ? $child['price_cycle'] : bcmul($child['price_cycle'], $quantity, 2);
-                    $setup = ProductBasePrice::setupFee($child['price_setup'] ?? null);
-                }
+            if ($cycle !== 'free' && empty($option['hidden'])
+                && (!is_numeric($child['price_cycle'] ?? null) || $child['price_cycle'] < 0)) {
+                throw new InvalidArgumentException("请配置配置项'".$child['option_name']."'在货币'".$currency['code']."'下的价格");
             }
+            [$recurring, $setup] = PurchaseOptionPrice::amounts($option, $child, $quantity, $cycle, $currency['id']);
 
             $selected[] = [
                 'id' => $option['id'],
@@ -158,9 +152,7 @@ final class AdminOrderLinePricing
         $promotionDiscount = '0.00';
         $type = (int) ($rule['type'] ?? 0);
         if (in_array($type, [1, 2], true) && $initialOverride === null && bccomp($subtotal, '0', 2) > 0) {
-            $parts = $type === 1
-                ? PricePercentageAllocation::apply($parts, PriceDecimal::clamp($rule['bates'], '100', 8))
-                : PriceFixedAllocation::apply($parts, $rule['bates']);
+            $parts = CustomerDiscount::apply($parts, $rule);
             $setup = $this->sum($parts, 'setup');
             $recurring = $this->sum($parts, 'cycle');
             $total = bcadd($setup, $recurring, 2);
@@ -169,15 +161,11 @@ final class AdminOrderLinePricing
         $renewal = $renewalOverride ?? $recurring;
         $ordinaryRenewal = $renewal;
         if ($promo && $initialOverride === null && bccomp($total, '0', 2) > 0) {
-            $eligibleSetup = $parts['product']['setup'];
-            $eligibleRecurring = $parts['product']['cycle'];
+            $options = [];
             foreach ($catalog['options'] as $index => $option) {
-                if ($option['is_discount'] == 1) {
-                    $eligibleSetup = bcadd($eligibleSetup, $parts[$index]['setup'], 2);
-                    $eligibleRecurring = bcadd($eligibleRecurring, $parts[$index]['cycle'], 2);
-                }
+                $options[] = $parts[$index] + ['is_discount' => $option['is_discount']];
             }
-            $reductions = PurchasePromotion::reductions($promo, $total, $recurring, $setup, $eligibleRecurring, $eligibleSetup);
+            $reductions = PurchasePromotion::lineReductions($promo, $total, $recurring, $setup, $parts['product'], $options);
             $promotionDiscount = $reductions['first'];
             if ($renewalOverride === null && bccomp($promotionDiscount, '0', 2) > 0 && $promo['recurring'] > 0) {
                 $renewal = bcsub($renewal, $reductions['recurring'], 2);
