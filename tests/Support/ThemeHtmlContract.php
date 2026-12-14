@@ -66,8 +66,12 @@ final class ThemeHtmlContract
 
     public static function normalizeQruserAssetVersions(string $html): string
     {
+        $html = preg_replace_callback('~(href="/themes/clientarea/QRuser/assets_custom/css/Dark-Theme\.css)\?v=([a-f0-9]{12})"~', static function (array $match): string {
+            Assert::assertSame(substr(hash_file('sha256', public_path('themes/clientarea/QRuser/assets_custom/css/Dark-Theme.css')), 0, 12), $match[2]);
+            return $match[1].'"';
+        }, $html);
         return preg_replace_callback(
-            '~((?:href|src)=")(/themes/clientarea/QRuser/(?:assets_custom/css/theme-(?:tokens|components|layout|finance)\.css|assets/js/(?:theme-mode|qruser-finance-sort)\.js))([^"]*)"~',
+            '~((?:href|src)=")(/themes/clientarea/QRuser/(?:assets_custom/css/(?:theme-(?:tokens|components|layout|finance)|article)\.css|assets/js/(?:theme-mode|qruser-finance-sort)\.js))([^"]*)"~',
             static function (array $match): string {
                 $filename = public_path(ltrim($match[2], '/'));
                 Assert::assertFileIsReadable($filename);

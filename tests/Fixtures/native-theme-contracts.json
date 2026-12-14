@@ -778,7 +778,7 @@
       "styles": []
     },
     "test_all_installed_qruser_templates_keep_the_rendered_bytes/knowledgebaseview/1": {
-      "markup": "55cad57ade1ff9e08520c38236f9a16370625842696957c31f2fe8b49d37d553",
+      "markup": "993bf66eb418cf9d1d8c84f5ee8a2d9cff05dd6f7658cc56133b39d40753aaee",
       "scripts": [
         "63f45c857a117f790cf80c9d85632bc560bb8ab25e080449a272a86f3734891d",
         "03d136d2a4b483b822e876d94a9bb3e2d2c91deb8a59fc1a5d13fbb2a00eeefb",
@@ -796,8 +796,7 @@
         "3e1766c194363924339e350af5ec6f5e2ac20fd10e231619d8196f36460e9ca1"
       ],
       "styles": [
-        "a82d583d97acdb66fda38b3dd20d183381be9d83bc7e5d89c31188ff67de2446",
-        "cd0fbc245309835a7df655445f4c4e4ac2f25037e172bd4cdc6f9e0f3079e4ca"
+        "a82d583d97acdb66fda38b3dd20d183381be9d83bc7e5d89c31188ff67de2446"
       ]
     },
     "test_all_installed_qruser_templates_keep_the_rendered_bytes/login/1": {
@@ -965,7 +964,7 @@
       ]
     },
     "test_all_installed_qruser_templates_keep_the_rendered_bytes/newsview/1": {
-      "markup": "e757123294bba89cfb2159b9410104c14312961f7c21254457b83db63fe00398",
+      "markup": "d9906c8db159b323e5399ed3368993772459699c0f3b346fb0617037fd9b5cd3",
       "scripts": [
         "63f45c857a117f790cf80c9d85632bc560bb8ab25e080449a272a86f3734891d",
         "03d136d2a4b483b822e876d94a9bb3e2d2c91deb8a59fc1a5d13fbb2a00eeefb",
@@ -978,14 +977,12 @@
         "944c57c7cdaa5fa3d800eb253b31eb5aa7823d6a6c2b96e3dea2e9cc146ec8c1",
         "9414dced0f5a1c95c8eb4a57c4b676b17ef81fcd040ebb65bcb201c8866196ed",
         "b43d548cf74fbeeda3e13ad50b050d8ff7bfafbcbe0e24edf1717e61dea447f9",
-        "98ce9d71b84b1399b326c9ac6729eafc3fc211e89c0998129fe5b4127a407e0a",
         "05a4ff31f961cc597cd85fd9e7193796742cd21a375504ede64cb507170a8a93",
         "4424b0ce8b03942f8f657f298c3beb68b34078a45d4c8948be4d3de1096a7652",
         "3e1766c194363924339e350af5ec6f5e2ac20fd10e231619d8196f36460e9ca1"
       ],
       "styles": [
-        "a82d583d97acdb66fda38b3dd20d183381be9d83bc7e5d89c31188ff67de2446",
-        "7d29937189e477e5f5aa99379e048362fcf5c2e136953a3d57fa8839f75a26ad"
+        "a82d583d97acdb66fda38b3dd20d183381be9d83bc7e5d89c31188ff67de2446"
       ]
     },
     "test_all_installed_qruser_templates_keep_the_rendered_bytes/product_divert/pullserver/1": {

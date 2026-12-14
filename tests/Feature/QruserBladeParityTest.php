@@ -172,13 +172,10 @@ final class QruserBladeParityTest extends TestCase
             $xpath = $this->htmlXPath($html);
             $this->assertCount(0, $xpath->query('//a[starts-with(@href, "javascript:fixture") or contains(@onclick, "fixtureUnexpected")]'));
             $this->assertStringNotContainsString('fixtureUnexpected()', $html);
-            if ($page === 'newsview') {
-                $this->assertCount(1, $xpath->query('//iframe[@id="viewcontent" and @sandbox]'));
-                $this->assertMatchesRegularExpression('~(?:/|\\\\/)supporttickets~', $html);
-                $this->assertMatchesRegularExpression('/const content = [^\r\n]+;\Rconst iframe/', $html);
-                $this->assertStringContainsString('viewdoc.write(viewstyle + content)', $html);
-            } else {
-                $this->assertCount(1, $xpath->query('//a[@href="/supporttickets" and text()="Support"]'));
+            $this->assertCount(1, $xpath->query('//a[@href="/supporttickets" and text()="Support"]'));
+            if ($page !== 'viewticket') {
+                $this->assertCount(1, $xpath->query('//div[contains(@class,"qr-article-content")]'));
+                $this->assertCount(0, $xpath->query('//iframe[@id="viewcontent"]'));
             }
         }
     }

@@ -1,26 +1,10 @@
 @use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
-<style>
-  .newscontent pre,
-  .newscontent .newscontent {
-max-width: 100%;
-word-break: break-all;
-white-space: pre-wrap;
-  }
-  .newscontent img {
-width: 90%;
-height: 50%;
-  }
-
-  .newscontent p {
-display: block !important;
-white-space: normal;
-  }
-</style>
-<div class="row">
+<link rel="stylesheet" href="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets_custom/css/article.css') }}">
+<div class="row qr-article">
   <div class="col-lg-12">
-<div class="card">
+<div class="card qr-card">
   <div class="card-body">
 <div class="pt-3">
   <div class="row justify-content-center">
@@ -37,7 +21,7 @@ white-space: normal;
 <div class="mt-4">
   <div class="text-muted font-size-14">
 <div class="mb-4">
-  <iframe id="viewcontent" sandbox="allow-same-origin allow-top-navigation-by-user-activation" scrolling="no" style="border: none; width: 100%"></iframe>
+  <div class="newscontent qr-article-content">{!! Theme::html($ViewAnnouncement['content'] ?? null) !!}</div>
 </div>
   </div>
   <hr />
@@ -74,39 +58,6 @@ white-space: normal;
   <!-- end col -->
 </div>
 <!-- end row -->
-<script>
-  $(function () {
-$('.newscontent').find('*').css({ margin: '0px', display: 'inline-block' })
-$('.newscontent')
-  .find('p')
-  .each(function () {
-if ($(this).html() == '&nbsp;') {
-  $(this).remove()
-}
-  })
-$('.newscontent')
-  .find('span')
-  .each(function () {
-if ($(this).html() == '&nbsp;') {
-  $(this).remove()
-}
-  })
 
-// 内容显示到 ifrom 中
-const viewstyle = `<style>
-html, body { margin: 0; word-break: break-all; height: 100%; }
-table { width: 100%; }
-img { width: 100%; height: auto; }
-p { display: block !important; white-space: normal; }
-</style>`
-const content = @js(Theme::html($ViewAnnouncement['content'] ?? null));
-const iframe = document.querySelector('#viewcontent')
-const viewdoc = iframe.contentDocument
-viewdoc.open()
-viewdoc.write(viewstyle + content)
-viewdoc.close()
-iframe.height = viewdoc.body.scrollHeight + 20
-  })
-</script>
 
 @endsection

@@ -1,20 +1,10 @@
 @use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
-<style>
-.newscontent img {
-width: 90%;
-height: 50%;
-}
-
-.newscontent p {
-display: block!important;
-white-space: normal;
-}
-</style>
-<div class="row">
+<link rel="stylesheet" href="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets_custom/css/article.css') }}">
+<div class="row qr-article">
 <div class="col-lg-12">
-<div class="card">
+<div class="card qr-card">
 <div class="card-body">
 <div class="pt-3">
 <div class="row justify-content-center">
@@ -36,8 +26,8 @@ class="bx bx-purchase-tag-alt align-middle text-muted mr-1"></i>{{ $KnowledgeBas
 <p>{{ $KnowledgeBaseArticle['description'] ?? '' }}</p>
 
 <div class="mb-4">
-<pre class="newscontent">
-{!! Theme::html($KnowledgeBaseArticle['content'] ?? null) !!}</pre>
+<div class="newscontent qr-article-content">
+{!! Theme::html($KnowledgeBaseArticle['content'] ?? null) !!}</div>
 </div>
 </div>
 <hr>

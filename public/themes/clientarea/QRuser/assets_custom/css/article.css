@@ -1,0 +1,58 @@
+.qr-theme .qr-article-content {
+    color: var(--qr-color-text) !important;
+    font-size: 14px;
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+}
+
+.qr-theme .qr-article :is(h1, h2, h3, h4, h5, h6) {
+    color: var(--qr-color-heading) !important;
+}
+
+.qr-theme .qr-article-content a {
+    color: var(--qr-color-link);
+    text-decoration: underline;
+}
+
+.qr-theme .qr-article-content img {
+    max-width: 100%;
+    height: auto;
+}
+
+.qr-theme .qr-article-content :is(pre, blockquote) {
+    padding: 12px;
+    border-radius: var(--qr-radius-sm);
+    background: var(--qr-color-surface-muted);
+    color: var(--qr-color-text) !important;
+}
+
+.qr-theme .qr-article-content pre {
+    overflow-x: auto;
+    white-space: pre;
+    overflow-wrap: normal;
+}
+
+.qr-theme .qr-article-content code {
+    color: var(--qr-color-text) !important;
+    background: transparent;
+}
+
+.qr-theme .qr-article-content table {
+    width: 100%;
+    table-layout: fixed;
+}
+
+.qr-theme .qr-article-content :is(th, td) {
+    padding: 8px;
+    border: 1px solid var(--qr-color-border);
+    color: var(--qr-color-text) !important;
+}
+
+.qr-theme .qr-article .badge-light {
+    color: var(--qr-color-text) !important;
+    background: var(--qr-color-surface-muted);
+}
+
+.qr-theme .qr-article .text-center {
+    background: transparent !important;
+}

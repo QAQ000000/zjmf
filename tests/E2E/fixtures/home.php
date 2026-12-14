@@ -225,6 +225,18 @@ return static function (array $input): array {
             ['id' => 99202, 'category_id' => 9921, 'article_id' => 99201],
         ]);
 
+        if ($input['theme_geometry'] ?? false) {
+            $articleBody = '<h2>Theme article heading</h2><p>Article body <a href="/news">Article link</a></p>'
+                .'<blockquote>Article quotation</blockquote><pre><code>const article = "'.str_repeat('x', 180).'";</code></pre>'
+                .'<table><tbody><tr><th>Heading</th><td>Article cell</td></tr></tbody></table>';
+            foreach ([996 => 1, 997 => 2] as $category => $section) {
+                DB::table('news_type')->insert(['id' => $category, 'parent_id' => $section, 'title' => 'Theme article', 'hidden' => 0]);
+                DB::table('news_menu')->insert(['id' => $category * 100 + 1, 'parent_id' => $category,
+                    'title' => 'Theme article', 'hidden' => '0', 'create_time' => $now, 'push_time' => $now]);
+                DB::table('news')->insert(['relid' => $category * 100 + 1, 'content' => $articleBody]);
+            }
+        }
+
         // Download catalogue so /downloads is not empty.
         DB::table('downloadcats')->insertOrIgnore(['id' => 9931, 'name' => 'Sweep Downloads', 'hidden' => 0]);
 

@@ -84,6 +84,18 @@ async function checkThemeColors(page, name, appearance, mobile) {
         assert.equal(colors.image, 'none', selector);
     };
 
+    if (name === 'article-news' || name === 'article-help') {
+        assert.equal(await page.locator('#viewcontent').count(), 0);
+        if (dark) {
+            await followsSurface('.qr-article .qr-card', '--qr-color-surface');
+            await followsSurface('.qr-article .text-center', '--qr-color-surface');
+        }
+        for (const selector of ['.qr-article-content p', '.qr-article-content h2', '.qr-article-content a',
+            '.qr-article-content blockquote', '.qr-article-content code', '.qr-article-content td']) await readable(selector);
+        const pre = page.locator('.qr-article-content pre');
+        assert.equal(await pre.evaluate(node => getComputedStyle(node).overflowX), 'auto');
+        assert.equal(await page.locator('.qr-article-content table').count(), 1);
+    }
     if (name === 'detail') {
         const notices = page.locator('.qr-service-notice');
         assert.equal(await notices.count(), 2);
@@ -353,6 +365,7 @@ async function captureTheme(browser, contextOptions, app, fixture, output) {
         await page.waitForLoadState('networkidle');
 
         const pages = {
+            'article-news': '/newsview?id=99601', 'article-help': '/knowledgebaseview?id=99701',
             overview: '/clientarea', news: '/news', service: '/service', detail: `/servicedetail?id=${fixture.host_id}`,
             verified: '/verified', api: '/apimanage', billing: '/billing?sort=asc&orderby=subtotal', addfunds: '/addfunds',
             invoices: '/invoicelist', ticket: `/viewticket?tid=${fixture.ticket_thread_id}`,
