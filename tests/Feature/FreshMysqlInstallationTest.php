@@ -67,6 +67,13 @@ final class FreshMysqlInstallationTest extends TestCase
             $this->assertSame(1, DB::table('configuration')->where('setting', $key)->count());
             $this->assertSame('0', DB::table('configuration')->where('setting', $key)->value('value'));
         }
+        foreach ([
+            'cron_order_unpaid_time_high' => '1',
+            'cron_order_unpaid_time' => '1',
+            'cron_order_unpaid_action' => 'Cancelled',
+        ] as $setting => $value) {
+            $this->assertDatabaseHas('configuration', ['setting' => $setting, 'value' => $value]);
+        }
         $this->assertTrue(collect(Schema::getIndexes('configuration'))
             ->contains(fn ($index) => $index['unique'] && $index['columns'] === ['setting']));
         $this->assertFalse(Schema::hasTable('configuration_duplicate_rows'));
