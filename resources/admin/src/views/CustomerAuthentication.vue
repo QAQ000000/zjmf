@@ -188,8 +188,7 @@ export default function (t, e, a) {
   a.r(e);
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
-    s = (a("99af"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("96cf"), a("1da1")),
-    i = a("78e3"),
+    i = (a("99af"), a("a9e3"), a("ac1f"), a("841c"), a("1276"), a("78e3")),
     o = {
       metaInfo: {
         title: window.zjmf_cw_lang.name_authentication
@@ -244,36 +243,23 @@ export default function (t, e, a) {
         openDoc: function () {
           open("https://www.idcsmart.com/wiki_list/651.html");
         },
-        getData: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.$urlUpdate(t.search, location.href, t.$route.query), t.tableLoading = !0, e.next = 4, Object(i["d"])(t.search);
-                case 4:
-                  a = e.sent, n = a.data, t.tableData = n.data.list, t.total = n.data.total, t.tableLoading = !1, t.btnLoading = !1;
-                case 10:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          this.tableLoading = true;
+          const { data } = await Object(i["d"])(this.search);
+          this.tableData = data.data.list;
+          this.total = data.data.total;
+          this.tableLoading = false;
+          this.btnLoading = false;
         },
-        downloadImg: function (t, e) {
-          var a = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function n() {
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  1 === t.type && 2 === e ? a.$message.error(a.$lang.personal_certification_not_picture) : 0 === t.pic.length ? a.$message.error(a.$lang.user_not_upload_image) : open("certifi_download?id=".concat(t.id, "&type=").concat(e));
-                case 1:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async downloadImg(row, type) {
+          if (row.type === 1 && type === 2) {
+            this.$message.error(this.$lang.personal_certification_not_picture);
+          } else if (row.pic.length === 0) {
+            this.$message.error(this.$lang.user_not_upload_image);
+          } else {
+            open("certifi_download?id=".concat(row.id, "&type=").concat(type));
+          }
         },
         showImg: function (t, e) {
           1 === t.type && 2 === e ? this.$message.error(this.$lang.personal_certification_not_picture) : 0 === t.pic.length ? this.$message.error(this.$lang.user_not_upload_image) : open("http://" + t.pic[e]);
@@ -284,53 +270,52 @@ export default function (t, e, a) {
         downloadImgModal: function (t) {
           open("certifi_download?id=".concat(this.row.id, "&type=").concat(t));
         },
-        operating: function (t, e) {
-          var a = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function n() {
-            var r, s;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  r = {}, r.uid = t.uid, r.type = t.type, r.status = e, r.error = a.$lang.backstage_manual_rejection, s = 1 === e ? a.$lang.pass : a.$lang.reject, a.$confirm("".concat(s).concat(a.$lang.continue_realname_authentication), a.$lang.hint, {
-                    confirmButtonText: a.$lang.confirm,
-                    cancelButtonText: a.$lang.cancel,
-                    type: "warning"
-                  }).then(function () {
-                    Object(i["e"])(r).then(function (t) {
-                      200 !== t.data.status ? a.$message.error(t.data.msg) : (a.$message.success("".concat(s).concat(a.$lang.realname_authentication_request)), a.getData());
-                    });
-                  }).catch(function () {});
-                case 7:
-                case "end":
-                  return n.stop();
+        async operating(row, status) {
+          const params = {
+            uid: row.uid,
+            type: row.type,
+            status,
+            error: this.$lang.backstage_manual_rejection
+          };
+          const action = status === 1 ? this.$lang.pass : this.$lang.reject;
+          this.$confirm("".concat(action).concat(this.$lang.continue_realname_authentication), this.$lang.hint, {
+            confirmButtonText: this.$lang.confirm,
+            cancelButtonText: this.$lang.cancel,
+            type: "warning"
+          }).then(() => {
+            Object(i["e"])(params).then(({ data }) => {
+              if (data.status !== 200) {
+                this.$message.error(data.msg);
+              } else {
+                this.$message.success("".concat(action).concat(this.$lang.realname_authentication_request));
+                this.getData();
               }
-            }, n);
-          }))();
+            });
+          }).catch(() => {});
         },
-        turndown: function (t, e) {
-          var a = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function n() {
-            var r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  r = {}, r.uid = t.uid, r.type = t.type, r.status = e, r.error = a.$lang.backstage_manual_rejection, a.$prompt(a.$lang.enter_reject, a.$lang.hint, {
-                    confirmButtonText: a.$lang.confirm,
-                    cancelButtonText: a.$lang.cancel,
-                    inputPattern: /^.*[^\s]+.*$/,
-                    inputErrorMessage: a.$lang.fill_reject_reason
-                  }).then(function (t) {
-                    var e = t.value;
-                    r.error = e || a.$lang.backstage_manual_rejection, Object(i["e"])(r).then(function (t) {
-                      200 !== t.data.status ? a.$message.error(t.data.msg) : (a.$message.success(a.$lang.realname_authentication_reject), a.getData());
-                    });
-                  }).catch(function () {});
-                case 6:
-                case "end":
-                  return n.stop();
+        async turndown(row, status) {
+          const params = {
+            uid: row.uid,
+            type: row.type,
+            status,
+            error: this.$lang.backstage_manual_rejection
+          };
+          this.$prompt(this.$lang.enter_reject, this.$lang.hint, {
+            confirmButtonText: this.$lang.confirm,
+            cancelButtonText: this.$lang.cancel,
+            inputPattern: /^.*[^\s]+.*$/,
+            inputErrorMessage: this.$lang.fill_reject_reason
+          }).then(({ value }) => {
+            params.error = value || this.$lang.backstage_manual_rejection;
+            Object(i["e"])(params).then(({ data }) => {
+              if (data.status !== 200) {
+                this.$message.error(data.msg);
+              } else {
+                this.$message.success(this.$lang.realname_authentication_reject);
+                this.getData();
               }
-            }, n);
-          }))();
+            });
+          }).catch(() => {});
         },
         goToView: function (t) {
           this.$router.push({
@@ -340,33 +325,14 @@ export default function (t, e, a) {
             }
           });
         },
-        handleSizeChange: function (t) {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  e.search.limit = t, e.search.page = 1, e.getData();
-                case 3:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async handleSizeChange(limit) {
+          this.search.limit = limit;
+          this.search.page = 1;
+          this.getData();
         },
-        handleCurrentChange: function (t) {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  e.search.page = t, e.getData();
-                case 2:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async handleCurrentChange(page) {
+          this.search.page = page;
+          this.getData();
         }
       },
       created: function () {

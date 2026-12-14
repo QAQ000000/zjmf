@@ -58,8 +58,7 @@ export default function (e, t, a) {
   a.r(t);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    s = (a("b680"), a("96cf"), a("1da1")),
-    o = a("51bf"),
+    o = (a("b680"), a("51bf")),
     i = {
       data: function () {
         return {
@@ -77,62 +76,38 @@ export default function (e, t, a) {
           updateHtmlLoading: !1
         };
       },
-      created: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return e.$route.params.lastVersion || e.$router.push("home-page"), e.updateHtmlLoading = !0, t.next = 4, Object(o["p"])();
-              case 4:
-                a = t.sent, r = a.data, e.updateHtmlLoading = !1, 200 !== r.status ? e.$message.error(r.msg) : e.updataContent = r.data, e.lastVersion = e.$route.params.lastVersion;
-              case 9:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      async created() {
+        if (!this.$route.params.lastVersion) this.$router.push("home-page");
+        this.updateHtmlLoading = true;
+        const { data } = await Object(o["p"])();
+        this.updateHtmlLoading = false;
+        if (data.status !== 200) {
+          this.$message.error(data.msg);
+        } else {
+          this.updataContent = data.data;
+        }
+        this.lastVersion = this.$route.params.lastVersion;
       },
       mounted: function () {},
       methods: {
-        updateHandleClick: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.prev = 0, e.active = !1, e.bannerNum = "banner1", e.progress = Math.round(100 * parseFloat((10 * Math.random() + 10).toFixed(2))) / 100, e.progressMsg = e.$lang.decompressing, t.next = 7, Object(o["n"])();
-                case 7:
-                  e.loop(), t.next = 13;
-                  break;
-                case 10:
-                  t.prev = 10, t.t0 = t["catch"](0), e.$message.error(t.t0.msg);
-                case 13:
-                case "end":
-                  return t.stop();
-              }
-            }, t, null, [[0, 10]]);
-          }))();
+        async updateHandleClick() {
+          try {
+            this.active = false;
+            this.bannerNum = "banner1";
+            this.progress = Math.round(100 * parseFloat((10 * Math.random() + 10).toFixed(2))) / 100;
+            this.progressMsg = this.$lang.decompressing;
+            await Object(o["n"])();
+            this.loop();
+          } catch (error) {
+            this.$message.error(error.msg);
+          }
         },
-        upData: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.prev = 0, t.next = 3, Object(o["o"])();
-                case 3:
-                  t.next = 8;
-                  break;
-                case 5:
-                  t.prev = 5, t.t0 = t["catch"](0), e.$message.error(t.t0.msg);
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t, null, [[0, 5]]);
-          }))();
+        async upData() {
+          try {
+            await Object(o["o"])();
+          } catch (error) {
+            this.$message.error(error.msg);
+          }
         },
         loop: function () {
           var e = this;
@@ -140,44 +115,43 @@ export default function (e, t, a) {
             e.getCheckUpdateReq();
           }, 3e3);
         },
-        getCheckUpdateReq: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.prev = 0, t.next = 3, Object(o["b"])();
-                case 3:
-                  if (a = t.sent, 200 == a.data.status) {
-                    t.next = 8;
-                    break;
-                  }
-                  return e.$message.error(e.$lang.upgrade_failed_tips_text), history.go(-1), t.abrupt("return");
-                case 8:
-                  "40%" == a.data.progress ? (e.bannerNum = "banner1", e.progress = Math.round(100 * parseFloat((10 * Math.random() + 15).toFixed(2))) / 100, e.progressMsg = e.$lang.decompressing) : "50%" == a.data.progress ? (e.bannerNum = "banner2", e.progress = Math.round(100 * parseFloat((10 * Math.random() + 30).toFixed(2))) / 100, e.progressMsg = e.$lang.decompressing_successful, e.upData()) : "60%" == a.data.progress ? (e.bannerNum = "banner3", e.progress < 78 && (e.progress = Math.round(100 * (Math.round(100 * parseFloat((7 * Math.random()).toFixed(2))) / 100 + e.progress).toFixed(2)) / 100), e.progressMsg = e.$lang.copy_that_file) : "100%" == a.data.progress && (e.bannerNum = "banner4", e.progress = Math.round(100 * parseFloat((10 * Math.random() + 85).toFixed(2))) / 100, e.progressMsg = e.$lang.being_updated, setTimeout(Object(s["a"])(regeneratorRuntime.mark(function t() {
-                    var a;
-                    return regeneratorRuntime.wrap(function (t) {
-                      while (1) switch (t.prev = t.next) {
-                        case 0:
-                          return e.bannerNum = "banner5", clearInterval(e.timer), t.next = 4, Object(o["q"])();
-                        case 4:
-                          a = t.sent, e.$message.success(a.data.msg);
-                        case 6:
-                        case "end":
-                          return t.stop();
-                      }
-                    }, t);
-                  })), 2e3)), t.next = 15;
-                  break;
-                case 11:
-                  return t.prev = 11, t.t0 = t["catch"](0), e.$message.error(t.t0.msg), t.abrupt("return");
-                case 15:
-                case "end":
-                  return t.stop();
+        async getCheckUpdateReq() {
+          try {
+            const response = await Object(o["b"])();
+            if (200 != response.data.status) {
+              this.$message.error(this.$lang.upgrade_failed_tips_text);
+              history.go(-1);
+              return;
+            }
+            if ("40%" == response.data.progress) {
+              this.bannerNum = "banner1";
+              this.progress = Math.round(100 * parseFloat((10 * Math.random() + 15).toFixed(2))) / 100;
+              this.progressMsg = this.$lang.decompressing;
+            } else if ("50%" == response.data.progress) {
+              this.bannerNum = "banner2";
+              this.progress = Math.round(100 * parseFloat((10 * Math.random() + 30).toFixed(2))) / 100;
+              this.progressMsg = this.$lang.decompressing_successful;
+              this.upData();
+            } else if ("60%" == response.data.progress) {
+              this.bannerNum = "banner3";
+              if (this.progress < 78) {
+                this.progress = Math.round(100 * (Math.round(100 * parseFloat((7 * Math.random()).toFixed(2))) / 100 + this.progress).toFixed(2)) / 100;
               }
-            }, t, null, [[0, 11]]);
-          }))();
+              this.progressMsg = this.$lang.copy_that_file;
+            } else if ("100%" == response.data.progress) {
+              this.bannerNum = "banner4";
+              this.progress = Math.round(100 * parseFloat((10 * Math.random() + 85).toFixed(2))) / 100;
+              this.progressMsg = this.$lang.being_updated;
+              setTimeout(async () => {
+                this.bannerNum = "banner5";
+                clearInterval(this.timer);
+                const result = await Object(o["q"])();
+                this.$message.success(result.data.msg);
+              }, 2e3);
+            }
+          } catch (error) {
+            this.$message.error(error.msg);
+          }
         }
       },
       computed: {},

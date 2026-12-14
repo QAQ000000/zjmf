@@ -40,9 +40,11 @@ export default function (e, n, t) {
 
   t.r(n);
   var r = __adminRender0,
-    o = __adminStaticRenderFns0,
-    a = (t("4de4"), t("caad"), t("2532"), t("96cf"), t("1da1")),
-    i = t("a494"),
+    o = __adminStaticRenderFns0;
+  t("4de4");
+  t("caad");
+  t("2532");
+  var i = t("a494"),
     c = t("bbcf"),
     s = t("7ded"),
     u = {
@@ -72,96 +74,50 @@ export default function (e, n, t) {
         second: c["a"]
       },
       methods: {
-        getPageData: function () {
-          var e = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function n() {
-            var t, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(i["D"])();
-                case 2:
-                  t = n.sent, r = t.data, 200 !== r.status ? e.$message.error(r.msg) : (e.pageData = r.data, e.formData.second_verify_home = r.data.second_verify_home, e.formData.second_verify_action_home_type = r.data.second_verify_action_home_type.filter(function (e) {
-                    return "" !== e;
-                  }), e.formData.second_verify_action_home = r.data.second_verify_action_home.filter(function (e) {
-                    return "" !== e;
-                  }), e.formData.second_verify_admin = r.data.second_verify_admin, e.formData.second_verify_action_admin = r.data.second_verify_action_admin.filter(function (e) {
-                    return "" !== e;
-                  }));
-                case 5:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async getPageData() {
+          const {data} = await Object(i["D"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          const settings = data.data;
+          this.pageData = settings;
+          this.formData.second_verify_home = settings.second_verify_home;
+          this.formData.second_verify_action_home_type = settings.second_verify_action_home_type.filter(type => type !== "");
+          this.formData.second_verify_action_home = settings.second_verify_action_home.filter(action => action !== "");
+          this.formData.second_verify_admin = settings.second_verify_admin;
+          this.formData.second_verify_action_admin = settings.second_verify_action_admin.filter(action => action !== "");
         },
         submitForm: function () {
-          var e = this;
-          this.$refs.elForm.validate(function () {
-            var n = Object(a["a"])(regeneratorRuntime.mark(function n(t) {
-              return regeneratorRuntime.wrap(function (n) {
-                while (1) switch (n.prev = n.next) {
-                  case 0:
-                    if (t) {
-                      n.next = 2;
-                      break;
-                    }
-                    return n.abrupt("return", !1);
-                  case 2:
-                    1 === e.second_verify_admin && e.second_verify_action_admin.includes("second_verify_set") ? e.secondVerifyVis = !0 : e.submitApi();
-                  case 3:
-                  case "end":
-                    return n.stop();
-                }
-              }, n);
-            }));
-            return function (e) {
-              return n.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return false;
+            if (this.second_verify_admin === 1 && this.second_verify_action_admin.includes("second_verify_set")) {
+              this.secondVerifyVis = true;
+            } else {
+              this.submitApi();
+            }
+          });
         },
-        submitApi: function () {
-          var e = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function n() {
-            var t, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return e.btnLoading = !0, n.next = 3, Object(i["C"])(e.formData);
-                case 3:
-                  t = n.sent, r = t.data, 200 !== r.status ? e.$message.error(r.msg) : (e.getPageData(), e.$message.success(r.msg), e.secondVerifyVis = !1), e.btnLoading = !1;
-                case 7:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async submitApi() {
+          this.btnLoading = true;
+          const {data} = await Object(i["C"])(this.formData);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.getPageData();
+            this.$message.success(data.msg);
+            this.secondVerifyVis = false;
+          }
+          this.btnLoading = false;
         },
         resetForm: function () {
           this.getPageData();
         },
-        getCommonData: function () {
-          var e = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function n() {
-            var t, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(s["b"])();
-                case 2:
-                  if (t = n.sent, r = t.data, 200 === r.status) {
-                    n.next = 6;
-                    break;
-                  }
-                  return n.abrupt("return", !1);
-                case 6:
-                  e.second_verify_admin = parseInt(r.data.second_verify_admin), e.second_verify_action_admin = r.data.second_verify_action_admin;
-                case 8:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async getCommonData() {
+          const {data} = await Object(s["b"])();
+          if (data.status !== 200) return false;
+          this.second_verify_admin = parseInt(data.data.second_verify_admin);
+          this.second_verify_action_admin = data.data.second_verify_action_admin;
         },
         secondeVerifySuccess: function (e) {
           this.formData.code = e, this.submitApi();

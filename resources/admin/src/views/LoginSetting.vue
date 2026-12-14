@@ -130,9 +130,12 @@ export default function (e, t, a) {
 
   a.r(t);
   var n = __adminRender0,
-    r = __adminStaticRenderFns0,
-    i = (a("4de4"), a("caad"), a("b0c0"), a("2532"), a("96cf"), a("1da1")),
-    o = __adminRender1,
+    r = __adminStaticRenderFns0;
+  a("4de4");
+  a("caad");
+  a("b0c0");
+  a("2532");
+  var o = __adminRender1,
     l = __adminStaticRenderFns1,
     s = {
       data: function () {
@@ -184,243 +187,147 @@ export default function (e, t, a) {
         };
       },
       methods: {
-        getData: function () {
+        async getData() {
           this.settingsLoaded = false;
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n, r, i, o, l, s, c, u, g, f, _;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(d["i"])();
-                case 2:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.loginSettingFormData.register_email_allowlist_enabled = n.data.register_email_allowlist_enabled;
-                  e.loginSettingFormData.register_email_allowlist = n.data.register_email_allowlist;
-                  for (i in e.loginSettingFormData.allow_phone = n.data.allow_phone, e.loginSettingFormData.allow_email = n.data.allow_email, e.loginSettingFormData.allow_wechat = n.data.allow_wechat, e.loginSettingFormData.allow_email_register_code = n.data.allow_email_register_code, e.loginSettingFormData.wechat_login_appid = n.data.wechat_login_appid, e.loginSettingFormData.wechat_login_secret = n.data.wechat_login_secret, e.loginSettingFormData.clients_profoptional = n.data.clients_profoptional_checked, e.loginSettingFormData.allow_register_phone = n.data.allow_register_phone, e.loginSettingFormData.allow_register_email = n.data.allow_register_email, e.loginSettingFormData.allow_login_phone = n.data.allow_login_phone, e.loginSettingFormData.allow_login_email = n.data.allow_login_email, e.loginSettingFormData.allow_id = n.data.allow_id, e.clients_profoptionalOptions = n.data.clients_profoptional_list, r = [], n.data.clients_profoptional_list) o = n.data.clients_profoptional_list[i], l = {
-                    label: o,
-                    value: i
-                  }, r.push(l);
-                  for (s = 0; s < r.length; s++) c = r[s], c.check = n.data.clients_profoptional_checked.includes(c.value);
-                  for (u = 0; u < n.data.login_register_custom_require.length; u++) for (g = n.data.login_register_custom_require[u], f = 0; f < r.length; f++) _ = r[f], g.name === _.value && (_.require = g.require);
-                  e.regOptions = r;
-                  e.settingsLoaded = true;
-                case 24:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+          const {data} = await Object(d["i"])();
+          if (data.status !== 200) return false;
+          const config = data.data;
+          for (const field of [
+            "register_email_allowlist_enabled", "register_email_allowlist", "allow_phone", "allow_email",
+            "allow_wechat", "allow_email_register_code", "wechat_login_appid", "wechat_login_secret"
+          ]) {
+            this.loginSettingFormData[field] = config[field];
+          }
+          this.loginSettingFormData.clients_profoptional = config.clients_profoptional_checked;
+          for (const field of ["allow_register_phone", "allow_register_email", "allow_login_phone", "allow_login_email", "allow_id"]) {
+            this.loginSettingFormData[field] = config[field];
+          }
+          this.clients_profoptionalOptions = config.clients_profoptional_list;
+          const options = [];
+          for (const value in config.clients_profoptional_list) {
+            options.push({label: config.clients_profoptional_list[value], value});
+          }
+          for (const option of options) {
+            option.check = config.clients_profoptional_checked.includes(option.value);
+          }
+          for (let index = 0; index < config.login_register_custom_require.length; index++) {
+            const field = config.login_register_custom_require[index];
+            for (const option of options) {
+              if (field.name === option.value) option.require = field.require;
+            }
+          }
+          this.regOptions = options;
+          this.settingsLoaded = true;
         },
         submitForm: function () {
           if (!this.settingsLoaded) return;
-          var e = this;
-          this.$refs.loginSettingForm.validate(function () {
-            var t = Object(i["a"])(regeneratorRuntime.mark(function t(a) {
-              var n, r, i, o, l, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 14;
-                      break;
-                    }
-                    for (e.btnLoading = !0, n = 0; n < e.regOptions.length; n++) r = e.regOptions[n], e.loginSettingFormData.login_register_custom_require[n] = {}, e.$set(e.loginSettingFormData.login_register_custom_require[n], "name", r.value), e.$set(e.loginSettingFormData.login_register_custom_require[n], "require", r.require);
-                    for (e.loginSettingFormData.clients_profoptional = [], i = 0; i < e.regOptions.length; i++) o = e.regOptions[i], o.check && e.loginSettingFormData.clients_profoptional.push(o.value);
-                    return e.loginSettingFormData.login_register_custom_require = e.loginSettingFormData.login_register_custom_require.filter(function (t) {
-                      return e.loginSettingFormData.clients_profoptional.includes(t.name);
-                    }), t.next = 8, Object(d["u"])(e.$qs.stringify(e.loginSettingFormData));
-                  case 8:
-                    l = t.sent, s = l.data, 200 !== s.status ? e.$message({
-                      message: s.msg,
-                      type: "error"
-                    }) : (e.$message({
-                      message: s.msg,
-                      type: "success"
-                    }), e.getData()), e.btnLoading = !1, t.next = 15;
-                    break;
-                  case 14:
-                    return t.abrupt("return", !1);
-                  case 15:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.loginSettingForm.validate(async valid => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const form = this.loginSettingFormData;
+            for (let index = 0; index < this.regOptions.length; index++) {
+              const option = this.regOptions[index];
+              form.login_register_custom_require[index] = {};
+              this.$set(form.login_register_custom_require[index], "name", option.value);
+              this.$set(form.login_register_custom_require[index], "require", option.require);
+            }
+            form.clients_profoptional = [];
+            for (let index = 0; index < this.regOptions.length; index++) {
+              const option = this.regOptions[index];
+              if (option.check) form.clients_profoptional.push(option.value);
+            }
+            form.login_register_custom_require = form.login_register_custom_require.filter(field =>
+              form.clients_profoptional.includes(field.name)
+            );
+            const {data} = await Object(d["u"])(this.$qs.stringify(form));
+            if (data.status !== 200) {
+              this.$message({message: data.msg, type: "error"});
+            } else {
+              this.$message({message: data.msg, type: "success"});
+              this.getData();
+            }
+            this.btnLoading = false;
+          });
         },
         resetForm: function () {
           this.$refs.loginSettingForm.resetFields(), this.getData();
         },
-        getOauth: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n, r, i;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(_["b"])();
-                case 2:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(n.msg), t.abrupt("return");
-                case 7:
-                  for (r = 0; r < n.data.length; r++) i = n.data[r], i.check = !(1 !== i.status && 0 !== i.status);
-                  e.allOauthList = n.data;
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getOauth() {
+          const {data} = await Object(_["b"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          for (let index = 0; index < data.data.length; index++) {
+            const plugin = data.data[index];
+            plugin.check = plugin.status === 1 || plugin.status === 0;
+          }
+          this.allOauthList = data.data;
         },
-        getOauthConfig: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(_["a"])();
-                case 2:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(n.msg), t.abrupt("return");
-                case 7:
-                  e.activeList = n.data;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getOauthConfig() {
+          const {data} = await Object(_["a"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.activeList = data.data;
         },
-        setItem: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, i;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  if (!t.professionalFunc.includes("Oauth")) {
-                    a.next = 17;
-                    break;
-                  }
-                  return t.setItemLoading = !0, n = {
-                    dirName: e
-                  }, a.next = 5, Object(_["c"])(n);
-                case 5:
-                  if (r = a.sent, i = r.data, 200 === i.status) {
-                    a.next = 11;
-                    break;
-                  }
-                  return t.$message.error(i.msg), t.setItemLoading = !1, a.abrupt("return");
-                case 11:
-                  t.$message.success(i.msg), t.setItemLoading = !1, t.getOauth(), t.getOauthConfig(), a.next = 18;
-                  break;
-                case 17:
-                  t.$message.warning(t.$lang.free_version_this_feature_is_not_available);
-                case 18:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async setItem(dirName) {
+          if (!this.professionalFunc.includes("Oauth")) {
+            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+            return;
+          }
+          this.setItemLoading = true;
+          const {data} = await Object(_["c"])({dirName});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            this.setItemLoading = false;
+            return;
+          }
+          this.$message.success(data.msg);
+          this.setItemLoading = false;
+          this.getOauth();
+          this.getOauthConfig();
         },
-        submit: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, i, o, l, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  if (!t.professionalFunc.includes("Oauth")) {
-                    a.next = 17;
-                    break;
-                  }
-                  for (i in n = {
-                    dirName: e.dirName
-                  }, r = {}, e.config) o = e.config[i], r[o.name] = o.value;
-                  if (e.admin_supported) n.admin_login_enabled = e.admin_login_enabled;
-                  return n.app = r, a.next = 7, Object(_["d"])(t.$qs.stringify(n));
-                case 7:
-                  if (l = a.sent, s = l.data, 200 === s.status) {
-                    a.next = 12;
-                    break;
-                  }
-                  return t.$message.error(s.msg), a.abrupt("return");
-                case 12:
-                  t.$message.success(s.msg), t.getOauth(), t.getOauthConfig(), a.next = 18;
-                  break;
-                case 17:
-                  t.$message.warning(t.$lang.free_version_this_feature_is_not_available);
-                case 18:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async submit(plugin) {
+          if (!this.professionalFunc.includes("Oauth")) {
+            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+            return;
+          }
+          const payload = {dirName: plugin.dirName};
+          const app = {};
+          for (const key in plugin.config) {
+            const field = plugin.config[key];
+            app[field.name] = field.value;
+          }
+          if (plugin.admin_supported) payload.admin_login_enabled = plugin.admin_login_enabled;
+          payload.app = app;
+          const {data} = await Object(_["d"])(this.$qs.stringify(payload));
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          this.getOauth();
+          this.getOauthConfig();
         },
-        suspend: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, i;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  if (!t.professionalFunc.includes("Oauth")) {
-                    a.next = 14;
-                    break;
-                  }
-                  return n = {
-                    dirName: e.dirName
-                  }, a.next = 4, Object(_["e"])(n);
-                case 4:
-                  if (r = a.sent, i = r.data, 200 === i.status) {
-                    a.next = 9;
-                    break;
-                  }
-                  return t.$message.error(i.msg), a.abrupt("return");
-                case 9:
-                  t.$message.success(i.msg), t.getOauth(), t.getOauthConfig(), a.next = 15;
-                  break;
-                case 14:
-                  t.$message.warning(t.$lang.free_version_this_feature_is_not_available);
-                case 15:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async suspend(plugin) {
+          if (!this.professionalFunc.includes("Oauth")) {
+            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+            return;
+          }
+          const {data} = await Object(_["e"])({dirName: plugin.dirName});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          this.getOauth();
+          this.getOauthConfig();
         },
-        getCommon: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(m["b"])();
-                case 2:
-                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : void 0;
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getCommon() {
+          const {data} = await Object(m["b"])();
+          if (data.status !== 200) this.$message.error(data.msg);
         }
       },
       created: function () {

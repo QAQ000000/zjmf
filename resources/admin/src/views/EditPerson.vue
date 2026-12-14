@@ -60,9 +60,10 @@ export default function (e, a, t) {
 
   t.r(a);
   var r = __adminRender0,
-    s = __adminStaticRenderFns0,
-    n = (t("caad"), t("2532"), t("96cf"), t("1da1")),
-    i = t("4aaa"),
+    s = __adminStaticRenderFns0;
+  t("caad");
+  t("2532");
+  var i = t("4aaa"),
     o = t("7ded"),
     l = t("bbcf"),
     alertContact = t("admin-alert-contact"),
@@ -187,28 +188,11 @@ export default function (e, a, t) {
           if (this.savedForm) this.formData = {...this.savedForm};
           this.$refs.elForm.clearValidate();
         },
-        getCommonData: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var t, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(o["b"])();
-                case 2:
-                  if (t = a.sent, r = t.data, 200 === r.status) {
-                    a.next = 6;
-                    break;
-                  }
-                  return a.abrupt("return", !1);
-                case 6:
-                  e.second_verify_admin = parseInt(r.data.second_verify_admin), e.second_verify_action_admin = r.data.second_verify_action_admin;
-                case 8:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getCommonData() {
+          const {data} = await Object(o["b"])();
+          if (data.status !== 200) return false;
+          this.second_verify_admin = parseInt(data.data.second_verify_admin);
+          this.second_verify_action_admin = data.data.second_verify_action_admin;
         },
         secondeVerifySuccess: function (e) {
           return this.editAdminDataApi(e);

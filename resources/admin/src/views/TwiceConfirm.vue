@@ -55,9 +55,12 @@ export default function (module, exports, requireModule) {
 
   requireModule.r(exports);
   var n = __adminRender0,
-    o = __adminStaticRenderFns0,
-    r = (requireModule("caad"), requireModule("ac1f"), requireModule("2532"), requireModule("1276"), requireModule("96cf"), requireModule("1da1")),
-    i = requireModule("ce3c"),
+    o = __adminStaticRenderFns0;
+  requireModule("caad");
+  requireModule("ac1f");
+  requireModule("2532");
+  requireModule("1276");
+  var i = requireModule("ce3c"),
     c = requireModule("7ded"),
     s = requireModule("bbcf"),
     d = {
@@ -99,28 +102,11 @@ export default function (module, exports, requireModule) {
         secondeVerifySuccess: function (e) {
           this.submitApi(e);
         },
-        getCommonData: function () {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(c["b"])();
-                case 2:
-                  if (a = t.sent, n = a.data, 200 === n.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.second_verify_admin = parseInt(n.data.second_verify_admin), e.second_verify_action_admin = n.data.second_verify_action_admin;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getCommonData() {
+          const {data} = await Object(c["b"])();
+          if (data.status !== 200) return false;
+          this.second_verify_admin = parseInt(data.data.second_verify_admin);
+          this.second_verify_action_admin = data.data.second_verify_action_admin;
         },
         handleClick: function () {
           this.getData();

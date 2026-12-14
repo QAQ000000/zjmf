@@ -67,9 +67,12 @@ export default function (t, e, a) {
 
   a.r(e);
   var n = __adminRender0,
-    r = __adminStaticRenderFns0,
-    s = (a("4de4"), a("caad"), a("b0c0"), a("2532"), a("96cf"), a("1da1")),
-    i = a("e1b8"),
+    r = __adminStaticRenderFns0;
+  a("4de4");
+  a("caad");
+  a("b0c0");
+  a("2532");
+  var i = a("e1b8"),
     l = a("8180"),
     o = a("7ded"),
     u = {
@@ -97,94 +100,50 @@ export default function (t, e, a) {
         this.getCommon(), this.getOauthConfig(), this.getOauth(), this.license_type = sessionStorage.getItem("zjmf_cw_license_type");
       },
       methods: {
-        setItem: function (t) {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  if (!e.professionalFunc.includes("Oauth")) {
-                    a.next = 14;
-                    break;
-                  }
-                  return n = {
-                    dirName: t.dirName
-                  }, a.next = 4, Object(i["c"])(n);
-                case 4:
-                  if (r = a.sent, s = r.data, 200 === s.status) {
-                    a.next = 9;
-                    break;
-                  }
-                  return e.$message.error(s.msg), a.abrupt("return");
-                case 9:
-                  e.$message.success(s.msg), e.getOauth(), e.getOauthConfig(), a.next = 15;
-                  break;
-                case 14:
-                  e.$message.warning(e.$lang.free_version_this_feature_is_not_available);
-                case 15:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async setItem(plugin) {
+          if (!this.professionalFunc.includes("Oauth")) {
+            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+            return;
+          }
+          const {data} = await Object(i["c"])({dirName: plugin.dirName});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          this.getOauth();
+          this.getOauthConfig();
         },
-        submit: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n, r, s, l, o;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  if (!t.professionalFunc.includes("Oauth")) {
-                    e.next = 18;
-                    break;
-                  }
-                  for (r in a = {
-                    dirName: t.row.dirName
-                  }, n = {}, t.configs) s = t.configs[r], n[s.name] = s.value;
-                  if (t.adminSupported) a.admin_login_enabled = t.adminEnabled;
-                  return a.app = n, e.next = 7, Object(i["d"])(t.$qs.stringify(a));
-                case 7:
-                  if (l = e.sent, o = l.data, 200 === o.status) {
-                    e.next = 12;
-                    break;
-                  }
-                  return t.$message.error(o.msg), e.abrupt("return");
-                case 12:
-                  t.$message.success(o.msg), t.getOauth(), t.getOauthConfig(), t.dialogVisible = !1, e.next = 19;
-                  break;
-                case 18:
-                  t.$message.warning(t.$lang.free_version_this_feature_is_not_available);
-                case 19:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async submit() {
+          if (!this.professionalFunc.includes("Oauth")) {
+            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+            return;
+          }
+          const payload = {dirName: this.row.dirName};
+          const app = {};
+          for (const key in this.configs) {
+            const field = this.configs[key];
+            app[field.name] = field.value;
+          }
+          if (this.adminSupported) payload.admin_login_enabled = this.adminEnabled;
+          payload.app = app;
+          const {data} = await Object(i["d"])(this.$qs.stringify(payload));
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          this.getOauth();
+          this.getOauthConfig();
+          this.dialogVisible = false;
         },
-        getOauthConfig: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(i["a"])();
-                case 2:
-                  if (a = e.sent, n = a.data, 200 === n.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return t.$message.error(n.msg), e.abrupt("return");
-                case 7:
-                  t.oauthConfigList = n.data;
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getOauthConfig() {
+          const {data} = await Object(i["a"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.oauthConfigList = data.data;
         },
         config: function (t) {
           const settings = this.oauthConfigList.find(plugin => plugin.dirName === t.dirName);
@@ -203,71 +162,30 @@ export default function (t, e, a) {
           this.dialogVisible = false;
           t();
         },
-        suspend: function (t) {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  if (!e.professionalFunc.includes("Oauth")) {
-                    a.next = 13;
-                    break;
-                  }
-                  return n = {
-                    dirName: t.dirName
-                  }, a.next = 4, Object(i["e"])(n);
-                case 4:
-                  if (r = a.sent, s = r.data, 200 === s.status) {
-                    a.next = 9;
-                    break;
-                  }
-                  return e.$message.error(s.msg), a.abrupt("return");
-                case 9:
-                  e.$message.success(s.msg), e.getOauth(), a.next = 14;
-                  break;
-                case 13:
-                  e.$message.warning(e.$lang.free_version_this_feature_is_not_available);
-                case 14:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async suspend(plugin) {
+          if (!this.professionalFunc.includes("Oauth")) {
+            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+            return;
+          }
+          const {data} = await Object(i["e"])({dirName: plugin.dirName});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.$message.success(data.msg);
+          this.getOauth();
         },
-        getCommon: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(o["b"])();
-                case 2:
-                  a = e.sent, n = a.data, 200 !== n.status ? t.$message.error(n.msg) : void 0;
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getCommon() {
+          const {data} = await Object(o["b"])();
+          if (data.status !== 200) this.$message.error(data.msg);
         },
-        getOauth: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(i["b"])();
-                case 2:
-                  a = e.sent, n = a.data, 200 !== n.status ? t.$message.error(n.msg) : t.tableData = n.data;
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getOauth() {
+          const {data} = await Object(i["b"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.tableData = data.data;
         }
       }
     },

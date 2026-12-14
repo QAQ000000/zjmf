@@ -161,9 +161,13 @@ export default function (e, t, r) {
 
   r.r(t);
   var a = __adminRender0,
-    s = __adminStaticRenderFns0,
-    n = (r("4160"), r("a9e3"), r("ac1f"), r("1276"), r("159b"), r("96cf"), r("1da1")),
-    o = r("dc57"),
+    s = __adminStaticRenderFns0;
+  r("4160");
+  r("a9e3");
+  r("ac1f");
+  r("1276");
+  r("159b");
+  var o = r("dc57"),
     l = r("6a8e"),
     i = r("f6b0"),
     c = {
@@ -253,33 +257,16 @@ export default function (e, t, r) {
         };
       },
       methods: {
-        querySearchAsync: function (e, t) {
-          var r = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function e() {
-            var a, s, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(i["u"])(r.id, {
-                    username: r.username
-                  });
-                case 2:
-                  if (a = e.sent, s = a.data, 200 === s.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return r.$message.error(s.msg), e.abrupt("return");
-                case 7:
-                  s.data.length ? t(s.data) : (n = [{
-                    username: r.$lang.no_relevant_data_could_be_found,
-                    type: "notFound"
-                  }], t(n));
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async querySearchAsync(query, callback) {
+          const {data} = await Object(i["u"])(this.id, {username: this.username});
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          callback(data.data.length ? data.data : [{
+            username: this.$lang.no_relevant_data_could_be_found,
+            type: "notFound"
+          }]);
         },
         handleSelect: function (e) {
           "notFound" !== e.type && (this.username = e.username, this.customerForm.aff_id_uid = e.id);
@@ -290,26 +277,29 @@ export default function (e, t, r) {
         getId: function () {
           this.id = this.$route.query.id;
         },
-        getMsgData: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, a, s, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["s"])(e.id);
-                case 2:
-                  for (s in r = t.sent, a = r.data, e.currencyOptions = a.currencies, e.client_statusOptions = a.client_status, e.languageOptins = [], a.language) n = {
-                    value: s,
-                    label: a.language[s]
-                  }, e.languageOptins.push(n);
-                  "" === a.profile.language && (a.profile.language = e.languageOptins.length ? e.languageOptins[0].value : ""), e.selectedOptions = [a.profile.province, a.profile.city, a.profile.region], e.customerForm = a.profile, e.customerForm.client_id = e.id, e.customerForm.phone_code = Number(e.customerForm.phone_code), e.customerForm.defaultgateway = a.profile.defaultgateway, e.customerForm.status = Number(e.customerForm.status), e.customList = a.custom, e.customForm = e.getCustomData(a.custom_value), e.username = a.profile.aff_id_username, e.imageUrl = a.profile.avatar, e.sale_idOptions = a.sale;
-                case 20:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getMsgData() {
+          const {data} = await Object(i["s"])(this.id);
+          this.currencyOptions = data.currencies;
+          this.client_statusOptions = data.client_status;
+          this.languageOptins = [];
+          for (const value in data.language) {
+            this.languageOptins.push({value, label: data.language[value]});
+          }
+          const profile = data.profile;
+          if (profile.language === "") {
+            profile.language = this.languageOptins.length ? this.languageOptins[0].value : "";
+          }
+          this.selectedOptions = [profile.province, profile.city, profile.region];
+          this.customerForm = profile;
+          this.customerForm.client_id = this.id;
+          this.customerForm.phone_code = Number(this.customerForm.phone_code);
+          this.customerForm.defaultgateway = profile.defaultgateway;
+          this.customerForm.status = Number(this.customerForm.status);
+          this.customList = data.custom;
+          this.customForm = this.getCustomData(data.custom_value);
+          this.username = profile.aff_id_username;
+          this.imageUrl = profile.avatar;
+          this.sale_idOptions = data.sale;
         },
         handleExceed: function () {
           return this.$message({
@@ -330,46 +320,24 @@ export default function (e, t, r) {
           return t || this.$message.error(this.$lang.upload_jpg_format), r || this.$message.error(this.$lang.upload_exceed_2), t && r;
         },
         editCustomer: function () {
-          var e = this;
-          this.hasFile || (this.customerForm.avatar = ""), this.customerForm.custom = [], this.customList.forEach(function (t) {
-            e.customerForm.custom[t.id] = e.customForm[t.id];
-          }), this.$refs.customerFormRef.validate(function () {
-            var t = Object(n["a"])(regeneratorRuntime.mark(function t(r) {
-              var a, s;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!r) {
-                      t.next = 10;
-                      break;
-                    }
-                    return e.btnLoading = !0, t.next = 4, Object(i["n"])(e.$qs.stringify(e.customerForm));
-                  case 4:
-                    a = t.sent, s = a.data, 200 === s.status ? (e.$message({
-                      message: e.$lang.update_success,
-                      type: "success"
-                    }), e.$router.push({
-                      path: "/customer-view/abstract",
-                      query: {
-                        id: e.id
-                      }
-                    }), sessionStorage.setItem("navIndex", "abstract")) : e.$message({
-                      message: s.msg,
-                      type: "error"
-                    }), e.btnLoading = !1, t.next = 11;
-                    break;
-                  case 10:
-                    return t.abrupt("return", !1);
-                  case 11:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          if (!this.hasFile) this.customerForm.avatar = "";
+          this.customerForm.custom = [];
+          this.customList.forEach(field => {
+            this.customerForm.custom[field.id] = this.customForm[field.id];
+          });
+          this.$refs.customerFormRef.validate(async valid => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const {data} = await Object(i["n"])(this.$qs.stringify(this.customerForm));
+            if (data.status === 200) {
+              this.$message({message: this.$lang.update_success, type: "success"});
+              this.$router.push({path: "/customer-view/abstract", query: {id: this.id}});
+              sessionStorage.setItem("navIndex", "abstract");
+            } else {
+              this.$message({message: data.msg, type: "error"});
+            }
+            this.btnLoading = false;
+          });
         },
         cancel: function () {
           this.$refs.customerFormRef.resetFields(), this.$router.push({
@@ -398,74 +366,29 @@ export default function (e, t, r) {
             t[e.id] = e.value;
           }), t;
         },
-        getGetways: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["d"])();
-                case 2:
-                  if (r = t.sent, a = r.data, 200 === a.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(a.msg), t.abrupt("return");
-                case 7:
-                  e.gatewayOptions = a.gateway;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getGetways() {
+          const {data} = await Object(l["d"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.gatewayOptions = data.gateway;
         },
-        getClientGroups: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["b"])();
-                case 2:
-                  if (r = t.sent, a = r.data, 200 === a.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(a.msg), t.abrupt("return");
-                case 7:
-                  e.client_groupsOptions = a.client_groups;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getClientGroups() {
+          const {data} = await Object(l["b"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.client_groupsOptions = data.client_groups;
         },
-        getSmsCountry: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["h"])();
-                case 2:
-                  if (r = t.sent, a = r.data, 200 === a.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return e.$message.error(a.msg), t.abrupt("return");
-                case 7:
-                  e.sms_countryOptions = a.sms_country;
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getSmsCountry() {
+          const {data} = await Object(l["h"])();
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.sms_countryOptions = data.sms_country;
         }
       },
       created: function () {

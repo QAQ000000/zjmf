@@ -93,9 +93,14 @@ export default function (module, exports, requireModule) {
 
   requireModule.r(exports);
   var n = __adminRender0,
-    r = __adminStaticRenderFns0,
-    s = (requireModule("4160"), requireModule("d81d"), requireModule("a9e3"), requireModule("ac1f"), requireModule("1276"), requireModule("159b"), requireModule("96cf"), requireModule("1da1")),
-    o = requireModule("7ded"),
+    r = __adminStaticRenderFns0;
+  requireModule("4160");
+  requireModule("d81d");
+  requireModule("a9e3");
+  requireModule("ac1f");
+  requireModule("1276");
+  requireModule("159b");
+  var o = requireModule("7ded"),
     i = requireModule("51bf"),
     c = requireModule("4aaa"),
     l = __adminRender1,
@@ -453,26 +458,20 @@ export default function (module, exports, requireModule) {
             if (!page.$axios.isCancel(error)) throw error;
           });
         },
-        getLastVersion: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, s, o, c, l;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(i["h"])();
-                case 2:
-                  n = a.sent, r = n.data, t.dataLoading = !1, 200 !== r.status ? t.$message.error(r.msg) : (s = e.split("."), o = r.data.last_version.split("."), c = "", l = "", s.forEach(function (e) {
-                    c += e;
-                  }), o.forEach(function (e) {
-                    l += e;
-                  }), Number(c) < Number(l) ? t.$store.commit("setIsFirstVersion", !1) : t.$store.commit("setIsFirstVersion", !0));
-                case 6:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getLastVersion(version) {
+          const {data} = await Object(i["h"])();
+          this.dataLoading = false;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          const installed = version.split(".");
+          const latest = data.data.last_version.split(".");
+          let installedNumber = "";
+          let latestNumber = "";
+          installed.forEach(part => { installedNumber += part; });
+          latest.forEach(part => { latestNumber += part; });
+          this.$store.commit("setIsFirstVersion", !(Number(installedNumber) < Number(latestNumber)));
         },
         async getCommonData() {
           const {data} = await o.b();

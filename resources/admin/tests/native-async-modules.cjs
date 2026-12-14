@@ -137,6 +137,15 @@ const chunkDefinitions = [
     ['167c', 'statisticalInformation~31ecd969'],
     ['3937', 'ResourceRool~31ecd969'],
     ['2992', 'DCloudProduct~31ecd969'],
+    ['9ed6', 'Login~f71cff67'],
+    ['202eb', 'LoginPage~31ecd969'],
+    ['f957', 'ThirdLogin~31ecd969'],
+    ['5899d', 'CustomerPerson~f71cff67'],
+    ['92cc', 'EditPerson~31ecd969'],
+    ['6d57', 'Second~31ecd969'],
+    ['2b45', 'TwiceConfirm~31ecd969'],
+    ['44d25', 'CustomerAuthentication~31ecd969'],
+    ['cf23', 'SystemMessage~31ecd969'],
 ];
 
 function removeAsyncHelpers(factory) {
