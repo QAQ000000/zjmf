@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const {runInNewContext} = require('node:vm');
 const {tokenizer} = require('acorn');
 const postcss = require('postcss');
 const {inspectBaseline, selectBaseline} = require('../tools/baseline.cjs');
@@ -53,7 +54,13 @@ const retiredPaths = [
     "/hot-app",
     "/highly-recommended"
 ];
-const retiredFactories = [{chunk: "WithdrawalAudit~f71cff67", id: "8bd6"}];
+const editorFactories = {
+    'vendors~app~8a52df3b': 'e562', 'vendors~app~68d5900d': '7913', 'vendors~app~253ae210': 'ca72',
+    'vendors~app~2dd9c52e': '94ce',
+    'vendors~app~678f84af': '4ea8 4237 64d8 07d1 84ec f557 9434 2d33 34de e455 cdd9 be7f ef1f 2401 5e4c e8b0 303c 09cf 6b68',
+};
+const retiredFactories = [{chunk: "WithdrawalAudit~f71cff67", id: "8bd6"},
+    ...Object.entries(editorFactories).flatMap(([chunk, ids]) => ids.split(' ').map(id => ({chunk, id})))];
 const chunkOf = original => path.basename(original).replace(/\.[a-f0-9]{8}\.(?:js|css)$/, "");
 const retiredDefinition = definition => retiredChunks.includes(definition.chunk) || retiredFactories.some(item => item.chunk === definition.chunk && item.id === definition.id);
 
@@ -342,6 +349,7 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             baselineFactories[id][0].require = [];
             assert.notEqual(compiled.modules[id][0].factorySha256, baseline.modules[id][0].factorySha256);
         }
+        baselineFactories.bd89[0].require = ['2877', 'a27e'];
         for (const [id, contract] of Object.entries(baselineFactories)) {
             assert.deepEqual(candidateFactories[id], contract, 'Factory edges remain equivalent for ' + id);
         }
@@ -376,16 +384,40 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         assert.ok(fs.statSync(candidate).mode & 0o001, 'Web user can traverse candidate root');
         for (const [file, digest] of Object.entries(filesBefore)) {
             if (file === 'index.html' || file.startsWith('js/') || file.startsWith('css/')) continue;
-            if (file.startsWith('themes/') && file.endsWith('.tpl')) {
+            if (file.startsWith('tinymce/') || (file.startsWith('themes/') && file.endsWith('.tpl'))) {
                 assert.ok(!Object.hasOwn(filesAfter, file), 'Retired template excluded from the release: ' + file);
                 continue;
             }
             assert.equal(filesAfter[file], digest, file);
         }
 
+        const pkg = require('../node_modules/hugerte/package.json');
+        const editor = `hugerte/${pkg.version}`;
+        const runtime = `${editor}/hugerte.min.js`;
+        const html = fs.readFileSync(path.join(candidate, 'index.html'), 'utf8');
+        assert.ok(html.indexOf(`src="${runtime}"`) >= 0 && html.indexOf(runtime) < html.indexOf(compiled.initialAssets.find(asset => asset.tag === 'script').file));
+        assert.equal(result.assets[runtime], sha256(fs.readFileSync(require.resolve('hugerte/hugerte.min.js'))));
+        for (const file of ['license.txt', 'langs/license.txt', 'langs/zh_CN.js', 'langs/zh_TW.js', 'skins/ui/oxide/skin.min.css']) {
+            assert.equal(result.assets[`${editor}/${file}`], filesAfter[`${editor}/${file}`]);
+            assert.ok(result.assets[`${editor}/${file}`], `Editor asset ${file} is release managed`);
+        }
+        for (const [locale, save] of [['zh_CN', '保存'], ['zh_TW', '儲存']]) {
+            const addI18n = (language, words) => {
+                assert.equal(language, locale);
+                assert.equal(words.Save, save);
+                assert.equal(words.Cancel, '取消');
+                assert.ok(words['Insert/Edit Image']);
+                assert.ok(words['Source Code']);
+            };
+            runInNewContext(fs.readFileSync(path.join(candidate, editor, `langs/${locale}.js`), 'utf8'), {hugerte: {addI18n}});
+        }
+        assert.ok(!fs.existsSync(path.join(candidate, 'tinymce')));
+
         const references = staticReferences(candidate, compiled);
         const retainedReferenceInventory = {...baseline, chunks: Object.fromEntries(Object.entries(baseline.chunks).filter(([chunk]) => !retiredChunks.includes(chunk)))};
-        assert.deepEqual(references, staticReferences(directory, retainedReferenceInventory));
+        const previousReferences = staticReferences(directory, retainedReferenceInventory);
+        // The old editor resolved its bundled theme through this directory placeholder.
+        assert.deepEqual(references, previousReferences.filter(file => file !== 'themes/' && !file.startsWith('tinymce/')));
         for (const asset of references) {
             assert.ok(fs.existsSync(path.join(candidate, asset)), 'Referenced static asset exists ' + asset);
         }

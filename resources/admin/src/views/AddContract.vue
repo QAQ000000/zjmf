@@ -68,7 +68,7 @@
         <el-input v-else :placeholder="$lang.enter_authorization_email" v-model="addContractForm.email"></el-input>
       </el-form-item>
       <el-form-item ref="content" :label="$lang.contract_content" prop="content">
-        <tinymce-editor ref="replyEditor" :insertTxt="insertTxt" v-model="addContractForm.content"></tinymce-editor>
+        <tinymce-editor ref="replyEditor" v-model="addContractForm.content"></tinymce-editor>
       </el-form-item>
       <el-form-item>
         <el-button type="primary" @click='handleSubmitContract("addContractRef")'>{{ $lang.submit }}</el-button>
@@ -116,7 +116,6 @@ export default function (t, e, a) {
       name: "addContract",
       data: function () {
         return {
-          insertTxt: "",
           productList: [],
           contract_args: [],
           clintTableData: [],
@@ -234,8 +233,8 @@ export default function (t, e, a) {
         handleChange: function () {
           1 == this.addContractForm.inscribe_custom && (this.addContractForm.email = this.email, this.addContractForm.represent = this.represent, this.addContractForm.phonenumber = this.phonenumber);
         },
-        argHandleClick: function (t) {
-          this.insertTxt = t;
+        argHandleClick: function (variable) {
+          this.$refs.replyEditor?.insertVariable(variable);
         },
         handleSubmitContract(t) {
           1 == this.addContractForm.base && (this.addContractForm.pids = void 0);

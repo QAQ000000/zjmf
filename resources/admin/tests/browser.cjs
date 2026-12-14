@@ -8,6 +8,7 @@ const {parseArgs, promisify} = require('node:util');
 const {chromium} = require('playwright');
 const patches = require('./browser-patches.cjs');
 const operations = require('./browser-operations.cjs');
+const orderSales = require('./browser-order-sales.cjs');
 const sessions = require('./browser-sessions.cjs');
 const csrf = require('./browser-csrf.cjs');
 const htmlBoundaries = require('./browser-html-boundaries.cjs');
@@ -226,7 +227,7 @@ function normalizeAsset(url) {
     return new URL(url).pathname.replace(/\.[0-9a-f]{8,64}(?=\.(?:js|css)$)/, '');
 }
 
-async function collect(browser, root, frozen = false, htmlOnly = false, addOrderOnly = false, productBatchOnly = false) {
+async function collect(browser, root, frozen = false, htmlOnly = false, addOrderOnly = false, productBatchOnly = false, editorOnly = false) {
     const site = await startSite(root, frozen);
     const contexts = [];
     const errors = [];
@@ -287,6 +288,12 @@ async function collect(browser, root, frozen = false, htmlOnly = false, addOrder
     }
 
     try {
+        if (editorOnly) {
+            await operations.createTicket(site, pageFor, stylesheet, frozen);
+            if (!frozen) await require('./browser-editor.cjs').verifyEmail(site, pageFor);
+            assert.deepEqual([...site.unmatched, ...site.unexpected, ...errors, ...consoleErrors, ...rejected, ...responseErrors, ...external], [], 'editor browser errors');
+            return;
+        }
         if (productBatchOnly) {
             await productBatch.exercise({site, pageFor});
             assert.deepEqual(site.unmatched, [], 'unexpected HTTP requests');
@@ -405,9 +412,10 @@ async function collect(browser, root, frozen = false, htmlOnly = false, addOrder
 
         const sessionFlows = await sessions.exercise({site, pageFor, stylesheet, frozen});
         if (!frozen) {
-            await operations.verifyOrderActions(site, pageFor);
-            await operations.verifySalesFilters(site, pageFor);
-            await operations.verifySalesLabels(site, pageFor);
+            await require('./browser-editor.cjs').verifyEmail(site, pageFor);
+            await orderSales.verifyOrderActions(site, pageFor);
+            await orderSales.verifySalesFilters(site, pageFor);
+            await orderSales.verifySalesLabels(site, pageFor);
             await productBatch.exercise({site, pageFor});
             await htmlBoundaries.exercise({site, pageFor});
             const context = await browser.newContext();
@@ -461,7 +469,7 @@ async function collect(browser, root, frozen = false, htmlOnly = false, addOrder
             initialScripts: initialScripts.map(normalizeAsset),
             assets: Object.fromEntries(Object.entries(network)
                 .filter(([label]) => !['sales-labels', 'sales-filters'].includes(label) &&
-                    !label.startsWith('actions-') && !label.startsWith('html-'))
+                    label !== 'email-editor' && !label.startsWith('actions-') && !label.startsWith('html-'))
                 .map(([label, events]) => [label, [...new Set(events.filter(event => event.asset).map(event => event.asset))].sort()])),
             external: [...new Set(external)].sort(),
             login: {username: loginAttempts[0].body.username, method: loginAttempts[0].endpoint, style: loginStyle},
@@ -485,12 +493,17 @@ async function collect(browser, root, frozen = false, htmlOnly = false, addOrder
 async function main() {
     const {values} = parseArgs({options: {
         baseline: {type: 'string'}, candidate: {type: 'string'}, 'html-only': {type: 'boolean'}, 'add-order-only': {type: 'boolean'},
-        'product-batch-only': {type: 'boolean'},
+        'product-batch-only': {type: 'boolean'}, 'editor-only': {type: 'boolean'},
     }});
-    assert.ok(values.candidate && (values.baseline || values['html-only'] || values['add-order-only'] || values['product-batch-only']),
-        'Supply --candidate <directory> and one of --baseline <directory>, --html-only, --add-order-only, or --product-batch-only');
+    assert.ok(values.candidate && (values.baseline || values['html-only'] || values['add-order-only'] || values['product-batch-only'] || values['editor-only']),
+        'Supply --candidate <directory> and one of --baseline <directory>, --html-only, --add-order-only, --product-batch-only, or --editor-only');
     const browser = await chromium.launch({executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
     try {
+        if (values['editor-only']) {
+            await collect(browser, path.resolve(values.candidate), false, false, false, false, true);
+            console.log('PASS Playwright admin ticket and email editors');
+            return;
+        }
         if (values['product-batch-only']) {
             await collect(browser, path.resolve(values.candidate), false, false, false, true);
             console.log('PASS Playwright admin product batch selection, partial edits, recovery, and submission');
@@ -514,10 +527,15 @@ async function main() {
         assert.deepEqual(candidate.sessionFlows.config, [...baseline.sessionFlows.config, '/admin/fixture-api/auth/methods'].sort());
         candidate.sessionFlows.config = candidate.sessionFlows.config.filter(path => path !== '/admin/fixture-api/auth/methods');
         for (const [label, assets] of Object.entries(candidate.assets)) {
-            candidate.assets[label] = assets.filter(asset => asset !== '/alternative-auth.js');
+            assert.ok(!assets.some(asset => asset.startsWith('/admin/tinymce/')), label);
+            candidate.assets[label] = assets.filter(asset => asset !== '/alternative-auth.js' && !asset.startsWith('/admin/hugerte/'));
         }
         assert.deepEqual(candidate.login.style, {display: 'block', width: '368px', paddingTop: '36px'});
         baseline.login.style = candidate.login.style;
+        for (const [label, assets] of Object.entries(baseline.assets)) {
+            baseline.assets[label] = assets.filter(asset => !asset.startsWith('/admin/tinymce/'));
+        }
+        candidate.initialScripts = candidate.initialScripts.filter(asset => !asset.startsWith('/admin/hugerte/'));
         assert.deepEqual(candidate, baseline);
         console.log('PASS Playwright frozen and rebuilt admin workflows');
     } finally {

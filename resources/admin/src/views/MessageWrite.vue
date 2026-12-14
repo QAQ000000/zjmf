@@ -76,7 +76,7 @@
               </el-upload>
             </el-form-item>
             <el-form-item :label="$lang.straight_matter">
-              <tinymce-editor ref="editorRef" :height="400" :insertTxt="insertTxt" v-model="formData.email_message"></tinymce-editor>
+              <tinymce-editor ref="editorRef" :height="400" v-model="formData.email_message"></tinymce-editor>
               <div style="display: flex; justify-content: flex-end; margin-top: 10px">
                 <el-button size="mini" type="primary" @click="emailPreview">{{ $lang.mail_preview }}</el-button>
               </div>
@@ -90,7 +90,7 @@
                       <span>{{ e.name }}</span>
                     </el-col>
                     <el-col :xs="24" :sm="12">
-                      <span style="cursor: pointer" @click="($event.stopPropagation(), insertTxt = e.arg)">{{ e.arg }}</span>
+                      <span style="cursor: pointer" @click="($event.stopPropagation(), $refs.editorRef.insertVariable(e.arg))">{{ e.arg }}</span>
                     </el-col>
                   </el-col>
                 </el-col>
@@ -153,7 +153,6 @@ export default function (t, e, a) {
           query: {},
           messageTemplate: [],
           emailContent: "",
-          insertTxt: "",
           baseArgs: [],
           userNum: 0,
           formData: {

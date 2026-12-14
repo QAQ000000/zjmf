@@ -135,48 +135,85 @@ test('opening a customer product uses the current SPA document, regardless of AP
     assert.equal(page.preWindow.href, 'https://fixture.example/management/#/customer-view/product-innerpage?id=37&hid=55');
 });
 
-function editorUpload(post) {
-    let editor;
+function mountEditor(post, overrides = {}) {
+    let component;
+    let options;
     const plugin = loadFactory('components/TinymceEditor.vue', {
         __adminRender0: () => {}, __adminStaticRenderFns0: [], localStorage: {getItem: () => 'CN'}, FormData,
+        window: {hugerte: {baseURL: '/management/hugerte/1.0.15', init(init) { options = init; return Promise.resolve([]); }}},
     }, {
-        '2877': {a: options => ({exports: options})},
+        '2877': {a: component => ({exports: component})},
         a27e: {a: {post}},
     });
-    plugin.install({component(name, options) { editor = options; }});
-    return editor.data().init.images_upload_handler;
+    plugin.install({component(name, definition) { assert.equal(name, 'TinymceEditor'); component = definition; }});
+    const page = {$refs: {target: {}}, ...overrides};
+    for (const [name, method] of Object.entries(component.methods)) page[name] = method.bind(page);
+    component.created.call(page);
+    component.mounted.call(page);
+    return {component, options, page};
 }
 
 async function upload(response, error) {
-    const results = [];
     const blob = new Blob(['upload test fixture'], {type: 'image/png'});
     let request;
-    const handler = editorUpload((url, data) => {
+    const {options} = mountEditor((url, data) => {
         request = {url, image: data.get('image')};
         return error ? Promise.reject(error) : Promise.resolve(response);
     });
-    await handler({blob: () => blob, filename: () => 'example.png'},
-        url => results.push(['success', url]), message => results.push(['failure', message]));
-    assert.equal(request.url, '/upload');
-    assert.equal(request.image.name, 'example.png');
-    assert.equal(await request.image.text(), await blob.text());
-    return results;
+    try {
+        return await options.images_upload_handler({blob: () => blob, filename: () => 'example.png'});
+    } finally {
+        assert.equal(request.url, '/upload');
+        assert.equal(request.image.name, 'example.png');
+        assert.equal(await request.image.text(), await blob.text());
+    }
 }
 
-test('TinyMCE accepts a valid upload URL from the business response', async () => {
+test('HugeRTE accepts a valid upload URL from the business response', async () => {
     const url = 'https://fixture.example/upload/test.png';
-    assert.deepEqual(await upload({status: 200, data: {status: 200, data: url}}), [['success', url]]);
+    assert.equal(await upload({status: 200, data: {status: 200, data: url}}), url);
 });
 
-test('TinyMCE presents the business error and rejects a blank or malformed image URL', async () => {
-    assert.deepEqual(await upload({status: 200, data: {status: 406, msg: '图片格式错误'}}), [['failure', '图片格式错误']]);
+test('HugeRTE presents the business error and rejects a blank or malformed image URL', async () => {
+    await assert.rejects(upload({status: 200, data: {status: 406, msg: '图片格式错误'}}), /图片格式错误/);
     for (const data of [{status: 200, data: ''}, {status: 200, data: {url: 'x'}}, null]) {
-        assert.deepEqual(await upload({status: 200, data}), [['failure', '图片上传失败，请重试']]);
+        await assert.rejects(upload({status: 200, data}), /图片上传失败，请重试/);
     }
 });
 
-test('TinyMCE delivers one error to the editor when Axios rejects the request', async () => {
+test('HugeRTE delivers one error to the editor when Axios rejects the request', async () => {
     const error = Object.assign(new Error('HTTP request failed'), {response: {data: {msg: '无权上传图片'}}});
-    assert.deepEqual(await upload(null, error), [['failure', '无权上传图片']]);
-    assert.deepEqual(await upload(null, new Error('Network Error')), [['failure', '图片上传失败，请重试']]);
+    await assert.rejects(upload(null, error), /无权上传图片/);
+    await assert.rejects(upload(null, new Error('Network Error')), /图片上传失败，请重试/);
+});
+
+test('the editor loads the mail body and preserves the full document around edits', () => {
+    const before = '<!DOCTYPE html><html lang="zh"><head><style>p{color:red}</style></head><body style="color:#333">';
+    const after = '</body></html>';
+    const emitted = [];
+    const {component, options, page} = mountEditor(null, {
+        value: `${before}<p>Hello</p>${after}`, height: 700,
+        $emit: (...event) => emitted.push(event),
+    });
+    let html;
+    const listeners = {};
+    const editor = {
+        initialized: false, resetContent: value => html = value, getContent: () => html,
+        on(events, callback) { listeners[events] = callback; }, remove() { this.removed = true; },
+        focus() {}, dom: {encode: text => text.replace('<', '&lt;')}, insertContent: text => html += text,
+    };
+    options.setup(editor);
+    listeners['input change undo redo']();
+    assert.equal(options.language_url, '/management/hugerte/1.0.15/langs/zh_CN.js');
+    editor.initialized = true;
+    listeners.init();
+    assert.equal(html, '<p>Hello</p>');
+    page.insertVariable('{CLIENT_NAME}');
+    page.insertVariable('{CLIENT_NAME}');
+    listeners['input change undo redo']();
+    assert.deepEqual(emitted, [['input', `${before}<p>Hello</p>{CLIENT_NAME}{CLIENT_NAME}${after}`]]);
+    component.watch.value.call(page, '<p>Second template</p>');
+    assert.equal(html, '<p>Second template</p>');
+    component.beforeDestroy.call(page);
+    assert.equal(editor.removed, true);
 });

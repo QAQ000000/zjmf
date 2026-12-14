@@ -31,11 +31,11 @@ chmod 0755 "$admin_f2_work"
 - `src/views/` 按路由页面命名。商品详情沿用分包里的三部分，`CustomerProductInnerpage.entry.js` 装配组件，`CustomerProductInnerpage.vue` 持有 render 或模板，`CustomerProductInnerpage.script.js` 持有业务逻辑。主路由、布局、编辑器和已打补丁的页面有固定名称。
 - `src/components/` 存放未直接映射到路由的组件。一个 factory 内的子模板通过带索引的 `legacy-template` 块重新编回原位置。`src/factories/` 按 chunk 存放公用逻辑、资源引用与编译形成的模块边界，键为 `注册序号:模块ID`。
 - 单一组件独占的样式随组件保存。共享、跨文件和全局样式在 `src/styles/` 按原加载顺序编译。`data-scope` 记录原作用域 ID。无法逆推出唯一选择器的合并规则以 `data-compiled` 片段保留。
-- 已验证的模板使用 Vue 和模板编译器同版 `2.6.11`，经 render 与 staticRenderFns 结构往返检测后参与构建。回退的组件保留可读 render 及来源说明。冻结 vendor 字节与独立编辑器静态资源随候选输出。
+- 已验证的模板使用 Vue 和模板编译器同版 `2.6.11`，经 render 与 staticRenderFns 结构往返检测后参与构建。回退的组件保留可读 render 及来源说明。未替换的冻结 vendor 字节随候选输出。
 
 JS 和 Vue 源码可用独占一行的 `// @include ./path.js`，Vue 模板可用 `<!-- @include ./path.html -->`。构建先按原位置展开片段，再解析工厂和模板。路径相对于引用文件，构建会拒绝循环引用和越出引用文件目录的路径。样式使用 `<style src="./path.css"></style>`，按声明顺序编译，路径须位于源码目录内，CSS 中的资源 URL 以产出样式的位置为准。`npm run restore` 从冻结输入生成分卷和可直接构建的源码。验收测试核对分卷内容及仓库内每个片段的引用。
 
-构建时 `4328`、`cee4`、`2ef0`、`c1df` 四个入口分别使用锁定的 qs、Axios、Lodash、Moment 浏览器发行文件，优先于冻结 vendor 实现。其他冻结依赖及独立 TinyMCE 不会随 npm 安装自动更新。
+构建时 `4328`、`cee4`、`2ef0`、`c1df` 四个入口分别使用锁定的 qs、Axios、Lodash、Moment 浏览器发行文件，优先于冻结 vendor 实现。后台富文本编辑器使用锁定的 HugeRTE（MIT）。构建从 npm 包复制浏览器运行资源到版本化目录 `hugerte/<version>/`，并由入口页加载。简体和繁体词表沿用冻结版词表，发布目录分别保留核心 MIT 许可和原词表许可。候选移除 TinyMCE 4 核心、Vue 包装和插件 factory，也不再复制旧 `tinymce/` 运行目录。原部署中的旧目录仍受发布脚本保护，以便历史页面和回滚使用；候选不会引用它。
 
 ## 验收
 
@@ -77,7 +77,7 @@ admin_release=$(mktemp -d "$PWD/storage/backups/admin-releases/release.XXXXXX")
   --url "$admin_url" --web-user www
 ```
 
-脚本核对候选清单、逐文件哈希和 `www` 可读权限，备份现有入口及可清理的旧资源，先安装新哈希资源并验证 HTTP 响应，再原子切换 `index.html`。旧资源继续服务已打开的页面。切换后验收失败时，脚本恢复此前的入口与清单。部署配置、语言包、主题、编辑器和自有文件保持原路径与哈希。冻结输入缺少 favicon 时，构建入口使用内联备用值。部署已有自定义图标时，可将该文件放入冻结输入副本，并通过 `build --source` 构建带原相对图标路径的候选。
+脚本核对候选清单、逐文件哈希和 `www` 可读权限，备份现有入口及可清理的旧资源，先安装新哈希资源并验证 HTTP 响应，再原子切换 `index.html`。旧资源继续服务已打开的页面。切换后验收失败时，脚本恢复此前的入口与清单。部署配置、站点语言包、主题、旧 TinyMCE 静态目录和站点自有文件保持原路径与哈希。新 HugeRTE 资源与其它新生成资源一起在切换入口前验证。冻结输入缺少 favicon 时，构建入口使用内联备用值。部署已有自定义图标时，可将该文件放入冻结输入副本，并通过 `build --source` 构建带原相对图标路径的候选。
 
 待旧入口页面完成刷新后，按此次发布快照清理。清理只删除仍与已备份指纹相符、当前入口已不引用的文件。
 

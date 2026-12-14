@@ -49,7 +49,8 @@ function releaseDirectory(name, target, create = false) {
 }
 
 function managed(filename) {
-    return /^(?:js\/[^/]+\.[0-9a-f]{8}\.js|css\/[^/]+\.[0-9a-f]{8}\.css|(?:fonts|img|media)\/[^/]+\.[0-9a-f]{8}\.[a-z0-9]+)$/i.test(filename);
+    return /^hugerte\/\d+\.\d+\.\d+\/(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+$/i.test(filename)
+        || /^(?:js\/[^/]+\.[0-9a-f]{8}\.js|css\/[^/]+\.[0-9a-f]{8}\.css|(?:fonts|img|media)\/[^/]+\.[0-9a-f]{8}\.[a-z0-9]+)$/i.test(filename);
 }
 
 function destination(target, file) {
@@ -100,7 +101,7 @@ function view(root, {candidate = false} = {}) {
         throw new Error('Incomplete admin runtime inventory');
     }
     const files = expectedFiles(root, inventory);
-    const requiredPaths = [...new Set([...bundlePaths(inventory), ...files.referenced.filter(managed)])];
+    const requiredPaths = [...new Set([...bundlePaths(inventory), ...files.editor, ...files.referenced.filter(managed)])];
     if (requiredPaths.some(file => !managed(file))) throw new Error('Unmanaged runtime bundle name');
     const assets = manifest ? manifest.assets : snapshot(root, requiredPaths);
     if (!assets || requiredPaths.some(file => !Object.hasOwn(assets, file))) {

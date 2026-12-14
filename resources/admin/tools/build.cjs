@@ -6,7 +6,7 @@ const {minify} = require('terser');
 const {parseComponent} = require('vue-template-compiler');
 const {assertOutputDirectory, inspectBaseline, readFactory, selectBaseline} = require('./baseline.cjs');
 const {flattenRoutes, sha256} = require('./webpack-inventory.cjs');
-const {expectedFiles, snapshot} = require('./release-assets.cjs');
+const {editorRoot, expectedFiles, snapshot} = require('./release-assets.cjs');
 const {compileTemplate} = require('./vue-restore.cjs');
 const {compileStylesheet, parseStyleSource} = require('./styles.cjs');
 const {readManifest, readSource} = require('./source-files.cjs');
@@ -14,7 +14,7 @@ const {isApplicationFactory} = require('./targets.cjs');
 const {replaceRanges, renderPlaceholder, staticPlaceholder} = require('./restore.cjs');
 
 const sourceDirectory = path.resolve(__dirname, '../src');
-const preservedAssets = ['config.js', 'lang', 'country', 'themes', 'tinymce', 'favicon.ico', 'fonts', 'img', 'media'];
+const preservedAssets = ['config.js', 'lang', 'country', 'themes', 'favicon.ico', 'fonts', 'img', 'media'];
 
 function replaceOnce(source, search, replacement) {
     if (!source.includes(search) || source.indexOf(search) !== source.lastIndexOf(search)) {
@@ -87,20 +87,22 @@ function readFactories(file, module) {
     return new Map([[null, slice(declaration)]]);
 }
 
-function retiredFactoryRange(source, definition) {
-    let range;
+function retiredFactoryRanges(source, definitions) {
+    const pending = new Set(definitions.map(item => item.range.start[2]));
+    const ranges = [];
     const visit = node => {
         if (!node || typeof node !== 'object') return;
         if (node.type === 'ObjectExpression') {
-            const position = node.properties.findIndex(property => property.value?.start === definition.range.start[2]
-                && property.value?.end === definition.range.end[2]);
-            if (position !== -1) {
-                const property = node.properties[position];
-                const next = node.properties[position + 1];
-                const previous = node.properties[position - 1];
-                range = next ? {start: property.start, end: next.start} : previous
-                    ? {start: previous.end, end: property.end} : {start: property.start, end: property.end};
-                return;
+            const properties = node.properties;
+            for (let start = 0; start < properties.length; start++) {
+                if (!pending.delete(properties[start].value?.start)) continue;
+                let end = start;
+                while (end + 1 < properties.length && pending.delete(properties[end + 1].value?.start)) end++;
+                const previous = properties[start - 1];
+                const next = properties[end + 1];
+                ranges.push(next ? {start: properties[start].start, end: next.start, text: ''}
+                    : {start: previous?.end ?? properties[start].start, end: properties[end].end, text: ''});
+                start = end;
             }
         }
         for (const [key, value] of Object.entries(node)) {
@@ -110,8 +112,8 @@ function retiredFactoryRange(source, definition) {
         }
     };
     visit(parse(source, {sourceType: 'script'}));
-    if (!range) throw new Error('Missing retired factory property ' + definition.chunk + ':' + definition.id);
-    return {...range, text: ''};
+    if (pending.size) throw new Error('Missing retired factory properties at ' + [...pending].join(', '));
+    return ranges;
 }
 
 async function compileFactory(source) {
@@ -190,13 +192,40 @@ function indexChunkMappings(chunk) {
     return chunk.css ? 5 : 4;
 }
 
-function emitEntry(template, initialAssets, replacements, hasFavicon) {
+function copyEditorAssets(target, baseline) {
+    const source = path.resolve(__dirname, '../node_modules/hugerte');
+    const {version} = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
+    const editor = `${editorRoot}/${version}`;
+    const output = path.join(target, editor);
+    fs.mkdirSync(output, {recursive: true, mode: 0o755});
+    for (const file of ['hugerte.min.js', 'license.txt', 'icons', 'models', 'plugins', 'skins', 'themes']) {
+        fs.cpSync(path.join(source, file), path.join(output, file), {
+            recursive: true,
+            filter: filename => fs.statSync(filename).isDirectory() || /(?:license\.txt|\.woff2?)$/.test(filename)
+                || (/\.(?:js|css)$/.test(filename)
+                    && !fs.existsSync(filename.replace(/\.(js|css)$/, '.min.$1'))),
+        });
+    }
+    for (const language of ['zh_CN', 'zh_TW']) {
+        const relative = `langs/${language}.js`;
+        const original = fs.readFileSync(path.join(baseline, 'tinymce', relative), 'utf8');
+        const words = JSON.parse(original.slice(original.indexOf('{'), original.lastIndexOf('}') + 1));
+        for (const [key, old] of [['Insert/Edit Image', 'Insert/edit image'], ['Source Code', 'Source code']]) {
+            words[key] ??= words[old];
+        }
+        writeAsset(target, `${editor}/${relative}`, `hugerte.addI18n(${JSON.stringify(language)}, ${JSON.stringify(words)});\n`);
+    }
+    writeAsset(target, `${editor}/langs/license.txt`, fs.readFileSync(path.join(baseline, 'tinymce/license.txt')));
+    return editor;
+}
+
+function emitEntry(template, initialAssets, replacements, hasFavicon, editor) {
     const legacyIcon = '<link rel=icon href=favicon.ico>';
     if (!hasFavicon && template.includes(legacyIcon)) {
         template = replaceOnce(template, legacyIcon, '<link rel="icon" href="data:,">');
     }
     const css = [];
-    const js = [];
+    const js = [`<script src="${editor}/hugerte.min.js"></script>`];
     for (const asset of initialAssets) {
         const replacement = replacements.get(asset.file);
         const url = replacement ? replacement.file + (asset.url.includes('?v=') ?
@@ -273,11 +302,12 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
             text: `function(module,exports){\n${body}\n}`});
         factoryChanges.set(entry.file, changes);
     }
-    for (const {chunk, id} of retiredDefinitions) {
-        const definition = index.modules[id].find(item => item.chunk === chunk);
-        const changes = factoryChanges.get(definition.file) ?? [];
-        changes.push(retiredFactoryRange(fs.readFileSync(path.join(directory, definition.file), 'utf8'), definition));
-        factoryChanges.set(definition.file, changes);
+    for (const [file, definitions] of Object.entries(Object.groupBy(
+        retiredFactories.filter(item => !retiredChunks.includes(item.chunk)), item => item.file,
+    ))) {
+        const changes = factoryChanges.get(file) ?? [];
+        changes.push(...retiredFactoryRanges(fs.readFileSync(path.join(directory, file), 'utf8'), definitions));
+        factoryChanges.set(file, changes);
     }
     // Insert at a shared anchor in reverse so each chunk follows the manifest order.
     for (const extension of extensions.toReversed()) {
@@ -331,6 +361,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
             });
         }
     }
+    const editor = copyEditorAssets(target, directory);
     const assets = new Set([
         ...index.initialAssets.map(asset => asset.file),
         ...Object.entries(index.chunks).filter(([name]) => !retiredChunks.includes(name))
@@ -344,7 +375,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         fs.readFileSync(path.join(sources, 'index.html'), 'utf8'),
         index.initialAssets,
         replacements,
-        fs.existsSync(path.join(target, 'favicon.ico'))
+        fs.existsSync(path.join(target, 'favicon.ico')), editor,
     );
     writeAsset(target, 'index.html', html);
     const candidate = inspectBaseline(target);

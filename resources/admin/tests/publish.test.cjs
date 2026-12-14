@@ -64,11 +64,16 @@ test('admin release verifies assets, publishes the index last, prunes known file
         const other = 'themes/deployment.txt';
         fs.writeFileSync(path.join(target, custom), 'deployment-owned script');
         fs.writeFileSync(path.join(target, other), 'deployment-owned theme');
-        const localFiles = ['favicon.ico', 'config.js', custom, other];
+        const olderEditor = 'hugerte/0.0.1/hugerte.min.js';
+        fs.mkdirSync(path.dirname(path.join(target, olderEditor)), {recursive: true});
+        fs.writeFileSync(path.join(target, olderEditor), 'cached older editor');
+        const localFiles = ['favicon.ico', 'config.js', custom, other, olderEditor, 'tinymce/license.txt'];
         const protectedDigests = localFiles.map(file => fileHash(target, file));
 
         const manifest = await buildAdmin(frozen, candidate, revision);
         const routeAsset = manifest.rebuilt[legacyRuntime];
+        const editor = Object.keys(manifest.assets).find(file => file.endsWith('/hugerte.min.js'));
+        assert.ok(editor);
         const site = await serve(target, manifest.assets, fileHash(target, 'index.html'), manifest.entrySha256);
         try {
             const params = {target, candidate, webUser, url: site.url};
@@ -134,6 +139,8 @@ test('admin release verifies assets, publishes the index last, prunes known file
             const result = await publish({...params, release});
             assert.equal(result.entrySha256, site.after);
             assert.ok(site.delivered.has(site.before + ':' + routeAsset), 'the new resource was served under the old entry');
+            assert.ok(site.delivered.has(site.before + ':' + editor), 'the new editor was served before the entry switch');
+            assert.equal(fileHash(target, editor), manifest.assets[editor]);
             assert.ok(site.delivered.has(site.after), 'the new index was served after installation');
             assert.ok(fs.existsSync(path.join(target, legacyRuntime)), 'old open pages can still load their assets');
             assert.ok(fs.existsSync(path.join(target, legacyOrphan)));
@@ -162,6 +169,8 @@ test('admin release verifies assets, publishes the index last, prunes known file
             assert.equal(fileHash(target, permissionHelper), fileHash(frozen, permissionHelper));
             assert.equal(fs.existsSync(path.join(target, 'admin-build.json')), false);
             assert.ok(fs.existsSync(path.join(target, routeAsset)), 'candidate pages retain cached asset paths');
+            assert.equal(fileHash(target, editor), manifest.assets[editor]);
+            assert.equal((await verify(params)).entrySha256, site.before);
             assert.deepEqual(localFiles.map(file => fileHash(target, file)), protectedDigests);
         } finally {
             await site.close();

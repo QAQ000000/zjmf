@@ -4,6 +4,7 @@ const {tokenizer} = require('acorn');
 const postcss = require('postcss');
 const {sha256} = require('./webpack-inventory.cjs');
 
+const editorRoot = 'hugerte';
 const mediaRoots = ['fonts', 'img', 'media'];
 const protectedRoots = ['config.js', 'lang', 'country', 'tinymce', 'themes', 'favicon.ico'];
 
@@ -68,15 +69,20 @@ function expectedFiles(directory, inventory) {
     const assets = bundlePaths(inventory);
     const referenced = referencedPaths(directory, inventory);
     const media = mediaRoots.flatMap(root => pathsInRoot(directory, root));
-    const mutable = file => mediaRoots.some(root => file.startsWith(root + '/'));
+    const html = fs.readFileSync(assetPath(directory, 'index.html'), 'utf8');
+    const editorScript = html.match(/<script src="(hugerte\/\d+\.\d+\.\d+\/hugerte\.min\.js)"><\/script>/)?.[1];
+    const editor = editorScript ? pathsInRoot(directory, path.posix.dirname(editorScript)) : [];
+    if (editorScript && !editor.includes(editorScript)) throw new Error('Missing editor runtime: ' + editorScript);
+    const mutable = file => [...mediaRoots, editorRoot].some(root => file.startsWith(root + '/'));
     return {
-        managed: [...new Set([...assets, ...media, ...referenced.filter(mutable)])].sort(),
+        managed: [...new Set([...assets, ...media, ...editor, ...referenced.filter(mutable)])].sort(),
         protected: [...new Set([
             ...protectedRoots.flatMap(root => pathsInRoot(directory, root)),
             ...referenced.filter(file => !mutable(file)),
         ])].sort(),
         referenced,
+        editor,
     };
 }
 
-module.exports = {assetPath, bundlePaths, expectedFiles, pathsInRoot, protectedRoots, referencedPaths, snapshot};
+module.exports = {assetPath, bundlePaths, editorRoot, expectedFiles, pathsInRoot, protectedRoots, referencedPaths, snapshot};
