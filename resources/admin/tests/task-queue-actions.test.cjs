@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const path = require('node:path');
 const {test} = require('node:test');
+const {runInNewContext} = require('node:vm');
 
 const files = ['TaskQueue.vue', 'StatisticstaskQueue.vue', 'TimingResults.vue', 'AutomaticTaskLog.vue'];
 const sources = files.map(file => readFileSync(path.join(__dirname, '../src/views', file), 'utf8'));
@@ -43,4 +44,30 @@ test('retry action preserves loading, payload, success state, and error message'
     await handleClick(row, () => Promise.resolve({data: {status: 500, msg: 'failed'}}));
     assert.deepEqual(row, {id: 12, loading: false, status: 0});
     assert.deepEqual(messages.at(-1), 'error:failed');
+});
+
+test('timing results render sparse task type keys from the cron API', async () => {
+    const source = sources[2].match(/<script>([\s\S]*?)<\/script>/)[1];
+    const factory = runInNewContext(`(${source.replace('export default ', '')})`, {
+        __adminRender0() {}, __adminStaticRenderFns0: [], window: {zjmf_cw_lang: {}},
+    });
+    const tasks = {2: {type: 2, counts: {all: 1, fail: 0}}, 7: {type: 7, counts: {all: 3, fail: 1}}};
+    const requireModule = id => ({
+        '684a': {async c(query) {
+            assert.equal(query.datetime, '20261213');
+            return {data: {status: 200, data: tasks}};
+        }},
+        '2877': {a: component => ({exports: component})},
+    })[id] ?? id;
+    requireModule.r = () => {};
+    const exports = {};
+    factory({}, exports, requireModule);
+    const component = exports.default;
+    const vm = {...component.data(), $moment: () => ({format: () => '2026-12-13'})};
+    await component.methods.getListTwo.call(vm, new Date('2026-12-13'));
+    assert.deepEqual(Array.from(vm.resultList), [
+        {type: 2, counts: {all: 1, fail: 0}, img: vm.Unnamed},
+        {type: 7, counts: {all: 3, fail: 1}, img: vm.flow},
+    ]);
+    assert.equal(vm.resultLoadig, false);
 });

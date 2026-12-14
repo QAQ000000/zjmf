@@ -313,7 +313,7 @@ export default function (t, e, a) {
           this.resultList = [];
           const response = await Object(s["c"])({datetime: this.$moment(new Date(t)).format("YYYY-MM-DD").replace(/-/g, "")});
           if (200 != response.data.status) return this.$message.error(response.data.msg);
-          for (const item of response.data.data) {
+          for (const item of Object.values(response.data.data)) {
             item.type == 1 ? item.img = this.autoPause : item.type == 2 ? item.img = this.Unnamed : item.type == 3 ? item.img = this.productSuspension : item.type == 4 ? item.img = this.autoDelete : item.type == 6 ? item.img = this.delete : item.type == 7 ? item.img = this.flow : item.type == 8 ? item.img = this.flowReset : item.type == 9 ? item.img = this.closethebill : item.type == 10 ? item.img = this.bill : item.type == 11 ? item.img = this.repaymentReminder : item.type == 12 ? item.img = this.billReminder : item.type == 13 && (item.img = this.generateBills);
             this.resultList.push(item);
           }
