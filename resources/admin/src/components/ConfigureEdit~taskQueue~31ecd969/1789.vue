@@ -61,7 +61,6 @@ export default function (e, t, a) {
     n = __adminRender0,
     s = __adminStaticRenderFns0,
     i = (a("d81d"), a("a9e3"), a("b64b"), a("ac1f"), a("841c"), a("1276"), a("ade3")),
-    o = (a("96cf"), a("1da1")),
     l = a("4e25"),
     c = {
       data: function () {
@@ -172,66 +171,55 @@ export default function (e, t, a) {
         this.searchStr = "", "active_type" == this.searchSelect ? this.StatusOptions = e : "from_type" == this.searchSelect ? this.StatusOptions = a : "status" == this.searchSelect ? this.StatusOptions = t : this.StatusOptions = [];
       }), Object(i["a"])(r, "searchClick", function () {
         this.search.page = 1, this.getData();
-      }), Object(i["a"])(r, "handleClick", function (e) {
-        var t = this;
-        return Object(o["a"])(regeneratorRuntime.mark(function a() {
-          var r;
-          return regeneratorRuntime.wrap(function (a) {
-            while (1) switch (a.prev = a.next) {
-              case 0:
-                return e.loading = !0, a.next = 3, Object(l["t"])({
-                  rm_id: e.id
-                });
-              case 3:
-                r = a.sent, 200 == r.data.status ? (t.$message({
-                  message: r.data.msg,
-                  type: "success"
-                }), e.loading = !1, e.status = 1) : (e.loading = !1, t.$message.error(r.data.msg));
-              case 5:
-              case "end":
-                return a.stop();
-            }
-          }, a);
-        }))();
+      }), Object(i["a"])(r, "handleClick", async function (row) {
+        row.loading = true;
+        const response = await Object(l["t"])({rm_id: row.id});
+        if (200 == response.data.status) {
+          this.$message({message: response.data.msg, type: "success"});
+          row.loading = false;
+          row.status = 1;
+        } else {
+          row.loading = false;
+          this.$message.error(response.data.msg);
+        }
       }), Object(i["a"])(r, "handleSizeChange", function () {
         this.search.page = 1, this.getData();
-      }), Object(i["a"])(r, "getData", function () {
-        var e = this;
-        return Object(o["a"])(regeneratorRuntime.mark(function t() {
-          var a, r, n;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return e.$urlUpdate({
-                  searchSelect: e.searchSelect,
-                  searchStr: e.searchStr,
-                  searchInput: e.searchInput
-                }, location.href, e.$route.query), e.tableLoading = !0, a = {}, "" != e.searchSelect && (a = "active_type" == e.searchSelect ? {
-                  active_type: e.searchStr
-                } : "from_type" == e.searchSelect ? {
-                  from_type: e.searchStr
-                } : "status" == e.searchSelect ? {
-                  status: e.searchStr
-                } : "user" == e.searchSelect ? {
-                  user: e.searchStr
-                } : {
-                  description: e.searchStr
-                }), r = {
-                  page: e.search.page,
-                  limit: e.search.limit,
-                  keywords: e.searchInput,
-                  "query[from_type]": 400
-                }, e.id && (r.supplier_id = e.id), t.next = 8, Object(l["u"])(r, Object.keys(a)[0], a[Object.keys(a)[0]]);
-              case 8:
-                n = t.sent, e.tableLoading = !1, 200 == n.data.status ? (e.total = n.data.data.count, e.tableList = n.data.data.list.map(function (t) {
-                  return t.from_type = e.formType(t.from_type), t.active_type = e.activeType(t.active_type), t.loading = !1, t;
-                })) : e.$message.error(n.data.msg);
-              case 11:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      }), Object(i["a"])(r, "getData", async function () {
+        this.$urlUpdate({
+          searchSelect: this.searchSelect,
+          searchStr: this.searchStr,
+          searchInput: this.searchInput
+        }, location.href, this.$route.query);
+        this.tableLoading = true;
+        let filter = {};
+        if ("" != this.searchSelect) {
+          filter = "active_type" == this.searchSelect ? {active_type: this.searchStr}
+            : "from_type" == this.searchSelect ? {from_type: this.searchStr}
+            : "status" == this.searchSelect ? {status: this.searchStr}
+            : "user" == this.searchSelect ? {user: this.searchStr}
+            : {description: this.searchStr};
+        }
+        const params = {
+          page: this.search.page,
+          limit: this.search.limit,
+          keywords: this.searchInput,
+          "query[from_type]": 400
+        };
+        if (this.id) params.supplier_id = this.id;
+        const key = Object.keys(filter)[0];
+        const response = await Object(l["u"])(params, key, filter[key]);
+        this.tableLoading = false;
+        if (200 == response.data.status) {
+          this.total = response.data.data.count;
+          this.tableList = response.data.data.list.map(row => {
+            row.from_type = this.formType(row.from_type);
+            row.active_type = this.activeType(row.active_type);
+            row.loading = false;
+            return row;
+          });
+        } else {
+          this.$message.error(response.data.msg);
+        }
       }), Object(i["a"])(r, "formType", function (e) {
         var t = "";
         return t = 100 == e ? this.$lang.timed_task : 200 == e ? this.$lang.manual_tasks : 400 == e ? this.$lang.docking_upstream : 300 == e ? this.$lang.order_form : this.$lang.a_downstream, t;

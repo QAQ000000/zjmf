@@ -23,7 +23,6 @@ export default function (e, n, t) {
 
   var r = __adminRender0,
     o = __adminStaticRenderFns0,
-    a = (t("96cf"), t("1da1")),
     i = t("7ded"),
     c = {
       props: {
@@ -65,52 +64,23 @@ export default function (e, n, t) {
             0 === n ? (clearInterval(e.timer), e.codeBtnDisabled = !1, e.changeBtnValue = e.$lang.get_code) : (e.codeBtnDisabled = !0, e.changeBtnValue = n + "s" + e.$lang.try_again, n--);
           }, 1e3);
         },
-        sendCode: function () {
-          var e = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function n() {
-            var t, r;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return e.countDown(), n.next = 3, Object(i["i"])({
-                    action: e.secondAction
-                  });
-                case 3:
-                  t = n.sent, r = t.data, 200 !== r.status ? e.$message.error(r.msg) : e.$message.success(r.msg);
-                case 6:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        sendCode: async function () {
+          this.countDown();
+          const { data } = await Object(i["i"])({ action: this.secondAction });
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+          }
         },
         secondVerifyClose: function () {
           this.$refs.secondVerifyForm.clearValidate(), this.$refs.secondVerifyForm.resetFields(), this.secondVerifyVis = !1;
         },
         secondVerifySubmit: function () {
-          var e = this;
-          this.$refs.secondVerifyForm.validate(function () {
-            var n = Object(a["a"])(regeneratorRuntime.mark(function n(t) {
-              return regeneratorRuntime.wrap(function (n) {
-                while (1) switch (n.prev = n.next) {
-                  case 0:
-                    if (t) {
-                      n.next = 2;
-                      break;
-                    }
-                    return n.abrupt("return", !1);
-                  case 2:
-                    e.$emit("secondeVerifySuccess", e.secondVerifyFormData.code);
-                  case 3:
-                  case "end":
-                    return n.stop();
-                }
-              }, n);
-            }));
-            return function (e) {
-              return n.apply(this, arguments);
-            };
-          }());
+          this.$refs.secondVerifyForm.validate(async (valid) => {
+            if (!valid) return false;
+            this.$emit("secondeVerifySuccess", this.secondVerifyFormData.code);
+          });
         }
       },
       watch: {

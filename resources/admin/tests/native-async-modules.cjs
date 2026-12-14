@@ -146,6 +146,15 @@ const chunkDefinitions = [
     ['2b45', 'TwiceConfirm~31ecd969'],
     ['44d25', 'CustomerAuthentication~31ecd969'],
     ['cf23', 'SystemMessage~31ecd969'],
+    ['bbcf', 'AdminEdit~31ecd969'],
+    ['d1c8', 'ConfigureEdit~commodityList~31ecd969'],
+    ['81e2', 'ConfigureEdit~f71cff67'],
+    ['1789', 'ConfigureEdit~taskQueue~31ecd969'],
+    ['bbcf', 'EditPerson~31ecd969'],
+    ['bbcf', 'PermissionsEdit~31ecd969'],
+    ['bbcf', 'Second~31ecd969'],
+    ['bbcf', 'TwiceConfirm~31ecd969'],
+    ['81e2', 'productList~31ecd969'],
 ];
 
 function removeAsyncHelpers(factory) {

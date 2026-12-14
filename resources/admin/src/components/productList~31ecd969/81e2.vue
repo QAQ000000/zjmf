@@ -133,7 +133,6 @@ export default function (e, t, a) {
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
     i = (a("a630"), a("c975"), a("d81d"), a("a9e3"), a("d3b7"), a("ac1f"), a("6062"), a("3ca3"), a("841c"), a("1276"), a("ddb0"), a("b85c")),
-    l = (a("96cf"), a("1da1")),
     o = a("ade3"),
     supplierApi = a("0085"),
     c = {
@@ -231,30 +230,26 @@ export default function (e, t, a) {
             r = n.get("hours");
           return r;
         },
-        submit: function () {
-          var e = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.btnLoading = !0, a = {
-                    hid: e.editId,
-                    regate: e.$moment(e.formData.regate).unix(),
-                    amount: e.formData.amount,
-                    billingcycle: e.formData.billingcycle,
-                    assignedips: e.formData.assignedips,
-                    dedicatedip: e.formData.dedicatedip,
-                    create_time: e.$moment(e.formData.create_time).unix()
-                  }, t.next = 4, supplierApi.c(a);
-                case 4:
-                  n = t.sent, e.btnLoading = !1, e.dialogVisiable = !1, 200 == n.data.status ? (e.$message.success(n.data.msg), e.getlist()) : e.$message.error(n.data.msg);
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async submit() {
+          this.btnLoading = true;
+          const params = {
+            hid: this.editId,
+            regate: this.$moment(this.formData.regate).unix(),
+            amount: this.formData.amount,
+            billingcycle: this.formData.billingcycle,
+            assignedips: this.formData.assignedips,
+            dedicatedip: this.formData.dedicatedip,
+            create_time: this.$moment(this.formData.create_time).unix()
+          };
+          const response = await supplierApi.c(params);
+          this.btnLoading = false;
+          this.dialogVisiable = false;
+          if (200 == response.data.status) {
+            this.$message.success(response.data.msg);
+            this.getlist();
+          } else {
+            this.$message.error(response.data.msg);
+          }
         },
         dialogClose: function () {
           this.editId = "", this.formData.regate = null, this.formData.amount = "", this.formData.billingcycle = "", this.formData.assignedips = "", this.formData.dedicatedip = "", this.formData.create_time = null, this.dialogTitle = this.$lang.add_supplier_product_information;
