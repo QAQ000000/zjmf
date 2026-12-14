@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use app\admin\command\Cron;
 use App\Services\Cron\CreditEnforcement;
 use App\Services\Cron\CronTaskContext;
+use App\Services\Cron\OrderCleanup;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\TestCase;
 
 class CronBillingCleanupTest extends TestCase
@@ -23,7 +26,7 @@ class CronBillingCleanupTest extends TestCase
             'CREATE TABLE invoices (id INTEGER PRIMARY KEY, type TEXT, status TEXT, payment_status TEXT DEFAULT \'\', is_delete INTEGER DEFAULT 0, create_time INTEGER, update_time INTEGER, delete_time INTEGER DEFAULT 0, due_time INTEGER, paid_time INTEGER DEFAULT 0, combined_into INTEGER DEFAULT 0, total NUMERIC, subtotal NUMERIC, credit NUMERIC DEFAULT 0, uid INTEGER)',
             'CREATE TABLE accounts (id INTEGER PRIMARY KEY, invoice_id INTEGER, amount_in NUMERIC, delete_time INTEGER DEFAULT 0)',
             'CREATE TABLE orders (id INTEGER PRIMARY KEY, uid INTEGER, invoiceid INTEGER, create_time INTEGER, update_time INTEGER, delete_time INTEGER DEFAULT 0, status TEXT)',
-            'CREATE TABLE host (id INTEGER PRIMARY KEY, productid INTEGER, orderid INTEGER, domainstatus TEXT)',
+            'CREATE TABLE host (id INTEGER PRIMARY KEY, uid INTEGER DEFAULT 7, productid INTEGER, orderid INTEGER, domainstatus TEXT)',
             'CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, uid INTEGER, type TEXT, rel_id INTEGER, description TEXT, amount NUMERIC, delete_time INTEGER DEFAULT 0)',
             'CREATE TABLE customfields (id INTEGER PRIMARY KEY, type TEXT, relid INTEGER)',
             'CREATE TABLE customfieldsvalues (id INTEGER PRIMARY KEY, fieldid INTEGER, relid INTEGER)',
@@ -44,7 +47,7 @@ class CronBillingCleanupTest extends TestCase
 
     public static function cleanupActions(): array
     {
-        return [['Cancel'], ['Delete']];
+        return [['Cancelled'], ['Delete']];
     }
 
     #[DataProvider('cleanupActions')]
@@ -76,6 +79,94 @@ class CronBillingCleanupTest extends TestCase
             $this->assertSame('Cancelled', DB::table('invoices')->find(1)->status);
             $this->assertSame(['Cancelled', 'Cancelled', 'Cancelled', 'Cancelled'], DB::table('host')->orderBy('id')->pluck('domainstatus')->all());
         }
+    }
+
+    #[DataProvider('cleanupActions')]
+    public function test_abandoned_invoice_with_pending_order_obeys_the_order_switch_and_deadline(string $action): void
+    {
+        $this->seedUnpaidOrder();
+        DB::table('invoices')->where('id', 1)->update(['is_delete' => 1]);
+        $cron = new Cron();
+        $config = $this->orderConfig($action);
+
+        $cron->order(['cron_order_unpaid_time_high' => 0] + $config);
+        $cron->order(['cron_order_unpaid_time' => 7] + $config);
+
+        $this->assertDatabaseHas('invoices', ['id' => 1, 'status' => 'Unpaid', 'delete_time' => 0]);
+        $this->assertDatabaseCount('invoice_items', 1);
+        $this->assertDatabaseHas('orders', ['id' => 11, 'status' => 'Pending', 'delete_time' => 0]);
+        $this->assertSame(10, DB::table('products')->find(51)->qty);
+
+        $cron->order($config);
+        $cron->order($config);
+
+        $this->assertSame(12, DB::table('products')->find(51)->qty);
+        $this->assertDatabaseCount('run_croning', 1);
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_order_expiry_waits_for_a_full_day_and_leaves_unrelated_abandoned_invoices_alone(): void
+    {
+        require_once __DIR__.'/../Support/CronCandidateTestCase.php';
+        require_once __DIR__.'/../Fixtures/cron_candidate_effects.php';
+        $this->seedUnpaidOrder();
+        $created = strtotime('2026-12-12 23:59:00');
+        DB::table('orders')->where('id', 11)->update(['create_time' => $created]);
+        DB::table('invoices')->insert(['id' => 2, 'type' => 'recharge', 'status' => 'Unpaid', 'uid' => 7, 'create_time' => $created, 'is_delete' => 1]);
+        $cleanup = new OrderCleanup(new CronTaskContext(static fn () => null));
+        $config = $this->orderConfig('Cancelled');
+        $GLOBALS['cron_closure_clock'] = $created + 86399;
+        $cleanup->expireUnpaidOrders($config);
+        $this->assertSame('Pending', DB::table('orders')->find(11)->status);
+        $this->assertSame(10, DB::table('products')->find(51)->qty);
+
+        $GLOBALS['cron_closure_clock']++;
+        $cleanup->expireUnpaidOrders($config);
+        $this->assertSame('Cancelled', DB::table('orders')->find(11)->status);
+        $this->assertSame(12, DB::table('products')->find(51)->qty);
+        $this->assertDatabaseHas('invoices', ['id' => 2, 'status' => 'Unpaid', 'delete_time' => 0]);
+    }
+
+    public static function protectedOrders(): iterable
+    {
+        foreach (self::cleanupActions() as [$action]) {
+            yield "$action active order" => [$action, 'orders', ['status' => 'Active']];
+            yield "$action order owner mismatch" => [$action, 'orders', ['uid' => 8]];
+            yield "$action host owner mismatch" => [$action, 'host', ['uid' => 8]];
+            yield "$action active host" => [$action, 'host', ['domainstatus' => 'Active']];
+            yield "$action suspended host" => [$action, 'host', ['domainstatus' => 'Suspended']];
+        }
+    }
+
+    #[DataProvider('protectedOrders')]
+    public function test_cleanup_skips_the_entire_invoice_if_an_order_or_host_changes_during_scan(string $action, string $table, array $changes): void
+    {
+        $this->seedUnpaidOrder();
+        DB::table('orders')->insert(['id' => 12, 'uid' => 7, 'invoiceid' => 1, 'create_time' => strtotime('-3 days'), 'status' => 'Pending']);
+        DB::table('host')->where('id', 22)->update(['orderid' => 12]);
+        DB::table('clients')->insert(['id' => 7, 'credit' => 40]);
+        DB::table('invoices')->where('id', 1)->update(['credit' => 20, 'subtotal' => 110, 'total' => 90]);
+        $changed = false;
+        DB::listen(static function (QueryExecuted $query) use (&$changed, $table, $changes): void {
+            if (!$changed && str_contains($query->sql, 'from `orders` as `a`')) {
+                $changed = true;
+                DB::table($table)->where('id', $table === 'orders' ? 12 : 22)->update($changes);
+            }
+        });
+
+        (new Cron())->order($this->orderConfig($action));
+
+        $this->assertTrue($changed);
+        $this->assertDatabaseHas('invoices', ['id' => 1, 'status' => 'Unpaid', 'credit' => 20, 'delete_time' => 0]);
+        $this->assertDatabaseHas('orders', ['id' => 11, 'status' => 'Pending', 'delete_time' => 0]);
+        $this->assertDatabaseHas('orders', ['id' => 12, 'status' => $changes['status'] ?? 'Pending', 'delete_time' => 0]);
+        $this->assertDatabaseHas('host', ['id' => 21, 'domainstatus' => 'Pending']);
+        $this->assertDatabaseHas('host', ['id' => 22, 'domainstatus' => $changes['domainstatus'] ?? 'Pending']);
+        $this->assertSame(10, DB::table('products')->find(51)->qty);
+        $this->assertSame(40, DB::table('clients')->find(7)->credit);
+        $this->assertDatabaseCount('host_config_options', 1);
+        $this->assertDatabaseCount('run_croning', 0);
     }
 
     #[DataProvider('cleanupActions')]

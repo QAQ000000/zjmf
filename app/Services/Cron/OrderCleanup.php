@@ -22,6 +22,11 @@ final class OrderCleanup
 				if (!$invoice || InvoiceClosureGuard::protects($invoice)) {
 					return;
 				}
+				// Product orders must expire together with their hosts and inventory, never as orphan invoices.
+				if ($invoice['type'] === 'product' && \App\Support\ThinkDbBridge::name('orders')
+					->where('invoiceid', $invoiceId)->where('delete_time', 0)->lock()->find()) {
+					return;
+				}
 				self::restoreUnpaidInvoiceBalance($invoice);
 				CronEffects::app(\App\Services\Logic\DcimAddOnCancellation::class)->releasePendingReservation($invoice);
 				\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->delete();
@@ -29,15 +34,20 @@ final class OrderCleanup
 			});
 		}
 
+		$this->expireUnpaidOrders($config);
+	}
+
+	public function expireUnpaidOrders(array $config): void
+	{
 		$day = (int) $config["cron_order_unpaid_time"];
 		if ($config["cron_order_unpaid_time_high"] != 1 || $day <= 0) {
 			return;
 		}
 		$delete = $config["cron_order_unpaid_action"] === "Delete";
-		$cutoff = CronEffects::strtotime("tomorrow -{$day} days") - 1;
+		$cutoff = CronEffects::time() - $day * 86400;
 		$invoiceIds = \App\Support\ThinkDbBridge::name("orders")->alias("a")
 			->join("invoices b", "a.invoiceid = b.id")->where("a.create_time", "<=", $cutoff)
-			->where("a.delete_time", 0)->where("b.delete_time", 0)->where("b.type", "<>", "credit_limit")
+			->where("a.delete_time", 0)->where("b.delete_time", 0)->where("b.type", "product")->where("a.status", "Pending")
 			->where("b.status", "Unpaid")->where("b.payment_status", "<>", "Paid")->column("b.id");
 
 		foreach (array_unique($invoiceIds) as $invoiceId) {
@@ -53,22 +63,41 @@ final class OrderCleanup
 	{
 		return \App\Support\ThinkDbBridge::transaction(static function () use ($invoiceId, $cutoff, $delete): array {
 			$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->where("delete_time", 0)
-				->where("type", "<>", "credit_limit")->where("status", "Unpaid")->where("payment_status", "<>", "Paid")->lock()->find();
+				->where("type", "product")->where("status", "Unpaid")->where("payment_status", "<>", "Paid")->lock()->find();
 			if (!$invoice || InvoiceClosureGuard::protects($invoice)) {
 				return [];
 			}
 			$orders = \App\Support\ThinkDbBridge::name("orders")->where("invoiceid", $invoiceId)
 				->where("delete_time", 0)->order("id")->lock()->select()->toArray();
-			if (!$orders || max(array_column($orders, "create_time")) > $cutoff) {
+			if (!$orders) {
 				return [];
+			}
+			foreach ($orders as $order) {
+				if ($order['status'] !== 'Pending' || (int) $order['uid'] !== (int) $invoice['uid']
+					|| (int) $order['create_time'] <= 0 || (int) $order['create_time'] > $cutoff) {
+					return [];
+				}
 			}
 			$orderIds = array_column($orders, "id");
 			$hosts = \App\Support\ThinkDbBridge::name("host")->whereIn("orderid", $orderIds)
-				->field("id,productid,domainstatus")->order("id")->lock()->select()->toArray();
+				->field("id,uid,orderid,productid,domainstatus")->order("id")->lock()->select()->toArray();
+			$releasedProductIds = [];
+			$pendingOrders = [];
+			foreach ($hosts as $host) {
+				if ((int) $host['uid'] !== (int) $invoice['uid'] || !in_array($host['domainstatus'], ['Pending', 'Cancelled'], true)) {
+					return [];
+				}
+				if ($host['domainstatus'] === 'Pending') {
+					$pendingOrders[$host['orderid']] = true;
+					$releasedProductIds[] = $host['productid'];
+				}
+			}
+			if (count($pendingOrders) !== count($orders)) {
+				return [];
+			}
 			self::restoreUnpaidInvoiceBalance($invoice);
 			CronEffects::app(\App\Services\Logic\DcimAddOnCancellation::class)->releasePendingReservation($invoice);
 			$hostIds = array_column($hosts, "id");
-			$releasedProductIds = array_column(array_filter($hosts, static fn (array $host): bool => in_array($host["domainstatus"], ["Pending", "Active", "Suspended"], true)), "productid");
 			$now = CronEffects::time();
 
 			if ($delete) {
@@ -83,7 +112,7 @@ final class OrderCleanup
 			} else {
 				\App\Support\ThinkDbBridge::name("orders")->whereIn("id", $orderIds)->update(["status" => "Cancelled", "update_time" => $now]);
 				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update(["status" => "Cancelled", "update_time" => $now]);
-				\App\Support\ThinkDbBridge::name("host")->whereIn("id", $hostIds)->whereNotIn("domainstatus", ["Cancelled", "Deleted"])
+				\App\Support\ThinkDbBridge::name("host")->whereIn("id", $hostIds)->where("domainstatus", "Pending")
 					->update(["domainstatus" => "Cancelled"]);
 			}
 			$quantities = array_count_values($releasedProductIds);
