@@ -115,16 +115,15 @@
 
 <script>
 // Baseline module 3d9c in js/CustomerBill~31ecd969.d789c6a3.js:1:192
-export default function (e, t, n) {
+export default function (module, exports, requireModule) {
   "use strict";
 
-  n.r(t);
-  var a = __adminRender0,
-    r = __adminStaticRenderFns0;
-  n("4160"), n("d81d"), n("a9e3"), n("ac1f"), n("841c"), n("1276"), n("159b");
-  var s = n("f6b0"),
-    c = n("8879"),
-    l = {
+  requireModule.r(exports);
+  requireModule("4160"), requireModule("d81d"), requireModule("a9e3"), requireModule("ac1f"), requireModule("841c"), requireModule("1276"), requireModule("159b");
+  const customerBillingApi = requireModule("f6b0");
+  const {c: getCustomerBillSearch, k: getCustomerInvoices, p: previewCombinedInvoices, j: combineInvoices} = customerBillingApi;
+  const {x: getInvoiceSearchOptions, j: deleteInvoices, p: markInvoicesPaid, q: markInvoicesUnpaid, o: cancelInvoices, l: copyInvoices} = requireModule("8879");
+  const component = {
       data: function () {
         return {
           invoice_status: {},
@@ -166,7 +165,7 @@ export default function (e, t, n) {
       },
       methods: {
         async searchPage() {
-          const { data } = await (0, c.x)();
+          const { data } = await getInvoiceSearchOptions();
           if (data.status !== 200) {
             this.$message.error(data.msg);
             return;
@@ -176,7 +175,7 @@ export default function (e, t, n) {
           this.pay_statusOptions = data.invoice_payment_status;
         },
         async newBillHandleClick() {
-          const { data } = await (0, s.c)({ uid: this.id });
+          const { data } = await getCustomerBillSearch({ uid: this.id });
           if (data.status !== 200) {
             this.$message.error(data.msg);
             return;
@@ -214,7 +213,7 @@ export default function (e, t, n) {
           this.tableLoading = true;
           this.btnLoading = true;
           try {
-            const {data} = await s.k(this.search);
+            const {data} = await getCustomerInvoices.call(customerBillingApi, this.search);
             if (data.status !== 200) {
               this.$message.error(data.msg);
               return false;
@@ -236,26 +235,29 @@ export default function (e, t, n) {
         handleCurrentChange: function () {
           this.getData();
         },
-        handleSelectionChange: function (e) {
-          var t = this;
-          this.selectedTableDataIds = [], (e || []).forEach(function (e) {
-            t.selectedTableDataIds.push(e.id);
-          }), this.invoiceIds = e.map(function (e) {
-            return e.id;
-          }), this.getCombineInvoices();
+        handleSelectionChange: function (selectedBills) {
+          this.selectedTableDataIds = [];
+          (selectedBills || []).forEach(bill => this.selectedTableDataIds.push(bill.id));
+          this.invoiceIds = selectedBills.map(bill => bill.id);
+          this.getCombineInvoices();
         },
-        changeSort: function (e) {
-          if (!e.order) return this.getData(), !1;
-          "descending" === e.order ? (this.search.order = e.prop, this.search.sort = "desc") : (this.search.order = e.prop, this.search.sort = "asc"), this.getData();
+        changeSort: function ({order, prop}) {
+          if (!order) {
+            this.getData();
+            return false;
+          }
+          this.search.order = prop;
+          this.search.sort = order === "descending" ? "desc" : "asc";
+          this.getData();
         },
         clearSearchHandleClick: function () {
           this.search.page = 1, this.search.page = 1, this.search.limit = 10, this.search.payment = void 0, this.search.status = void 0, this.search.create_time = void 0, this.search.due_time = void 0, this.search.paid_time = void 0, this.search.subtotal_small = void 0, this.search.subtotal_big = void 0, this.search.lineitem_desc = void 0;
         },
-        editBillHandleClick: function (e) {
+        editBillHandleClick: function (invoiceId) {
           this.$router.push({
             path: "/bill-detail",
             query: {
-              id: e,
+              id: invoiceId,
               uid: this.id
             }
           });
@@ -266,7 +268,7 @@ export default function (e, t, n) {
             cancelButtonText: this.$lang.cancel,
             type: "warning"
           }).then(async () => {
-            const { data } = await (0, c.j)({ ids: [id] });
+            const { data } = await deleteInvoices({ ids: [id] });
             if (data.status === 200) {
               this.getData();
               this.$message.success(data.msg);
@@ -285,7 +287,7 @@ export default function (e, t, n) {
             cancelButtonText: this.$lang.cancel,
             type: "warning"
           }).then(async () => {
-            const { data } = await (0, c.p)({ ids: this.selectedTableDataIds });
+            const { data } = await markInvoicesPaid({ ids: this.selectedTableDataIds });
             if (data.status === 200) {
               this.getData();
               this.$message.success(data.msg);
@@ -304,7 +306,7 @@ export default function (e, t, n) {
             cancelButtonText: this.$lang.cancel,
             type: "warning"
           }).then(async () => {
-            const { data } = await (0, c.q)({ ids: this.selectedTableDataIds });
+            const { data } = await markInvoicesUnpaid({ ids: this.selectedTableDataIds });
             if (data.status === 200) {
               this.getData();
               this.$message.success(data.msg);
@@ -323,7 +325,7 @@ export default function (e, t, n) {
             cancelButtonText: this.$lang.cancel,
             type: "warning"
           }).then(async () => {
-            const { data } = await (0, c.o)({ ids: this.selectedTableDataIds });
+            const { data } = await cancelInvoices({ ids: this.selectedTableDataIds });
             if (data.status === 200) {
               this.getData();
               this.$message.success(data.msg);
@@ -342,7 +344,7 @@ export default function (e, t, n) {
             cancelButtonText: this.$lang.cancel,
             type: "warning"
           }).then(async () => {
-            const { data } = await (0, c.l)({ ids: this.selectedTableDataIds });
+            const { data } = await copyInvoices({ ids: this.selectedTableDataIds });
             if (data.status === 200) {
               this.getData();
               this.$message.success(data.msg);
@@ -361,7 +363,7 @@ export default function (e, t, n) {
             cancelButtonText: this.$lang.cancel,
             type: "warning"
           }).then(async () => {
-            const { data } = await (0, c.j)({ ids: this.selectedTableDataIds });
+            const { data } = await deleteInvoices({ ids: this.selectedTableDataIds });
             if (data.status === 200) {
               this.getData();
               this.$message.success(data.msg);
@@ -371,13 +373,13 @@ export default function (e, t, n) {
           }).catch(() => {});
         },
         async getCombineInvoices() {
-          const { data } = await (0, s.p)({ uid: this.id, ids: this.invoiceIds });
+          const { data } = await previewCombinedInvoices({ uid: this.id, ids: this.invoiceIds });
           if (data.status !== 200) return false;
           this.combineInvoice = data.data;
         },
         async combineSubmit() {
           this.btnLoading = true;
-          const { data } = await (0, s.j)({ uid: this.id, ids: this.invoiceIds });
+          const { data } = await combineInvoices({ uid: this.id, ids: this.invoiceIds });
           this.btnLoading = false;
           if (data.status !== 200) {
             this.$message.error(data.msg);
@@ -401,11 +403,10 @@ export default function (e, t, n) {
         }
         this.searchPage(), this.getData(), this.$store.commit("setBill", {});
       }
-    },
-    o = l,
-    u = (n("c3b2"), n("2877")),
-    d = Object(u["a"])(o, a, r, !1, null, "56c95a36", null);
-  t["default"] = d.exports;
+    };
+  requireModule("c3b2");
+  const {a: normalizeComponent} = requireModule("2877");
+  exports.default = normalizeComponent(component, __adminRender0, __adminStaticRenderFns0, false, null, "56c95a36", null).exports;
 }
 </script>
 

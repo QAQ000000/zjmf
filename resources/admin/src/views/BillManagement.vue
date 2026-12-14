@@ -68,7 +68,7 @@
     <el-table-column prop="id" :label='$lang.bill + "#"' width="105" align="center">
       <template slot-scope="t">
         <router-link :to='{   path: "/bill-detail",   query: {     id: t.row.id,     uid: t.row.uid   } }'>
-          <el-link @click="function (a) {   editBillHandleClick(t.row.id, t.row.uid); }">{{ t.row.id }}</el-link>
+          <el-link @click="editBillHandleClick(t.row.id, t.row.uid)">{{ t.row.id }}</el-link>
         </router-link>
       </template>
     </el-table-column>
@@ -111,7 +111,7 @@
     <el-table-column prop="type" :label="$lang.bill_type" width="90" align="center"></el-table-column>
     <el-table-column prop="" :label="$lang.operation" width="80" align="center">
       <template slot-scope="t">
-        <el-button class="span-primary" size="small" type="text" icon="el-icon-edit" @click="function (a) {   editBillHandleClick(t.row.id, t.row.uid); }">{{ $lang.edit }}</el-button>
+        <el-button class="span-primary" size="small" type="text" icon="el-icon-edit" @click="editBillHandleClick(t.row.id, t.row.uid)">{{ $lang.edit }}</el-button>
       </template>
     </el-table-column>
   </el-table>
@@ -139,17 +139,15 @@
 
 <script>
 // Baseline module 6dec in js/BillManagement~31ecd969.d37d8269.js:1:753
-export default function (e, t, a) {
+export default function (module, exports, requireModule) {
   "use strict";
 
-  a.r(t);
-  var n = __adminRender0,
-    r = __adminStaticRenderFns0;
-  a("4160"), a("b0c0"), a("a9e3"), a("b680"), a("ac1f"), a("5319"), a("841c"), a("1276"), a("4c53"), a("159b");
-  var s = a("dd77"),
-    c = a("af9c"),
-    l = a("8879"),
-    o = {
+  requireModule.r(exports);
+  requireModule("4160"), requireModule("b0c0"), requireModule("a9e3"), requireModule("b680"), requireModule("ac1f"), requireModule("5319"), requireModule("841c"), requireModule("1276"), requireModule("4c53"), requireModule("159b");
+  const {a: advancedInvoiceSearch} = requireModule("dd77");
+  const {f: searchCustomers} = requireModule("af9c");
+  const {x: getInvoiceSearchOptions, f: getInvoices, j: deleteInvoices, p: markInvoicesPaid, q: markInvoicesUnpaid, o: cancelInvoices, l: copyInvoices} = requireModule("8879");
+  const component = {
       metaInfo: {
         title: window.zjmf_cw_lang.bill_management
       },
@@ -219,15 +217,15 @@ export default function (e, t, a) {
       },
       filters: {},
       methods: {
-        tabsSearch: function (e) {
-          window.cancel(), this.search.type = e.name, this.getData();
+        tabsSearch: function (tab) {
+          window.cancel(), this.search.type = tab.name, this.getData();
         },
-        goProduct: function (e) {
+        goProduct: function (invoiceRow) {
           this.$router.push({
             path: "/customer-view/product-innerpage",
             query: {
-              id: e.uid,
-              hid: e.hostid
+              id: invoiceRow.uid,
+              hid: invoiceRow.hostid
             }
           });
         },
@@ -236,7 +234,7 @@ export default function (e, t, a) {
           params.page = page;
           params.table = this.$route.query.type;
           params.limit = Number(localStorage.getItem("limit")) || 50;
-          const { data } = await (0, s.a)(params);
+          const { data } = await advancedInvoiceSearch(params);
           this.billTableData = data.data;
           this.vuexTotal = data.count;
           this.btnLoading = false;
@@ -245,17 +243,17 @@ export default function (e, t, a) {
           delete query.request_time;
           this.$router.replace({ query });
         },
-        adSizeChange: function (e) {
-          this.adSearch(e);
+        adSizeChange: function (page) {
+          this.adSearch(page);
         },
         clearUid: function () {
           this.search.uid = "";
         },
-        handleSelect: function (e) {
-          "notFound" !== e.type && (this.search.username = e.username, this.search.uid = e.id);
+        handleSelect: function (customer) {
+          "notFound" !== customer.type && (this.search.username = customer.username, this.search.uid = customer.id);
         },
         async querySearchAsync(query, callback) {
-          const { data } = await (0, c.f)(query);
+          const { data } = await searchCustomers(query);
           if (data.status !== 200) {
             this.$message.error(data.msg);
             return;
@@ -266,7 +264,7 @@ export default function (e, t, a) {
           }]);
         },
         async searchPage() {
-          const { data } = await (0, l.x)();
+          const { data } = await getInvoiceSearchOptions();
           if (data.status !== 200) return;
           const typeOptions = [];
           for (const value in data.type_arr) {
@@ -279,14 +277,15 @@ export default function (e, t, a) {
           this.pay_statusOptions = data.invoice_payment_status;
         },
         searchHandeClick: function () {
-          var e = this;
-          this.adPageFlag = !1, this.OriginalSearch = !0, this.btnLoading = !0, this.search.page = 1, this.search.create_time = [], this.search.due_time = [], this.search.paid_time = [], this.search.create_time_bak.forEach(function (t) {
-            t /= 1e3, e.search.create_time.push(t);
-          }), this.search.due_time_bak.forEach(function (t) {
-            t /= 1e3, e.search.due_time.push(t);
-          }), this.search.paid_time_bak.forEach(function (t) {
-            t /= 1e3, e.search.paid_time.push(t);
-          }), this.getData();
+          this.adPageFlag = false;
+          this.OriginalSearch = true;
+          this.btnLoading = true;
+          this.search.page = 1;
+          for (const field of ['create_time', 'due_time', 'paid_time']) this.search[field] = [];
+          for (const field of ['create_time', 'due_time', 'paid_time']) {
+            this.search[field + '_bak'].forEach(timestamp => this.search[field].push(timestamp / 1000));
+          }
+          this.getData();
         },
         clearSearchHandleClick: function () {
           this.search.page = 1, this.search.limit = 50, this.search.order = "id", this.search.sort = "desc", this.search.username = void 0, this.search.payment = void 0, this.search.status = void 0, this.search.total_small = void 0, this.search.total_big = void 0, this.search.create_time = [], this.search.due_time = [], this.search.paid_time = [], this.search.create_time_bak = [], this.search.due_time_bak = [], this.search.paid_time_bak = [], this.search.type = void 0, this.search.uid = void 0, this.search.sale_id = void 0, this.search.invoice_id = void 0;
@@ -301,7 +300,7 @@ export default function (e, t, a) {
             params.limit = Number(localStorage.getItem("limit")) || 50;
             this.search.page = this.$route.query.page || 1;
             delete params.type;
-            const { data } = await (0, s.a)(params);
+            const { data } = await advancedInvoiceSearch(params);
             this.vuexTotal = data.count;
             this.billTableData = data.data;
             this.incomeArr = data.income;
@@ -326,7 +325,7 @@ export default function (e, t, a) {
           for (const field of ["username", "payment", "status", "total_small", "total_big", "create_time", "due_time", "paid_time", "invoice_id"]) {
             this.search[field] = this.search[field] || undefined;
           }
-          const { data } = await (0, l.f)(this.search);
+          const { data } = await getInvoices(this.search);
           if (data.status === 200) {
             this.total = data.page.total;
             this.billTableData = data.data;
@@ -337,31 +336,36 @@ export default function (e, t, a) {
           this.btnLoading = false;
           this.tableLoading = false;
         },
-        goToView: function (e) {
+        goToView: function (customerId) {
           this.$router.push({
             path: "/customer-view/abstract",
             query: {
-              id: e
+              id: customerId
             }
           });
         },
-        editBillHandleClick: function (e, t) {
+        editBillHandleClick: function (invoiceId, customerId) {
           this.$router.push({
             path: "/bill-detail",
             query: {
-              id: e,
-              uid: t
+              id: invoiceId,
+              uid: customerId
             }
           });
         },
-        handleSelectionChange: function (e) {
-          var t = this;
-          this.selectedPrice = 0, this.selectedTableDataIds = [], (e || []).forEach(function (e) {
-            t.selectedTableDataIds.push(e.id), t.selectedPrice += Number(e.sub);
-          }), this.selectedPrice = this.selectedPrice.toFixed(2);
+        handleSelectionChange: function (selectedBills) {
+          this.selectedPrice = 0;
+          this.selectedTableDataIds = [];
+          (selectedBills || []).forEach(bill => {
+            this.selectedTableDataIds.push(bill.id);
+            this.selectedPrice += Number(bill.sub);
+          });
+          this.selectedPrice = this.selectedPrice.toFixed(2);
         },
-        sortChange: function (e, t, a) {
-          this.search.order = e.prop, "ascending" === e.order ? this.search.sort = "asc" : this.search.sort = "desc", this.getData();
+        sortChange: function ({prop, order}) {
+          this.search.order = prop;
+          this.search.sort = order === 'ascending' ? 'asc' : 'desc';
+          this.getData();
         },
         markPaidHandleClick() {
           if (this.selectedTableDataIds.length === 0) {
@@ -374,7 +378,7 @@ export default function (e, t, a) {
             type: "warning"
           }).then(async () => {
             this.paidLoading = true;
-            const { data } = await (0, l.p)({ ids: this.selectedTableDataIds });
+            const { data } = await markInvoicesPaid({ ids: this.selectedTableDataIds });
             if (data.status === 200) {
               this.getData();
               this.$message.success(data.msg);
@@ -394,7 +398,7 @@ export default function (e, t, a) {
             cancelButtonText: this.$lang.cancel,
             type: "warning"
           }).then(async () => {
-            const { data } = await (0, l.q)({ ids: this.selectedTableDataIds });
+            const { data } = await markInvoicesUnpaid({ ids: this.selectedTableDataIds });
             if (data.status === 200) {
               this.getData();
               this.$message.success(data.msg);
@@ -414,7 +418,7 @@ export default function (e, t, a) {
             type: "warning"
           }).then(async () => {
             this.cancelLoading = true;
-            const { data } = await (0, l.o)({ ids: this.selectedTableDataIds });
+            const { data } = await cancelInvoices({ ids: this.selectedTableDataIds });
             if (data.status === 200) {
               this.getData();
               this.$message.success(data.msg);
@@ -435,7 +439,7 @@ export default function (e, t, a) {
             type: "warning"
           }).then(async () => {
             this.copyLoading = true;
-            const { data } = await (0, l.l)({ ids: this.selectedTableDataIds });
+            const { data } = await copyInvoices({ ids: this.selectedTableDataIds });
             if (data.status === 200) {
               this.getData();
               this.$message.success(data.msg);
@@ -456,7 +460,7 @@ export default function (e, t, a) {
             type: "warning"
           }).then(async () => {
             this.deleteLoading = true;
-            const { data } = await (0, l.j)({ ids: this.selectedTableDataIds });
+            const { data } = await deleteInvoices({ ids: this.selectedTableDataIds });
             if (data.status === 200) {
               this.getData();
               this.$message.success(data.msg);
@@ -480,8 +484,8 @@ export default function (e, t, a) {
         this.$store.commit("searchQuery", {}), this.$store.commit("setAdFlag", !1);
       },
       watch: {
-        vuexData: function (e) {
-          this.adPageFlag = !0, this.vuexTotal = e.count, this.billTableData = e.data, this.incomeArr = e.income, this.price = e.price ? Number(e.price).toFixed(2) : 0, this.totalPrice = e.totalprice ? Number(e.totalprice).toFixed(2) : 0, this.$store.commit("setAdFlag", !1), this.first = !1;
+        vuexData: function (searchResult) {
+          this.adPageFlag = !0, this.vuexTotal = searchResult.count, this.billTableData = searchResult.data, this.incomeArr = searchResult.income, this.price = searchResult.price ? Number(searchResult.price).toFixed(2) : 0, this.totalPrice = searchResult.totalprice ? Number(searchResult.totalprice).toFixed(2) : 0, this.$store.commit("setAdFlag", !1), this.first = !1;
         }
       },
       computed: {
@@ -490,15 +494,18 @@ export default function (e, t, a) {
         }
       },
       created: function () {
-        var e = location.href.split("searchObj")[1] ? this.$arrangeUrl(encodeURI(location.href.split("searchObj")[1])) : void 0;
-        if (e) for (var t in JSON.parse(e)) this.search[t] = JSON.parse(e)[t];
+        const searchFragment = location.href.split("searchObj")[1];
+        const encodedSearch = searchFragment ? this.$arrangeUrl(encodeURI(searchFragment)) : undefined;
+        if (encodedSearch) {
+          const savedSearch = JSON.parse(encodedSearch);
+          for (const field in savedSearch) this.search[field] = savedSearch[field];
+        }
         this.searchPage(), this.getData();
       }
-    },
-    u = o,
-    d = (a("af3c"), a("2877")),
-    h = Object(d["a"])(u, n, r, !1, null, "615a6870", null);
-  t["default"] = h.exports;
+    };
+  requireModule("af3c");
+  const {a: normalizeComponent} = requireModule("2877");
+  exports.default = normalizeComponent(component, __adminRender0, __adminStaticRenderFns0, false, null, "615a6870", null).exports;
 }
 </script>
 

@@ -18,7 +18,10 @@ function fixture(api = {}) {
     const pending = new Promise(() => {});
     let validate;
     const methods = runInNewContext(`"use strict"; ({${fragments.join('\n')}})`, {
-        o: api, c: {a: Object.assign}, a: {a: Array.from},
+        saveProductDetails: api.q, fetchProductDetails: api.t,
+        fetchUpstreamProducts: api.z, syncSupplierProduct: api.C,
+        fetchUpstreamPricing: api.y, fetchModuleOptions: api.u,
+        mergeObjects: Object.assign, toArray: Array.from,
         localStorage: {
             setItem: (key, value) => storage.set(key, value),
             removeItem: key => storage.delete(key),

@@ -1,96 +1,96 @@
-        changeOne: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeOne: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedOne", e);
+          this.$set(matchingRows[0], "checkedOne", enabled);
         },
-        changeMonth: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeMonth: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedMonth", e), e && "close" !== this.pricePlan && (this.changeQuarter(e, t), this.changeHafe(e, t), this.changeYear(e, t), this.changeTwo(e, t), this.changeThree(e, t), this.changeFour(e, t), this.changeFive(e, t), this.changeSix(e, t), this.changeSeven(e, t), this.changeEight(e, t), this.changeNine(e, t), this.changeTen(e, t));
+          this.$set(matchingRows[0], "checkedMonth", enabled), enabled && "close" !== this.pricePlan && (this.changeQuarter(enabled, currencyRow), this.changeHafe(enabled, currencyRow), this.changeYear(enabled, currencyRow), this.changeTwo(enabled, currencyRow), this.changeThree(enabled, currencyRow), this.changeFour(enabled, currencyRow), this.changeFive(enabled, currencyRow), this.changeSix(enabled, currencyRow), this.changeSeven(enabled, currencyRow), this.changeEight(enabled, currencyRow), this.changeNine(enabled, currencyRow), this.changeTen(enabled, currencyRow));
         },
-        changeQuarter: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeQuarter: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedQuarter", e), e && "close" !== this.pricePlan && !t.checkedMonth && (this.changeHafe(e, t), this.changeYear(e, t), this.changeTwo(e, t), this.changeThree(e, t), this.changeFour(e, t), this.changeFive(e, t), this.changeSix(e, t), this.changeSeven(e, t), this.changeEight(e, t), this.changeNine(e, t), this.changeTen(e, t));
+          this.$set(matchingRows[0], "checkedQuarter", enabled), enabled && "close" !== this.pricePlan && !currencyRow.checkedMonth && (this.changeHafe(enabled, currencyRow), this.changeYear(enabled, currencyRow), this.changeTwo(enabled, currencyRow), this.changeThree(enabled, currencyRow), this.changeFour(enabled, currencyRow), this.changeFive(enabled, currencyRow), this.changeSix(enabled, currencyRow), this.changeSeven(enabled, currencyRow), this.changeEight(enabled, currencyRow), this.changeNine(enabled, currencyRow), this.changeTen(enabled, currencyRow));
         },
-        changeHafe: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeHafe: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedHafe", e), !e || "close" === this.pricePlan || t.checkedMonth || t.checkedQuarter || (this.changeYear(e, t), this.changeTwo(e, t), this.changeThree(e, t), this.changeFour(e, t), this.changeFive(e, t), this.changeSix(e, t), this.changeSeven(e, t), this.changeEight(e, t), this.changeNine(e, t), this.changeTen(e, t));
+          this.$set(matchingRows[0], "checkedHafe", enabled), !enabled || "close" === this.pricePlan || currencyRow.checkedMonth || currencyRow.checkedQuarter || (this.changeYear(enabled, currencyRow), this.changeTwo(enabled, currencyRow), this.changeThree(enabled, currencyRow), this.changeFour(enabled, currencyRow), this.changeFive(enabled, currencyRow), this.changeSix(enabled, currencyRow), this.changeSeven(enabled, currencyRow), this.changeEight(enabled, currencyRow), this.changeNine(enabled, currencyRow), this.changeTen(enabled, currencyRow));
         },
-        changeYear: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeYear: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedYear", e), !e || "close" === this.pricePlan || t.checkedMonth || t.checkedQuarter || t.checkedHafe || (this.changeTwo(e, t), this.changeThree(e, t), this.changeFour(e, t), this.changeFive(e, t), this.changeSix(e, t), this.changeSeven(e, t), this.changeEight(e, t), this.changeNine(e, t), this.changeTen(e, t));
+          this.$set(matchingRows[0], "checkedYear", enabled), !enabled || "close" === this.pricePlan || currencyRow.checkedMonth || currencyRow.checkedQuarter || currencyRow.checkedHafe || (this.changeTwo(enabled, currencyRow), this.changeThree(enabled, currencyRow), this.changeFour(enabled, currencyRow), this.changeFive(enabled, currencyRow), this.changeSix(enabled, currencyRow), this.changeSeven(enabled, currencyRow), this.changeEight(enabled, currencyRow), this.changeNine(enabled, currencyRow), this.changeTen(enabled, currencyRow));
         },
-        changeTwo: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeTwo: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedTwo", e), !e || "close" === this.pricePlan || t.checkedMonth || t.checkedQuarter || t.checkedHafe || t.checkedYear || (this.changeThree(e, t), this.changeFour(e, t), this.changeFive(e, t), this.changeSix(e, t), this.changeSeven(e, t), this.changeEight(e, t), this.changeNine(e, t), this.changeTen(e, t));
+          this.$set(matchingRows[0], "checkedTwo", enabled), !enabled || "close" === this.pricePlan || currencyRow.checkedMonth || currencyRow.checkedQuarter || currencyRow.checkedHafe || currencyRow.checkedYear || (this.changeThree(enabled, currencyRow), this.changeFour(enabled, currencyRow), this.changeFive(enabled, currencyRow), this.changeSix(enabled, currencyRow), this.changeSeven(enabled, currencyRow), this.changeEight(enabled, currencyRow), this.changeNine(enabled, currencyRow), this.changeTen(enabled, currencyRow));
         },
-        changeThree: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeThree: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedThree", e), !e || "close" === this.pricePlan || t.checkedMonth || t.checkedQuarter || t.checkedHafe || t.checkedYear || t.checkedTwo || (this.changeFour(e, t), this.changeFive(e, t), this.changeSix(e, t), this.changeSeven(e, t), this.changeEight(e, t), this.changeNine(e, t), this.changeTen(e, t));
+          this.$set(matchingRows[0], "checkedThree", enabled), !enabled || "close" === this.pricePlan || currencyRow.checkedMonth || currencyRow.checkedQuarter || currencyRow.checkedHafe || currencyRow.checkedYear || currencyRow.checkedTwo || (this.changeFour(enabled, currencyRow), this.changeFive(enabled, currencyRow), this.changeSix(enabled, currencyRow), this.changeSeven(enabled, currencyRow), this.changeEight(enabled, currencyRow), this.changeNine(enabled, currencyRow), this.changeTen(enabled, currencyRow));
         },
-        changeFour: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeFour: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedFour", e), !e || "close" === this.pricePlan || t.checkedMonth || t.checkedQuarter || t.checkedHafe || t.checkedYear || t.checkedTwo || t.checkedThree || (this.changeFive(e, t), this.changeSix(e, t), this.changeSeven(e, t), this.changeEight(e, t), this.changeNine(e, t), this.changeTen(e, t));
+          this.$set(matchingRows[0], "checkedFour", enabled), !enabled || "close" === this.pricePlan || currencyRow.checkedMonth || currencyRow.checkedQuarter || currencyRow.checkedHafe || currencyRow.checkedYear || currencyRow.checkedTwo || currencyRow.checkedThree || (this.changeFive(enabled, currencyRow), this.changeSix(enabled, currencyRow), this.changeSeven(enabled, currencyRow), this.changeEight(enabled, currencyRow), this.changeNine(enabled, currencyRow), this.changeTen(enabled, currencyRow));
         },
-        changeFive: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeFive: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedFive", e), !e || "close" === this.pricePlan || t.checkedMonth || t.checkedQuarter || t.checkedHafe || t.checkedYear || t.checkedTwo || t.checkedThree || t.checkedFour || (this.changeSix(e, t), this.changeSeven(e, t), this.changeEight(e, t), this.changeNine(e, t), this.changeTen(e, t));
+          this.$set(matchingRows[0], "checkedFive", enabled), !enabled || "close" === this.pricePlan || currencyRow.checkedMonth || currencyRow.checkedQuarter || currencyRow.checkedHafe || currencyRow.checkedYear || currencyRow.checkedTwo || currencyRow.checkedThree || currencyRow.checkedFour || (this.changeSix(enabled, currencyRow), this.changeSeven(enabled, currencyRow), this.changeEight(enabled, currencyRow), this.changeNine(enabled, currencyRow), this.changeTen(enabled, currencyRow));
         },
-        changeSix: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeSix: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedSix", e), !e || "close" === this.pricePlan || t.checkedMonth || t.checkedQuarter || t.checkedHafe || t.checkedYear || t.checkedTwo || t.checkedThree || t.checkedFour || t.checkedFive || (this.changeSeven(e, t), this.changeEight(e, t), this.changeNine(e, t), this.changeTen(e, t));
+          this.$set(matchingRows[0], "checkedSix", enabled), !enabled || "close" === this.pricePlan || currencyRow.checkedMonth || currencyRow.checkedQuarter || currencyRow.checkedHafe || currencyRow.checkedYear || currencyRow.checkedTwo || currencyRow.checkedThree || currencyRow.checkedFour || currencyRow.checkedFive || (this.changeSeven(enabled, currencyRow), this.changeEight(enabled, currencyRow), this.changeNine(enabled, currencyRow), this.changeTen(enabled, currencyRow));
         },
-        changeSeven: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeSeven: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedSeven", e), !e || "close" === this.pricePlan || t.checkedMonth || t.checkedQuarter || t.checkedHafe || t.checkedYear || t.checkedTwo || t.checkedThree || t.checkedFour || t.checkedFive || t.checkedSix || (this.changeEight(e, t), this.changeNine(e, t), this.changeTen(e, t));
+          this.$set(matchingRows[0], "checkedSeven", enabled), !enabled || "close" === this.pricePlan || currencyRow.checkedMonth || currencyRow.checkedQuarter || currencyRow.checkedHafe || currencyRow.checkedYear || currencyRow.checkedTwo || currencyRow.checkedThree || currencyRow.checkedFour || currencyRow.checkedFive || currencyRow.checkedSix || (this.changeEight(enabled, currencyRow), this.changeNine(enabled, currencyRow), this.changeTen(enabled, currencyRow));
         },
-        changeEight: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeEight: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedEight", e), !e || "close" === this.pricePlan || t.checkedMonth || t.checkedQuarter || t.checkedHafe || t.checkedYear || t.checkedTwo || t.checkedThree || t.checkedFour || t.checkedFive || t.checkedSix || t.checkedSeven || (this.changeNine(e, t), this.changeTen(e, t));
+          this.$set(matchingRows[0], "checkedEight", enabled), !enabled || "close" === this.pricePlan || currencyRow.checkedMonth || currencyRow.checkedQuarter || currencyRow.checkedHafe || currencyRow.checkedYear || currencyRow.checkedTwo || currencyRow.checkedThree || currencyRow.checkedFour || currencyRow.checkedFive || currencyRow.checkedSix || currencyRow.checkedSeven || (this.changeNine(enabled, currencyRow), this.changeTen(enabled, currencyRow));
         },
-        changeNine: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeNine: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedNine", e), !e || "close" === this.pricePlan || t.checkedMonth || t.checkedQuarter || t.checkedHafe || t.checkedYear || t.checkedTwo || t.checkedThree || t.checkedFour || t.checkedFive || t.checkedSix || t.checkedSeven || t.checkedEight || this.changeTen(e, t);
+          this.$set(matchingRows[0], "checkedNine", enabled), !enabled || "close" === this.pricePlan || currencyRow.checkedMonth || currencyRow.checkedQuarter || currencyRow.checkedHafe || currencyRow.checkedYear || currencyRow.checkedTwo || currencyRow.checkedThree || currencyRow.checkedFour || currencyRow.checkedFive || currencyRow.checkedSix || currencyRow.checkedSeven || currencyRow.checkedEight || this.changeTen(enabled, currencyRow);
         },
-        changeTen: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeTen: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedTen", e);
+          this.$set(matchingRows[0], "checkedTen", enabled);
         },
-        changeDay: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeDay: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedDay", e);
+          this.$set(matchingRows[0], "checkedDay", enabled);
         },
-        changeHour: function (e, t) {
-          var r = this.tableData.filter(function (e) {
-            return e.id === t.id;
+        changeHour: function (enabled, currencyRow) {
+          var matchingRows = this.tableData.filter(function (row) {
+            return row.id === currencyRow.id;
           });
-          this.$set(r[0], "checkedHour", e);
+          this.$set(matchingRows[0], "checkedHour", enabled);
         },

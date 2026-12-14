@@ -1,5 +1,11 @@
 export default function (module, exports, requireModule) {
-  const api = requireModule('8879');
+  const {
+    y: sendInvoiceEmail, o: cancelInvoices, q: markInvoicesUnpaid,
+    p: markInvoicesPaid, c: postManualPayment, s: saveInvoiceOptions,
+    b: applyWalletBalance, a: applyCreditLimit, k: removeWalletBalance,
+    u: refundInvoice, w: saveInvoiceNotes, i: deleteInvoiceItem,
+    m: saveInvoiceItems, h: deleteTransaction,
+  } = requireModule('8879');
 
   function reportFailure(page, error) {
     if (!error?.__CANCEL__) page.$message.error(page.$lang.request_failed);
@@ -69,7 +75,7 @@ export default function (module, exports, requireModule) {
       if (this.sendLoading) return;
       this.sendLoading = true;
       try {
-        const {data} = await api.y({invoice_id: Number(this.id), email_id: this.emailId});
+        const {data} = await sendInvoiceEmail({invoice_id: Number(this.id), email_id: this.emailId});
         this.sendEmail = false;
         if (data.status !== 200) return this.$message.warning(data.msg);
         this.$message.success(data.msg);
@@ -80,15 +86,15 @@ export default function (module, exports, requireModule) {
         this.sendLoading = false;
       }
     },
-    markCancelledHandleClick() { return changeStatus(this, api.o, {ids: [this.id]}); },
-    markUnpaidHandleClick() { return changeStatus(this, api.q, {ids: [this.id]}); },
-    markPaidHandleClick() { return changeStatus(this, api.p, {ids: [this.id]}); },
+    markCancelledHandleClick() { return changeStatus(this, cancelInvoices, {ids: [this.id]}); },
+    markUnpaidHandleClick() { return changeStatus(this, markInvoicesUnpaid, {ids: [this.id]}); },
+    markPaidHandleClick() { return changeStatus(this, markInvoicesPaid, {ids: [this.id]}); },
     async newPayHandleClick() {
       if (this.tabBtnLoading) return;
       this.tabBtnLoading = true;
       try {
         if (!await this.$refs.newPayForm.validate().catch(() => false)) return;
-        const {data} = await api.c({...this.newPayFormData});
+        const {data} = await postManualPayment({...this.newPayFormData});
         if (data.status !== 200) return this.$message.error(data.msg);
         this.manualPosting = false;
         this.$refs.newPayForm.resetFields();
@@ -106,7 +112,7 @@ export default function (module, exports, requireModule) {
       try {
         if (!await this.$refs.optionsForm.validate().catch(() => false)) return;
         const form = this.optionsFormData;
-        const {data} = await api.s({...form, gateway: form.payment,
+        const {data} = await saveInvoiceOptions({...form, gateway: form.payment,
           create_time: new Date(form.create_time).getTime(), due_time: new Date(form.due_time).getTime()});
         this.updateInfo = true;
         if (data.status !== 200) return this.$message.error(data.msg);
@@ -122,7 +128,7 @@ export default function (module, exports, requireModule) {
       if (this.tabBtnLoading) return;
       this.tabBtnLoading = true;
       try {
-        const submit = type === '余额' ? api.b : api.a;
+        const submit = type === '余额' ? applyWalletBalance : applyCreditLimit;
         const payload = {id: this.id, amount: this.addPayAmount};
         const {data} = await submit(type === '余额' && Number(payload.amount) > 0
           ? withRequestId(this, 'walletRequest', payload, 'apply') : payload);
@@ -143,7 +149,7 @@ export default function (module, exports, requireModule) {
       this.tabBtnLoading = true;
       try {
         const payload = {id: this.id, amount: this.deletePayAmount};
-        const {data} = await api.k(withRequestId(this, 'walletRequest', payload, 'remove'));
+        const {data} = await removeWalletBalance(withRequestId(this, 'walletRequest', payload, 'remove'));
         if (data.status !== 200) return this.$message.error(data.msg);
         this.walletRequest = null;
         this.refundDelShow = false;
@@ -160,7 +166,7 @@ export default function (module, exports, requireModule) {
       if (this.tabBtnLoading) return;
       this.tabBtnLoading = true;
       try {
-        const {data} = await api.u(withRequestId(this, 'refundRequest', this.refundFormData));
+        const {data} = await refundInvoice(withRequestId(this, 'refundRequest', this.refundFormData));
         if (data.status !== 200) return this.$message.error(data.msg);
         this.refundRequest = null;
         this.refundShow = false;
@@ -177,7 +183,7 @@ export default function (module, exports, requireModule) {
       if (this.tabBtnLoading) return;
       this.tabBtnLoading = true;
       try {
-        const {data} = await api.w({id: this.id, notes: this.remarks});
+        const {data} = await saveInvoiceNotes({id: this.id, notes: this.remarks});
         if (data.status !== 200) return this.$message.error(data.msg);
         this.$message.success(data.msg);
         await refresh(this, 'getLogListData', 'remarkPage');
@@ -188,7 +194,7 @@ export default function (module, exports, requireModule) {
       }
     },
     async deleteBillItemHandleClick(id) {
-      if (await confirmDeletion(this)) await changeStatus(this, api.i, {id});
+      if (await confirmDeletion(this)) await changeStatus(this, deleteInvoiceItem, {id});
     },
     async billEditSaveHandleClick() {
       if (this.billEditLoading) return;
@@ -209,7 +215,7 @@ export default function (module, exports, requireModule) {
             payload.taxed[item.id] = taxed;
           }
         });
-        const {data} = await api.m(this.$qs.stringify(payload));
+        const {data} = await saveInvoiceItems(this.$qs.stringify(payload));
         if (data.status !== 200) return this.$message.error(data.msg);
         this.isSplit = false;
         this.$message.success(data.msg);
@@ -221,7 +227,7 @@ export default function (module, exports, requireModule) {
       }
     },
     async deleteTransactionDetailsHandleClick(id) {
-      if (await confirmDeletion(this)) await changeStatus(this, api.h, id || 0);
+      if (await confirmDeletion(this)) await changeStatus(this, deleteTransaction, id || 0);
     },
     closeRefund() {
       if (this.tabBtnLoading) return;

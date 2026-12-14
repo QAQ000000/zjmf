@@ -13,7 +13,7 @@
           return Promise.all(this.productArr.filter(row => row.id).map(row => this.loadProduct(row)));
         },
         async querySearchAsync(query, callback) {
-          const { data } = await (0, i.f)(query);
+          const { data } = await searchOrderCustomers(query);
           if (data.status !== 200) {
             this.$message.error(data.msg);
             return;
@@ -25,7 +25,7 @@
         },
         async getOrderCreatePageInfo(flag, pid, uid = this.formData.uid) {
           try {
-            const { data } = await i["q"]({
+            const { data } = await loadOrderForm.call(orderApi, {
               uid: uid || undefined,
               pid,
               flag: flag || undefined

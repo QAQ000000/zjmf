@@ -38,7 +38,7 @@
         </el-form-item>
         <el-form-item class="mb-0" :label="$lang.state">
           <el-select :style='{   width: "95%" }' size="small" clearable="" @change="changeStatus(ordersActiveForm.status)" v-model="ordersActiveForm.status">
-            <el-option v-for="(e, t) in orderStatus" :key="t" :style="{   color: e.color }" :label="e.name" :value="t"></el-option>
+            <el-option v-for="(status, code) in orderStatus" :key="code" :style="{   color: status.color }" :label="status.name" :value="code"></el-option>
           </el-select>
         </el-form-item>
         <el-form-item class="mb-0" :label="$lang.customer_remarks">
@@ -84,7 +84,7 @@
           <div v-else>
             <el-form-item :label='$lang.servers + ":"'>
               <el-select size="small" clearable="" v-model="row.serverid">
-                <el-option v-for="(e, t) in row.server_group" :key="t" :label="e.name" :value="e.id"></el-option>
+                <el-option v-for="(server, index) in row.server_group" :key="index" :label="server.name" :value="server.id"></el-option>
               </el-select>
             </el-form-item>
             <el-form-item>
@@ -113,20 +113,18 @@
 
 <script>
 // Baseline module 6c3c in js/OrderDetail~31ecd969.c813d511.js:1:424
-export default function (e, t, r) {
+export default function (module, exports, requireModule) {
   "use strict";
 
-  r.r(t);
-  r("a623");
-  r("4160");
-  r("d81d");
-  r("13d5");
-  r("a9e3");
-  r("159b");
-  var a = __adminRender0,
-    n = __adminStaticRenderFns0,
-    i = r("af9c"),
-    o = {
+  requireModule.r(exports);
+  requireModule("a623");
+  requireModule("4160");
+  requireModule("d81d");
+  requireModule("13d5");
+  requireModule("a9e3");
+  requireModule("159b");
+  const { k: loadOrder, b: changeOrderStatus, p: activateOrder, a: cancelOrder, e: deleteOrder } = requireModule("af9c");
+  const orderDetail = {
       metaInfo: {
         title: window.zjmf_cw_lang.order_detail
       },
@@ -155,7 +153,7 @@ export default function (e, t, r) {
       },
       methods: {
         async getOrderDetail() {
-          const { data } = await (0, i.k)(this.id);
+          const { data } = await loadOrder(this.id);
           if (data.status !== 200) {
             this.$message.error(data.msg);
             return;
@@ -165,25 +163,25 @@ export default function (e, t, r) {
           this.ordersActiveForm.status = this.orderDetail.status;
           this.orderStatus = data.order_status;
         },
-        toBillDetail: function (e, t) {
+        toBillDetail(invoiceId, customerId) {
           this.$router.push({
             path: "/bill-detail",
             query: {
-              id: e,
-              uid: t
+              id: invoiceId,
+              uid: customerId
             }
           });
         },
-        toCustomerDetail: function (e) {
+        toCustomerDetail(customerId) {
           this.$router.push({
             path: "/customer-view/abstract",
             query: {
-              id: e
+              id: customerId
             }
           });
         },
         async changeStatus(status) {
-          const { data } = await (0, i.b)({ id: this.id, status });
+          const { data } = await changeOrderStatus({ id: this.id, status });
           if (data.status !== 200) {
             this.$message.error(data.msg);
             return;
@@ -191,35 +189,27 @@ export default function (e, t, r) {
           this.$message.success(data.msg);
           this.getOrderDetail();
         },
-        toProductDetail: function (e) {
+        toProductDetail(hostId) {
           this.$router.push({
             path: "/customer-view/product-innerpage",
             query: {
               id: this.orderDetail.uid,
-              hid: e
+              hid: customerId
             }
           });
         },
-        getSummaries: function (e) {
-          var t = this,
-            r = e.columns,
-            a = e.data,
-            n = [];
-          return r.forEach(function (e, r) {
-            if (0 !== r) {
-              if ("amount" === e.property) {
-                var s = a.map(function (t) {
-                  return Number(t[e.property]);
-                });
-                s.every(function (e) {
-                  return isNaN(e);
-                }) ? n[r] = "N/A" : (n[r] = s.reduce(function (e, t) {
-                  var r = Number(t);
-                  return isNaN(r) ? e : e + t;
-                }, 0), n[r] += t.$lang.yuan);
-              }
-            } else n[r] = t.$lang.total;
-          }), n;
+        getSummaries({ columns, data }) {
+          const summary = [];
+          columns.forEach((column, index) => {
+            if (index === 0) {
+              summary[index] = this.$lang.total;
+            } else if (column.property === "amount") {
+              const amounts = data.map(row => Number(row[column.property]));
+              summary[index] = amounts.every(Number.isNaN) ? "N/A"
+                : amounts.reduce((sum, amount) => Number.isNaN(amount) ? sum : sum + amount, 0) + this.$lang.yuan;
+            }
+          });
+          return summary;
         },
         examPassHandleClick() {
           this.$confirm(this.$lang.audit_confirm, this.$lang.hint, {
@@ -238,7 +228,7 @@ export default function (e, t, r) {
               });
             });
             this.examLoading = true;
-            const { data } = await (0, i.p)(this.ordersActiveForm);
+            const { data } = await activateOrder(this.ordersActiveForm);
             if (data.status === 200) {
               this.getOrderDetail();
               this.$message.success(data.msg);
@@ -248,19 +238,23 @@ export default function (e, t, r) {
             this.examLoading = false;
           }).catch(() => {});
         },
-        cancelOrderHandleClick: function () {
-          var e = this;
+        cancelOrderHandleClick() {
           this.$confirm(this.$lang.determine_cancel_confirm, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(function () {
-            e.cancelLoading = !0, Object(i["a"])({
-              ids: e.id
-            }).then(function (t) {
-              200 === t.data.status ? (e.getOrderDetail(), e.$message.success(t.data.msg)) : e.$message.warning(t.data.msg), e.cancelLoading = !1;
+          }).then(() => {
+            this.cancelLoading = true;
+            cancelOrder({ ids: this.id }).then(({ data }) => {
+              if (data.status === 200) {
+                this.getOrderDetail();
+                this.$message.success(data.msg);
+              } else {
+                this.$message.warning(data.msg);
+              }
+              this.cancelLoading = false;
             });
-          }).catch(function () {});
+          }).catch(() => {});
         },
         cancelAndRefundHandleClick: function () {},
         setCheatHandleClick: function () {},
@@ -272,7 +266,7 @@ export default function (e, t, r) {
             type: "warning"
           }).then(async () => {
             this.deleteLoading = true;
-            const { data } = await (0, i.e)({ ids: this.id });
+            const { data } = await deleteOrder({ ids: this.id });
             if (data.status === 200) {
               this.$message.success(data.msg);
               this.$router.go(-1);
@@ -286,11 +280,10 @@ export default function (e, t, r) {
       created: function () {
         this.getOrderDetail();
       }
-    },
-    l = o,
-    c = (r("48dc"), r("2877")),
-    u = Object(c["a"])(l, a, n, !1, null, "b808318a", null);
-  t["default"] = u.exports;
+    };
+  requireModule("48dc");
+  const { a: normalizeComponent } = requireModule("2877");
+  exports.default = normalizeComponent(orderDetail, __adminRender0, __adminStaticRenderFns0, !1, null, "b808318a", null).exports;
 }
 </script>
 

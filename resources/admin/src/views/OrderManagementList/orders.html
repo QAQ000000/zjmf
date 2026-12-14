@@ -15,14 +15,14 @@
       </el-form-item>
       <el-form-item label="订单状态">
         <el-select :style='{   width: "200px" }' size="small" placeholder="请选择订单状态" clearable="" v-model="search.order_status">
-          <el-option v-for="(t, r) in orderStatus" :key="r" :label="t.name" :value="r">
-            <span :style="{   color: t.color }">{{ t.name }}</span>
+          <el-option v-for="(status, code) in orderStatus" :key="code" :label="status.name" :value="code">
+            <span :style="{   color: status.color }">{{ status.name }}</span>
           </el-option>
         </el-select>
       </el-form-item>
       <el-form-item label="订单类型">
         <el-select :style='{   width: "200px" }' size="small" placeholder="请选择订单类型" clearable="" v-model="search.order_type">
-          <el-option v-for="(e, t) in orderType" :key="t" :label="e" :value="t"></el-option>
+          <el-option v-for="(label, type) in orderType" :key="type" :label="label" :value="type"></el-option>
         </el-select>
       </el-form-item>
       <el-form-item label="金额">
@@ -39,26 +39,26 @@
   </transition>
   <el-table v-loading="tableLoading" :data="tableList" border="">
     <el-table-column prop="id" label="ID" width="80px" align="center">
-      <template slot-scope="{ row: r }">
-        <router-link v-if="r.local_id" :to='{   path: "/order-detail",   query: {     id: r.local_id   } }'>
-          <el-link>{{ r.id }}</el-link>
+      <template slot-scope="{ row: row }">
+        <router-link v-if="row.local_id" :to='{   path: "/order-detail",   query: {     id: row.local_id   } }'>
+          <el-link>{{ row.id }}</el-link>
         </router-link>
-        <span v-else>{{ r.id }}</span>
+        <span v-else>{{ row.id }}</span>
       </template>
     </el-table-column>
     <el-table-column prop="active_type" label="商品" width="200" align="center">
-      <template slot-scope="{ row: r }">
-        <el-popover v-if="r.name" placement="top-start" trigger="hover">
+      <template slot-scope="{ row: row }">
+        <el-popover v-if="row.name" placement="top-start" trigger="hover">
           <el-form label-position="right" label-width="68px">
             <el-form-item style="margin: 0 !important" label="商品名称:">
-              <span>{{ r.name }}</span>
+              <span>{{ row.name }}</span>
             </el-form-item>
-            <el-form-item style="margin: 0 !important" label="主机名:">&#32;{{ r.domain }}&#32;</el-form-item>
+            <el-form-item style="margin: 0 !important" label="主机名:">&#32;{{ row.domain }}&#32;</el-form-item>
           </el-form>
           <div slot="reference">
-            <div v-if="r.hosts[0]">
-              <el-link v-if="r.local_uid &amp;&amp; r.local_hostid" :href='"#/customer-view/product-innerpage??id=" + r.local_uid + "&amp;hid=" + r.local_hostid'>{{ r.local_name }}</el-link>
-              <span v-else>{{ r.name }}</span>
+            <div v-if="row.hosts[0]">
+              <el-link v-if="row.local_uid &amp;&amp; row.local_hostid" :href='"#/customer-view/product-innerpage??id=" + row.local_uid + "&amp;hid=" + row.local_hostid'>{{ row.local_name }}</el-link>
+              <span v-else>{{ row.name }}</span>
             </div>
           </div>
         </el-popover>
@@ -67,27 +67,27 @@
     </el-table-column>
     <el-table-column prop="product_type" label="产品类型" align="center"></el-table-column>
     <el-table-column prop="dedicatedip" label="IP" align="center">
-      <template slot-scope="{ row: r }">
-        <span v-if="r.dedicatedip">{{ r.dedicatedip }}</span>
+      <template slot-scope="{ row: row }">
+        <span v-if="row.dedicatedip">{{ row.dedicatedip }}</span>
         <span v-else>-</span>
       </template>
     </el-table-column>
     <el-table-column prop="supplier_username" label="卖家" align="center"></el-table-column>
     <el-table-column prop="agent_username" label="用户" align="center">
-      <template slot-scope="{ row: r }">
-        <el-link v-if="r.local_username &amp;&amp; r.local_uid" :href='"#/customer-view/abstract?id=" + r.local_uid'>{{ r.local_username }}</el-link>
-        <span v-else>{{ r.local_username }}</span>
+      <template slot-scope="{ row: row }">
+        <el-link v-if="row.local_username &amp;&amp; row.local_uid" :href='"#/customer-view/abstract?id=" + row.local_uid'>{{ row.local_username }}</el-link>
+        <span v-else>{{ row.local_username }}</span>
       </template>
     </el-table-column>
     <el-table-column prop="active_type" label="订单状态/产品状态" align="center" width="150">
-      <template slot-scope="{ row: r }">
-        <el-popover v-if='r.order_status &amp;&amp; "退款失败" == r.order_status.name' placement="top-start" title="失败原因" trigger="hover" :content="r.refund_fail_reason">
+      <template slot-scope="{ row: row }">
+        <el-popover v-if='row.order_status &amp;&amp; "退款失败" == row.order_status.name' placement="top-start" title="失败原因" trigger="hover" :content="row.refund_fail_reason">
           <div slot="reference">
-            <span v-if="r.order_status" :style="{   color: r.order_status.color }">{{ r.order_status.name }}</span>
+            <span v-if="row.order_status" :style="{   color: row.order_status.color }">{{ row.order_status.name }}</span>
           </div>
         </el-popover>
         <div v-else>
-          <span v-if="r.order_status" :style="{   color: r.order_status.color }">{{ r.order_status.name }}</span>
+          <span v-if="row.order_status" :style="{   color: row.order_status.color }">{{ row.order_status.name }}</span>
         </div>
       </template>
     </el-table-column>
@@ -98,32 +98,32 @@
     </el-table-column>
     <el-table-column prop="invoice_type_zh" label="订单类型" align="center"></el-table-column>
     <el-table-column prop="active_type" label="金额" align="center" width="120">
-      <template slot-scope="{ row: r }">
+      <template slot-scope="{ row: row }">
         <el-popover placement="top-start" trigger="hover">
           <div>
-            <p style="margin: 0">相对汇率:<span class="ml-5" style="font-weight: bold">{{ Number(r.current_rate).toFixed(4) }}</span></p>
-            <p style="margin: 0">资源池金额:<span class="ml-5" style="font-weight: bold">{{ r.resource_amount }}</span></p>
+            <p style="margin: 0">相对汇率:<span class="ml-5" style="font-weight: bold">{{ Number(row.current_rate).toFixed(4) }}</span></p>
+            <p style="margin: 0">资源池金额:<span class="ml-5" style="font-weight: bold">{{ row.resource_amount }}</span></p>
           </div>
-          <span slot="reference">{{ r.local_amount }}</span>
+          <span slot="reference">{{ row.local_amount }}</span>
         </el-popover>
       </template>
     </el-table-column>
     <el-table-column label="利润" align="center" width="120">
-      <template slot-scope="{ row: r }">
+      <template slot-scope="{ row: row }">
         <div>
-          <span>{{ r.local_profit }}</span>
+          <span>{{ row.local_profit }}</span>
         </div>
       </template>
     </el-table-column>
     <el-table-column prop="payment" label="付款方式" align="center"></el-table-column>
     <el-table-column label="操作" width="240">
-      <template slot-scope="{ row: r }">
-        <el-button v-if='"信用额支付" != r.payment &amp;&amp; "Refunding" != r.status &amp;&amp; "Refunded" != r.status &amp;&amp; r.invoiceid &amp;&amp; 1 == r.allow_refund' type="text" size="small" @click="refund(r)">退款</el-button>
-        <el-button v-if="r.r_status" type="text" size="small" @click='$router.push({   path: "refund-detail",   query: {     id: r.invoiceid   } })'>退款详情</el-button>
-        <el-button v-if="$valIsNull(r.after_sale.id)" type="text" size="small" @click="applyAftersale(r)">申请售后</el-button>
-        <el-button v-else type="text" size="small" @click='$router.push({   path: "aftersale-detail",   query: {     id: r.after_sale.id   } })'>售后详情</el-button>
-        <el-button v-if='!($valIsNull(r.after_sale.id) || "Cancelled" == r.after_sale.status)' type="text" size="small" @click="revoke(r)">撤销申请</el-button>
-        <el-button v-if="!(1 != r.sign_for_status || r.evaluation_id)" type="text" size="small" @click="handleIsEvaluation(r)">评价</el-button>
+      <template slot-scope="{ row: row }">
+        <el-button v-if='"信用额支付" != row.payment &amp;&amp; "Refunding" != row.status &amp;&amp; "Refunded" != row.status &amp;&amp; row.invoiceid &amp;&amp; 1 == row.allow_refund' type="text" size="small" @click="refund(row)">退款</el-button>
+        <el-button v-if="row.r_status" type="text" size="small" @click='$router.push({   path: "refund-detail",   query: {     id: row.invoiceid   } })'>退款详情</el-button>
+        <el-button v-if="$valIsNull(row.after_sale.id)" type="text" size="small" @click="applyAftersale(row)">申请售后</el-button>
+        <el-button v-else type="text" size="small" @click='$router.push({   path: "aftersale-detail",   query: {     id: row.after_sale.id   } })'>售后详情</el-button>
+        <el-button v-if='!($valIsNull(row.after_sale.id) || "Cancelled" == row.after_sale.status)' type="text" size="small" @click="revoke(row)">撤销申请</el-button>
+        <el-button v-if="!(1 != row.sign_for_status || row.evaluation_id)" type="text" size="small" @click="handleIsEvaluation(row)">评价</el-button>
       </template>
     </el-table-column>
   </el-table>

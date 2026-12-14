@@ -6,13 +6,13 @@
           this.globalTableData = [];
           (groups || []).forEach(async groupId => {
             this.tableLoading = true;
-            const { data } = await Object(u["l"])(groupId, 1);
+            const { data } = await fetchConfigurationGroup(groupId, 1);
             if (200 === data.status) {
               this.edition = data.edition;
               if (data.group.global) {
                 this.globalPid = data.pid;
                 this.globalGroup.push(data.group);
-                this.globalTableData = [].concat(Object(a["a"])(data.options), Object(a["a"])(this.globalTableData));
+                this.globalTableData = [].concat(toArray(data.options), toArray(this.globalTableData));
                 this.globalConfig.push({
                   group: data.group,
                   pid: data.pid,
@@ -21,7 +21,7 @@
               } else {
                 this.defaultPid = data.pid;
                 this.defaultGroup = data.group;
-                this.defaultTableData = [].concat(Object(a["a"])(data.options), Object(a["a"])(this.defaultTableData));
+                this.defaultTableData = [].concat(toArray(data.options), toArray(this.defaultTableData));
                 this.hasDefault = Boolean(this.defaultTableData.length);
                 if (!this.defaultTableData.length && deleteEmptyGroup) {
                   this.deleteDefaultGroup();
@@ -39,7 +39,7 @@
               return false;
             }
             this.btnLoading = true;
-            const { data } = await Object(u["c"])(this.groupFormData);
+            const { data } = await createConfigurationGroup(this.groupFormData);
             if (200 === data.status) {
               this.$message.success(data.msg);
               this.getData();
@@ -64,7 +64,7 @@
           this.btnLoading = true;
           this.groupFormData.name = this.editProductFormData.name;
           this.groupFormData.description = this.editProductFormData.name;
-          const { data } = await Object(u["c"])(this.groupFormData);
+          const { data } = await createConfigurationGroup(this.groupFormData);
           if (200 === data.status) {
             this.$message.success(data.msg);
             this.getData();
@@ -105,13 +105,13 @@
             cancelButtonText: this.$lang.cancel,
             type: "warning"
           }).then(function () {
-            Object(u["e"])(e).then(function (e) {
+            deleteConfigurationOption(e).then(function (e) {
               200 === e.data.status ? (t.$message.success(e.data.msg), t.groupSelectChange(t.editProductFormData.configoptionlinks, "delete")) : t.$message.error(e.data.msg);
             });
           }).catch(function () {});
         },
         deleteDefaultGroup: async function () {
-          const { data } = await Object(u["d"])(this.defaultGroup.id);
+          const { data } = await deleteConfigurationGroup(this.defaultGroup.id);
           if (200 === data.status) {
             this.getData();
           } else {
@@ -149,7 +149,7 @@
             payload.is_discount[option.id] = option.is_discount;
             payload.is_rebate[option.id] = option.is_rebate;
           });
-          const { data } = await Object(u["k"])(this.$qs.stringify(payload));
+          const { data } = await saveConfigurationGroup(this.$qs.stringify(payload));
           if (200 === data.status) {
             this.$message.success(data.msg);
             this.groupSelectChange(this.editProductFormData.configoptionlinks);

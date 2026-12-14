@@ -1,25 +1,24 @@
 // Baseline module 6012c in js/orderManagementList~31ecd969.32f8c6b4.js:1:393
-export default function (e, t, a) {
+export default function (module, exports, requireModule) {
   "use strict";
 
-  a.r(t);
-  a("c740");
-  a("b0c0");
-  a("a9e3");
-  a("ac1f");
-  a("841c");
-  a("4c53");
-  var r = __adminRender0,
-    n = __adminStaticRenderFns0,
-    o = __adminRender1,
-    i = __adminStaticRenderFns1,
-    s = a("db75"),
-    u = {
+  requireModule.r(exports);
+  requireModule("c740");
+  requireModule("b0c0");
+  requireModule("a9e3");
+  requireModule("ac1f");
+  requireModule("841c");
+  requireModule("4c53");
+  const {
+    v: loadOrderFilters, x: revokeAfterSale, b: requestAfterSale, o: requestRefund, e: loadOrders,
+    j: submitEvaluation, q: loadRenewals, r: loadRenewalFilters
+  } = requireModule("db75");
+  const orderList = {
       data: function () {
-        var e = this,
-          t = function (t, a, r) {
-            a > e.diff_amount && r(new Error("可退款金额不足")), r();
-          };
+        const validateRefundAmount = (_rule, amount, callback) => {
+          if (amount > this.diff_amount) callback(new Error("可退款金额不足"));
+          callback();
+        };
         return {
           uploadAction: this.$baseUrl + "/agent/upload",
           showSearchArea: !1,
@@ -66,7 +65,7 @@ export default function (e, t, a) {
               message: "请输入退款金额",
               trigger: "blur"
             }, {
-              validator: t,
+              validator: validateRefundAmount,
               trigger: "blur"
             }],
             refundReason: [{
@@ -131,42 +130,46 @@ export default function (e, t, a) {
           this.search.id = void 0, this.search.name = void 0, this.search.order_status = void 0, this.search.order_type = void 0, this.search.amount = void 0, this.search.supplier = void 0, this.search.start_time = void 0, this.search.end_time = void 0, this.searchTime = [];
         },
         handleSearch: function () {
-          for (var e in this.search) this.search[e] || (this.search[e] = void 0);
+          for (const field in this.search) {
+            if (!this.search[field]) this.search[field] = undefined;
+          }
           this.getData();
         },
-        dateSelectChange: function (e) {
-          e ? (this.search.start_time = e[0] / 1e3, this.search.end_time = e[1] / 1e3) : (this.search.start_time = void 0, this.search.end_time = void 0);
+        dateSelectChange(dateRange) {
+          dateRange ? (this.search.start_time = dateRange[0] / 1e3, this.search.end_time = dateRange[1] / 1e3) : (this.search.start_time = void 0, this.search.end_time = void 0);
         },
         async getSearchStatus() {
-          const { data } = await (0, s.v)();
+          const { data } = await loadOrderFilters();
           if (data.status !== 200) return this.$message.error(data.msg);
           this.orderStatus = data.data.order_status;
           this.orderType = data.data.order_type;
           this.supplier = data.data.supplier;
         },
-        revoke: function (e) {
-          var t = this;
+        revoke(order) {
           this.$confirm("是否撤销申请", this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(function () {
-            Object(s["x"])({
-              id: e.id
-            }).then(function (e) {
-              200 == e.data.status ? (t.$message.success(e.data.msg), t.getData()) : t.$message.error(e.data.msg);
+          }).then(() => {
+            revokeAfterSale({ id: order.id }).then(({ data }) => {
+              if (data.status == 200) {
+                this.$message.success(data.msg);
+                this.getData();
+              } else {
+                this.$message.error(data.msg);
+              }
             });
           });
         },
-        handleUploadRemovAgent: function (e) {
-          if (200 !== e.response.status) return this.$message.error(e.msg);
-          this.$delete(this.formData.agent_img, this.formData.agent_img.findIndex(function (t) {
-            return t == e.response.savename;
+        handleUploadRemovAgent(file) {
+          if (200 !== file.response.status) return this.$message.error(file.msg);
+          this.$delete(this.formData.agent_img, this.formData.agent_img.findIndex(function (imageName) {
+            return imageName == file.response.savename;
           }));
         },
-        handleUploadSuccessAgent: function (e) {
-          if (200 !== e.status) return this.$message.error(e.msg);
-          this.formData.agent_img.push(e.savename);
+        handleUploadSuccessAgent(response) {
+          if (200 !== response.status) return this.$message.error(response.msg);
+          this.formData.agent_img.push(response.savename);
         },
         submitFormTwo() {
           const payload = {
@@ -177,7 +180,7 @@ export default function (e, t, a) {
           this.$refs.interventionForm.validate(async valid => {
             if (!valid) return;
             this.btnloding = true;
-            const { data } = await (0, s.b)(payload);
+            const { data } = await requestAfterSale(payload);
             this.btnloding = false;
             if (data.status != 200) return this.$message.error(data.msg);
             this.$message.success(data.msg);
@@ -186,8 +189,8 @@ export default function (e, t, a) {
             this.getData();
           });
         },
-        applyAftersale: function (e) {
-          this.formData.orderNum = e.id, this.formData.name = e.name, this.DialogVisiableTwo = !0;
+        applyAftersale(order) {
+          this.formData.orderNum = order.id, this.formData.name = order.name, this.DialogVisiableTwo = !0;
         },
         submitForm() {
           const payload = {
@@ -199,7 +202,7 @@ export default function (e, t, a) {
           this.$refs.refundForm.validate(async valid => {
             if (!valid) return;
             this.btnloding = true;
-            const { data } = await (0, s.o)(payload);
+            const { data } = await requestRefund(payload);
             this.btnloding = false;
             if (data.status != 200) return this.$message.error(data.msg);
             this.$message.success(data.msg);
@@ -218,12 +221,12 @@ export default function (e, t, a) {
             applyReason: ""
           }, this.diff_amount = 0, this.$valIsNull(this.evaluationForm.img) || this.$refs.afterUpload.clearFiles(), this.$refs.refundForm && this.$refs.refundForm.resetFields(), this.$refs.interventionForm && this.$refs.interventionForm.resetFields();
         },
-        refund: function (e) {
-          this.formData.invoiceid = e.invoiceid, this.formData.name = e.name, this.formData.amount = Number(e.sub), this.formData.subtotal = Number(e.sub), this.diff_amount = Number(e.sub), this.DialogVisiable = !0;
+        refund(order) {
+          this.formData.invoiceid = order.invoiceid, this.formData.name = order.name, this.formData.amount = Number(order.sub), this.formData.subtotal = Number(order.sub), this.diff_amount = Number(order.sub), this.DialogVisiable = !0;
         },
         async getData(loadSearchOptions) {
           this.tableLoading = true;
-          const { data } = await (0, s.e)(this.search);
+          const { data } = await loadOrders(this.search);
           if (data.status !== 200) {
             this.tableLoading = false;
             this.$message.error(data.msg);
@@ -241,24 +244,24 @@ export default function (e, t, a) {
         handleSizeChange: function () {
           this.search.page = 1, this.getData();
         },
-        handleIsEvaluation: function (e) {
-          this.evaluationForm.id = e.invoiceid, this.evaluationForm.supplier_username = e.supplier_username, this.evaluationDialogVisible = !0;
+        handleIsEvaluation(order) {
+          this.evaluationForm.id = order.invoiceid, this.evaluationForm.supplier_username = order.supplier_username, this.evaluationDialogVisible = !0;
         },
-        handleUploadSuccessEvaluate: function (e) {
-          if (200 !== e.status) return this.$message.error(data.msg);
-          this.evaluationForm.img.push(e.savename);
+        handleUploadSuccessEvaluate(response) {
+          if (200 !== response.status) return this.$message.error(data.msg);
+          this.evaluationForm.img.push(response.savename);
         },
-        handleUploadRemovEvaluate: function (e) {
-          if (200 !== e.response.status) return this.$message.error("移除图片有误");
-          this.$delete(this.evaluationForm.img, this.evaluationForm.img.findIndex(function (t) {
-            return t == e.response.savename;
+        handleUploadRemovEvaluate(file) {
+          if (200 !== file.response.status) return this.$message.error("移除图片有误");
+          this.$delete(this.evaluationForm.img, this.evaluationForm.img.findIndex(function (imageName) {
+            return imageName == file.response.savename;
           }));
         },
         handleEvaluation(formRef) {
           this.$refs[formRef].validate(async valid => {
             if (!valid) return false;
             delete this.evaluationForm.supplier_username;
-            const { data } = await (0, s.j)(this.evaluationForm);
+            const { data } = await submitEvaluation(this.evaluationForm);
             if (data.status !== 200) return this.$message.error(data.msg);
             this.$message.success(data.msg);
             this.getData();
@@ -266,18 +269,15 @@ export default function (e, t, a) {
             this.evaluationDialogVisible = false;
           });
         },
-        handleEvaluateDialogVisibleClosed: function (e) {
-          this.evaluationForm.id = void 0, this.evaluationForm.supplier_username = void 0, this.evaluationForm.content = void 0, this.evaluationForm.type = void 0, this.evaluationForm.score = void 0, this.evaluationForm.netword_score = void 0, this.evaluationForm.hardware_score = void 0, this.evaluationForm.img = [], this.$refs.evaluateUpload.clearFiles(), this.$refs[e].resetFields();
+        handleEvaluateDialogVisibleClosed(formRef) {
+          this.evaluationForm.id = void 0, this.evaluationForm.supplier_username = void 0, this.evaluationForm.content = void 0, this.evaluationForm.type = void 0, this.evaluationForm.score = void 0, this.evaluationForm.netword_score = void 0, this.evaluationForm.hardware_score = void 0, this.evaluationForm.img = [], this.$refs.evaluateUpload.clearFiles(), this.$refs[formRef].resetFields();
         }
       }
-    },
-    c = u,
-    d = (a("bf7b"), a("2877")),
-    m = Object(d["a"])(c, o, i, !1, null, "5ef01862", null),
-    p = m.exports,
-    f = __adminRender2,
-    v = __adminStaticRenderFns2,
-    h = {
+    };
+  requireModule("bf7b");
+  const { a: normalizeComponent } = requireModule("2877");
+  const orders = normalizeComponent(orderList, __adminRender1, __adminStaticRenderFns1, !1, null, "5ef01862", null).exports;
+  const renewalList = {
       name: "RenewOrder",
       components: {},
       prop: {},
@@ -353,52 +353,54 @@ export default function (e, t, a) {
       methods: {
         async getData() {
           this.tableLoading = true;
-          const { data } = await (0, s.q)(this.formData);
+          const { data } = await loadRenewals(this.formData);
           if (data.status !== 200) return this.$message.error(data.msg);
           this.tableData = data.data.rows;
           this.total = data.data.count;
           this.tableLoading = false;
         },
         async getRenewSearchData() {
-          const { data } = await (0, s.r)();
+          const { data } = await loadRenewalFilters();
           if (data.status !== 200) return this.$message.error(data.msg);
           this.supplier = data.data.supplier;
         },
-        handleCurrentChange: function (e) {
-          this.formData.page = e, this.getData();
+        handleCurrentChange(page) {
+          this.formData.page = page, this.getData();
         },
-        handleSizeChange: function (e) {
-          this.formData.limit = e, this.getData();
+        handleSizeChange(limit) {
+          this.formData.limit = limit, this.getData();
         },
         searchHandeClick: function () {},
         handleSearch: function () {
-          for (var e in this.formData) this.formData[e] || (this.formData[e] = void 0);
+          for (const field in this.formData) {
+            if (!this.formData[field]) this.formData[field] = undefined;
+          }
           this.getData();
         },
-        dateSelectChange: function (e) {
-          e ? (this.formData.start_time = e[0] / 1e3, this.formData.end_time = e[1] / 1e3) : (this.formData.start_time = void 0, this.formData.end_time = void 0);
+        dateSelectChange(dateRange) {
+          dateRange ? (this.formData.start_time = dateRange[0] / 1e3, this.formData.end_time = dateRange[1] / 1e3) : (this.formData.start_time = void 0, this.formData.end_time = void 0);
         },
         handleDelete: function () {
           this.formData.id = void 0, this.formData.name = void 0, this.formData.order_status = void 0, this.formData.order_type = void 0, this.formData.amount = void 0, this.formData.supplier = void 0, this.formData.start_time = void 0, this.formData.end_time = void 0, this.searchTime = [], this.getData();
         },
-        handleIsEvaluation: function (e) {
-          this.evaluationForm.id = e.id, this.evaluationForm.supplier_username = e.supplier_username, this.evaluationDialogVisible = !0;
+        handleIsEvaluation(order) {
+          this.evaluationForm.id = order.id, this.evaluationForm.supplier_username = order.supplier_username, this.evaluationDialogVisible = !0;
         },
-        handleUploadSuccessEvaluate: function (e) {
-          if (200 !== e.status) return this.$message.error(data.msg);
-          this.evaluationForm.img.push(e.savename);
+        handleUploadSuccessEvaluate(response) {
+          if (200 !== response.status) return this.$message.error(data.msg);
+          this.evaluationForm.img.push(response.savename);
         },
-        handleUploadRemovEvaluate: function (e) {
-          if (200 !== e.response.status) return this.$message.error("移除图片有误");
-          this.$delete(this.evaluationForm.img, this.evaluationForm.img.findIndex(function (t) {
-            return t == e.response.savename;
+        handleUploadRemovEvaluate(file) {
+          if (200 !== file.response.status) return this.$message.error("移除图片有误");
+          this.$delete(this.evaluationForm.img, this.evaluationForm.img.findIndex(function (imageName) {
+            return imageName == file.response.savename;
           }));
         },
         handleEvaluation(formRef) {
           this.$refs[formRef].validate(async valid => {
             if (!valid) return false;
             delete this.evaluationForm.supplier_username;
-            const { data } = await (0, s.j)(this.evaluationForm);
+            const { data } = await submitEvaluation(this.evaluationForm);
             if (data.status !== 200) return this.$message.error(data.msg);
             this.$message.success(data.msg);
             this.getData();
@@ -410,15 +412,14 @@ export default function (e, t, a) {
           this.evaluationForm.id = void 0, this.evaluationForm.supplier_username = void 0, this.evaluationForm.content = void 0, this.evaluationForm.type = void 0, this.evaluationForm.score = void 0, this.evaluationForm.netword_score = void 0, this.evaluationForm.hardware_score = void 0, this.evaluationForm.img = [], this.$refs.evaluateUpload.clearFiles(), this.$refs[e].resetFields();
         }
       }
-    },
-    g = h,
-    b = (a("996a"), Object(d["a"])(g, f, v, !1, null, "06b441b3", null)),
-    _ = b.exports,
-    w = {
+    };
+  requireModule("996a");
+  const renewals = normalizeComponent(renewalList, __adminRender2, __adminStaticRenderFns2, !1, null, "06b441b3", null).exports;
+  const orderTabs = {
       name: "Orede",
       components: {
-        OrderDetail: p,
-        RenewOrder: _
+        OrderDetail: orders,
+        RenewOrder: renewals
       },
       data: function () {
         return {
@@ -427,8 +428,6 @@ export default function (e, t, a) {
       },
       mounted: function () {},
       methods: {}
-    },
-    y = w,
-    D = Object(d["a"])(y, r, n, !1, null, "6ba261e4", null);
-  t["default"] = D.exports;
+    };
+  exports.default = normalizeComponent(orderTabs, __adminRender0, __adminStaticRenderFns0, !1, null, "6ba261e4", null).exports;
 }

@@ -40,31 +40,45 @@
 
 <script>
 // Baseline module de58 in js/EditProduct~ca2dc83e.8e0820b5.js:1:156
-export default function (e, t, r) {
+export default function (module, exports, require) {
   "use strict";
 
-  r("a4d3"), r("e01a"), r("99af"), r("4de4"), r("4160"), r("b0c0"), r("a9e3"), r("b680"), r("d3b7"), r("ac1f"), r("6062"), r("8a79"), r("3ca3"), r("5319"), r("2ca0"), r("159b"), r("ddb0");
-  var c = r("5530"),
-    a = r("2909"),
-    i = r("6a8e"),
-    o = r("f421"),
-    u = r("33e2"),
-    s = r("7ded"),
-    d = __adminRender0,
-    l = __adminStaticRenderFns0,
+  require("a4d3"), require("e01a"), require("99af"), require("4de4"), require("4160"), require("b0c0"), require("a9e3"), require("b680"), require("d3b7"), require("ac1f"), require("6062"), require("8a79"), require("3ca3"), require("5319"), require("2ca0"), require("159b"), require("ddb0");
+  const { a: mergeObjects } = require("5530");
+  const { a: toArray } = require("2909");
+  const { f: fetchAvailableProducts, c: fetchProductEmailTemplates } = require("6a8e");
+  const {
+    t: fetchProductDetails,
+    q: saveProductDetails,
+    z: fetchUpstreamProducts,
+    C: syncSupplierProduct,
+    y: fetchUpstreamPricing,
+    u: fetchModuleOptions,
+    a: createDownloadCategory,
+    k: deleteProductCustomField,
+    A: updateProductDownloads,
+    v: fetchProductDownloads
+  } = require("f421");
+  const {
+    l: fetchConfigurationGroup,
+    c: createConfigurationGroup,
+    e: deleteConfigurationOption,
+    d: deleteConfigurationGroup,
+    k: saveConfigurationGroup
+  } = require("33e2");
+  const { b: fetchCommonSettings } = require("7ded");
+  const
     // @include ./product-editor/product-downloads.js
-    p = h,
-    y = (r("60f6"), r("2877")),
-    f = Object(y["a"])(p, d, l, !1, null, "73039d3c", null),
-    m = f.exports,
-    g = {
+    styleModule = (require("60f6"), require("2877")),
+    downloadPicker = Object(styleModule["a"])(downloadPickerOptions, __adminRender0, __adminStaticRenderFns0, !1, null, "73039d3c", null),
+    editorOptions = {
       inject: ["reload"],
       metaInfo: {
         title: window.zjmf_cw_lang.edit_commodity
       },
       components: {
-        CatalogPublicationSettings: r("catalog-publication-settings").default,
-        service: m
+        CatalogPublicationSettings: require("catalog-publication-settings").default,
+        service: downloadPicker.exports
       },
       // @include ./product-editor/editor-state.js
       computed: {
@@ -73,8 +87,8 @@ export default function (e, t, r) {
         }
       },
       filters: {
-        typeFilter: function (e) {
-          switch (e) {
+        typeFilter: function (optionType) {
+          switch (optionType) {
             case 1:
               return "下拉";
             case 2:
@@ -117,21 +131,21 @@ export default function (e, t, r) {
               return "单选框-层级联动";
           }
         },
-        openProRecommend: function (e) {
-          return 0 === e ? "根据系统设置的推介比例进行提成。" : 1 === e ? "自定义设置该商品的推介提成比例。" : 2 === e ? "若不启用，则用户购买此商品后推荐人不会获得佣金。" : void 0;
+        openProRecommend: function (mode) {
+          return 0 === mode ? "根据系统设置的推介比例进行提成。" : 1 === mode ? "自定义设置该商品的推介提成比例。" : 2 === mode ? "若不启用，则用户购买此商品后推荐人不会获得佣金。" : void 0;
         }
       },
       methods: {
-        freeChange: function (e) {
-          e || 0 != sessionStorage.getItem("zjmf_cw_license_type") || (this.editProductFormData.cancel_control = 1, this.$message.warning(this.$lang.free_version_this_feature_is_not_available));
+        freeChange: function (enabled) {
+          enabled || 0 != sessionStorage.getItem("zjmf_cw_license_type") || (this.editProductFormData.cancel_control = 1, this.$message.warning(this.$lang.free_version_this_feature_is_not_available));
         },
         getCommon: async function () {
-          const { data } = await Object(s["b"])();
+          const { data } = await fetchCommonSettings();
           if (200 !== data.status) {
             this.$message.error(data.msg);
           }
         },
-        onCopy: function (e) {
+        onCopy: function () {
           this.$message({
             message: this.$lang.copy_success,
             type: "success"
@@ -148,11 +162,11 @@ export default function (e, t, r) {
           this.productId = this.$route.query.id;
         },
         getTabName: function () {
-          var e = window.sessionStorage.getItem("tabName");
-          this.activeName = e || "details";
+          const savedTab = window.sessionStorage.getItem("tabName");
+          this.activeName = savedTab || "details";
         },
-        tabClick: function (e) {
-          window.sessionStorage.setItem("tabName", e.name);
+        tabClick: function (tab) {
+          window.sessionStorage.setItem("tabName", tab.name);
         },
         // @include ./product-editor/product-details.js
         // @include ./product-editor/supplier-and-module-settings.js
@@ -167,7 +181,7 @@ export default function (e, t, r) {
         // @include ./product-editor/billing-cycle-changes.js
         // @include ./product-editor/configuration-groups.js
         getProductsList: async function () {
-          const { data } = await Object(i["f"])(1, this.$route.query.id);
+          const { data } = await fetchAvailableProducts(1, this.$route.query.id);
           if (200 !== data.status) {
             this.$message.error(data.msg);
             return;
@@ -175,7 +189,7 @@ export default function (e, t, r) {
           this.upgradepackagesOptions = data.client_groups;
         },
         getEmailList: async function () {
-          const { data } = await Object(i["c"])("product");
+          const { data } = await fetchProductEmailTemplates("product");
           if (200 !== data.status) {
             this.$message.error(data.msg);
             return;
@@ -185,26 +199,26 @@ export default function (e, t, r) {
         }
       },
       created: function () {
-        var e = this;
+        const editor = this;
         this.getId(), this.getData(), this.getProductsList(), this.getEmailList(), this.getCommon(), localStorage.removeItem("localProRatio"), this.zjmf_cw_license_type = sessionStorage.getItem("zjmf_cw_license_type"), 0 == this.zjmf_cw_license_type && this.$nextTick(function () {
-          e.editProductFormData.clientscount_rule = 0, e.editProductFormData.pay_ontrial_num_rule = 0;
+          editor.editProductFormData.clientscount_rule = 0, editor.editProductFormData.pay_ontrial_num_rule = 0;
         });
       },
       mounted: function () {
         this.setRateNone();
       },
       watch: {
-        pricePlan: function (e) {
-          "close" === e && this.setRateNone();
+        pricePlan: function (plan) {
+          "close" === plan && this.setRateNone();
         }
       },
-      beforeRouteEnter: function (e, t, r) {
-        r(function (e) {
-          "configurableOption" === t.name && (e.activeName = "configuration"), localStorage.removeItem("priceTableData");
+      beforeRouteEnter: function (to, from, next) {
+        next(function (editor) {
+          "configurableOption" === from.name && (editor.activeName = "configuration"), localStorage.removeItem("priceTableData");
         });
       }
     };
-  t["a"] = g;
+  exports["a"] = editorOptions;
 }
 </script>
 

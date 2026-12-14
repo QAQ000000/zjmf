@@ -45,7 +45,7 @@
             code: this.formData.promo_code
           };
           try {
-            const { data } = await i["l"](this.$qs.stringify(params));
+            const { data } = await quoteOrder.call(orderApi, this.$qs.stringify(params));
             if (quoteVersion !== this.quoteVersion || uid !== this.formData.uid) return;
             if (data?.status !== 200) {
               if (data?.msg === "用户不存在") {
@@ -104,7 +104,7 @@
                 os: version ? { [version.id]: version.name } : {}
               };
             });
-            const { data } = await i["c"](this.formData);
+            const { data } = await createOrder.call(orderApi, this.formData);
             if (data?.status !== 200) {
               this.$message.error(data?.msg || this.$lang.request_failed);
               return;

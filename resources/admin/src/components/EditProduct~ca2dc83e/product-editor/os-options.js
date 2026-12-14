@@ -6,7 +6,7 @@
             if (!valid) {
               return false;
             }
-            const { data } = await Object(o["a"])(this.addClassFormData);
+            const { data } = await createDownloadCategory(this.addClassFormData);
             if (200 !== data.status) {
               return false;
             }
@@ -54,7 +54,7 @@
             cancelButtonText: this.$lang.cancel,
             type: "warning"
           }).then(async () => {
-            const { data } = await Object(o["k"])({ id });
+            const { data } = await deleteProductCustomField({ id });
             if (200 !== data.status) {
               return false;
             }

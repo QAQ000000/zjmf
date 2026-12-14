@@ -9,7 +9,7 @@
             && this.formData.uid === uid && row.cycle === billingcycle
             && parent.linkageVersion === linkageVersion;
           try {
-            const { data } = await u["a"]({
+            const { data } = await loadLinkedOptions.call(serviceApi, {
               pid: row.id,
               uid: uid || undefined,
               billingcycle,

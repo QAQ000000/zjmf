@@ -291,15 +291,12 @@
 </template>
 <script>
 // Baseline module 9e24 in js/BillDetail~31ecd969.01f940b0.js:1:5774
-export default function (t, e, a) {
+export default function (module, exports, requireModule) {
   "use strict";
 
-  a.r(e);
-  var n = __adminRender0,
-    r = __adminStaticRenderFns0;
-  a("a4d3"), a("e01a"), a("a623"), a("4de4"), a("4160"), a("d81d"), a("13d5"), a("b0c0"), a("a9e3"), a("d3b7"), a("ac1f"), a("25f0"), a("1276"), a("4c53"), a("159b");
-  var
-    c = {
+  requireModule.r(exports);
+  requireModule("a4d3"), requireModule("e01a"), requireModule("a623"), requireModule("4de4"), requireModule("4160"), requireModule("d81d"), requireModule("13d5"), requireModule("b0c0"), requireModule("a9e3"), requireModule("d3b7"), requireModule("ac1f"), requireModule("25f0"), requireModule("1276"), requireModule("4c53"), requireModule("159b");
+  const component = {
       metaInfo: {
         title: window.zjmf_cw_lang.bill
       },
@@ -424,13 +421,13 @@ export default function (t, e, a) {
         }
       },
       methods: {
-        ...a('bill-detail-queries'),
-        ...a('bill-detail-actions'),
+        ...requireModule('bill-detail-queries'),
+        ...requireModule('bill-detail-actions'),
         goList: function () {
           this.$router.back();
         },
-        tabHandleClick: function (t) {
-          "second" === t.name ? this.addpayPage() : "third" === t.name ? this.optionPage() : "fourth" === t.name ? this.balancePage() : "fifth" === t.name ? this.refundPage() : "sixth" === t.name && this.remarkPage();
+        tabHandleClick: function (tab) {
+          "second" === tab.name ? this.addpayPage() : "third" === tab.name ? this.optionPage() : "fourth" === tab.name ? this.balancePage() : "fifth" === tab.name ? this.refundPage() : "sixth" === tab.name && this.remarkPage();
         },
         showCustomerBill: function () {
           this.$router.push({
@@ -451,32 +448,21 @@ export default function (t, e, a) {
         update: function () {
           this.optionsFormData.notes = this.billInfo.notes, this.updateInfo = !1;
         },
-        getSummaries: function (t) {
-          var e = this,
-            a = t.columns,
-            n = t.data,
-            r = [];
-          return a.forEach(function (t, a) {
-            if (0 !== a) {
-              if ("amount" === t.property) {
-                var i = n.map(function (e) {
-                  return Number(e[t.property]);
-                });
-                i.every(function (t) {
-                  return isNaN(t);
-                }) ? r[a] = "N/A" : (r[a] = i.reduce(function (t, e) {
-                  var a = Number(e);
-                  return isNaN(a) ? t : t + e;
-                }, 0), r[a] += e.$lang.yuan);
-              }
-            } else r[a] = "总计";
-          }), r;
-        },
-        handleSelectionChange: function (t) {
-          var e = this;
-          this.selectedBillItemIds = [], (t || []).forEach(function (t) {
-            e.selectedBillItemIds.push(t.id);
+        getSummaries: function ({columns, data}) {
+          const totals = [];
+          columns.forEach(({property}, index) => {
+            if (index === 0) totals[index] = "总计";
+            else if (property === "amount") {
+              const amounts = data.map(item => Number(item[property]));
+              totals[index] = amounts.every(Number.isNaN) ? "N/A" :
+                amounts.reduce((total, amount) => Number.isNaN(amount) ? total : total + amount, 0) + this.$lang.yuan;
+            }
           });
+          return totals;
+        },
+        handleSelectionChange: function (selectedItems) {
+          this.selectedBillItemIds = [];
+          (selectedItems || []).forEach(item => this.selectedBillItemIds.push(item.id));
         }
       },
       created: function () {
@@ -490,11 +476,11 @@ export default function (t, e, a) {
       beforeDestroy: function () {
         document.getElementsByTagName("body")[0].style.overflow = "";
       }
-    },
-    u = c,
-    m = (a("6808"), a("c145"), a("2877")),
-    d = Object(m["a"])(u, n, r, !1, null, "be31a696", null);
-  e["default"] = d.exports;
+    };
+  requireModule("6808");
+  requireModule("c145");
+  const {a: normalizeComponent} = requireModule("2877");
+  exports.default = normalizeComponent(component, __adminRender0, __adminStaticRenderFns0, false, null, "be31a696", null).exports;
 }
 </script>
 

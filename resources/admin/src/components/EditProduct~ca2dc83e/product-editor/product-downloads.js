@@ -1,4 +1,4 @@
-    h = {
+    downloadPickerOptions = {
       data: function () {
         return {
           loading: !1,
@@ -17,12 +17,12 @@
       },
       mounted: function () {},
       methods: {
-        handleNodeClick: function (e) {
-          0 === e.parentid || this.addFile(e);
+        handleNodeClick: function (node) {
+          0 === node.parentid || this.addFile(node);
         },
         addFile: async function (file) {
           this.loading = true;
-          const { data } = await Object(o["A"])({
+          const { data } = await updateProductDownloads({
             id: this.$route.query.id,
             adddl: file.id
           });
@@ -36,7 +36,7 @@
         },
         delFile: async function (file) {
           this.loading = true;
-          const { data } = await Object(o["A"])({
+          const { data } = await updateProductDownloads({
             id: this.$route.query.id,
             remdl: file.id
           });
@@ -49,7 +49,7 @@
           this.loading = false;
         },
         getProductDown: async function () {
-          const { data } = await Object(o["v"])(this.$route.query.id);
+          const { data } = await fetchProductDownloads(this.$route.query.id);
           this.groupData = data.data;
         }
       },

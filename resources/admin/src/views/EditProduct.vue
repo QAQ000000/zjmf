@@ -57,16 +57,15 @@
 
 <script>
 // Baseline module 00bc in js/EditProduct~3b812b8f.a200485a.js:1:92
-export default function (e, t, a) {
+export default function (module, exports, require) {
   "use strict";
 
-  a.r(t);
-  var l = __adminRender0,
-    s = __adminStaticRenderFns0,
-    r = a("de58"),
-    n = (a("c9e4"), a("2877")),
-    o = Object(n["a"])(r["a"], l, s, !1, null, "02434afa", null);
-  t["default"] = o.exports;
+  require.r(exports);
+  const { a: editorOptions } = require("de58");
+  require("c9e4");
+  const { a: normalizeComponent } = require("2877");
+  const component = normalizeComponent(editorOptions, __adminRender0, __adminStaticRenderFns0, !1, null, "02434afa", null);
+  exports.default = component.exports;
 }
 </script>
 

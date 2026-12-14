@@ -111,18 +111,25 @@
 
 <script>
 // Baseline module 9897 in js/ProductManagement~f71cff67.979a03dd.js:1:1634
-export default function (t, e, r) {
+export default function (module, exports, require) {
   "use strict";
 
-  r.r(e);
-  r("4160"), r("159b");
-  var n = __adminRender0,
-    a = __adminStaticRenderFns0,
-    c = r("6a8e"),
-    u = r("f421"),
-    i = r("aa47"),
-    s = r("2118"),
-    d = {
+  require.r(exports);
+  require("4160"), require("159b");
+  const { f: fetchCopySourceProducts } = require("6a8e");
+  const {
+    x: fetchProductGroups,
+    m: deleteCatalogProduct,
+    l: deleteProductGroup,
+    s: fetchProductCreationOptions,
+    c: createProduct,
+    h: duplicateProduct,
+    F: updateProductSort,
+    E: updateProductGroupSort
+  } = require("f421");
+  const { a: Sortable } = require("aa47");
+  const { a: createRowKey } = require("2118");
+  const componentOptions = {
       inject: ["reload"],
       metaInfo: {
         title: window.zjmf_cw_lang.bare_metal_goods_set
@@ -185,43 +192,39 @@ export default function (t, e, r) {
       methods: {
         async getData() {
           this.tableLoading = true;
-          const { data } = await Object(u["x"])({ type: "dcim" });
+          const { data } = await fetchProductGroups({ type: "dcim" });
           if (data.status !== 200) return false;
           this.tableLoading = false;
           this.tableData = data.data;
           const rows = [];
           if (data.data.length) data.data.forEach(group => {
-            group.uid = Object(s["a"])();
+            group.uid = createRowKey();
             rows.push(group);
             (group.products || []).forEach(product => {
-              product.uid = Object(s["a"])();
+              product.uid = createRowKey();
               rows.push(product);
             });
           });
           this.tableData = rows;
           this.total = data.total;
         },
-        tableRowClassName: function (t) {
-          var e = t.row;
-          t.rowIndex;
-          return e.products ? "group-row" : "product-row";
+        tableRowClassName: function ({ row }) {
+          return row.products ? "group-row" : "product-row";
         },
-        handleSizeChange: function (t) {
-          this.limit = t, this.getData();
+        handleSizeChange: function (limit) {
+          this.limit = limit, this.getData();
         },
-        arraySpanMethod: function (t) {
-          var e = t.row,
-            r = (t.column, t.rowIndex, t.columnIndex);
-          if (e.products) {
-            if (0 === r) return [1, 2];
-            if (1 === r) return [0, 0];
+        arraySpanMethod: function ({ row, columnIndex }) {
+          if (row.products) {
+            if (0 === columnIndex) return [1, 2];
+            if (1 === columnIndex) return [0, 0];
           }
         },
-        goToEditProduct: function (t) {
+        goToEditProduct: function (productId) {
           this.$router.push({
             path: "/edit-product",
             query: {
-              id: t,
+              id: productId,
               prePage: "dcim"
             }
           });
@@ -232,7 +235,7 @@ export default function (t, e, r) {
             cancelButtonText: this.$lang.cancel,
             type: "warning"
           }).then(async () => {
-            const { data } = await Object(u["m"])(id);
+            const { data } = await deleteCatalogProduct(id);
             if (data.status !== 200) {
               this.$message.error(data.msg);
             } else {
@@ -241,11 +244,11 @@ export default function (t, e, r) {
             }
           }).catch(() => {});
         },
-        editGroup: function (t) {
+        editGroup: function (groupId) {
           this.$router.push({
             path: "/add-product-group",
             query: {
-              id: t,
+              id: groupId,
               prePage: "dcim"
             }
           });
@@ -262,7 +265,7 @@ export default function (t, e, r) {
               cancelButtonText: this.$lang.cancel,
               type: "warning"
             }).then(async () => {
-              const { data } = await Object(u["l"])(id);
+              const { data } = await deleteProductGroup(id);
               if (data.status !== 200) {
                 this.$message.error(data.msg);
                 return false;
@@ -281,7 +284,7 @@ export default function (t, e, r) {
           });
         },
         async showAddProduct() {
-          const { data } = await Object(u["s"])({ type: 2 });
+          const { data } = await fetchProductCreationOptions({ type: 2 });
           if (data.status !== 200) return false;
           this.gidOptions = data.data.groupdata;
           this.typeOptions = [];
@@ -295,7 +298,7 @@ export default function (t, e, r) {
           this.$refs.addProductRef.validate(async valid => {
             if (!valid) return false;
             this.btnLoading = true;
-            const { data } = await Object(u["c"])(this.formData);
+            const { data } = await createProduct(this.formData);
             if (data.status !== 200) {
               this.$message.error(data.msg);
             } else {
@@ -313,7 +316,7 @@ export default function (t, e, r) {
         },
         async showCopyProduct() {
           this.copyProductDialog = true;
-          const { data } = await Object(c["f"])();
+          const { data } = await fetchCopySourceProducts();
           if (data.status !== 200) {
             this.$message.error(data.msg);
             return;
@@ -327,7 +330,7 @@ export default function (t, e, r) {
           this.$refs.copyProductFormRef.validate(async valid => {
             if (!valid) return false;
             this.btnLoading = true;
-            const { data } = await Object(u["h"])(this.copyProductFormData);
+            const { data } = await duplicateProduct(this.copyProductFormData);
             if (data.status !== 200) {
               this.$message.error(data.msg);
             } else {
@@ -349,7 +352,7 @@ export default function (t, e, r) {
         rowDrag() {
           const body = document.querySelector(".el-table__body-wrapper tbody");
           setTimeout(() => {
-            i["a"].create(body, {
+            Sortable.create(body, {
               animation: 500,
               handle: ".el-icon-rank",
               onEnd: async ({ oldIndex, newIndex }) => {
@@ -371,7 +374,7 @@ export default function (t, e, r) {
                     payload.pre_pid = undefined;
                     payload.current_gid = target.id;
                   }
-                  response = await Object(u["F"])(payload);
+                  response = await updateProductSort(payload);
                 } else {
                   const payload = { gid: row.id, pre_gid: target.gid };
                   if (target.gid && row.id === target.gid) {
@@ -379,7 +382,7 @@ export default function (t, e, r) {
                     return false;
                   }
                   if (!target.gid || target.products) payload.pre_gid = target.id;
-                  response = await Object(u["E"])(payload);
+                  response = await updateProductGroupSort(payload);
                 }
                 const { data } = response;
                 if (data.status !== 200) {
@@ -399,11 +402,11 @@ export default function (t, e, r) {
       mounted: function () {
         this.rowDrag();
       }
-    },
-    l = d,
-    p = (r("752a"), r("2877")),
-    m = Object(p["a"])(l, n, a, !1, null, "4c07c5a1", null);
-  e["default"] = m.exports;
+    };
+  require("752a");
+  const { a: normalizeComponent } = require("2877");
+  const component = normalizeComponent(componentOptions, __adminRender0, __adminStaticRenderFns0, !1, null, "4c07c5a1", null);
+  exports.default = component.exports;
 }
 </script>
 

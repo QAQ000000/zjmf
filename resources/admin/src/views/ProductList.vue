@@ -100,16 +100,20 @@
 
 <script>
 // Baseline module bc20 in js/CustomerProductList~31ecd969.c2931c5c.js:1:2259
-export default function (e, t, n) {
+export default function (module, exports, require) {
   "use strict";
 
-  n.r(t);
-  n("4de4"), n("4160"), n("d81d"), n("a9e3"), n("ac1f"), n("841c"), n("159b");
-  var r = __adminRender0,
-    a = __adminStaticRenderFns0,
-    c = n("f6b0"),
-    s = n("6e81"),
-    o = {
+  require.r(exports);
+  require("4de4"), require("4160"), require("d81d"), require("a9e3"), require("ac1f"), require("841c"), require("159b");
+  const {
+    v: fetchCustomerProducts,
+    A: fetchBatchRenewalQuote,
+    B: createBatchRenewalInvoice,
+    e: applyAccountCredit,
+    x: markInvoicePaid
+  } = require("f6b0");
+  const { d: deleteCustomerProducts } = require("6e81");
+  const componentOptions = {
       data: function () {
         return {
           tableLoading: !1,
@@ -144,7 +148,7 @@ export default function (e, t, n) {
       methods: {
         async getData() {
           this.tableLoading = true;
-          const { data } = await Object(c["v"])(this.search);
+          const { data } = await fetchCustomerProducts(this.search);
           this.hosts = data.hosts;
           if (data.status !== 200) {
             this.$message.error(data.msg);
@@ -154,32 +158,32 @@ export default function (e, t, n) {
           }
           this.tableLoading = false;
         },
-        goToProduct: function (e) {
+        goToProduct: function (hostId) {
           this.$router.push({
             name: "productInnerpage",
             query: {
               id: this.id,
-              hid: e
+              hid: hostId
             }
           });
         },
-        sortChange: function (e, t, n) {
-          this.search.order = e.prop, "ascending" === e.order ? this.search.sort = "asc" : this.search.sort = "desc", this.getData();
+        sortChange: function ({ prop, order }) {
+          this.search.order = prop, "ascending" === order ? this.search.sort = "asc" : this.search.sort = "desc", this.getData();
         },
-        handleSizeChange: function (e) {
+        handleSizeChange: function () {
           this.search.page = 1, this.getData();
         },
-        handleCurrentChange: function (e) {
+        handleCurrentChange: function () {
           this.getData();
         },
-        selectionChange: function (e) {
-          this.selectedData = e;
+        selectionChange: function (selectedRows) {
+          this.selectedData = selectedRows;
         },
         renewHandleClick: function () {
-          this.selectedData.length ? (this.renewSearch.host_ids = this.selectedData.filter(function (e) {
-            return "Active" === e.domainstatus_en || "Suspended" === e.domainstatus_en || "free" === e.domainstatus_en || "onetime" === e.domainstatus_en;
-          }).map(function (e) {
-            return e.hid;
+          this.selectedData.length ? (this.renewSearch.host_ids = this.selectedData.filter(function (host) {
+            return "Active" === host.domainstatus_en || "Suspended" === host.domainstatus_en || "free" === host.domainstatus_en || "onetime" === host.domainstatus_en;
+          }).map(function (host) {
+            return host.hid;
           }), this.renewDialogVis = !0) : this.$message.warning(this.$lang.select_product_renewed);
         },
         async getRenewData(mode) {
@@ -187,7 +191,7 @@ export default function (e, t, n) {
           this.renewData.total = 0;
           this.renewData.credit = 0;
           this.renewLoading = true;
-          const { data } = await Object(c["A"])(this.$qs.stringify(this.renewSearch));
+          const { data } = await fetchBatchRenewalQuote(this.$qs.stringify(this.renewSearch));
           this.renewLoading = false;
           if (data.status !== 200) {
             this.$message.error(data.msg);
@@ -230,7 +234,7 @@ export default function (e, t, n) {
             type: "warning"
           }).then(async () => {
             this.delLoading = true;
-            const { data } = await Object(s["d"])({ hostid: this.selectedData.map(host => host.hid) });
+            const { data } = await deleteCustomerProducts({ hostid: this.selectedData.map(host => host.hid) });
             this.delLoading = false;
             if (data.status !== 200) {
               this.$message.error(data.msg);
@@ -247,7 +251,7 @@ export default function (e, t, n) {
             payload.cycles[host.id] = host.billingcycle;
             payload.amount[host.id] = host.amount;
           });
-          const { data } = await Object(c["B"])(this.$qs.stringify(payload));
+          const { data } = await createBatchRenewalInvoice(this.$qs.stringify(payload));
           if (data.status !== 200) {
             this.$message.error(data.msg);
             return;
@@ -265,12 +269,12 @@ export default function (e, t, n) {
           }
         },
         async useCredit(invoiceId) {
-          const { data } = await Object(c["e"])({ invoiceid: invoiceId, uid: this.id });
+          const { data } = await applyAccountCredit({ invoiceid: invoiceId, uid: this.id });
           if (data.status !== 200 && data.status !== 1001) this.$message.error(data.msg);
           else this.$message.success(data.msg);
         },
         async markPaid(invoiceId) {
-          const { data } = await Object(c["x"])({ ids: invoiceId });
+          const { data } = await markInvoicePaid({ ids: invoiceId });
           if (data.status !== 200) this.$message.error(data.msg);
           else this.$message.success(data.msg);
         }
@@ -278,11 +282,11 @@ export default function (e, t, n) {
       created: function () {
         this.getData();
       }
-    },
-    u = o,
-    l = (n("6cc4"), n("2877")),
-    d = Object(l["a"])(u, r, a, !1, null, "fd7646c6", null);
-  t["default"] = d.exports;
+    };
+  require("6cc4");
+  const { a: normalizeComponent } = require("2877");
+  const component = normalizeComponent(componentOptions, __adminRender0, __adminStaticRenderFns0, !1, null, "fd7646c6", null);
+  exports.default = component.exports;
 }
 </script>
 

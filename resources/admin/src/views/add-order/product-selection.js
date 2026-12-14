@@ -41,7 +41,7 @@
               row.cycle = billingcycle;
               row.cycleListOptions = cycles;
             }
-            const { data } = await i["o"]({ pid, uid: uid || undefined, billingcycle });
+            const { data } = await loadProductConfiguration.call(orderApi, { pid, uid: uid || undefined, billingcycle });
             if (!current()) return;
             if (data?.status !== 200 || !data.product) {
               throw new Error(data?.msg || this.$lang.request_failed);

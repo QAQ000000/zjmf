@@ -16,7 +16,7 @@
             return;
           }
           this.pullingFlag = true;
-          const {data} = await Object(o["z"])({id: this.editProductFormData.server_group});
+          const {data} = await fetchUpstreamProducts({id: this.editProductFormData.server_group});
           if (data.status !== 200) {
             this.$message.error(data.msg);
           } else {
@@ -65,7 +65,7 @@
             upstream_price_value: this.editProductFormData.upstream_price_value
           };
           this.syncLoading = true;
-          const {data} = await Object(o["C"])(payload);
+          const {data} = await syncSupplierProduct(payload);
           if (data.status !== 200) {
             this.$message.error(data.msg);
           } else {
@@ -108,7 +108,7 @@
           })), "zjmf_api" === this.zjmfApitypeShow && this.getUpstreamPrice(), this.optTypeChange();
         },
         getUpstreamPrice: async function () {
-          const {data} = await Object(o["y"])({pid: this.productId});
+          const {data} = await fetchUpstreamPricing({pid: this.productId});
           if (data.status !== 200) {
             this.$message.error(data.msg);
             return;
@@ -126,7 +126,7 @@
           this.defaultPlan();
         },
         getModule: async function (group, source) {
-          const {data} = await Object(o["u"])(group);
+          const {data} = await fetchModuleOptions(group);
           if (data.status !== 200) return false;
           this.modulesList = data.data;
           if (!source) this.moduleData(this.product, this.modulesList);
