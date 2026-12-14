@@ -7,7 +7,8 @@ const test = require('node:test');
 const {runInNewContext} = require('node:vm');
 const {tokenizer} = require('acorn');
 const postcss = require('postcss');
-const {inspectBaseline, selectBaseline} = require('../tools/baseline.cjs');
+const {inspectBaseline, readFactory, selectBaseline} = require('../tools/baseline.cjs');
+const {frozenChartFactories} = require('../tools/chart-vendor.cjs');
 const {buildAdmin} = require('../tools/build.cjs');
 const {recoverSources} = require('../tools/restore.cjs');
 const {readManifest, readSource} = require('../tools/source-files.cjs');
@@ -228,6 +229,11 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
 
         const baseline = inspectBaseline(directory);
         const compiled = inspectBaseline(candidate);
+        assert.match(readFactory(directory, baseline.modules['697e7'][0]), /["']4\.3\.1["']/);
+        assert.equal(compiled.modules['697e7'], undefined);
+        const retiredCharts = frozenChartFactories(baseline);
+        const retiredChartIds = new Set(retiredCharts.map(({id}) => id));
+        assert.match(readFactory(candidate, compiled.modules['313e'][0]), /["']4\.3\.3["']/);
         assert.deepEqual(compiled.missing, []);
         assert.deepEqual(compiled.missingRequires, []);
         assert.deepEqual(compiled.orphans, []);
@@ -260,7 +266,7 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         ));
         const registrations = registrationContracts(baseline);
         for (const chunk of retiredChunks) delete registrations[chunk];
-        for (const {chunk, id} of retiredFactories) {
+        for (const {chunk, id} of [...retiredFactories, ...retiredCharts]) {
             for (const registration of registrations[chunk]) registration.modules = registration.modules.filter(module => module !== id);
         }
         for (const {id, chunk} of extensions) registrations[chunk].at(-1).modules.push(id);
@@ -268,7 +274,7 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         const baselineFactories = moduleContracts(baseline);
         for (const id of Object.keys(baselineFactories)) {
             baselineFactories[id] = baselineFactories[id].filter(definition => !retiredDefinition({...definition, id}));
-            if (!baselineFactories[id].length) delete baselineFactories[id];
+            if (!baselineFactories[id].length || retiredChartIds.has(id)) delete baselineFactories[id];
         }
         const candidateFactories = moduleContracts(compiled);
         assert.deepEqual(Object.keys(candidateFactories).sort(),
@@ -345,7 +351,7 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         // Module 71bc uses the already-loaded admin client to POST the JNLP download.
         const jnlpModule = baselineFactories['71bc'].find(factory => factory.chunk === 'CustomerProductInnerpage~7d49c497');
         jnlpModule.require = [...jnlpModule.require, 'a27e'].sort();
-        for (const id of ['4328', 'cee4', '2ef0', 'c1df']) {
+        for (const id of ['4328', 'cee4', '2ef0', 'c1df', '313e']) {
             baselineFactories[id][0].require = [];
             assert.notEqual(compiled.modules[id][0].factorySha256, baseline.modules[id][0].factorySha256);
         }

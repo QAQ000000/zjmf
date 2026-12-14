@@ -4,6 +4,7 @@ const {parseArgs} = require('node:util');
 const {parse} = require('@babel/parser');
 const {minify} = require('terser');
 const {parseComponent} = require('vue-template-compiler');
+const {chartEntryId, compileChartFactory, frozenChartFactories} = require('./chart-vendor.cjs');
 const {assertOutputDirectory, inspectBaseline, readFactory, selectBaseline} = require('./baseline.cjs');
 const {flattenRoutes, sha256} = require('./webpack-inventory.cjs');
 const {editorRoot, expectedFiles, snapshot} = require('./release-assets.cjs');
@@ -302,8 +303,13 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
             text: `function(module,exports){\n${body}\n}`});
         factoryChanges.set(entry.file, changes);
     }
+    const [chartEntry] = index.modules[chartEntryId];
+    const chartChanges = factoryChanges.get(chartEntry.file) ?? [];
+    chartChanges.push({start: chartEntry.range.start[2], end: chartEntry.range.end[2], text: await compileChartFactory()});
+    factoryChanges.set(chartEntry.file, chartChanges);
+    const retiredChartFactories = frozenChartFactories(index);
     for (const [file, definitions] of Object.entries(Object.groupBy(
-        retiredFactories.filter(item => !retiredChunks.includes(item.chunk)), item => item.file,
+        [...retiredFactories.filter(item => !retiredChunks.includes(item.chunk)), ...retiredChartFactories], item => item.file,
     ))) {
         const changes = factoryChanges.get(file) ?? [];
         changes.push(...retiredFactoryRanges(fs.readFileSync(path.join(directory, file), 'utf8'), definitions));
@@ -385,7 +391,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         route.loadChunk?.some(chunk => retiredChunks.includes(chunk)));
     if (candidate.missing.length || candidate.missingRequires.length ||
         candidate.count.routeRecords !== index.count.routeRecords + addedRoutes.length - retiredRoutes.length ||
-        candidate.count.factories !== index.count.factories + extensions.length - retiredFactories.length ||
+        candidate.count.factories !== index.count.factories + extensions.length - retiredFactories.length - retiredChartFactories.length ||
         retiredRoutes.some(retired => routes.some(route => route.fullPath === retired.fullPath)) ||
         retiredChunks.some(chunk => candidate.chunks[chunk]) ||
         extensions.some(({id, chunk}) => candidate.modules[id]?.length !== 1 || candidate.modules[id][0].chunk !== chunk) ||

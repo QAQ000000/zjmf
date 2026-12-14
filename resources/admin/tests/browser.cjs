@@ -358,6 +358,15 @@ async function collect(browser, root, frozen = false, htmlOnly = false, addOrder
         await annual.reload();
         await annual.getByRole('row').filter({hasText: '2025-01'}).waitFor();
         await annual.locator('#yearsChart canvas').waitFor();
+        const chart = await annual.locator('#yearsChart').evaluate(element => {
+            let root = element;
+            while (root && !root.__vue__) root = root.parentElement;
+            const instance = root.__vue__.$echarts.getInstanceByDom(element);
+            return {series: instance.getOption().series.map(item => item.data),
+                displayItems: instance.getZr().storage.getDisplayList().length};
+        });
+        assert.deepEqual(chart.series, [monthFigures]);
+        assert.ok(chart.displayItems > 0);
         const row = await annual.getByRole('row').filter({hasText: '2025-01'}).innerText();
         assert.match(row, /¥125/);
         assert.match(row, /¥100/);
