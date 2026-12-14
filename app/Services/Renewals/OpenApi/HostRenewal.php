@@ -70,7 +70,7 @@ final class HostRenewal
 			return json(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
 		}
 		$data["host"] = $exposedHost;
-		$data["cycle"] = $cycles;
+		$data["cycle"] = $renew->previewResourceCycles($cycles, (int) $hid, (int) $host["flag"]);
 		$data["pay_type"] = $pay_type;
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}

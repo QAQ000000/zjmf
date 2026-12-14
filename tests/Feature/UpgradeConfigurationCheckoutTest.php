@@ -112,6 +112,44 @@ class UpgradeConfigurationCheckoutTest extends TestCase
         $this->assertDatabaseHas('host_config_options', ['configid' => 11, 'qty' => 1]);
     }
 
+    public function test_only_explicitly_eligible_options_receive_an_upgrade_promo(): void
+    {
+        $this->addQuantityOption(11, 101, 1, '10.00', discountable: true);
+        $now = time();
+        DB::table('products')->where('id', 10)->update(['pay_type' => '{"pay_type":"recurring","pay_day_cycle":30}']);
+        DB::table('host')->where('id', 41)->update([
+            'billingcycle' => 'day', 'regdate' => $now - 1296000 + 60, 'nextduedate' => $now + 1296000 + 60,
+        ]);
+        DB::statement('ALTER TABLE pricing ADD COLUMN day NUMERIC');
+        DB::statement('ALTER TABLE pricing ADD COLUMN dsetupfee NUMERIC DEFAULT 0');
+        DB::table('pricing')->update(['day' => '10.00']);
+        DB::table('product_config_options')->where('id', 11)->update(['is_discount' => 2]);
+        $this->addPromo('percent', '75.00');
+        DB::table('promo_code')->where('code', 'FIXTURE')->update(['recurring' => 1]);
+        $upgrade = new Upgrade();
+
+        $quote = $upgrade->upgradeConfigCommon(41, [11 => 2], 1, promo_code: 'FIXTURE');
+        $this->assertSame('5.00', $quote['data']['total']);
+        $this->assertSame('0.00', $quote['data']['discount']);
+        $saved = $upgrade->upgradeConfigCommon(41, [11 => 2], 1, promo_code: 'FIXTURE', checkout: true);
+        $this->assertSame(200, $saved['status'], $saved['msg'] ?? '');
+        $this->assertInvoiceTotal($saved, '5.00');
+        $this->assertDatabaseMissing('invoice_items', ['type' => 'promo']);
+        $this->assertDatabaseHas('upgrades', ['recurring_change' => '10.00']);
+        $this->assertDatabaseHas('promo_code', ['code' => 'FIXTURE', 'used' => 0]);
+
+        $module = Mockery::mock(Host::class);
+        $module->shouldReceive('changePackage')->once()->andReturnUsing(function ($id, $params, $isConfig, $isProduct, $upgradeId, $acknowledge): array {
+            $this->assertTrue($acknowledge());
+
+            return ['status' => 200];
+        });
+        $this->app->instance(Host::class, $module);
+        DB::table('invoices')->where('id', $saved['data']['invoiceid'])->update(['status' => 'Paid']);
+        $this->assertTrue((new Invoices())->processPaidInvoiceFinal($saved['data']['invoiceid'], false));
+        $this->assertDatabaseHas('host', ['id' => 41, 'amount' => '40.00', 'promoid' => 0]);
+    }
+
     public function test_a_non_fixed_promo_does_not_fall_through_to_a_fixed_configuration_discount(): void
     {
         $this->addQuantityOption(11, 101, 1, '10.00', discountable: true);

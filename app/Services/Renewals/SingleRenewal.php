@@ -67,7 +67,7 @@ final class SingleRenewal
 			return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
 		}
 		if ($host_data["api_type"] == "resource") {
-			$amount1 = $this->context->renewal->calculatedPrice($hid, $billingcycle, 1, $host_data["flag"]);
+			$amount1 = $this->context->renewal->resourceBatchPrice($hid, $billingcycle, (int) $host_data["flag"]);
 			$amount = $amount1["price_cycle"];
 			$userdiscount = 0;
 		} elseif ($changedCycle) {

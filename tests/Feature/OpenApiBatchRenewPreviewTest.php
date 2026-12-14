@@ -26,7 +26,7 @@ class OpenApiBatchRenewPreviewTest extends TestCase
             'activity_log', 'admin_log', 'clients', 'configuration', 'contacts', 'currencies',
             'host', 'invoice_items', 'invoices', 'nav_group', 'orders', 'pricing',
             'product_config_groups', 'product_config_links', 'products', 'renew_cycle',
-            'user', 'user_product_bates', 'user_products',
+            'user', 'plugin', 'user_product_bates', 'user_products',
         ]);
         config(['zjmf.jwt_key' => self::JWT_KEY]);
         $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
@@ -203,6 +203,46 @@ class OpenApiBatchRenewPreviewTest extends TestCase
         $this->assertEquals('27.50', $invoice->total);
         $this->assertSame('27.50', $response->json('data.total'));
         $this->assertEquals($invoice->total, $response->json('data.hosts.0.amount'));
+    }
+
+    public function test_single_resource_previews_match_invoice_at_the_existing_cycle(): void
+    {
+        \Illuminate\Support\Facades\Schema::create('res_products', static function ($table): void {
+            $table->unsignedInteger('productid');
+            $table->string('price_type');
+        });
+        DB::table('products')->where('id', 11)->update(['api_type' => 'resource']);
+        (require database_path('migrations/2026_11_28_000005_add_upstream_binding_to_host.php'))->up();
+        DB::table('products')->where('id', 11)->update(['api_type' => 'normal']);
+
+        $routes = ['/host/renewpage?hostid=41', '/openapi/hosts/41/renew', '/openapi/products/41/renew'];
+        foreach ($routes as $route) {
+            $this->getJson($route, $this->identity())->assertOk()->assertJsonPath('status', 200)
+                ->assertJsonPath('data.host.amount', '27.50')->assertJsonPath('data.cycle.0.amount', '27.50');
+        }
+        $this->getJson('/host/renewpageview?hostid=41', $this->identity())->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.cycle.0.amount', '27.50');
+        $this->assertDatabaseEmpty('invoices');
+        $response = $this->postJson('/openapi/hosts/41/renew', ['billingcycle' => 'monthly'], $this->identity())
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => $response->json('data.invoiceid'), 'total' => '27.50']);
+        $this->assertDatabaseHas('host', ['id' => 41, 'amount' => '18.25']);
+    }
+
+    public function test_changed_cycle_quote_caps_fixed_discount_at_the_renewal_amount(): void
+    {
+        DB::table('host')->where('id', 41)->update(['flag' => 1]);
+        DB::table('clients')->where('id', 7)->update(['groupid' => 1]);
+        DB::table('user_products')->insert(['pid' => 11, 'gid' => 1]);
+        DB::table('user_product_bates')->insert(['products' => 1, 'user' => 1, 'type' => 2, 'bates' => '100.00']);
+
+        $this->getJson('/openapi/hosts/41/renew?billingcycle=quarterly', $this->identity())
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.host.amount', '0.00')
+            ->assertJsonPath('data.host.saleproducts', '68.75');
+        $this->getJson('/openapi/hosts/renew/batch?ids[]=41&billingcycles[41]=quarterly', $this->identity())
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.total', '0.00')
+            ->assertJsonPath('data.totalsale', '68.75');
+        $this->assertDatabaseEmpty('invoices');
     }
 
     #[DataProvider('routes')]

@@ -364,7 +364,7 @@ final class ConfigurationUpgrade
 		$writer = app(UpgradeOrderWriter::class);
 		try {
 			$order = $writer->writeConfigurationOrder(
-				$hid, $uid, $payment, $total, (string) $promo_code, $newPromo !== null, $data["name"],
+				$hid, $uid, $payment, $total, (string) $promo_code, $newPromo !== null && $quote["discount"] > 0, $data["name"],
 				$changes, $flag ? $quote["invoice_sale_discount"] : null,
 				$total <= 0 ? [$currency, $product_name, $downgradeDescription] : null
 			);

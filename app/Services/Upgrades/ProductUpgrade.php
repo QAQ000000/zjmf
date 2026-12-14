@@ -173,11 +173,11 @@ final class ProductUpgrade
 			$promo_code = $host_promo["code"] ?: "";
 		}
 		$promo = $promo_code ? $this->context->checkUpgradePromo($promo_code, $hid, $new_pid, $new_billingcycle, "product") : [];
-		$promoqualifies = $promo_code && $amountdue > 0;
 		[
 			"group_discount" => $saleproducts, "subtotal" => $amount_show,
 			"promo_discount" => $discount, "total" => $amount_total,
 		] = $calculator->productTotals($amountdue, $saleproducts, $promo["data"]["type"] ?? null, $promo["data"]["value"] ?? null);
+		$promoqualifies = $discount > 0;
 		if ($checkout) {
 			$upgradeData = [
 				"original_value" => $old_pid, "new_value" => $new_pid, "new_cycle" => $new_billingcycle,

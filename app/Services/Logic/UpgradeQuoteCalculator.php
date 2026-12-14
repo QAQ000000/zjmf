@@ -146,7 +146,7 @@ final class UpgradeQuoteCalculator
 
     private function applyConfigurationPromos(array &$option, ?array $oldPromo, ?array $newPromo): void
     {
-        $eligible = $option['is_discount'] && $this->configurationOptionChanged($option);
+        $eligible = $option['is_discount'] == 1 && $this->configurationOptionChanged($option);
         if ($oldPromo) {
             if ($eligible) {
                 if ($oldPromo['type'] === 'percent') {
@@ -223,17 +223,15 @@ final class UpgradeQuoteCalculator
     ): array {
         $groupDiscount = bcsub($groupDiscount, 0, 2);
         $promoDiscount = 0;
-        if ($amountDue > 0) {
+        if ($amountDue > 0 && ($promoType === 'free' || (is_numeric($promoValue) && $promoValue >= 0))) {
             $promoDiscount = match ($promoType) {
                 'percent' => bcdiv(bcmul(bcsub(100, $promoValue, 20), $amountDue, 20), 100, 20),
                 'fixed' => $amountDue < $promoValue ? $amountDue : $promoValue,
-                'override' => $amountDue < $promoValue ? $amountDue : bcsub($amountDue, $promoValue, 20),
+                'override' => $amountDue < $promoValue ? 0 : bcsub($amountDue, $promoValue, 20),
                 'free' => $amountDue,
                 default => 0,
             };
-            if ($promoDiscount > $amountDue) {
-                $promoDiscount = $amountDue;
-            }
+            $promoDiscount = min($amountDue, max(0, $promoDiscount));
         }
         $promoDiscount = bcsub($promoDiscount, 0, 2);
 

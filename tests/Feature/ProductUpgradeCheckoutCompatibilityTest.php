@@ -117,6 +117,23 @@ class ProductUpgradeCheckoutCompatibilityTest extends TestCase
         $this->assertDatabaseHas('invoice_items', ['invoice_id' => $invoiceId, 'type' => 'promo', 'amount' => '-1.50']);
     }
 
+    public function test_cover_price_above_upgrade_due_does_not_make_it_free(): void
+    {
+        $this->authenticateClient();
+        DB::table('promo_code')->insert(['code' => 'OVERRIDE', 'type' => 'override', 'value' => 20, 'appliesto' => '20']);
+        $input = ['product_id' => 20, 'billingcycle' => 'onetime', 'currencyid' => 2, 'promo_code' => 'OVERRIDE'];
+
+        $this->postJson(self::QUOTE, $input)->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.amount_total', '10.01');
+        $saved = $this->postJson(self::QUOTE.'/checkout', ['payment' => 'balance'])->assertOk()->assertJsonPath('status', 200);
+        $invoice = $saved->json('data.invoiceid');
+        $this->assertDatabaseHas('invoices', ['id' => $invoice, 'total' => '10.01']);
+        $this->assertDatabaseHas('invoice_items', ['invoice_id' => $invoice, 'type' => 'upgrade', 'amount' => '10.01']);
+        $this->assertDatabaseMissing('invoice_items', ['invoice_id' => $invoice, 'type' => 'promo']);
+        $this->assertDatabaseHas('promo_code', ['code' => 'OVERRIDE', 'used' => 0]);
+        $this->assertDatabaseHas('host', ['id' => 41, 'productid' => 10]);
+    }
+
     public function test_openapi_checkout_rechecks_the_instance_binding_before_creating_an_invoice(): void
     {
         $this->authenticateClient();

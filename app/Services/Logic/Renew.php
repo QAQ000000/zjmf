@@ -90,6 +90,10 @@ class Renew
 	{
 		return (new Renewal\RenewalQuote($this->renewalContext()))->previewCyclePrice($host, $requested, $options, $hostId, $currencyId);
 	}
+    public function previewResourceCycles(array $options, int $hostId, int $flag): array
+    {
+        return (new Renewal\RenewalQuote($this->renewalContext()))->previewResourceCycles($options, $hostId, $flag);
+    }
 	/** @see Renewal\RenewalQuote::calculatedPrice() */
 	public function calculatedPrice($hostid, $compute_cycle = "", $type = 0, $flags = 1)
 	{

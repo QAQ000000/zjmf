@@ -99,7 +99,7 @@ final class HostRenewal
 		foreach ($cycles as &$option) {
 			$option["duration"] = $renew->renewalEndTime($host, $option["billingcycle"]) - $host["nextduedate"];
 		}
-		$data["cycle"] = $cycles;
+		$data["cycle"] = $renew->previewResourceCycles($cycles, (int) $hid, (int) $host["flag"]);
 		$data["pay_type"] = $pay_type;
 		if (!ClientHostDetails::stillOwned($hid, $uid)) {
 			return jsons(["status" => 400, "msg" => lang("产品不存在")]);
@@ -201,7 +201,7 @@ final class HostRenewal
 				$v["saleproducts"] = bcsub(0, 0, 2);
 			}
 		}
-		$data["cycle"] = $cycles;
+		$data["cycle"] = $renew->previewResourceCycles($cycles, (int) $hid, (int) $host["flag"]);
 		if ($host["billingcycle"] === "ontrial" && !$cycles) {
 			return jsons(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
 		}

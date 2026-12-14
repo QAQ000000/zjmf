@@ -4,6 +4,7 @@ namespace App\Services\Renewals;
 
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\BillingCycleTiming;
+use App\Services\Pricing\PriceDecimal;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\DB;
 
@@ -18,7 +19,7 @@ final class RenewalQuote
 
 		return [
 			"price_cycle" => $amount < 0 ? 0 : $amount,
-			"price_sale_cycle" => $price["price_sale_cycle"] ?? 0,
+			"price_sale_cycle" => "0.00",
 		];
 	}
 	public function renewalEndTime(array $host, string $cycle): ?int
@@ -61,18 +62,51 @@ final class RenewalQuote
 				|| !(new \app\common\model\ProductModel())->checkProductPrice($host["productid"], $target, $currencyId)) {
 				return null;
 			}
-			$prices = $this->context->renewal->calculatedPrice($hostId, $target, 1, $host["flag"]);
-			$host["amount"] = bcsub($prices["price_cycle"], 0, 2);
-			$host["saleproducts"] = bcsub($prices["price_sale_cycle"], 0, 2);
-		} else {
-			$host["saleproducts"] = 0;
-		}
+        }
+        if ($this->isResourceHost($hostId)) {
+            $prices = $this->resourceBatchPrice($hostId, $target, (int) $host['flag']);
+            $host['amount'] = $prices['price_cycle'];
+            $host['saleproducts'] = $prices['price_sale_cycle'];
+        } elseif ($target !== $current) {
+            $prices = $this->context->renewal->calculatedPrice($hostId, $target, 1, $host['flag']);
+            $host['amount'] = $prices['price_cycle'];
+            $host['saleproducts'] = $prices['price_sale_cycle'];
+        } else {
+            $host['saleproducts'] = 0;
+        }
 		$host["flags"] = $host["flag"];
 		$host["billingcycle"] = $target;
 		$host["billingcycle_zh"] = config("billing_cycle")[$target];
 		unset($host["pay_type"]);
 		return $host;
 	}
+    public function previewResourceCycles(array $options, int $hostId, int $flag): array
+    {
+        if ($options && $this->isResourceHost($hostId)) {
+            foreach ($options as &$option) {
+                $price = $this->resourceBatchPrice($hostId, $option['billingcycle'], $flag);
+                $option['amount'] = $price['price_cycle'];
+                $option['saleproducts'] = $price['price_sale_cycle'];
+            }
+        }
+
+        return $options;
+    }
+
+    private function isResourceHost(int $hostId): bool
+    {
+        $input = $this->context->renewal->pricingInput($hostId);
+        if ($input === null) {
+            if ((HostUpstreamBinding::forHost($hostId)['api_type'] ?? null) !== 'resource') {
+                return false;
+            }
+            $this->context->renewal->preparePricingInput($hostId);
+            return true;
+        }
+
+        return HostUpstreamBinding::apply($input['host'] + ['binding_api_type' => ''], $input['product'])['api_type'] === 'resource';
+    }
+
 	public function calculatedPrice($hostid, $compute_cycle = "", $type = 0, $flags = 1)
 	{
 		$zeroQuote = ["price_cycle" => "0.00", "price_sale_cycle" => "0.00"];
@@ -177,18 +211,10 @@ final class RenewalQuote
 			$percent_value = $this->context->resourceUserGradePercent($uid, $pid);
 			$price_cycle = bcmul($price_cycle, $percent_value / 100, 2);
 		}
-		if ($flag) {
-			if ($flag["type"] == 1) {
-			} elseif ($flag["type"] == 2) {
-				$bates = $flag["bates"];
-				$price_sale_cycle = $bates;
-				$price_cycle = bcsub($price_cycle, $bates, 2);
-			} else {
-				$bates = $flag["bates"];
-				$price_sale_cycle = $bates;
-				$price_cycle = bcsub($price_cycle, $bates, 2);
-			}
-		}
+        if ($flag && $flag['type'] != 1) {
+            $price_sale_cycle = PriceDecimal::clamp($flag['bates'], bcadd((string) $price_cycle, '0', 2));
+            $price_cycle = bcsub($price_cycle, $price_sale_cycle, 2);
+        }
 		$price_cycle = sprintf("%.2f", $price_cycle);
 		$price_sale_cycle = sprintf("%.2f", $price_sale_cycle);
 		if ($type == 1) {
