@@ -122,6 +122,98 @@ class AppFileSizeTest extends TestCase
         $this->assertSame($before, file_get_contents($root.'/scripts/app-file-size-baseline.json'));
     }
 
+    public function test_method_advisories_keep_the_hard_gate_and_baseline_unchanged(): void
+    {
+        $root = $this->fixture();
+        $baselinePath = $root.'/scripts/app-file-size-baseline.json';
+        $baseline = file_get_contents($baselinePath);
+        $source = "<?php\nclass Fixture {\n".self::method('atLimit', 100).self::method('overLimit', 101)."}\n";
+        $path = $root.'/app/Fixture.php';
+        file_put_contents($path, $source);
+
+        foreach ([[], ['--update-baseline']] as $arguments) {
+            $result = $this->runGate($root, 0, arguments: $arguments);
+            $this->assertStringContainsString('Fixture::overLimit', $result);
+            $this->assertStringContainsString('101 lines', $result);
+            $this->assertStringNotContainsString('Fixture::atLimit', $result);
+            $this->assertSame($baseline, file_get_contents($baselinePath));
+        }
+
+        $padded = $source.str_repeat("// File padding\n", 600 - substr_count($source, "\n"));
+        file_put_contents($path, $padded);
+        $this->runGate($root, 0);
+        file_put_contents($path, $padded."// Line 601\n");
+        $result = $this->runGate($root, 1, update: true);
+        $this->assertStringContainsString('app/Fixture.php: 601 lines; new files must not exceed 600.', $result);
+        $this->assertSame($baseline, file_get_contents($baselinePath));
+    }
+
+    public function test_method_report_can_expand_the_default_sample(): void
+    {
+        $root = $this->fixture();
+        foreach (range(1, 6) as $index) {
+            file_put_contents($root.'/app/Fixture'.$index.'.php', "<?php\nclass Fixture{$index} {\n"
+                .self::method('measured', 100 + $index)."}\n");
+        }
+        $default = $this->runGate($root, 0);
+        $expanded = $this->runGate($root, 0, arguments: ['--all-methods']);
+        $this->assertStringContainsString('6 over 100 lines (showing 5)', $default);
+        $this->assertStringContainsString('6 over 100 lines (showing 6)', $expanded);
+        $this->assertSame(5, substr_count($default, '::measured'));
+        $this->assertSame(6, substr_count($expanded, '::measured'));
+        $this->assertStringNotContainsString('Fixture1::measured', $default);
+        $previous = -1;
+        foreach (range(6, 1) as $index) {
+            $position = strpos($expanded, "Fixture{$index}::measured");
+            $this->assertIsInt($position);
+            $this->assertGreaterThan($previous, $position);
+            $previous = $position;
+        }
+    }
+
+    public function test_method_report_distinguishes_php_methods_from_other_braced_constructs(): void
+    {
+        $root = $this->fixture();
+        $padding = str_repeat("    // Body padding.\n", 105);
+        $source = "<?php\nnamespace Fixture;\nfunction outside(): void {\n".$padding."}\n"
+            ."trait Example {\n    /** Method docs. */\n    public function withBraces(): void\n    {\n"
+            .'        $closure = function (): void {'."\n".$padding."        };\n"
+            .'        $text = "{ literal braces and $variable }";'."\n    }\n}\n"
+            ."interface AbstractExample {\n    public function declaration(\n".$padding."    ): void;\n}\n";
+        file_put_contents($root.'/app/Constructs.php', $source);
+        $blade = $root.'/resources/views/example.blade.php';
+        mkdir(dirname($blade), 0700, true);
+        file_put_contents($blade, "<?php\nclass BladeExample {\n".self::method('excluded', 101)."}\n");
+
+        $output = $this->runGate($root, 0, arguments: ['--all-methods']);
+        $this->assertStringContainsString('app/Constructs.php:', $output);
+        $this->assertStringContainsString('Example::withBraces', $output);
+        $this->assertStringNotContainsString('outside', $output);
+        $this->assertStringNotContainsString('declaration', $output);
+        $this->assertStringNotContainsString('BladeExample', $output);
+        $this->assertSame(1, substr_count($output, '::'));
+    }
+
+    public function test_method_start_includes_split_modifiers_and_excludes_docblocks(): void
+    {
+        $root = $this->fixture();
+        $doc = "/**\n".str_repeat(" * Method documentation.\n", 101)." */\n";
+        $source = "<?php\nclass Fixture {\n".$doc."    #[\\Deprecated]\n"
+            .str_replace('public function', "public\n    function", self::method('split', 100))."}\n";
+        $source = str_replace("\n", "\r\n", $source);
+        file_put_contents($root.'/app/Fixture.php', rtrim($source, "\r\n"));
+
+        $result = $this->runGate($root, 0, arguments: ['--all-methods', '--update-baseline']);
+        $this->assertStringContainsString('app/Fixture.php:107 Fixture::split: 101 lines', $result);
+        $this->assertSame([], $this->baseline()['files']);
+    }
+
+    private static function method(string $name, int $lines): string
+    {
+        return "    public function {$name}(): void\n    {\n"
+            .str_repeat("        // Method body.\n", $lines - 3)."    }\n";
+    }
+
     private function fixture(array $limits = []): string
     {
         $root = sys_get_temp_dir().'/zjmf-app-file-size-'.bin2hex(random_bytes(8));
@@ -129,6 +221,7 @@ class AppFileSizeTest extends TestCase
         mkdir($root.'/app', 0700, true);
         mkdir($root.'/scripts', 0700);
         copy(dirname(__DIR__, 2).'/scripts/check-app-file-size.php', $root.'/scripts/check-app-file-size.php');
+        copy(dirname(__DIR__, 2).'/scripts/app-method-lines.php', $root.'/scripts/app-method-lines.php');
         file_put_contents($root.'/scripts/app-file-size-baseline.json', json_encode([
             'source_commit' => str_repeat('a', 40),
             'limit' => 600,
@@ -158,14 +251,16 @@ class AppFileSizeTest extends TestCase
         return json_decode(file_get_contents($this->fixtureDirectory.'/scripts/app-file-size-baseline.json'), true, flags: JSON_THROW_ON_ERROR);
     }
 
-    private function runGate(string $root, int $exit, bool $update = false): void
+    private function runGate(string $root, int $exit, bool $update = false, array $arguments = []): string
     {
         $process = new Process([
-            PHP_BINARY, '-n', $root.'/scripts/check-app-file-size.php', ...($update ? ['--update-baseline'] : []),
+            PHP_BINARY, '-n', $root.'/scripts/check-app-file-size.php', ...($update ? ['--update-baseline'] : []), ...$arguments,
         ], $root);
         $process->run();
 
-        $this->assertSame($exit, $process->getExitCode(), "App file-size gate output:\n"
-            .$process->getOutput().$process->getErrorOutput());
+        $output = $process->getOutput().$process->getErrorOutput();
+        $this->assertSame($exit, $process->getExitCode(), "App file-size gate output:\n".$output);
+
+        return $output;
     }
 }

@@ -14,6 +14,8 @@ declare(strict_types=1);
  * New oversized files and growth of existing oversized files always fail.
  */
 
+require __DIR__.'/app-method-lines.php';
+
 const APP_FILE_LINE_LIMIT = 600;
 const APP_FILE_SOURCE_ROOTS = ['app', 'resources/admin/src', 'resources/views'];
 
@@ -46,14 +48,15 @@ function appFileRead(string $path): string
 try {
     $arguments = array_slice($argv, 1);
     if ($arguments === ['--help']) {
-        fwrite(STDOUT, "Usage: scripts/check-app-file-size.php [--update-baseline]\n");
+        fwrite(STDOUT, "Usage: scripts/check-app-file-size.php [--update-baseline] [--all-methods]\n");
         exit(0);
     }
-    if ($arguments !== [] && $arguments !== ['--update-baseline']) {
-        throw new InvalidArgumentException('Expected no arguments or --update-baseline.');
+    if (array_diff($arguments, ['--update-baseline', '--all-methods']) || count($arguments) !== count(array_unique($arguments))) {
+        throw new InvalidArgumentException('Expected --update-baseline and/or --all-methods.');
     }
 
-    $update = $arguments === ['--update-baseline'];
+    $update = in_array('--update-baseline', $arguments, true);
+    $allMethods = in_array('--all-methods', $arguments, true);
     $root = dirname(__DIR__);
     $baselinePath = __DIR__.'/app-file-size-baseline.json';
     $baseline = json_decode(appFileRead($baselinePath), true, flags: JSON_THROW_ON_ERROR);
@@ -75,7 +78,7 @@ try {
         }
     }
 
-    $current = [];
+    $current = $methods = [];
     foreach (APP_FILE_SOURCE_ROOTS as $source) {
         if (!is_dir($root.'/'.$source)) {
             continue;
@@ -84,7 +87,11 @@ try {
         foreach ($iterator as $file) {
             $path = str_replace(DIRECTORY_SEPARATOR, '/', substr($file->getPathname(), strlen($root) + 1));
             if ($file->isFile() && !$file->isLink() && appFileIsSource($path)) {
-                $current[$path] = appFilePhysicalLines(appFileRead($file->getPathname()));
+                $contents = appFileRead($file->getPathname());
+                $current[$path] = appFilePhysicalLines($contents);
+                if (str_starts_with($path, 'app/') && $current[$path] > APP_METHOD_LINE_LIMIT) {
+                    array_push($methods, ...appLongMethods($path, $contents));
+                }
             }
         }
     }
@@ -116,6 +123,8 @@ try {
             $stale[] = "{$path}: remove baseline entry; file is absent or within ".APP_FILE_LINE_LIMIT.' lines.';
         }
     }
+
+    fwrite(STDOUT, appMethodSummary($methods, $allMethods));
 
     if ($errors !== []) {
         fwrite(STDERR, implode("\n", $errors)."\nBaseline was not changed.\n");

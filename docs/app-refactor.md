@@ -31,7 +31,7 @@ Composer 仍只通过 `app/Support/helpers.php` 加载全局入口，原 CMF/Com
 
 `controller()` 仍直接定义为全局函数，没有新增转发调用层，保留调用栈模块判断；语言静态字典、旧 Cookie 同步与加密格式保持原实现。
 
-### 文件长度检查
+### 文件和 PHP 方法长度检查
 
 ```bash
 APP_PHP=/www/server/php/84/bin/php
@@ -49,6 +49,16 @@ APP_PHP=/www/server/php/84/bin/php
 更新只能降低或移除现有豁免。遇到新超限文件或旧文件增长时失败，且不部分更新其他条目。达标退出后再超过 600 行会按新增超限处理。
 
 `tests/Feature/AppFileSizeTest.php` 已把检查接入日常 `artisan test`，并覆盖 600/601、LF/CRLF、末尾换行、增长拒绝、基线收紧退出和失败不部分更新。
+
+默认输出另列出 `app` 中超过 100 个物理行的 PHP 方法总数及最长 5 个候选。要查看完整清单：
+
+```bash
+"$APP_PHP" scripts/check-app-file-size.php --all-methods
+```
+
+只统计类、trait 和 enum 中有实现的具名方法。从方法声明行数到末尾闭合行，计入方法内的注释和空白，排除声明之前的文档注释和属性。全局函数、闭包和无实现的方法不单列。每项给出路径、声明行号、方法名和行数，按行数从大到小排列，同长度时按路径、声明行号升序。
+
+方法清单用于安排重构优先级。方法超出 100 行本身不会导致检查失败，也不进入文件长度基线。`--all-methods` 只改变显示数量。
 
 ### 验证
 
