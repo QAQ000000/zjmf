@@ -15,6 +15,8 @@ const geometryTargets = {
     overview: {
         '.qr-card': [true, true, true, true],
         '._ov-block-item': [true, true, true, true],
+        '.zddbsx .std-1:nth-of-type(1)': [true, true, true, true],
+        '.zddbsx .std-1:nth-of-type(2)': [true, true, true, true],
     },
     news: {
         '.card:has(#searchInp)': [true, true, true, true],

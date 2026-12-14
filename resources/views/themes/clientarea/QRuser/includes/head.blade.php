@@ -18,7 +18,7 @@
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/fonts/iconfont.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/libs/toastr/build/toastr.min.css')" />
 @if($Night)
-        <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/Dark-Theme.css')" />
+        <link rel="stylesheet" type="text/css" href="{{ BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets_custom/css/Dark-Theme.css') }}" />
 @endif
 @if(($usesManualThemeMode || !$Night) && ($CustomDepot['round'] ?? null) == '1')
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/round.qr.css')" />
