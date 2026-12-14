@@ -155,6 +155,14 @@ const chunkDefinitions = [
     ['bbcf', 'Second~31ecd969'],
     ['bbcf', 'TwiceConfirm~31ecd969'],
     ['81e2', 'productList~31ecd969'],
+    ['3dfd', 'app~d0ae3f07'],
+    ['a27e', 'app~5a11b65b'],
+    ['7abe', 'Home~f71cff67'],
+    ['9afb', 'authenticationSetting~31ecd969'],
+    ['d11d', 'ResourceRool~31ecd969'],
+    ['f4f4', 'AutomaticTasks~3dfaf398'],
+    ['a046', 'CreateMenu~31ecd969'],
+    ['e7a1', 'CreateMenuWww~31ecd969'],
 ];
 
 function removeAsyncHelpers(factory) {

@@ -35,9 +35,9 @@ export default function (e, t, a) {
 
   a.r(t);
   var n = __adminRender0,
-    r = __adminStaticRenderFns0,
-    o = (a("4160"), a("159b"), a("96cf"), a("1da1")),
-    s = __adminRender1,
+    r = __adminStaticRenderFns0;
+  a("4160"), a("159b");
+  var s = __adminRender1,
     i = __adminStaticRenderFns1,
     l = (a("b0c0"), a("5530")),
     c = a("26476"),
@@ -66,30 +66,18 @@ export default function (e, t, a) {
       },
       mounted: function () {},
       methods: {
-        getSmListInfo: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.prev = 0, t.next = 3, Object(S["a"])("automatic");
-                case 3:
-                  a = t.sent, n = a.data, e.plugInList = {
-                    isQQopen: !1,
-                    isWXopen: !1
-                  }, n.data && n.data.forEach(function (t) {
-                    "Qq" === t.title && (e.plugInList.isQQopen = !0), "Wx" === t.title && (e.plugInList.isWXopen = !0);
-                  }), t.next = 11;
-                  break;
-                case 9:
-                  t.prev = 9, t.t0 = t["catch"](0);
-                case 11:
-                case "end":
-                  return t.stop();
-              }
-            }, t, null, [[0, 9]]);
-          }))();
+        getSmListInfo: async function () {
+          try {
+            const {data} = await Object(S["a"])("automatic");
+            this.plugInList = {
+              isQQopen: false,
+              isWXopen: false
+            };
+            if (data.data) data.data.forEach(plugin => {
+              if (plugin.title === "Qq") this.plugInList.isQQopen = true;
+              if (plugin.title === "Wx") this.plugInList.isWXopen = true;
+            });
+          } catch {}
         }
       },
       computed: {},

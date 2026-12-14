@@ -1,43 +1,24 @@
-        getData: function () {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function e() {
-            var a, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(m["a"])(t.moduleName);
-                case 3:
-                  a = e.sent, i = a.data, 200 === i.status ? t.tableData = i.data : t.$message.error(i.msg), t.tableLoading = !1;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getData: async function () {
+          this.tableLoading = true;
+          const {data} = await Object(m["a"])(this.moduleName);
+          if (data.status === 200) this.tableData = data.data;
+          else this.$message.error(data.msg);
+          this.tableLoading = false;
         },
-        plInstallHandleClick: function (t) {
-          var e = this;
+        plInstallHandleClick: function (name) {
           this.$confirm(this.$lang.sure_install_text, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "warning"
-          }).then(Object(r["a"])(regeneratorRuntime.mark(function a() {
-            var i, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(m["c"])({
-                    name: t,
-                    module: "certification"
-                  });
-                case 2:
-                  i = a.sent, n = i.data, 200 === n.status ? (e.getData(), e.$message.success(n.msg)) : e.$message.warning(n.msg);
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))).catch(function () {});
+          }).then(async () => {
+            const {data} = await Object(m["c"])({name, module: "certification"});
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.warning(data.msg);
+            }
+          }).catch(function () {});
         },
         applyApi: function (t) {
           window.open(t.help_url);
@@ -45,184 +26,116 @@
         plUnInstallHandleClick: function (t) {
           this.uninstallDialogVisible = !0, this.plid = t, this.pltitle = this.$lang.uninstall;
         },
-        plUnInstallApi: function () {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function e() {
-            var a, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.btnLoading = !0, e.next = 3, Object(m["h"])({
-                    id: t.plid,
-                    default: t.plModel.newGatewayId
-                  });
-                case 3:
-                  a = e.sent, i = a.data, 200 === i.status ? (t.getData(), t.$message.success(i.msg), t.uninstallDialogVisible = !1) : t.$message.warning(i.msg), t.btnLoading = !1;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        plUnInstallApi: async function () {
+          this.btnLoading = true;
+          const {data} = await Object(m["h"])({
+            id: this.plid,
+            default: this.plModel.newGatewayId
+          });
+          if (data.status === 200) {
+            this.getData();
+            this.$message.success(data.msg);
+            this.uninstallDialogVisible = false;
+          } else {
+            this.$message.warning(data.msg);
+          }
+          this.btnLoading = false;
         },
-        plToggleHandleClick: function (t, e) {
-          var a = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function i() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (i) {
-              while (1) switch (i.prev = i.next) {
-                case 0:
-                  return a.toggleparam.id = t, a.toggleparam.disable = void 0, a.toggleparam.enable = void 0, a.toggleparam[e] = e, i.next = 6, Object(m["g"])(a.toggleparam);
-                case 6:
-                  n = i.sent, r = n.data, 200 === r.status ? (a.getData(), a.$message.success(r.msg), a.uninstallDialogVisible = !1) : a.$message.warning(r.msg);
-                case 9:
-                case "end":
-                  return i.stop();
-              }
-            }, i);
-          }))();
+        plToggleHandleClick: async function (id, action) {
+          this.toggleparam.id = id;
+          this.toggleparam.disable = undefined;
+          this.toggleparam.enable = undefined;
+          this.toggleparam[action] = action;
+          const {data} = await Object(m["g"])(this.toggleparam);
+          if (data.status === 200) {
+            this.getData();
+            this.$message.success(data.msg);
+            this.uninstallDialogVisible = false;
+          } else {
+            this.$message.warning(data.msg);
+          }
         },
-        plToggleApi: function () {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function e() {
-            var a, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.btnLoading = !0, t.toggleparam.default = t.plModel.newGatewayId, e.next = 4, Object(m["g"])(t.toggleparam);
-                case 4:
-                  a = e.sent, i = a.data, 200 === i.status ? (t.getData(), t.$message.success(i.msg), t.uninstallDialogVisible = !1) : t.$message.warning(i.msg), t.btnLoading = !1;
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        plToggleApi: async function () {
+          this.btnLoading = true;
+          this.toggleparam.default = this.plModel.newGatewayId;
+          const {data} = await Object(m["g"])(this.toggleparam);
+          if (data.status === 200) {
+            this.getData();
+            this.$message.success(data.msg);
+            this.uninstallDialogVisible = false;
+          } else {
+            this.$message.warning(data.msg);
+          }
+          this.btnLoading = false;
         },
-        plSettingHandleClick: function (t) {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function a() {
-            var i, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(m["e"])(t);
-                case 2:
-                  i = a.sent, n = i.data, 200 === n.status ? e.plInfo = n.data.data : e.$message.error(n.msg), e.dialogVisible = !0;
-                case 6:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        plSettingHandleClick: async function (id) {
+          const {data} = await Object(m["e"])(id);
+          if (data.status === 200) this.plInfo = data.data.data;
+          else this.$message.error(data.msg);
+          this.dialogVisible = true;
         },
-        plCopyHandleClick: function (t) {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function a() {
-            var i, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(m["b"])({
-                    name: t.name
-                  });
-                case 2:
-                  i = a.sent, n = i.data, 200 !== n.status ? e.$message.error(n.msg) : (e.$message.success(n.msg), e.getData());
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        plCopyHandleClick: async function (driver) {
+          const {data} = await Object(m["b"])({name: driver.name});
+          if (data.status === 200) {
+            this.$message.success(data.msg);
+            this.getData();
+          } else {
+            this.$message.error(data.msg);
+          }
         },
-        saveHandleClick: function () {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function e() {
-            var a, i, n, r;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  for (i in a = {
-                    id: t.plInfo.id,
-                    module: "certification",
-                    config: []
-                  }, t.plInfo.config) a.config[i] = t.plInfo.config[i].value;
-                  return t.btnLoading = !0, e.next = 5, Object(m["d"])(t.$qs.stringify(a));
-                case 5:
-                  n = e.sent, r = n.data, 200 !== r.status ? t.$message.error(r.msg) : (t.$message.success(r.msg), t.dialogVisible = !1, t.getData()), t.btnLoading = !1;
-                case 9:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        saveHandleClick: async function () {
+          const payload = {
+            id: this.plInfo.id,
+            module: "certification",
+            config: []
+          };
+          for (const key in this.plInfo.config) {
+            payload.config[key] = this.plInfo.config[key].value;
+          }
+          this.btnLoading = true;
+          const {data} = await Object(m["d"])(this.$qs.stringify(payload));
+          if (data.status === 200) {
+            this.$message.success(data.msg);
+            this.dialogVisible = false;
+            this.getData();
+          } else {
+            this.$message.error(data.msg);
+          }
+          this.btnLoading = false;
         },
-        getGetways: function () {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function e() {
-            var a, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(b["d"])();
-                case 2:
-                  if (a = e.sent, i = a.data, 200 === i.status) {
-                    e.next = 6;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 6:
-                  t.gateway = i.gateway;
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getGetways: async function () {
+          const {data} = await Object(b["d"])();
+          if (data.status !== 200) return false;
+          this.gateway = data.gateway;
         },
         sure: function () {
           this.plUnInstallApi();
         },
         plDialogClose: function () {},
         rowDrag: function () {
-          var t = this,
-            e = document.querySelector(".el-table__body-wrapper tbody");
-          setTimeout(function () {
-            g["a"].create(e, {
+          const tbody = document.querySelector(".el-table__body-wrapper tbody");
+          setTimeout(() => {
+            g["a"].create(tbody, {
               animation: 500,
               handle: ".el-icon-rank",
-              onEnd: function () {
-                var e = Object(r["a"])(regeneratorRuntime.mark(function e(a) {
-                  var i, n, r, s, o;
-                  return regeneratorRuntime.wrap(function (e) {
-                    while (1) switch (e.prev = e.next) {
-                      case 0:
-                        if (i = t.tableData[a.oldIndex], n = t.tableData[a.newIndex], a.newIndex !== a.oldIndex) {
-                          e.next = 4;
-                          break;
-                        }
-                        return e.abrupt("return", !1);
-                      case 4:
-                        return a.newIndex > a.oldIndex && (n = t.tableData[a.newIndex]), a.newIndex < a.oldIndex && (n = 0 === a.newIndex ? {
-                          id: 0
-                        } : t.tableData[a.newIndex - 1]), r = {
-                          id: i.id,
-                          moduleName: i.module,
-                          pre_id: n.id
-                        }, e.next = 9, Object(m["f"])(r);
-                      case 9:
-                        s = e.sent, o = s.data, 200 !== o.status ? t.$message.error(o.msg) : (t.$message.success(o.msg), t.getData());
-                      case 12:
-                      case "end":
-                        return e.stop();
-                    }
-                  }, e);
-                }));
-                function a(t) {
-                  return e.apply(this, arguments);
+              onEnd: async ({oldIndex, newIndex}) => {
+                const row = this.tableData[oldIndex];
+                let previous = this.tableData[newIndex];
+                if (newIndex === oldIndex) return false;
+                if (newIndex > oldIndex) previous = this.tableData[newIndex];
+                if (newIndex < oldIndex) previous = newIndex === 0 ? {id: 0} : this.tableData[newIndex - 1];
+                const {data} = await Object(m["f"])({
+                  id: row.id,
+                  moduleName: row.module,
+                  pre_id: previous.id
+                });
+                if (data.status === 200) {
+                  this.$message.success(data.msg);
+                  this.getData();
+                } else {
+                  this.$message.error(data.msg);
                 }
-                return a;
-              }()
+              }
             });
           }, 500);
         }

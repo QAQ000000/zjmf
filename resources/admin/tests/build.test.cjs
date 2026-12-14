@@ -303,6 +303,13 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         // ProductServer sends partial product updates through the existing admin client.
         baselineFactories['1cb9'][0].require = [...baselineFactories['1cb9'][0].require, 'a27e'].sort();
         const layoutDependencies = baselineFactories['7abe'][0].require;
+        assert.deepEqual(candidateFactories['admin-layout-top'][0].require, [
+            '019f3', '1276', '159b', '2532', '4160', '466d', '7ded', '99af', 'a27e',
+            'ac1f', 'admin-menu', 'b0c0', 'b91d', 'c975', 'caad', 'd81d', 'e02a',
+        ]);
+        assert.deepEqual(candidateFactories['admin-layout-aside'][0].require, [
+            '105c', '386c', '4580', '51bf', '596f', '59e3', '841c', '952b', 'admin-menu', 'c7cd', 'dd77',
+        ]);
         const layoutParts = ['7abe', 'admin-layout-top', 'admin-layout-aside', 'admin-menu'];
         assert.deepEqual([...new Set(layoutParts.flatMap(id => candidateFactories[id][0].require))]
             .filter(id => !layoutParts.includes(id)).sort(),

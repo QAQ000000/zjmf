@@ -260,81 +260,60 @@
         selected: function (e) {
           this.addData.icon = e;
         },
-        changeType: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, s, i, l, d;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  if (t.addData.url = "", t.addData.tag = "", t.addData.pages = [], t.addData.name = "", t.addData.icon = "", t.addData.muti = 0, t.addData.senior = 0, t.addData.is_custom = 0, t.addData.templatePage = "", t.addData.order = 1, t.addData.orderUrl = "", t.addedLangList = [], t.pageData = [], t.showLang = !1, 0 !== e && 3 !== e) {
-                    a.next = 21;
-                    break;
-                  }
-                  return n = {
-                    menu_type: t.menuType,
-                    nav_type: e
-                  }, a.next = 18, Object(o["q"])(n);
-                case 18:
-                  r = a.sent, s = r.data, 200 !== s.status ? t.$message.error(s.msg) : t.pageData = s.data;
-                case 21:
-                  if (2 !== e) {
-                    a.next = 28;
-                    break;
-                  }
-                  return i = t.ids.toString(), a.next = 25, Object(o["p"])({
-                    ids: i,
-                    m_id: t.menuId
-                  });
-                case 25:
-                  l = a.sent, d = l.data, 200 !== d.status ? t.$message.error(d.msg) : (t.pageData = d.data.list, t.templatePageList = d.data.tplList);
-                case 28:
-                  t.$refs.addForm.clearValidate();
-                case 29:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async changeType(type) {
+          this.addData.url = "";
+          this.addData.tag = "";
+          this.addData.pages = [];
+          this.addData.name = "";
+          this.addData.icon = "";
+          this.addData.muti = 0;
+          this.addData.senior = 0;
+          this.addData.is_custom = 0;
+          this.addData.templatePage = "";
+          this.addData.order = 1;
+          this.addData.orderUrl = "";
+          this.addedLangList = [];
+          this.pageData = [];
+          this.showLang = false;
+          if (type === 0 || type === 3) {
+            const {data} = await Object(o["q"])({menu_type: this.menuType, nav_type: type});
+            if (200 !== data.status) this.$message.error(data.msg);
+            else this.pageData = data.data;
+          }
+          if (type === 2) {
+            const ids = this.ids.toString();
+            const {data} = await Object(o["p"])({ids, m_id: this.menuId});
+            if (200 !== data.status) {
+              this.$message.error(data.msg);
+            } else {
+              this.pageData = data.data.list;
+              this.templatePageList = data.data.tplList;
+            }
+          }
+          this.$refs.addForm.clearValidate();
         },
-        getType: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["n"])();
-                case 2:
-                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : e.typeOptions = n.data;
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getType() {
+          const {data} = await Object(o["n"])();
+          if (200 !== data.status) this.$message.error(data.msg);
+          else this.typeOptions = data.data;
         },
         cancelChange: function () {
           sessionStorage.getItem("formData") && (this.formData = JSON.parse(sessionStorage.getItem("formData"))), sessionStorage.getItem("treeData") && (this.treeData = JSON.parse(sessionStorage.getItem("treeData")));
         },
-        getData: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["k"])({
-                    menu_id: e.menuId
-                  });
-                case 2:
-                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : (e.formData.name = n.data.name, e.formData.type = n.data.cn_name, e.menuType = n.data.type, e.treeData = n.data.nav_list || [], sessionStorage.setItem("formData", JSON.stringify(e.formData)), sessionStorage.setItem("treeData", JSON.stringify(e.treeData)), e.dialogVisible = !1, n.data.nav_list.length || (e.emptyText = e.$lang.no_data));
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          const {data} = await Object(o["k"])({menu_id: this.menuId});
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.formData.name = data.data.name;
+          this.formData.type = data.data.cn_name;
+          this.menuType = data.data.type;
+          this.treeData = data.data.nav_list || [];
+          sessionStorage.setItem("formData", JSON.stringify(this.formData));
+          sessionStorage.setItem("treeData", JSON.stringify(this.treeData));
+          this.dialogVisible = false;
+          if (!data.data.nav_list.length) this.emptyText = this.$lang.no_data;
         },
         handleChanged: function (e) {},
         cancel: function () {
@@ -385,29 +364,25 @@
             is_custom: 0
           }, this.dialogVisible = !0;
         },
-        saveChange: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, n, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.treeData.forEach(function (e) {
-                    e.pid = "0";
-                  }), a = {
-                    del_ids: e.del_ids,
-                    menu_id: e.menuId,
-                    menu_name: e.formData.name,
-                    nav_list: e.treeData
-                  }, e.confirmLoading = !0, e.btnLoading = !0, t.next = 6, Object(o["r"])(a);
-                case 6:
-                  n = t.sent, r = n.data, 200 !== r.status ? (e.$message.error(r.msg), e.confirmLoading = !1, e.btnLoading = !1) : (e.$message.success(r.msg), e.confirmLoading = !1, e.btnLoading = !1, e.getData());
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async saveChange() {
+          this.treeData.forEach(node => {
+            node.pid = "0";
+          });
+          const payload = {
+            del_ids: this.del_ids,
+            menu_id: this.menuId,
+            menu_name: this.formData.name,
+            nav_list: this.treeData
+          };
+          this.confirmLoading = true;
+          this.btnLoading = true;
+          const {data} = await Object(o["r"])(payload);
+          const success = 200 === data.status;
+          if (success) this.$message.success(data.msg);
+          else this.$message.error(data.msg);
+          this.confirmLoading = false;
+          this.btnLoading = false;
+          if (success) this.getData();
         },
         handleDragStart: function (e, t) {},
         handleDragEnter: function (e, t, a) {},

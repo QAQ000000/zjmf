@@ -1,5 +1,5 @@
 export default function (module, exports, requireModule) {
-  const o = (requireModule("99af"), requireModule("4160"), requireModule("c975"), requireModule("d81d"), requireModule("2532"), requireModule("466d"), requireModule("159b"), requireModule("96cf"), requireModule("1da1"));
+  requireModule("99af"), requireModule("4160"), requireModule("c975"), requireModule("d81d"), requireModule("2532"), requireModule("466d"), requireModule("159b");
   requireModule("caad"); requireModule("b0c0"); requireModule("ac1f"); requireModule("1276"); requireModule("019f3");
   const l = requireModule("7ded"), globalSearchRequest = requireModule("a27e");
   const menu = requireModule("admin-menu");
@@ -161,27 +161,15 @@ export default function (module, exports, requireModule) {
             name: "EditPerson"
           });
         },
-        logout: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(l["h"])();
-                case 2:
-                  a = e.sent, t.$router.push({
-                    name: "login",
-                    params: {
-                      islogout: !0
-                    }
-                  }), 200 !== a.status && t.$message.error(a.msg);
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        logout: async function () {
+          const response = await Object(l["h"])();
+          this.$router.push({
+            name: "login",
+            params: {
+              islogout: !0
+            }
+          });
+          if (200 !== response.status) this.$message.error(response.msg);
         },
         showPhoneMenu: function () {
           this.isShowPhoneNav = !this.isShowPhoneNav;
@@ -225,27 +213,24 @@ export default function (module, exports, requireModule) {
             }), e.mapMenu(t.list));
           });
         },
-        countryChange: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var i, s, n;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return localStorage.setItem("zjmf_lang_country_imgUrl", t.country_imgUrl), localStorage.setItem("zjmf_lang_type", t.display_flag), localStorage.setItem("zjmf_lang_file_name", t.file_name), a.next = 5, Object(l["d"])({
-                    languagesys: t.display_flag
-                  });
-                case 5:
-                  i = a.sent, s = i.data, 200 == s.status ? (n = e.$route, e.menuList = e.activeMenus(s.data), e.menuList.forEach(function (item) {
-                    var previous = (JSON.parse(localStorage.getItem("menuList")) || []).find(function (cached) { return cached.id === item.id; });
-                    item.active = previous ? previous.active : false;
-                  }), localStorage.setItem("menuList", JSON.stringify(e.menuList)), e.getActiveNav(e.menuList, n.path, e.menuList), location.reload()) : e.$message.error(s.msg);
-                case 8:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        countryChange: async function (language) {
+          localStorage.setItem("zjmf_lang_country_imgUrl", language.country_imgUrl);
+          localStorage.setItem("zjmf_lang_type", language.display_flag);
+          localStorage.setItem("zjmf_lang_file_name", language.file_name);
+          const {data} = await Object(l["d"])({languagesys: language.display_flag});
+          if (200 == data.status) {
+            const route = this.$route;
+            this.menuList = this.activeMenus(data.data);
+            this.menuList.forEach(function (item) {
+              var previous = (JSON.parse(localStorage.getItem("menuList")) || []).find(function (cached) { return cached.id === item.id; });
+              item.active = previous ? previous.active : false;
+            });
+            localStorage.setItem("menuList", JSON.stringify(this.menuList));
+            this.getActiveNav(this.menuList, route.path, this.menuList);
+            location.reload();
+          } else {
+            this.$message.error(data.msg);
+          }
         },
         getActiveNav: function (t, e, a) {
           var i = this;

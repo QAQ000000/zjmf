@@ -4,9 +4,9 @@ export default function (e, t, i) {
 
   i.r(t);
   var a = __adminRender0,
-    r = __adminStaticRenderFns0,
-    _ = (i("a9e3"), i("96cf"), i("1da1")),
-    n = i("b85c"),
+    r = __adminStaticRenderFns0;
+  i("a9e3");
+  var n = i("b85c"),
     o = i("1185"),
     l = i("684a"),
     s = {
@@ -375,50 +375,71 @@ export default function (e, t, i) {
         switchChange: function () {
           "1" == this.formData.cron_order_unpaid_time_high ? (this.formData.cron_order_unpaid_time = 30, this.unpaidTimeShow = !0) : (this.formData.cron_order_unpaid_time = 0, this.unpaidTimeShow = !1, this.$refs.elForm.clearValidate("cron_order_unpaid_time"));
         },
-        autoTasksInit: function () {
-          var e = this;
-          return Object(_["a"])(regeneratorRuntime.mark(function t() {
-            var i, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["b"])();
-                case 2:
-                  i = t.sent, a = i.data.data, a.cron_day_start_time = Number(a.cron_day_start_time), a.cron_invoice_recharge_delete1 = "1" == a.cron_invoice_recharge_delete, 0 == a.cron_credit_limit_suspend_time ? e.val1 = "0" : e.val1 = "1", 0 == a.cron_credit_limit_invoice_unpaid_email ? e.val2 = "0" : e.val2 = "1", 0 == a.cron_credit_limit_invoice_first_overdue_email ? e.val3 = "0" : e.val3 = "1", 0 == a.cron_credit_limit_invoice_second_overdue_email ? e.val4 = "0" : e.val4 = "1", 0 == a.cron_credit_limit_invoice_third_overdue_email ? e.val5 = "0" : e.val5 = "1", e.formData = a, a.cron_last_run_time_over ? (e.lastRunTimeOver = e.$lang.last_mission_end_time + "：" + e.$moment(1e3 * Number(a.cron_last_run_time_over)).format("YYYY-MM-DD HH:mm:ss"), a.diff_run_time <= 300 && a.diff_run_time >= 0 ? (e.alertText = e.$lang.auto_rw_status_zc, e.alertStatus = "success") : (e.alertText = e.$lang.auto_rw_status_yc, e.alertStatus = "error")) : (e.alertText = e.$lang.auto_rw_not_zx, e.alertStatus = "error"), "" !== a.cron_client_delete_time && (e.formData.cron_client_delete = !0), (e.formData.cron_invoice_create_hour || e.formData.cron_invoice_create_day || e.formData.cron_invoice_create_monthly || e.formData.cron_invoice_create_quarterly || e.formData.cron_invoice_create_semiannually || e.formData.cron_invoice_create_annually || e.formData.cron_invoice_create_biennially || e.formData.cron_invoice_create_triennially || e.formData.cron_invoice_create_fourly || e.formData.cron_invoice_create_fively || e.formData.cron_invoice_create_sixly || e.formData.cron_invoice_create_sevenly || e.formData.cron_invoice_create_eightly || e.formData.cron_invoice_create_ninely || e.formData.cron_invoice_create_tenly) && (e.formData.advancedSettings = !0), e.inputBlurTwo("cron_invoice_first_overdue_email", "cron_invoice_first_overdue_email_switch"), e.inputBlurTwo("cron_invoice_second_overdue_email", "cron_invoice_second_overdue_email_switch"), e.inputBlurTwo("cron_invoice_third_overdue_email", "cron_invoice_third_overdue_email_switch"), e.inputBlurTwo("cron_ticket_close_time", "cron_ticket_close_time_switch"), e.inputBlurTwo("cron_credit_limit_suspend_time", "cron_credit_limit_suspend_time_switch"), e.inputBlurTwo("cron_credit_limit_invoice_unpaid_email", "cron_credit_limit_invoice_unpaid_email_switch"), e.inputBlurTwo("cron_credit_limit_invoice_first_overdue_email", "cron_credit_limit_invoice_first_overdue_email_switch"), e.inputBlurTwo("cron_credit_limit_invoice_second_overdue_email", "cron_credit_limit_invoice_second_overdue_email_switch"), e.inputBlurTwo("cron_credit_limit_invoice_third_overdue_email", "cron_credit_limit_invoice_third_overdue_email_switch");
-                case 24:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async autoTasksInit() {
+          const response = await Object(l["b"])();
+          const settings = response.data.data;
+          settings.cron_day_start_time = Number(settings.cron_day_start_time);
+          settings.cron_invoice_recharge_delete1 = "1" == settings.cron_invoice_recharge_delete;
+          this.val1 = 0 == settings.cron_credit_limit_suspend_time ? "0" : "1";
+          this.val2 = 0 == settings.cron_credit_limit_invoice_unpaid_email ? "0" : "1";
+          this.val3 = 0 == settings.cron_credit_limit_invoice_first_overdue_email ? "0" : "1";
+          this.val4 = 0 == settings.cron_credit_limit_invoice_second_overdue_email ? "0" : "1";
+          this.val5 = 0 == settings.cron_credit_limit_invoice_third_overdue_email ? "0" : "1";
+          this.formData = settings;
+          if (settings.cron_last_run_time_over) {
+            this.lastRunTimeOver = this.$lang.last_mission_end_time + "：" + this.$moment(1e3 * Number(settings.cron_last_run_time_over)).format("YYYY-MM-DD HH:mm:ss");
+            if (settings.diff_run_time <= 300 && settings.diff_run_time >= 0) {
+              this.alertText = this.$lang.auto_rw_status_zc;
+              this.alertStatus = "success";
+            } else {
+              this.alertText = this.$lang.auto_rw_status_yc;
+              this.alertStatus = "error";
+            }
+          } else {
+            this.alertText = this.$lang.auto_rw_not_zx;
+            this.alertStatus = "error";
+          }
+          if (settings.cron_client_delete_time !== "") this.formData.cron_client_delete = true;
+          if (this.formData.cron_invoice_create_hour || this.formData.cron_invoice_create_day ||
+              this.formData.cron_invoice_create_monthly || this.formData.cron_invoice_create_quarterly ||
+              this.formData.cron_invoice_create_semiannually || this.formData.cron_invoice_create_annually ||
+              this.formData.cron_invoice_create_biennially || this.formData.cron_invoice_create_triennially ||
+              this.formData.cron_invoice_create_fourly || this.formData.cron_invoice_create_fively ||
+              this.formData.cron_invoice_create_sixly || this.formData.cron_invoice_create_sevenly ||
+              this.formData.cron_invoice_create_eightly || this.formData.cron_invoice_create_ninely ||
+              this.formData.cron_invoice_create_tenly) {
+            this.formData.advancedSettings = true;
+          }
+          this.inputBlurTwo("cron_invoice_first_overdue_email", "cron_invoice_first_overdue_email_switch");
+          this.inputBlurTwo("cron_invoice_second_overdue_email", "cron_invoice_second_overdue_email_switch");
+          this.inputBlurTwo("cron_invoice_third_overdue_email", "cron_invoice_third_overdue_email_switch");
+          this.inputBlurTwo("cron_ticket_close_time", "cron_ticket_close_time_switch");
+          this.inputBlurTwo("cron_credit_limit_suspend_time", "cron_credit_limit_suspend_time_switch");
+          this.inputBlurTwo("cron_credit_limit_invoice_unpaid_email", "cron_credit_limit_invoice_unpaid_email_switch");
+          this.inputBlurTwo("cron_credit_limit_invoice_first_overdue_email", "cron_credit_limit_invoice_first_overdue_email_switch");
+          this.inputBlurTwo("cron_credit_limit_invoice_second_overdue_email", "cron_credit_limit_invoice_second_overdue_email_switch");
+          this.inputBlurTwo("cron_credit_limit_invoice_third_overdue_email", "cron_credit_limit_invoice_third_overdue_email_switch");
         },
         submitForm: function () {
-          var e = this;
-          this.$refs.elForm.validate(function () {
-            var t = Object(_["a"])(regeneratorRuntime.mark(function t(i) {
-              var a;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (i) {
-                      t.next = 2;
-                      break;
-                    }
-                    return t.abrupt("return", !1);
-                  case 2:
-                    return e.formData.cron_invoice_recharge_delete = e.formData.cron_invoice_recharge_delete1 ? 1 : 0, 0 == e.val1 && (e.formData.cron_credit_limit_suspend_time = 0), 0 == e.val2 && (e.formData.cron_credit_limit_invoice_unpaid_email = 0), 0 == e.val3 && (e.formData.cron_credit_limit_invoice_first_overdue_email = 0), 0 == e.val4 && (e.formData.cron_credit_limit_invoice_second_overdue_email = 0), 0 == e.val5 && (e.formData.cron_credit_limit_invoice_third_overdue_email = 0), e.btnLoading = !0, t.next = 11, Object(l["a"])(e.formData);
-                  case 11:
-                    a = t.sent, 200 !== a.data.status ? e.$message.error(a.data.msg) : (e.$message.success(a.data.msg), e.autoTasksInit()), e.btnLoading = !1;
-                  case 14:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return false;
+
+            this.formData.cron_invoice_recharge_delete = this.formData.cron_invoice_recharge_delete1 ? 1 : 0;
+            if (0 == this.val1) this.formData.cron_credit_limit_suspend_time = 0;
+            if (0 == this.val2) this.formData.cron_credit_limit_invoice_unpaid_email = 0;
+            if (0 == this.val3) this.formData.cron_credit_limit_invoice_first_overdue_email = 0;
+            if (0 == this.val4) this.formData.cron_credit_limit_invoice_second_overdue_email = 0;
+            if (0 == this.val5) this.formData.cron_credit_limit_invoice_third_overdue_email = 0;
+            this.btnLoading = true;
+            const response = await Object(l["a"])(this.formData);
+            if (200 !== response.data.status) {
+              this.$message.error(response.data.msg);
+            } else {
+              this.$message.success(response.data.msg);
+              this.autoTasksInit();
+            }
+            this.btnLoading = false;
+          });
         },
         resetForm: function () {
           this.$refs.elForm.resetFields();

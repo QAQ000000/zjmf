@@ -4,9 +4,9 @@ export default function (a, t, e) {
 
   e.r(t);
   var n = __adminRender0,
-    r = __adminStaticRenderFns0,
-    l = (e("4de4"), e("c740"), e("4160"), e("a434"), e("b0c0"), e("159b"), e("96cf"), e("1da1")),
-    i = e("c5a1"),
+    r = __adminStaticRenderFns0;
+  e("4de4"), e("c740"), e("4160"), e("a434"), e("b0c0"), e("159b");
+  var i = e("c5a1"),
     d = e("019f3"),
     s = {
       components: {},
@@ -121,57 +121,33 @@ export default function (a, t, e) {
             200 == t.data.status && (a.allTpl = t.data.data.all_tpl, a.groups = t.data.data.groups, a.sysTpl = t.data.data.sys_tpl, a.topGroups = t.data.data.topGroups);
           });
         },
-        changeType: function (a) {
-          var t = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function a() {
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  t.addData.url = "", t.addData.custom = "all", t.addData.relid = [], t.addData.tag = "", t.$refs.addForm.clearValidate();
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async changeType(a) {
+          this.addData.url = "";
+          this.addData.custom = "all";
+          this.addData.relid = [];
+          this.addData.tag = "";
+          this.$refs.addForm.clearValidate();
         },
-        getType: function () {
-          var a = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var e, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["n"])({
-                    menu_type: a.menu_type
-                  });
-                case 2:
-                  e = t.sent, n = e.data, 200 !== n.status ? a.$message.error(n.msg) : a.typeOptions = n.data;
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getType() {
+          const {data} = await Object(i["n"])({menu_type: this.menu_type});
+          if (200 !== data.status) this.$message.error(data.msg);
+          else this.typeOptions = data.data;
         },
-        getData: function () {
-          var a = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var e, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["k"])({
-                    menu_id: a.menuId
-                  });
-                case 2:
-                  e = t.sent, n = e.data, 200 !== n.status ? a.$message.error(n.msg) : (a.menu_type = n.data.type, a.formData.name = n.data.name, a.formData.type = n.data.cn_name, a.treeData = n.data.nav_list || [], sessionStorage.setItem("formData", JSON.stringify(a.formData)), sessionStorage.setItem("treeData", JSON.stringify(a.treeData)), a.dialogVisible = !1, n.data.nav_list.length || (a.emptyText = a.$lang.no_data), a.getType());
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          const {data} = await Object(i["k"])({menu_id: this.menuId});
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.menu_type = data.data.type;
+          this.formData.name = data.data.name;
+          this.formData.type = data.data.cn_name;
+          this.treeData = data.data.nav_list || [];
+          sessionStorage.setItem("formData", JSON.stringify(this.formData));
+          sessionStorage.setItem("treeData", JSON.stringify(this.treeData));
+          this.dialogVisible = false;
+          if (!data.data.nav_list.length) this.emptyText = this.$lang.no_data;
+          this.getType();
         },
         dialogClose: function () {
           this.$refs.addForm.resetFields();
@@ -430,29 +406,25 @@ export default function (a, t, e) {
             muti: 0
           }, this.dialogVisible = !0;
         },
-        saveChange: function () {
-          var a = this;
-          return Object(l["a"])(regeneratorRuntime.mark(function t() {
-            var e, n, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return a.treeData.forEach(function (a) {
-                    a.pid = "0";
-                  }), e = {
-                    del_ids: a.del_ids,
-                    menu_id: a.menuId,
-                    menu_name: a.formData.name,
-                    nav_list: a.treeData
-                  }, a.confirmLoading = !0, a.btnLoading = !0, t.next = 6, Object(i["s"])(e);
-                case 6:
-                  n = t.sent, r = n.data, 200 !== r.status ? (a.$message.error(r.msg), a.confirmLoading = !1, a.btnLoading = !1) : (a.$message.success(r.msg), a.confirmLoading = !1, a.btnLoading = !1, a.getData());
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async saveChange() {
+          this.treeData.forEach(node => {
+            node.pid = "0";
+          });
+          const payload = {
+            del_ids: this.del_ids,
+            menu_id: this.menuId,
+            menu_name: this.formData.name,
+            nav_list: this.treeData
+          };
+          this.confirmLoading = true;
+          this.btnLoading = true;
+          const {data} = await Object(i["s"])(payload);
+          const success = 200 === data.status;
+          if (success) this.$message.success(data.msg);
+          else this.$message.error(data.msg);
+          this.confirmLoading = false;
+          this.btnLoading = false;
+          if (success) this.getData();
         },
         handleDragStart: function (a, t) {},
         handleDragEnter: function (a, t, e) {},

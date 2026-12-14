@@ -4,7 +4,6 @@ export default function (module, exports, requireModule) {
 
   requireModule("4160"), requireModule("c975"), requireModule("a15b"), requireModule("b0c0"), requireModule("d3b7"), requireModule("ac1f"), requireModule("25f0"), requireModule("5319"), requireModule("1276"), requireModule("159b");
   var c = requireModule("53ca"),
-    o = (requireModule("96cf"), requireModule("1da1")),
     apiBaseModule = requireModule("dee4"),
     routerModule = requireModule("a18c"),
     r = requireModule("bc3a"),
@@ -30,75 +29,70 @@ export default function (module, exports, requireModule) {
       var t = arguments.length > 1 && void 0 !== arguments[1] && arguments[1];
       pendingRequests[e] && t && pendingRequests[e]("取消重复请求"), delete pendingRequests[e];
     },
-    h = function () {
-      var e = Object(o["a"])(regeneratorRuntime.mark(function e(t) {
-        var n, o, d, a, r, f, i, u;
-        return regeneratorRuntime.wrap(function (e) {
-          while (1) switch (e.prev = e.next) {
-            case 0:
-              if (!(t.data instanceof FormData) && !Object(s["d"])(t.data)) if ("object" === Object(c["a"])(t.data) || -1 == t.data.indexOf("&")) {
-                for (d in n = JSON.stringify(t.data), o = JSON.parse(n), o) Object(s["d"])(o[d]) || 13 === o[d].toString().length && o[d] % 1e3 === 0 && (o[d] /= 1e3);
-                t.data = o;
-              } else a = t.data.split("&"), r = "", a.forEach(function (e) {
-                if (-1 != e.indexOf("=")) {
-                  var t = e.split("=");
-                  13 === t[1].toString().length && parseInt(t[1]) % 1e3 === 0 && (t[1] /= 1e3), r += t.join("=") + "&";
-                }
-              }), t.data = r.substr(0, r.length - 1);
-              if (!Object(s["d"])(t.params)) {
-                for (u in f = JSON.stringify(t.params), i = JSON.parse(f), i) Object(s["d"])(i[u]) || 13 === i[u].toString().length && i[u] % 1e3 === 0 && (i[u] /= 1e3);
-                t.params = i;
-              }
-            case 2:
-            case "end":
-              return e.stop();
+    h = async function (t) {
+      if (!(t.data instanceof FormData) && !Object(s["d"])(t.data)) {
+        if ("object" === Object(c["a"])(t.data) || -1 == t.data.indexOf("&")) {
+          const data = JSON.parse(JSON.stringify(t.data));
+          for (const key in data) {
+            if (!Object(s["d"])(data[key]) && 13 === data[key].toString().length && data[key] % 1e3 === 0) data[key] /= 1e3;
           }
-        }, e);
-      }));
-      return function (t) {
-        return e.apply(this, arguments);
-      };
-    }();
-  client.interceptors.request.use(function () {
-    var e = Object(o["a"])(regeneratorRuntime.mark(function e(t) {
-      var n;
-      return regeneratorRuntime.wrap(function (e) {
-        while (1) switch (e.prev = e.next) {
-          case 0:
-            const requestBase = new URL(t.baseURL || ".", document.baseURI);
-            const requestUrl = new URL(t.url, requestBase);
-            if (requestUrl.origin !== window.location.origin) {
-              t.withCredentials = false;
-              t.xsrfCookieName = null;
+          t.data = data;
+        } else {
+          let data = "";
+          t.data.split("&").forEach(function (entry) {
+            if (-1 != entry.indexOf("=")) {
+              const pair = entry.split("=");
+              if (13 === pair[1].toString().length && parseInt(pair[1]) % 1e3 === 0) pair[1] /= 1e3;
+              data += pair.join("=") + "&";
             }
-            const allowParallelOrderRead = t.method === "get" && (
-              /\/orders\/set_config\/?$/.test(requestUrl.pathname) || (
-                /\/order\/create_page\/?$/.test(requestUrl.pathname)
-                && [1, "1"].includes(t.params?.flag ?? requestUrl.searchParams.get("flag"))
-              )
-            );
-            const allowParallel = allowParallelOrderRead
-              || /\/(?:zjmf_finance_api\/upstreamhost|options\/edit_config\/[^/]+)\/?$/.test(requestUrl.pathname);
-            return n = m(t, !0), !allowParallel && b(n, !0), t.cancelToken = new g(function (e) {
-              pendingRequests[n] = e, storeModule["a"].commit("pushToken", {
-                cancelToken: e
-              }), window.cancel = e;
-            }), t.params ? (localStorage.getItem("lang_first"), t.params.request_time = new Date().getTime(), t.params.languagesys = localStorage.getItem("zjmf_lang_type")) : (localStorage.getItem("lang_first"), t.params = {
-              request_time: new Date().getTime(),
-              languagesys: localStorage.getItem("zjmf_lang_type")
-            }), e.next = 6, h(t);
-          case 6:
-            return e.abrupt("return", t);
-          case 7:
-          case "end":
-            return e.stop();
+          });
+          t.data = data.substr(0, data.length - 1);
         }
-      }, e);
-    }));
-    return function (t) {
-      return e.apply(this, arguments);
+      }
+      if (!Object(s["d"])(t.params)) {
+        const params = JSON.parse(JSON.stringify(t.params));
+        for (const key in params) {
+          if (!Object(s["d"])(params[key]) && 13 === params[key].toString().length && params[key] % 1e3 === 0) params[key] /= 1e3;
+        }
+        t.params = params;
+      }
     };
-  }(), function (e) {
+  client.interceptors.request.use(async function (t) {
+    const requestBase = new URL(t.baseURL || ".", document.baseURI);
+    const requestUrl = new URL(t.url, requestBase);
+    if (requestUrl.origin !== window.location.origin) {
+      t.withCredentials = false;
+      t.xsrfCookieName = null;
+    }
+    const allowParallelOrderRead = t.method === "get" && (
+      /\/orders\/set_config\/?$/.test(requestUrl.pathname) || (
+        /\/order\/create_page\/?$/.test(requestUrl.pathname)
+        && [1, "1"].includes(t.params?.flag ?? requestUrl.searchParams.get("flag"))
+      )
+    );
+    const allowParallel = allowParallelOrderRead
+      || /\/(?:zjmf_finance_api\/upstreamhost|options\/edit_config\/[^/]+)\/?$/.test(requestUrl.pathname);
+    const key = m(t, !0);
+    if (!allowParallel) b(key, !0);
+    t.cancelToken = new g(function (cancel) {
+      pendingRequests[key] = cancel;
+      storeModule["a"].commit("pushToken", {cancelToken: cancel});
+      window.cancel = cancel;
+    });
+    if (t.params) {
+      localStorage.getItem("lang_first");
+      t.params.request_time = new Date().getTime();
+      t.params.languagesys = localStorage.getItem("zjmf_lang_type");
+    } else {
+      localStorage.getItem("lang_first");
+      t.params = {
+        request_time: new Date().getTime(),
+        languagesys: localStorage.getItem("zjmf_lang_type")
+      };
+    }
+    await h(t);
+    return t;
+  }, function (e) {
     return Promise.reject(e);
   }), client.interceptors.response.use(function (e) {
     var t = e.data.status;

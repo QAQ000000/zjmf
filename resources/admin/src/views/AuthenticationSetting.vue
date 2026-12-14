@@ -103,9 +103,9 @@ export default function (t, e, a) {
 
   a.r(e);
   var i = __adminRender0,
-    n = __adminStaticRenderFns0,
-    r = (a("4160"), a("caad"), a("baa5"), a("b0c0"), a("d3b7"), a("ac1f"), a("25f0"), a("2532"), a("1276"), a("159b"), a("96cf"), a("1da1")),
-    s = a("a27e");
+    n = __adminStaticRenderFns0;
+  a("4160"), a("caad"), a("baa5"), a("b0c0"), a("d3b7"), a("ac1f"), a("25f0"), a("2532"), a("1276"), a("159b");
+  var s = a("a27e");
   function o(t) {
     return Object(s["a"])({
       url: "certifi_alipay",
@@ -299,22 +299,9 @@ export default function (t, e, a) {
         uploadSuccess: function (t, e, a) {
           this.uploadFileName = t.data.origin_name, this.formData.certifi_business_author_path = t.data.savename, this.viewFileUrl = t.path;
         },
-        getType: function () {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function e() {
-            var a, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, c();
-                case 2:
-                  a = e.sent, i = a.data, t.cetifi_typeOptions = i.data;
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getType: async function () {
+          const {data} = await c();
+          this.cetifi_typeOptions = data.data;
         },
         checkChange: function (t) {
           t.includes("artificial") ? (this.formData.certifi_select = ["artificial"], this.certifi_selectOptions.forEach(function (t) {
@@ -323,101 +310,77 @@ export default function (t, e, a) {
             t.disabled = !1;
           }), this.$forceUpdate();
         },
-        getThree: function () {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function e() {
-            var a, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, l();
-                case 2:
-                  a = e.sent, i = a.data, t.threeOptions = i.data;
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getThree: async function () {
+          const {data} = await l();
+          this.threeOptions = data.data;
         },
-        getData: function () {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function e() {
-            var a, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, u();
-                case 2:
-                  a = e.sent, i = a.data.data, t.formData.certifi_select = i.certifi_select.split(","), i.certifi_select.split(",").forEach(function (e) {
-                    "artificial" === e && (t.formData.certifi_select = ["artificial"], t.certifi_selectOptions.forEach(function (t) {
-                      t.disabled = "artificial" !== t.value;
-                    }));
-                  }), t.formData.certifi_open = i.certifi_open || void 0, t.formData.certifi_is_stop = i.certifi_is_stop || void 0, t.formData.certifi_realname = i.certifi_realname || void 0, t.formData.certifi_stop_day = i.certifi_stop_day || void 0, t.formData.certifi_is_upload = i.certifi_is_upload || void 0, t.formData.certifi_isbindphone = i.certifi_isbindphone || void 0, t.formData.artificial_auto_send_msg = i.artificial_auto_send_msg || void 0, t.formData.certifi_business_open = i.certifi_business_open || void 0, t.formData.certifi_business_is_upload = i.certifi_business_is_upload || void 0, t.formData.certifi_business_is_author = i.certifi_business_is_author || void 0, t.formData.certifi_business_author_path = i.certifi_business_author_path || void 0, t.formData.certifi_business_btn = i.certifi_business_btn || void 0, t.uploadFileName = i.certifi_business_author_path ? i.certifi_business_author_path.split("^")[1].toString() : "", t.viewFileUrl = i.certifi_business_author_path_url, t.edition = a.data.edition, t.settingsFormData.certifi_alipay_biz_code = i.certifi_alipay_biz_code || "", t.settingsFormData.certifi_alipay_public_key = i.certifi_alipay_public_key || "", t.settingsFormData.certifi_app_id = i.certifi_app_id || "", t.settingsFormData.certifi_merchant_private_key = i.certifi_merchant_private_key || "", t.settingsFormData.certifi_phonethree_appcode = i.certifi_phonethree_appcode || "", t.settingsFormData.certifi_type = i.certifi_type || void 0, t.cetifi_typeOptions.forEach(function (e) {
-                    e.value === t.settingsFormData.certifi_type && (t.settingsFormData.name = e.name);
-                  }), t.settingsFormData.certifi_appcode = i.certifi_appcode || void 0, t.settingsFormData.certifi_three_type = i.certifi_three_type || void 0;
-                case 30:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getData: async function () {
+          const response = await u();
+          const settings = response.data.data;
+          this.formData.certifi_select = settings.certifi_select.split(",");
+          settings.certifi_select.split(",").forEach(method => {
+            if (method === "artificial") {
+              this.formData.certifi_select = ["artificial"];
+              this.certifi_selectOptions.forEach(option => {
+                option.disabled = option.value !== "artificial";
+              });
+            }
+          });
+          this.formData.certifi_open = settings.certifi_open || undefined;
+          this.formData.certifi_is_stop = settings.certifi_is_stop || undefined;
+          this.formData.certifi_realname = settings.certifi_realname || undefined;
+          this.formData.certifi_stop_day = settings.certifi_stop_day || undefined;
+          this.formData.certifi_is_upload = settings.certifi_is_upload || undefined;
+          this.formData.certifi_isbindphone = settings.certifi_isbindphone || undefined;
+          this.formData.artificial_auto_send_msg = settings.artificial_auto_send_msg || undefined;
+          this.formData.certifi_business_open = settings.certifi_business_open || undefined;
+          this.formData.certifi_business_is_upload = settings.certifi_business_is_upload || undefined;
+          this.formData.certifi_business_is_author = settings.certifi_business_is_author || undefined;
+          this.formData.certifi_business_author_path = settings.certifi_business_author_path || undefined;
+          this.formData.certifi_business_btn = settings.certifi_business_btn || undefined;
+          this.uploadFileName = settings.certifi_business_author_path ? settings.certifi_business_author_path.split("^")[1].toString() : "";
+          this.viewFileUrl = settings.certifi_business_author_path_url;
+          this.edition = response.data.edition;
+          this.settingsFormData.certifi_alipay_biz_code = settings.certifi_alipay_biz_code || "";
+          this.settingsFormData.certifi_alipay_public_key = settings.certifi_alipay_public_key || "";
+          this.settingsFormData.certifi_app_id = settings.certifi_app_id || "";
+          this.settingsFormData.certifi_merchant_private_key = settings.certifi_merchant_private_key || "";
+          this.settingsFormData.certifi_phonethree_appcode = settings.certifi_phonethree_appcode || "";
+          this.settingsFormData.certifi_type = settings.certifi_type || undefined;
+          this.cetifi_typeOptions.forEach(option => {
+            if (option.value === this.settingsFormData.certifi_type) this.settingsFormData.name = option.name;
+          });
+          this.settingsFormData.certifi_appcode = settings.certifi_appcode || undefined;
+          this.settingsFormData.certifi_three_type = settings.certifi_three_type || undefined;
         },
         submitForm: function () {
-          var t = this;
-          this.$refs.elForm.validate(function () {
-            var e = Object(r["a"])(regeneratorRuntime.mark(function e(a) {
-              var i, n;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (a) {
-                      e.next = 2;
-                      break;
-                    }
-                    return e.abrupt("return", !1);
-                  case 2:
-                    return t.btnLoading = !0, e.next = 5, f(t.formData);
-                  case 5:
-                    i = e.sent, n = i.data, 200 !== n.status ? t.$message.error(n.msg) : (t.$message.success(n.msg), t.getData()), t.btnLoading = !1;
-                  case 9:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+          this.$refs.elForm.validate(async valid => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const {data} = await f(this.formData);
+            if (data.status === 200) {
+              this.$message.success(data.msg);
+              this.getData();
+            } else {
+              this.$message.error(data.msg);
+            }
+            this.btnLoading = false;
+          });
         },
         submitSettingForm: function () {
-          var t = this;
-          this.$refs.elSettingForm.validate(function () {
-            var e = Object(r["a"])(regeneratorRuntime.mark(function e(a) {
-              var i, n;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (a) {
-                      e.next = 2;
-                      break;
-                    }
-                    return e.abrupt("return", !1);
-                  case 2:
-                    return t.btnLoading = !0, t.settingsFormData.certifi_select = t.formData.certifi_select, e.next = 6, o(t.settingsFormData);
-                  case 6:
-                    i = e.sent, n = i.data, 200 !== n.status ? t.$message.error(n.msg) : (t.getData(), t.$message.success(n.msg)), t.btnLoading = !1;
-                  case 10:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+          this.$refs.elSettingForm.validate(async valid => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            this.settingsFormData.certifi_select = this.formData.certifi_select;
+            const {data} = await o(this.settingsFormData);
+            if (data.status === 200) {
+              this.getData();
+              this.$message.success(data.msg);
+            } else {
+              this.$message.error(data.msg);
+            }
+            this.btnLoading = false;
+          });
         },
         resetForm: function () {
           this.$refs.elForm.resetFields();

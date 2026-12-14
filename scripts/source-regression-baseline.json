@@ -1,13 +1,3 @@
 {
-  "resources/admin/src/App.vue": {"regeneratorRuntime":4},
-  "resources/admin/src/factories/layout-aside.js": {"regeneratorRuntime":6},
-  "resources/admin/src/factories/layout-top.js": {"regeneratorRuntime":4},
-  "resources/admin/src/request.js": {"regeneratorRuntime":4},
-  "resources/admin/src/views/AuthenticationSetting.vue": {"regeneratorRuntime":10},
-  "resources/admin/src/views/AuthenticationSetting/driver-management.js": {"regeneratorRuntime":20},
-  "resources/admin/src/views/AutoReplySetting.vue": {"regeneratorRuntime":2},
-  "resources/admin/src/views/AutoReplySetting/bot-management.js": {"regeneratorRuntime":20},
-  "resources/admin/src/views/AutomaticTasks/automation-settings.js": {"regeneratorRuntime":4},
-  "resources/admin/src/views/CreateMenu/menu-editor.js": {"regeneratorRuntime":8},
-  "resources/admin/src/views/CreateMenuWww/website-menu.js": {"regeneratorRuntime":8}
+
 }
