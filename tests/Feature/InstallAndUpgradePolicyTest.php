@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
-use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -121,55 +120,6 @@ class InstallAndUpgradePolicyTest extends TestCase
         }
     }
 
-    public function test_zjmf_install_command_initializes_admin_site_config_and_lock_file(): void
-    {
-        $this->useInstallRoot();
-        $this->createInstallerSchema();
-
-        $exitCode = Artisan::call('zjmf:install', [
-            '--admin' => 'rootadmin',
-            '--password' => 'StrongPass123!',
-            '--email' => 'ops@example.invalid',
-            '--site-name' => 'Example Cloud',
-            '--domain' => 'https://cloud.example.invalid/',
-            '--no-interaction' => true,
-        ]);
-
-        $this->assertSame(0, $exitCode, Artisan::output());
-        $this->assertFileExists($this->lockFile);
-        $this->assertTrue(cmf_is_installed());
-        $this->assertTrue(Schema::hasTable('sessions'));
-
-        $user = DB::table('user')->where('user_login', 'rootadmin')->first();
-        $this->assertNotNull($user);
-        $this->assertSame(1, (int) $user->user_type);
-        $this->assertSame(1, (int) $user->user_status);
-        $this->assertSame('ops@example.invalid', $user->user_email);
-        $this->assertTrue(cmf_compare_password('StrongPass123!', $user->user_pass));
-
-        $role = DB::table('role')->where('id', 1)->first();
-        $newRules = DB::table('auth_rule')->where('name', 'like', '%UpstreamExpiryMonitorController%')->orderBy('id')->pluck('id')->all();
-        $this->assertCount(6, $newRules);
-        $this->assertSame(implode(',', [1, 2, ...$newRules]), $role->auth_role);
-        $this->assertDatabaseHas('role_user', ['role_id' => 1, 'user_id' => $user->id]);
-        $this->assertDatabaseHas('ticket_department_admin', ['admin_id' => $user->id, 'dptid' => 1]);
-        $this->assertDatabaseHas('configuration', ['setting' => 'company_name', 'value' => 'Example Cloud']);
-        $this->assertDatabaseHas('configuration', ['setting' => 'domain', 'value' => 'https://cloud.example.invalid']);
-
-        $siteInfo = cmf_get_option('site_info');
-        $this->assertSame('Example Cloud', $siteInfo['company_name']);
-        $this->assertSame('https://cloud.example.invalid', $siteInfo['domain']);
-
-        // Refuses to re-run when install.lock already exists without --force.
-        $secondExit = Artisan::call('zjmf:install', [
-            '--admin' => 'secondadmin',
-            '--password' => 'AnotherPass123!',
-            '--no-interaction' => true,
-        ]);
-        $this->assertSame(1, $secondExit);
-        $this->assertNull(DB::table('user')->where('user_login', 'secondadmin')->first());
-    }
-
     public function test_database_session_migration_preserves_existing_session_tables(): void
     {
         DB::connection()->setTablePrefix('tenant_');
@@ -191,82 +141,62 @@ class InstallAndUpgradePolicyTest extends TestCase
     #[PreserveGlobalState(false)]
     public function test_empty_mysql_install_supports_database_session_captcha_and_login(): void
     {
-        $socket = getenv('ZJMF_INSTALL_TEST_MYSQL_SOCKET');
-        if (!$socket) {
-            $this->markTestSkipped('Set ZJMF_INSTALL_TEST_MYSQL_SOCKET to run the isolated MySQL installation test.');
+        if (getenv('ZJMF_TEST_MYSQL') !== '1') {
+            $this->markTestSkipped('Run scripts/test-mysql57.sh for the isolated MySQL installation test.');
         }
-        $socket = realpath($socket);
-        $this->assertIsString($socket);
-        $this->assertStringNotContainsString(';', $socket);
-        $this->assertSame('socket', filetype($socket));
-        $username = getenv('ZJMF_INSTALL_TEST_MYSQL_USER') ?: 'root';
-        $password = getenv('ZJMF_INSTALL_TEST_MYSQL_PASSWORD') ?: '';
-        $mysql = new PDO('mysql:unix_socket='.$socket.';charset=utf8mb4', $username, $password);
-        $database = 'zjmf_install_test_'.bin2hex(random_bytes(8));
-        $mysql->exec('CREATE DATABASE `'.$database.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        $this->assertIsolatedTestDatabase();
+        $this->assertStringStartsWith('5.7.', DB::selectOne('SELECT VERSION() AS version')->version);
+        DB::connection()->setTablePrefix('shd_');
+        config([
+            'session.driver' => 'database',
+            'session.connection' => null,
+            'session.table' => 'sessions',
+            'app.key' => 'base64:'.base64_encode(str_repeat('s', 32)),
+        ]);
+        require_once __DIR__.'/../Fixtures/admin_login_notification.php';
+        $this->app['session']->forgetDrivers();
+        $this->app->forgetInstance('session.store');
+        $this->assertInstanceOf(DatabaseSessionHandler::class, $this->app['session']->driver()->getHandler());
+        $this->assertSame([], Schema::getTableListing(Schema::getCurrentSchemaName()));
+        $this->useInstallRoot();
+        $this->assertSame(0, Artisan::call('zjmf:install', [
+            '--admin' => 'installer-admin',
+            '--password' => 'SyntheticInstall123!',
+            '--domain' => 'https://installer.example.test',
+            '--no-interaction' => true,
+        ]), Artisan::output());
+        $this->assertFileExists($this->lockFile);
+        $this->restoreBasePath();
 
-        $connection = 'installer_mysql_test';
-        try {
-            config([
-                'database.default' => $connection,
-                'database.connections.'.$connection => [
-                    'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $database,
-                    'username' => $username, 'password' => $password, 'charset' => 'utf8mb4',
-                    'collation' => 'utf8mb4_unicode_ci', 'prefix' => 'shd_', 'strict' => false, 'engine' => 'InnoDB',
-                ],
-                'session.driver' => 'database',
-                'session.connection' => null,
-                'session.table' => 'sessions',
-                'app.key' => 'base64:'.base64_encode(str_repeat('s', 32)),
-            ]);
-            require_once __DIR__.'/../Fixtures/admin_login_notification.php';
-            $this->app['session']->forgetDrivers();
-            $this->app->forgetInstance('session.store');
-            $this->assertInstanceOf(DatabaseSessionHandler::class, $this->app['session']->driver()->getHandler());
-            $this->assertSame([], Schema::getTableListing());
-            $this->useInstallRoot();
-            $this->assertSame(0, Artisan::call('zjmf:install', [
-                '--admin' => 'installer-admin',
-                '--password' => 'SyntheticInstall123!',
-                '--domain' => 'https://installer.example.test',
-                '--no-interaction' => true,
-            ]), Artisan::output());
-            $this->assertFileExists($this->lockFile);
-            $this->restoreBasePath();
+        $this->assertTrue(Schema::hasTable('sessions'));
+        DB::table('configuration')->whereIn('setting', ['is_captcha', 'allow_login_admin_captcha', 'captcha_length'])
+            ->delete();
+        DB::table('configuration')->insert([
+            ['setting' => 'is_captcha', 'value' => '1'],
+            ['setting' => 'allow_login_admin_captcha', 'value' => '1'],
+            ['setting' => 'captcha_length', 'value' => '4'],
+        ]);
+        $this->app->instance('env', 'local');
+        $captcha = $this->get('/admin/verify?name=allow_login_admin_captcha')
+            ->assertOk()->assertHeader('Content-Type', 'image/png');
+        $sessionName = config('session.cookie');
+        $sessionId = $captcha->getCookie($sessionName)->getValue();
+        $captchaCode = $GLOBALS['code'];
+        $this->assertNotEmpty($captchaCode);
+        $this->assertDatabaseHas('sessions', ['id' => $sessionId]);
 
-            $this->assertTrue(Schema::hasTable('sessions'));
-            DB::table('configuration')->whereIn('setting', ['is_captcha', 'allow_login_admin_captcha', 'captcha_length'])
-                ->delete();
-            DB::table('configuration')->insert([
-                ['setting' => 'is_captcha', 'value' => '1'],
-                ['setting' => 'allow_login_admin_captcha', 'value' => '1'],
-                ['setting' => 'captcha_length', 'value' => '4'],
-            ]);
-            $this->app->instance('env', 'local');
-            $captcha = $this->get('/admin/verify?name=allow_login_admin_captcha')
-                ->assertOk()->assertHeader('Content-Type', 'image/png');
-            $sessionName = config('session.cookie');
-            $sessionId = $captcha->getCookie($sessionName)->getValue();
-            $captchaCode = $GLOBALS['code'];
-            $this->assertNotEmpty($captchaCode);
-            $this->assertDatabaseHas('sessions', ['id' => $sessionId]);
-
-            $payload = ['username' => 'installer-admin', 'password' => 'SyntheticInstall123!', 'captcha' => $captchaCode];
-            $this->postJson('/admin/login', $payload)->assertStatus(419);
-            $token = $captcha->getCookie('XSRF-TOKEN', decrypt: false)->getValue();
-            $login = $this->withCredentials()->withCookie($sessionName, $sessionId)->postJson('/admin/login', $payload, [
-                'X-XSRF-TOKEN' => $token,
-            ])
-                ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.user.user_login', 'installer-admin');
-            $loginSessionId = $login->getCookie($sessionName)->getValue();
-            $this->assertDatabaseHas('sessions', ['id' => $loginSessionId]);
-            $this->assertSame(0, Artisan::call('migrate', ['--force' => true]), Artisan::output());
-            $this->withCookie($sessionName, $loginSessionId)->getJson('/admin/system/systemauthrulelanguage')
-                ->assertOk()->assertJsonPath('status', 200);
-        } finally {
-            DB::purge($connection);
-            $mysql->exec('DROP DATABASE `'.$database.'`');
-        }
+        $payload = ['username' => 'installer-admin', 'password' => 'SyntheticInstall123!', 'captcha' => $captchaCode];
+        $this->postJson('/admin/login', $payload)->assertStatus(419);
+        $token = $captcha->getCookie('XSRF-TOKEN', decrypt: false)->getValue();
+        $login = $this->withCredentials()->withCookie($sessionName, $sessionId)->postJson('/admin/login', $payload, [
+            'X-XSRF-TOKEN' => $token,
+        ])
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.user.user_login', 'installer-admin');
+        $loginSessionId = $login->getCookie($sessionName)->getValue();
+        $this->assertDatabaseHas('sessions', ['id' => $loginSessionId]);
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true]), Artisan::output());
+        $this->withCookie($sessionName, $loginSessionId)->getJson('/admin/system/systemauthrulelanguage')
+            ->assertOk()->assertJsonPath('status', 200);
     }
 
     #[DataProvider('partialInstallerSchemas')]
@@ -294,7 +224,7 @@ class InstallAndUpgradePolicyTest extends TestCase
             ->expectsOutputToContain("Refusing to import baseline SQL: table '{$prefix}{$tableName}' already exists")
             ->assertFailed();
 
-        $this->assertSame([$prefix . $tableName], Schema::getTableListing('main', schemaQualified: false));
+        $this->assertSame([$prefix . $tableName], Schema::getTableListing(Schema::getCurrentSchemaName(), schemaQualified: false));
         $this->assertSame('keep this row', DB::table($tableName)->value('marker'));
         if ($force) {
             $this->assertSame('existing installation', file_get_contents($this->lockFile));
@@ -334,6 +264,7 @@ class InstallAndUpgradePolicyTest extends TestCase
             $table->string('url')->nullable();
             $table->integer('pid')->default(0);
             $table->integer('is_display')->default(0);
+            $table->integer('order')->default(0);
             $table->integer('status')->default(1);
         });
         Schema::create('auth_access', function (Blueprint $table) {

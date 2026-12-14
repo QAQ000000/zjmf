@@ -173,6 +173,39 @@ chmod -R 775 storage bootstrap/cache
 
 `data/install.lock` 保存在部署目录。首次拉取移除跟踪的提交时，Git 会移除原先没有本地改动的锁文件。已有库通过当前表前缀下的 `option` 或 `options` 表继续识别为已安装。需要保留 CLI 防重装保护时，可由 Web 服务用户重新创建该锁文件。
 
+### 隔离验收
+
+在项目根目录运行。测试使用随机测试库或内存 SQLite，并在各自的临时目录验证安装锁与升级备份。正式部署仍以目标数据库版本的隔离演练为准。
+
+全新安装、数据库会话登录和业务库升级使用 [Docker MySQL 5.7 测试容器](database-refactor-mysql57.md#隔离测试)：
+
+```bash
+APP_PHP=/www/server/php/84/bin/php
+runuser -u www -- env APP_PHP="$APP_PHP" \
+  bash scripts/test-mysql57.sh --fail-on-warning --fail-on-deprecation --fail-on-skipped --fail-on-risky \
+  tests/Feature/FreshMysqlInstallationTest.php \
+  tests/Feature/InstallAndUpgradePolicyTest.php \
+  tests/Feature/BusinessDatabaseUpgradeTest.php \
+  tests/Feature/UpgradeSnapshotTest.php
+```
+
+仅复跑安装保护、会话迁移和本地版本接口策略时，可使用 SQLite 内存库。该组不验证历史 MySQL 基线导入、原生备份或恢复：
+
+```bash
+APP_PHP=/www/server/php/84/bin/php
+accept_dir=$(mktemp -d)
+trap 'rmdir "$accept_dir"' EXIT
+chmod 0755 "$accept_dir"
+runuser -u www -- env APP_ENV=testing APP_DEBUG=false \
+  APP_KEY="base64:$(openssl rand -base64 32)" APP_CONFIG_CACHE="$accept_dir/config.php" \
+  DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= DB_PREFIX= \
+  CACHE_STORE=array SESSION_DRIVER=array MAIL_MAILER=array QUEUE_CONNECTION=sync ZJMF_TEST_MYSQL=0 \
+  "$APP_PHP" -d disable_functions= -d opcache.enable_cli=0 -d opcache.jit=0 vendor/bin/phpunit \
+  --do-not-cache-result --fail-on-warning --fail-on-deprecation --fail-on-skipped --fail-on-risky \
+  --filter '^(?!(?:.*::)?test_empty_mysql_install_supports_database_session_captcha_and_login$)' \
+  tests/Feature/InstallAndUpgradePolicyTest.php tests/Feature/UpgradeVersionReadCompatibilityTest.php
+```
+
 - **安装和升级检查**
   - 仓库自带 QRuser 用户中心和 qrccart 购物车。旧数据库中的主题配置为空或指向已移除的内置主题时，运行时会选用这两套主题。示例子主题 `child-theme-example` 继承 QRuser，部署时需与父主题目录一并发布。
   - 从仍在管理员登录时执行历史修正的版本升级时，备份现有数据库。发布代码并运行 `php artisan migrate --force` 后，用 Web 服务用户执行一次下列命令，再重启队列。该命令按历史标记补齐数据库修正，可以重跑。启用旧版短信模板的部署可能通过现有短信插件同步验证码模板。

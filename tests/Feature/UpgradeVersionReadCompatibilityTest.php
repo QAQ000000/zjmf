@@ -63,7 +63,7 @@ class UpgradeVersionReadCompatibilityTest extends TestCase
             ->assertJsonPath('status', 200)
             ->assertJsonPath('data.last_version', '3.5.6')
             ->assertJsonPath('data.last_version_check', '')
-            ->assertJsonPath('data.license_type', 1);
+            ->assertJsonMissingPath('data.license_type');
 
         Http::assertNothingSent();
     }

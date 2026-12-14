@@ -72,6 +72,13 @@ final class FreshMysqlInstallationTest extends TestCase
         $this->assertFalse(Schema::hasTable('configuration_duplicate_rows'));
         $admin = DB::table('user')->where('id', 1)->first();
         $this->assertSame('freshadmin', $admin->user_login);
+        $this->assertSame('admin@example.test', $admin->user_email);
+        $this->assertSame(1, (int) $admin->user_type);
+        $this->assertSame(1, (int) $admin->user_status);
+        $this->assertDatabaseHas('role_user', ['role_id' => 1, 'user_id' => 1]);
+        $this->assertDatabaseHas('ticket_department_admin', ['admin_id' => 1, 'dptid' => 1]);
+        $this->assertSame('Fresh install', cmf_get_option('site_info')['company_name']);
+        $this->assertSame('https://fresh.example.test', cmf_get_option('site_info')['domain']);
         $this->assertSame('bcrypt', password_get_info($admin->user_pass)['algoName']);
         $this->assertTrue(cmf_compare_password('SyntheticFresh123!', $admin->user_pass));
         $this->assertSame('Fresh install', DB::table('configuration')->where('setting', 'company_name')->value('value'));
