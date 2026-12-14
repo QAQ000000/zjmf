@@ -32,7 +32,6 @@ export default function (e, t, n) {
   n.r(t);
   var r = __adminRender0,
     a = __adminStaticRenderFns0,
-    o = (n("96cf"), n("1da1")),
     u = n("a494"),
     i = {
       data: function () {
@@ -51,77 +50,33 @@ export default function (e, t, n) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var n, r, a, o, i, c;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(u["j"])();
-                case 2:
-                  if (n = t.sent, r = n.data, 200 === r.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  for (a in e.clients_profoptionalOptions = [], r.data.clients_profoptional_list) o = {
-                    value: a,
-                    label: r.data.clients_profoptional_list[a]
-                  }, e.clients_profoptionalOptions.push(o);
-                  for (i in e.clients_profuneditableOptions = [], r.data.clients_profuneditable_list) c = {
-                    value: i,
-                    label: r.data.clients_profuneditable_list[i]
-                  }, e.clients_profuneditableOptions.push(c);
-                  e.generalOtherFormData = r.data.config_value, e.generalOtherFormData.clients_profoptional = r.data.config_value.clients_profoptional_checked, e.generalOtherFormData.clients_profuneditable = r.data.config_value.clients_profuneditable_checked;
-                case 13:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          const {data} = await Object(u["j"])();
+          if (data.status !== 200) return false;
+          const config = data.data;
+          this.clients_profoptionalOptions = [];
+          for (const value in config.clients_profoptional_list) {
+            this.clients_profoptionalOptions.push({value, label: config.clients_profoptional_list[value]});
+          }
+          this.clients_profuneditableOptions = [];
+          for (const value in config.clients_profuneditable_list) {
+            this.clients_profuneditableOptions.push({value, label: config.clients_profuneditable_list[value]});
+          }
+          this.generalOtherFormData = config.config_value;
+          this.generalOtherFormData.clients_profoptional = config.config_value.clients_profoptional_checked;
+          this.generalOtherFormData.clients_profuneditable = config.config_value.clients_profuneditable_checked;
         },
         submitForm: function () {
-          var e = this;
-          this.$refs.generalOtherForm.validate(function () {
-            var t = Object(o["a"])(regeneratorRuntime.mark(function t(n) {
-              var r, a;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!n) {
-                      t.next = 12;
-                      break;
-                    }
-                    return t.next = 3, Object(u["v"])(e.generalOtherFormData);
-                  case 3:
-                    if (r = t.sent, a = r.data, 200 === a.status) {
-                      t.next = 8;
-                      break;
-                    }
-                    return e.$message({
-                      message: a.msg,
-                      type: "error"
-                    }), t.abrupt("return", !1);
-                  case 8:
-                    e.$message({
-                      message: a.msg,
-                      type: "success"
-                    }), e.getData(), t.next = 13;
-                    break;
-                  case 12:
-                    return t.abrupt("return", !1);
-                  case 13:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.generalOtherForm.validate(async valid => {
+            if (!valid) return false;
+            const {data} = await Object(u["v"])(this.generalOtherFormData);
+            if (data.status !== 200) {
+              this.$message({message: data.msg, type: "error"});
+              return false;
+            }
+            this.$message({message: data.msg, type: "success"});
+            this.getData();
+          });
         },
         resetForm: function () {
           this.$refs.generalOtherForm.resetFields(), this.getData();

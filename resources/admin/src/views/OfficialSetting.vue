@@ -63,7 +63,6 @@ export default function (e, a, t) {
   t.r(a);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (t("96cf"), t("1da1")),
     l = t("a494"),
     i = {
       metaInfo: {
@@ -150,63 +149,32 @@ export default function (e, a, t) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var t, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(l["f"])();
-                case 2:
-                  if (t = a.sent, r = t.data, 200 === r.status) {
-                    a.next = 6;
-                    break;
-                  }
-                  return a.abrupt("return", !1);
-                case 6:
-                  e.generalFormData = r.data.config_value, localStorage.setItem("common", JSON.stringify(r.data.config_value)), localStorage.setItem("limit", r.data.config_value.per_page_limit);
-                case 9:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getData() {
+          const {data} = await Object(l["f"])();
+          if (200 !== data.status) return false;
+          this.generalFormData = data.data.config_value;
+          localStorage.setItem("common", JSON.stringify(data.data.config_value));
+          localStorage.setItem("limit", data.data.config_value.per_page_limit);
         },
         submitForm: function () {
-          var e = this;
-          this.$refs.generalForm.validate(function () {
-            var a = Object(o["a"])(regeneratorRuntime.mark(function a(t) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (a) {
-                while (1) switch (a.prev = a.next) {
-                  case 0:
-                    if (!t) {
-                      a.next = 11;
-                      break;
-                    }
-                    return e.generalFormData.main_tenance_mode || (e.generalFormData.main_tenance_mode = "0", e.generalFormData.main_tenance_mode_message = void 0, e.generalFormData.main_tenance_mode_url = void 0), e.btnLoading = !0, a.next = 5, Object(l["r"])(e.generalFormData);
-                  case 5:
-                    r = a.sent, n = r.data, 200 !== n.status ? e.$message({
-                      message: n.msg,
-                      type: "error"
-                    }) : (e.$message({
-                      message: n.msg,
-                      type: "success"
-                    }), e.getData(), e.$store.dispatch("addCommon", e.generalFormData)), e.btnLoading = !1, a.next = 12;
-                    break;
-                  case 11:
-                    return a.abrupt("return", !1);
-                  case 12:
-                  case "end":
-                    return a.stop();
-                }
-              }, a);
-            }));
-            return function (e) {
-              return a.apply(this, arguments);
-            };
-          }());
+          this.$refs.generalForm.validate(async valid => {
+            if (!valid) return false;
+            if (!this.generalFormData.main_tenance_mode) {
+              this.generalFormData.main_tenance_mode = "0";
+              this.generalFormData.main_tenance_mode_message = void 0;
+              this.generalFormData.main_tenance_mode_url = void 0;
+            }
+            this.btnLoading = true;
+            const {data} = await Object(l["r"])(this.generalFormData);
+            if (200 !== data.status) {
+              this.$message({message: data.msg, type: "error"});
+            } else {
+              this.$message({message: data.msg, type: "success"});
+              this.getData();
+              this.$store.dispatch("addCommon", this.generalFormData);
+            }
+            this.btnLoading = false;
+          });
         },
         resetForm: function () {
           this.$refs.generalForm.resetFields(), this.getData();

@@ -90,9 +90,10 @@ export default function (e, t, n) {
 
   n.r(t);
   var a = __adminRender0,
-    r = __adminStaticRenderFns0,
-    i = (n("d81d"), n("b0c0"), n("96cf"), n("1da1")),
-    l = n("c5a1"),
+    r = __adminStaticRenderFns0;
+  n("d81d");
+  n("b0c0");
+  var l = n("c5a1"),
     s = (n("019f3"), {
       metaInfo: {
         title: window.zjmf_cw_lang.navigation_management
@@ -156,67 +157,37 @@ export default function (e, t, n) {
         cancelChange: function () {
           sessionStorage.getItem("menuTypes") && (this.menuTypes = JSON.parse(sessionStorage.getItem("menuTypes")));
         },
-        getTableList: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return n = {
-                    limit: e.limit,
-                    page: e.currentPage
-                  }, e.tableLoading = !0, t.next = 4, Object(l["l"])(n);
-                case 4:
-                  a = t.sent, r = a.data, 200 !== r.status ? (e.$message.error(r.msg), e.tableLoading = !1) : (e.total = r.data.count, e.tableData = r.data.list, e.tableLoading = !1);
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getTableList() {
+          const params = {limit: this.limit, page: this.currentPage};
+          this.tableLoading = true;
+          const {data} = await Object(l["l"])(params);
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+          } else {
+            this.total = data.data.count;
+            this.tableData = data.data.list;
+          }
+          this.tableLoading = false;
         },
-        saveChange: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return n = e.menuTypes.map(function (e) {
-                    var t = {
-                      id: e.id,
-                      val: e.menuid || ""
-                    };
-                    return t;
-                  }), t.next = 3, Object(l["g"])({
-                    data: n
-                  });
-                case 3:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.$message.success(r.msg), e.getMenuTypeData(), e.getTableList());
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async saveChange() {
+          const positions = this.menuTypes.map(item => ({id: item.id, val: item.menuid || ""}));
+          const {data} = await Object(l["g"])({data: positions});
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+            this.getMenuTypeData();
+            this.getTableList();
+          }
         },
-        getMenuTypeData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(l["m"])();
-                case 2:
-                  n = t.sent, a = n.data, 200 !== a.status ? e.$message.error(a.msg) : (e.menuTypes = a.data, sessionStorage.setItem("menuTypes", JSON.stringify(a.data)));
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getMenuTypeData() {
+          const {data} = await Object(l["m"])();
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+          } else {
+            this.menuTypes = data.data;
+            sessionStorage.setItem("menuTypes", JSON.stringify(data.data));
+          }
         },
         createMenu: function () {
           var e = this;

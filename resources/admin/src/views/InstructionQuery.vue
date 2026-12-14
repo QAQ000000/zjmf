@@ -56,7 +56,6 @@ export default function (e, t, a) {
   var n = __adminRender0,
     r = __adminStaticRenderFns0,
     o = a("5530"),
-    s = (a("96cf"), a("1da1")),
     i = a("26476"),
     l = {
       data: function () {
@@ -81,29 +80,23 @@ export default function (e, t, a) {
         openDialog: function (e) {
           this.rowInfo = e, this.dialogVisible = !0;
         },
-        getTableData: function (e) {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var n, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.prev = 0, n = Object(o["a"])({}, t.pageInfo), e && (n.id = e, delete n.keywords), a.next = 5, i["c"].getInstructionReq(n);
-                case 5:
-                  r = a.sent, 200 === r.data.status ? (t.tableData = r.data.data.list, t.pageInfo.limit = parseInt(r.data.data.per_page_limit), t.pageInfo.total = r.data.data.total) : (t.tableData = [], t.pageInfo = {
-                    page: 1,
-                    limit: 20,
-                    total: 0
-                  }), a.next = 11;
-                  break;
-                case 9:
-                  a.prev = 9, a.t0 = a["catch"](0);
-                case 11:
-                case "end":
-                  return a.stop();
-              }
-            }, a, null, [[0, 9]]);
-          }))();
+        getTableData: async function (id) {
+          try {
+            const params = Object(o["a"])({}, this.pageInfo);
+            if (id) {
+              params.id = id;
+              delete params.keywords;
+            }
+            const { data: result } = await i["c"].getInstructionReq(params);
+            if (result.status === 200) {
+              this.tableData = result.data.list;
+              this.pageInfo.limit = parseInt(result.data.per_page_limit);
+              this.pageInfo.total = result.data.total;
+            } else {
+              this.tableData = [];
+              this.pageInfo = { page: 1, limit: 20, total: 0 };
+            }
+          } catch (error) {}
         }
       },
       computed: {},

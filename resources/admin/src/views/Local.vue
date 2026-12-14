@@ -28,7 +28,7 @@ export default function (e, t, n) {
   n.r(t);
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
-    o = (n("a9e3"), n("96cf"), n("1da1")),
+    o = n("a9e3"),
     u = n("a494"),
     l = {
       data: function () {
@@ -58,75 +58,39 @@ export default function (e, t, n) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var n, a, r, o, l, c, i, g;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(u["h"])();
-                case 2:
-                  if (n = t.sent, a = n.data, 200 === a.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  for (r in e.date_formatOptions = [], a.data.date_format_option) o = {
-                    value: r,
-                    label: a.data.date_format_option[r]
-                  }, e.date_formatOptions.push(o);
-                  for (l in e.client_date_formatOptions = [], a.data.client_date_format_option) c = {
-                    value: l,
-                    label: a.data.client_date_format_option[l]
-                  }, e.client_date_formatOptions.push(c);
-                  for (i in e.languageOptions = [], a.data.language_option) g = {
-                    value: i,
-                    label: a.data.language_option[i]
-                  }, e.languageOptions.push(g);
-                  e.default_countryOptions = a.data.default_country_option, e.generalLocalFormData = a.data.config_value, e.generalLocalFormData.default_country = Number(a.data.config_value.default_country);
-                case 15:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          const {data} = await Object(u["h"])();
+          if (data.status !== 200) return false;
+          const config = data.data;
+          this.date_formatOptions = [];
+          for (const value in config.date_format_option) {
+            this.date_formatOptions.push({value, label: config.date_format_option[value]});
+          }
+          this.client_date_formatOptions = [];
+          for (const value in config.client_date_format_option) {
+            this.client_date_formatOptions.push({value, label: config.client_date_format_option[value]});
+          }
+          this.languageOptions = [];
+          for (const value in config.language_option) {
+            this.languageOptions.push({value, label: config.language_option[value]});
+          }
+          this.default_countryOptions = config.default_country_option;
+          this.generalLocalFormData = config.config_value;
+          this.generalLocalFormData.default_country = Number(config.config_value.default_country);
         },
         submitForm: function () {
-          var e = this;
-          this.$refs.generalLocalForm.validate(function () {
-            var t = Object(o["a"])(regeneratorRuntime.mark(function t(n) {
-              var a, r;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!n) {
-                      t.next = 10;
-                      break;
-                    }
-                    return e.btnLoading = !0, t.next = 4, Object(u["t"])(e.generalLocalFormData);
-                  case 4:
-                    a = t.sent, r = a.data, 200 !== r.status ? e.$message({
-                      message: r.msg,
-                      type: "error"
-                    }) : (e.$message({
-                      message: r.msg,
-                      type: "success"
-                    }), e.getData()), e.btnLoading = !1, t.next = 11;
-                    break;
-                  case 10:
-                    return t.abrupt("return", !1);
-                  case 11:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
-            }));
-            return function (e) {
-              return t.apply(this, arguments);
-            };
-          }());
+          this.$refs.generalLocalForm.validate(async valid => {
+            if (!valid) return false;
+            this.btnLoading = true;
+            const {data} = await Object(u["t"])(this.generalLocalFormData);
+            if (data.status !== 200) {
+              this.$message({message: data.msg, type: "error"});
+            } else {
+              this.$message({message: data.msg, type: "success"});
+              this.getData();
+            }
+            this.btnLoading = false;
+          });
         },
         resetForm: function () {
           this.$refs.generalLocalForm.resetFields(), this.getData();

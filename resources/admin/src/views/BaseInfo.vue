@@ -124,7 +124,6 @@ export default function (e, a, t) {
   t.r(a);
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (t("96cf"), t("1da1")),
     l = t("a494"),
     s = __adminRender1,
     i = __adminStaticRenderFns1,
@@ -155,27 +154,14 @@ export default function (e, a, t) {
         this.getData();
       },
       methods: {
-        getLoginConfig: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var t;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.prev = 0, a.next = 3, Object(c["d"])();
-                case 3:
-                  t = a.sent, e.templates = t.data.data.templates, e.baseForm.allow_new_login_template = t.data.data.allow_new_login_template.filter(function (e) {
-                    return e;
-                  }), a.next = 10;
-                  break;
-                case 8:
-                  a.prev = 8, a.t0 = a["catch"](0);
-                case 10:
-                case "end":
-                  return a.stop();
-              }
-            }, a, null, [[0, 8]]);
-          }))();
+        async getLoginConfig() {
+          try {
+            const response = await Object(c["d"])();
+            this.templates = response.data.data.templates;
+            this.baseForm.allow_new_login_template = response.data.data.allow_new_login_template.filter(value => value);
+          } catch {
+            // Login settings are optional when loading the member form.
+          }
         },
         submitForm: function () {
           var e = this;
@@ -308,66 +294,35 @@ export default function (e, a, t) {
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var t, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(l["f"])();
-                case 2:
-                  if (t = a.sent, r = t.data, 200 === r.status) {
-                    a.next = 6;
-                    break;
-                  }
-                  return a.abrupt("return", !1);
-                case 6:
-                  e.generalFormData = r.data.config_value, localStorage.setItem("common", JSON.stringify(r.data.config_value)), localStorage.setItem("limit", r.data.config_value.per_page_limit);
-                case 9:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getData() {
+          const {data} = await Object(l["f"])();
+          if (data.status !== 200) return false;
+          this.generalFormData = data.data.config_value;
+          localStorage.setItem("common", JSON.stringify(data.data.config_value));
+          localStorage.setItem("limit", data.data.config_value.per_page_limit);
         },
         submitForm: function () {
           "official" === this.activeName ? this.submitOfficial() : "menber" === this.activeName && this.$refs.menberBaseInfo.submitForm();
         },
         submitOfficial: function () {
-          var e = this;
-          this.$refs.generalForm.validate(function () {
-            var a = Object(o["a"])(regeneratorRuntime.mark(function a(t) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (a) {
-                while (1) switch (a.prev = a.next) {
-                  case 0:
-                    if (!t) {
-                      a.next = 11;
-                      break;
-                    }
-                    return e.generalFormData.main_tenance_mode || (e.generalFormData.main_tenance_mode = "0", e.generalFormData.main_tenance_mode_message = void 0, e.generalFormData.main_tenance_mode_url = void 0), e.btnLoading = !0, a.next = 5, Object(l["r"])(e.generalFormData);
-                  case 5:
-                    r = a.sent, n = r.data, 200 !== n.status ? e.$message({
-                      message: n.msg,
-                      type: "error"
-                    }) : (e.$message({
-                      message: n.msg,
-                      type: "success"
-                    }), e.getData(), e.$store.dispatch("addCommon", e.generalFormData)), e.btnLoading = !1, a.next = 12;
-                    break;
-                  case 11:
-                    return a.abrupt("return", !1);
-                  case 12:
-                  case "end":
-                    return a.stop();
-                }
-              }, a);
-            }));
-            return function (e) {
-              return a.apply(this, arguments);
-            };
-          }());
+          this.$refs.generalForm.validate(async valid => {
+            if (!valid) return false;
+            if (!this.generalFormData.main_tenance_mode) {
+              this.generalFormData.main_tenance_mode = "0";
+              this.generalFormData.main_tenance_mode_message = undefined;
+              this.generalFormData.main_tenance_mode_url = undefined;
+            }
+            this.btnLoading = true;
+            const {data} = await Object(l["r"])(this.generalFormData);
+            if (data.status !== 200) {
+              this.$message({message: data.msg, type: "error"});
+            } else {
+              this.$message({message: data.msg, type: "success"});
+              this.getData();
+              this.$store.dispatch("addCommon", this.generalFormData);
+            }
+            this.btnLoading = false;
+          });
         },
         resetForm: function () {
           "official" === this.activeName ? this.$refs.generalForm.resetFields() : "menber" === this.activeName && this.$refs.menberBaseInfo.resetForm(), this.getData();

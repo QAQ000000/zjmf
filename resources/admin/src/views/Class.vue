@@ -54,9 +54,12 @@ export default function (e, n, o) {
 
   o.r(n);
   var i = __adminRender0,
-    c = __adminStaticRenderFns0,
-    t = (o("4de4"), o("4160"), o("a434"), o("159b"), o("96cf"), o("1da1")),
-    r = o("a494"),
+    c = __adminStaticRenderFns0;
+  o("4de4");
+  o("4160");
+  o("a434");
+  o("159b");
+  var r = o("a494"),
     l = __adminRender1,
     a = __adminStaticRenderFns1,
     s = {
@@ -100,70 +103,40 @@ export default function (e, n, o) {
         IconSelect: g
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(t["a"])(regeneratorRuntime.mark(function n() {
-            var o, i;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return e.classArr = [], n.next = 3, Object(r["A"])();
-                case 3:
-                  if (o = n.sent, i = o.data, 200 === i.status) {
-                    n.next = 7;
-                    break;
-                  }
-                  return n.abrupt("return", !1);
-                case 7:
-                  (i.data || []).forEach(function (e) {
-                    e.hover = !1;
-                  }), e.classArr = i.data;
-                case 9:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async getData() {
+          this.classArr = [];
+          const {data} = await Object(r["A"])();
+          if (200 !== data.status) return false;
+          (data.data || []).forEach(item => {
+            item.hover = false;
+          });
+          this.classArr = data.data;
         },
         selected: function (e, n) {
           n.fa_icon = e;
         },
-        removeHandleClick: function (e, n) {
-          var o = this;
-          return Object(t["a"])(regeneratorRuntime.mark(function i() {
-            return regeneratorRuntime.wrap(function (i) {
-              while (1) switch (i.prev = i.next) {
-                case 0:
-                  0 === e ? o.classArr.splice(n, 1) : (o.dialogVisible = !0, o.id = e, o.modalClassArr = o.classArr.filter(function (n) {
-                    return n.id !== e;
-                  }));
-                case 1:
-                case "end":
-                  return i.stop();
-              }
-            }, i);
-          }))();
+        async removeHandleClick(id, index) {
+          if (0 === id) {
+            this.classArr.splice(index, 1);
+          } else {
+            this.dialogVisible = true;
+            this.id = id;
+            this.modalClassArr = this.classArr.filter(item => item.id !== id);
+          }
         },
-        deleteConfirm: function () {
-          var e = this;
-          return Object(t["a"])(regeneratorRuntime.mark(function n() {
-            var o, i;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(r["B"])({
-                    id: e.id,
-                    type: 1,
-                    toid: e.toid
-                  });
-                case 2:
-                  o = n.sent, i = o.data, 200 !== i.status ? e.$message.error(i.msg) : (e.$message.success(i.msg), e.getData(), e.dialogVisible = !1);
-                case 5:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async deleteConfirm() {
+          const {data} = await Object(r["B"])({
+            id: this.id,
+            type: 1,
+            toid: this.toid
+          });
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+            this.getData();
+            this.dialogVisible = false;
+          }
         },
         addHandleClick: function () {
           this.classArr.push({
@@ -173,66 +146,47 @@ export default function (e, n, o) {
             hover: !1
           });
         },
-        submitForm: function () {
-          var e = this;
-          return Object(t["a"])(regeneratorRuntime.mark(function n() {
-            var o, i;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return e.btnLoading = !0, e.formData.data = [], (e.classArr || []).forEach(function (n) {
-                    n.fa_icon || (n.fa_icon = "el-icon-menu"), e.formData.data.push(n);
-                  }), n.next = 5, Object(r["B"])(e.formData);
-                case 5:
-                  o = n.sent, i = o.data, 200 !== i.status ? e.$message.error(i.msg) : (e.$message.success(i.msg), e.getData()), e.btnLoading = !1;
-                case 9:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async submitForm() {
+          this.btnLoading = true;
+          this.formData.data = [];
+          (this.classArr || []).forEach(item => {
+            if (!item.fa_icon) item.fa_icon = "el-icon-menu";
+            this.formData.data.push(item);
+          });
+          const {data} = await Object(r["B"])(this.formData);
+          if (200 !== data.status) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+            this.getData();
+          }
+          this.btnLoading = false;
         },
         resetForm: function () {
           this.getData();
         },
         rowDrag: function () {
-          var e = this,
-            n = document.querySelector(".dragBox");
-          setTimeout(function () {
-            p["a"].create(n, {
+          const dragBox = document.querySelector(".dragBox");
+          setTimeout(() => {
+            p["a"].create(dragBox, {
               animation: 500,
               handle: ".el-icon-rank",
-              onEnd: function () {
-                var n = Object(t["a"])(regeneratorRuntime.mark(function n(o) {
-                  var i, c, t, l;
-                  return regeneratorRuntime.wrap(function (n) {
-                    while (1) switch (n.prev = n.next) {
-                      case 0:
-                        if (i = e.classArr[o.oldIndex], c = e.classArr[o.newIndex + 1], o.newIndex !== o.oldIndex) {
-                          n.next = 4;
-                          break;
-                        }
-                        return n.abrupt("return", !1);
-                      case 4:
-                        return o.newIndex > o.oldIndex && (c = o.newIndex === e.classArr.length - 1 ? {
-                          id: 0
-                        } : e.classArr[o.newIndex + 1]), o.newIndex < o.oldIndex && (c = e.classArr[o.newIndex], o.newIndex), n.next = 8, Object(r["q"])({
-                          id: i.id,
-                          suf_id: c.id
-                        });
-                      case 8:
-                        t = n.sent, l = t.data, 200 !== l.status ? e.$message.error(l.msg) : (e.$message.success(l.msg), e.getData());
-                      case 11:
-                      case "end":
-                        return n.stop();
-                    }
-                  }, n);
-                }));
-                function o(e) {
-                  return n.apply(this, arguments);
+              onEnd: async event => {
+                const item = this.classArr[event.oldIndex];
+                let nextItem = this.classArr[event.newIndex + 1];
+                if (event.newIndex === event.oldIndex) return false;
+                if (event.newIndex > event.oldIndex) {
+                  nextItem = event.newIndex === this.classArr.length - 1 ? {id: 0} : this.classArr[event.newIndex + 1];
                 }
-                return o;
-              }()
+                if (event.newIndex < event.oldIndex) nextItem = this.classArr[event.newIndex];
+                const {data} = await Object(r["q"])({id: item.id, suf_id: nextItem.id});
+                if (200 !== data.status) {
+                  this.$message.error(data.msg);
+                } else {
+                  this.$message.success(data.msg);
+                  this.getData();
+                }
+              }
             });
           }, 500);
         }

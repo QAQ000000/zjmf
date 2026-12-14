@@ -164,7 +164,7 @@ export default function (t, e, n) {
   n.r(e);
   var i = __adminRender0,
     a = __adminStaticRenderFns0,
-    s = (n("4de4"), n("4160"), n("caad"), n("45fc"), n("a434"), n("a9e3"), n("2532"), n("9911"), n("159b"), n("96cf"), n("1da1")),
+    s = (n("4de4"), n("4160"), n("caad"), n("45fc"), n("a434"), n("a9e3"), n("2532"), n("9911"), n("159b")),
     r = n("f421"),
     o = n("019f3"),
     u = {
@@ -198,36 +198,25 @@ export default function (t, e, n) {
         };
       },
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.pageLoading = !0, e.next = 3, Object(r["e"])({
-                    pid: t.pid
-                  });
-                case 3:
-                  if (n = e.sent, i = n.data, t.pageLoading = !1, 200 === i.status) {
-                    e.next = 8;
-                    break;
-                  }
-                  return e.abrupt("return", !1);
-                case 8:
-                  t.pageData = i.data, (t.pageData.link || []).forEach(function (e) {
-                    for (var n in e.btnLoading = !1, e.selecetedSubIds = [], e.sub_id) e.selecetedSubIds.push(Number(n)), t.setSubValue(n, e);
-                    t.$set(e, "selectedOption", t.defatulOptionnSet(e)), (e.result || []).forEach(function (e) {
-                      for (var n in e.btnLoading = !1, e.selecetedSubIds = [], e.sub_id) e.selecetedSubIds.push(Number(n)), t.setSubValue(n, e);
-                      t.$set(e, "selectedOption", t.defatulOptionnSet(e));
-                    });
-                  });
-                case 10:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.pageLoading = true;
+          const {data} = await Object(r["e"])({pid: this.pid});
+          this.pageLoading = false;
+          if (data.status !== 200) return false;
+          this.pageData = data.data;
+          const setSelection = item => {
+            item.btnLoading = false;
+            item.selecetedSubIds = [];
+            for (const id in item.sub_id) {
+              item.selecetedSubIds.push(Number(id));
+              this.setSubValue(id, item);
+            }
+            this.$set(item, "selectedOption", this.defatulOptionnSet(item));
+          };
+          (this.pageData.link || []).forEach(link => {
+            setSelection(link);
+            (link.result || []).forEach(setSelection);
+          });
         },
         setSubValue: function (t, e) {
           var n = this;
@@ -261,31 +250,21 @@ export default function (t, e, n) {
             selecetedSubIds: []
           });
         },
-        linkRemove: function (t, e) {
-          var n = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function i() {
-            var a, s;
-            return regeneratorRuntime.wrap(function (i) {
-              while (1) switch (i.prev = i.next) {
-                case 0:
-                  if (!t.id) {
-                    i.next = 11;
-                    break;
-                  }
-                  return t.btnLoading = !0, n.$forceUpdate(), i.next = 5, Object(r["j"])({
-                    id: t.id
-                  });
-                case 5:
-                  a = i.sent, s = a.data, t.btnLoading = !1, 200 !== s.status ? n.$message.error(s.msg) : (n.$message.success(s.msg), n.getData()), i.next = 12;
-                  break;
-                case 11:
-                  n.pageData.link.splice(e, 1);
-                case 12:
-                case "end":
-                  return i.stop();
-              }
-            }, i);
-          }))();
+        async linkRemove(link, index) {
+          if (!link.id) {
+            this.pageData.link.splice(index, 1);
+            return;
+          }
+          link.btnLoading = true;
+          this.$forceUpdate();
+          const {data} = await Object(r["j"])({id: link.id});
+          link.btnLoading = false;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.$message.success(data.msg);
+            this.getData();
+          }
         },
         optionChange: function (t) {
           t.selecetedSubIds = [], (this.pageData.options || []).forEach(function (e) {
@@ -306,51 +285,31 @@ export default function (t, e, n) {
             });
           });
         },
-        resultAdd: function (t, e) {
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  t.result.push({
-                    config_id: void 0,
-                    id: void 0,
-                    relation: void 0,
-                    sub_id: {},
-                    selectedOption: {},
-                    selecetedSubIds: []
-                  });
-                case 1:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async resultAdd(link, index) {
+          link.result.push({
+            config_id: undefined,
+            id: undefined,
+            relation: undefined,
+            sub_id: {},
+            selectedOption: {},
+            selecetedSubIds: []
+          });
         },
-        resultRemove: function (t, e, n) {
-          var i = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function a() {
-            var s, o;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  if (!e.id) {
-                    a.next = 11;
-                    break;
-                  }
-                  return e.btnLoading = !0, i.$forceUpdate(), a.next = 5, Object(r["n"])({
-                    id: e.id
-                  });
-                case 5:
-                  s = a.sent, o = s.data, e.btnLoading = !1, 200 !== o.status ? i.$message.error(o.msg) : (i.getData(), i.$message.success(o.msg)), a.next = 12;
-                  break;
-                case 11:
-                  t.result.splice(n, 1);
-                case 12:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async resultRemove(link, result, index) {
+          if (!result.id) {
+            link.result.splice(index, 1);
+            return;
+          }
+          result.btnLoading = true;
+          this.$forceUpdate();
+          const {data} = await Object(r["n"])({id: result.id});
+          result.btnLoading = false;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.getData();
+            this.$message.success(data.msg);
+          }
         },
         addoptionChange: function () {
           var t = this;
@@ -369,37 +328,57 @@ export default function (t, e, n) {
             }
           });
         },
-        addConditon: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, i, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return n = {
-                    config_id: t.formData.new_cid,
-                    relation: t.formData.new_relation,
-                    sub_id: [],
-                    result: []
-                  }, [4, 7, 9, 11, 14, 15, 16, 17, 18, 19].includes(t.addselectedOption.option_type) ? (n.sub_id = [], (t.addselectedOption.sub_options || []).forEach(function (e) {
-                    n.sub_id[e.id] = {}, t.$set(n.sub_id[e.id], "qty_minimum", e.option_value[0]), t.$set(n.sub_id[e.id], "qty_maximum", e.option_value[1]);
-                  })) : (n.sub_id = [], (t.addselecetedSubIds || []).forEach(function (e) {
-                    n.sub_id[e] = {}, t.$set(n.sub_id[e], "qty_minimum", 0), t.$set(n.sub_id[e], "qty_maximum", 0);
-                  })), (t.addLinksResult || []).forEach(function (e, i) {
-                    n.result[i] = {}, t.$set(n.result[i], "config_id", e.result_new_cid), t.$set(n.result[i], "relation", e.result_new_relation), [4, 7, 9, 11, 14, 15, 16, 17, 18, 19].includes(e.resultaddselectedOption.option_type) ? (e.resultaddselectedOption.sub_options || []).forEach(function (e) {
-                      t.$set(n.result[i], "sub_id", {}), n.result[i].sub_id[e.id] = {}, t.$set(n.result[i].sub_id[e.id], "qty_minimum", e.option_value[0]), t.$set(n.result[i].sub_id[e.id], "qty_maximum", e.option_value[1]);
-                    }) : (e.resultaddselecetedSubIds || []).forEach(function (e) {
-                      t.$set(n.result[i], "sub_id", {}), n.result[i].sub_id[e] = {}, t.$set(n.result[i].sub_id[e], "qty_minimum", 0), t.$set(n.result[i].sub_id[e], "qty_maximum", 0);
-                    });
-                  }), t.btnLoading = !0, e.next = 6, Object(r["b"])(t.$qs.stringify(n));
-                case 6:
-                  i = e.sent, a = i.data, t.btnLoading = !1, 200 !== a.status ? t.$message.error(a.msg) : (t.getData(), t.clearFormData(), t.$message.success(a.msg));
-                case 10:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async addConditon() {
+          const condition = {
+            config_id: this.formData.new_cid,
+            relation: this.formData.new_relation,
+            sub_id: [],
+            result: []
+          };
+          const quantityTypes = [4, 7, 9, 11, 14, 15, 16, 17, 18, 19];
+          if (quantityTypes.includes(this.addselectedOption.option_type)) {
+            (this.addselectedOption.sub_options || []).forEach(option => {
+              condition.sub_id[option.id] = {};
+              this.$set(condition.sub_id[option.id], "qty_minimum", option.option_value[0]);
+              this.$set(condition.sub_id[option.id], "qty_maximum", option.option_value[1]);
+            });
+          } else {
+            (this.addselecetedSubIds || []).forEach(id => {
+              condition.sub_id[id] = {};
+              this.$set(condition.sub_id[id], "qty_minimum", 0);
+              this.$set(condition.sub_id[id], "qty_maximum", 0);
+            });
+          }
+          (this.addLinksResult || []).forEach((item, index) => {
+            const result = condition.result[index] = {};
+            this.$set(result, "config_id", item.result_new_cid);
+            this.$set(result, "relation", item.result_new_relation);
+            if (quantityTypes.includes(item.resultaddselectedOption.option_type)) {
+              (item.resultaddselectedOption.sub_options || []).forEach(option => {
+                this.$set(result, "sub_id", {});
+                result.sub_id[option.id] = {};
+                this.$set(result.sub_id[option.id], "qty_minimum", option.option_value[0]);
+                this.$set(result.sub_id[option.id], "qty_maximum", option.option_value[1]);
+              });
+            } else {
+              (item.resultaddselecetedSubIds || []).forEach(id => {
+                this.$set(result, "sub_id", {});
+                result.sub_id[id] = {};
+                this.$set(result.sub_id[id], "qty_minimum", 0);
+                this.$set(result.sub_id[id], "qty_maximum", 0);
+              });
+            }
+          });
+          this.btnLoading = true;
+          const {data} = await Object(r["b"])(this.$qs.stringify(condition));
+          this.btnLoading = false;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.getData();
+            this.clearFormData();
+            this.$message.success(data.msg);
+          }
         },
         addResItemRemove: function (t) {
           this.addLinksResult.splice(t, 1), this.formData.result.splice(t, 1);
@@ -412,87 +391,88 @@ export default function (t, e, n) {
             resultaddselecetedSubIds: []
           });
         },
-        submit: function () {
-          var t = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function e() {
-            var n, i, a, s, o, u, l;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  for (i in t.formData.link = [], (t.pageData.link || []).forEach(function (e) {
-                    if (e.id) {
-                      if (t.formData.link[e.id] = {}, t.$set(t.formData.link[e.id], "config_id", e.config_id), t.$set(t.formData.link[e.id], "relation", e.relation), t.$set(t.formData.link[e.id], "sub_id", {}), [4, 7, 9, 11, 14, 15, 16, 17, 18, 19].includes(e.selectedOption.option_type)) (e.selectedOption.sub_options || []).forEach(function (n) {
-                        t.formData.link[e.id].sub_id[n.id] = {}, t.$set(t.formData.link[e.id].sub_id[n.id], "qty_minimum", n.option_value[0]), t.$set(t.formData.link[e.id].sub_id[n.id], "qty_maximum", n.option_value[1]);
-                      });else for (var n in e.sub_id) t.formData.link[e.id].sub_id[n] = {}, t.$set(t.formData.link[e.id].sub_id[n], "qty_minimum", 0), t.$set(t.formData.link[e.id].sub_id[n], "qty_maximum", 0);
-                      t.$set(t.formData.link[e.id], "result", {}), t.$set(t.formData.link[e.id], "new_result", {}), (e.result || []).forEach(function (n, i) {
-                        if (n.id) {
-                          if (t.formData.link[e.id].result[n.id] = {}, t.$set(t.formData.link[e.id].result[n.id], "config_id", n.config_id), t.$set(t.formData.link[e.id].result[n.id], "relation", n.relation), t.$set(t.formData.link[e.id].result[n.id], "sub_id", {}), [4, 7, 9, 11, 14, 15, 16, 17, 18, 19].includes(n.selectedOption.option_type)) (n.selectedOption.sub_options || []).forEach(function (i) {
-                            t.formData.link[e.id].result[n.id].sub_id[i.id] = {}, t.$set(t.formData.link[e.id].result[n.id].sub_id[i.id], "qty_minimum", i.option_value[0]), t.$set(t.formData.link[e.id].result[n.id].sub_id[i.id], "qty_maximum", i.option_value[1]);
-                          });else for (var a in n.sub_id) t.formData.link[e.id].result[n.id].sub_id[a] = {}, t.$set(t.formData.link[e.id].result[n.id].sub_id[a], "qty_minimum", 0), t.$set(t.formData.link[e.id].result[n.id].sub_id[a], "qty_maximum", 0);
-                        } else if (t.formData.link[e.id].new_result[i - e.result.filter(function (t) {
-                          return t.id;
-                        }).length] = {}, t.$set(t.formData.link[e.id].new_result[i - e.result.filter(function (t) {
-                          return t.id;
-                        }).length], "config_id", n.config_id), t.$set(t.formData.link[e.id].new_result[i - e.result.filter(function (t) {
-                          return t.id;
-                        }).length], "relation", n.relation), t.$set(t.formData.link[e.id].new_result[i - e.result.filter(function (t) {
-                          return t.id;
-                        }).length], "sub_id", {}), [4, 7, 9, 11, 14, 15, 16, 17, 18, 19].includes(n.selectedOption.option_type)) (n.selectedOption.sub_options || []).forEach(function (n) {
-                          t.formData.link[e.id].new_result[i - e.result.filter(function (t) {
-                            return t.id;
-                          }).length].sub_id[n.id] = {}, t.$set(t.formData.link[e.id].new_result[i - e.result.filter(function (t) {
-                            return t.id;
-                          }).length].sub_id[n.id], "qty_minimum", n.option_value[0]), t.$set(t.formData.link[e.id].new_result[i - e.result.filter(function (t) {
-                            return t.id;
-                          }).length].sub_id[n.id], "qty_maximum", n.option_value[1]);
-                        });else for (var s in n.sub_id) t.formData.link[e.id].new_result[i - e.result.filter(function (t) {
-                          return t.id;
-                        }).length].sub_id[s] = {}, t.$set(t.formData.link[e.id].new_result[i - e.result.filter(function (t) {
-                          return t.id;
-                        }).length].sub_id[s], "qty_minimum", 0), t.$set(t.formData.link[e.id].new_result[i - e.result.filter(function (t) {
-                          return t.id;
-                        }).length].sub_id[s], "qty_maximum", 0);
-                      });
-                    }
-                  }), [4, 7, 9, 11, 14, 15, 16, 17, 18, 19].includes(t.addselectedOption.option_type) ? (t.formData.new_subid = [], (t.addselectedOption.sub_options || []).forEach(function (e) {
-                    t.formData.new_subid[e.id] = {}, t.$set(t.formData.new_subid[e.id], "qty_minimum", e.option_value[0]), t.$set(t.formData.new_subid[e.id], "qty_maximum", e.option_value[1]);
-                  })) : (t.formData.new_subid = [], (t.addselecetedSubIds || []).forEach(function (e) {
-                    t.formData.new_subid[e] = {}, t.$set(t.formData.new_subid[e], "qty_minimum", 0), t.$set(t.formData.new_subid[e], "qty_maximum", 0);
-                  })), (t.addLinksResult || []).forEach(function (e, n) {
-                    t.formData.result[n] = {}, t.$set(t.formData.result[n], "new_cid", e.result_new_cid), t.$set(t.formData.result[n], "new_relation", e.result_new_relation), [4, 7, 9, 11, 14, 15, 16, 17, 18, 19].includes(e.resultaddselectedOption.option_type) ? (t.$set(t.formData.result[n], "new_subid", {}), (e.resultaddselectedOption.sub_options || []).forEach(function (e) {
-                      t.formData.result[n].new_subid[e.id] = {}, t.$set(t.formData.result[n].new_subid[e.id], "qty_minimum", e.option_value[0]), t.$set(t.formData.result[n].new_subid[e.id], "qty_maximum", e.option_value[1]);
-                    })) : (t.$set(t.formData.result[n], "new_subid", {}), (e.resultaddselecetedSubIds || []).forEach(function (e) {
-                      t.formData.result[n].new_subid[e] = {}, t.$set(t.formData.result[n].new_subid[e], "qty_minimum", 0), t.$set(t.formData.result[n].new_subid[e], "qty_maximum", 0);
-                    }));
-                  }), n = !1, t.formData.link) {
-                    for (a in t.formData.link[i].result) t.formData.link[i].result[a].config_id === t.formData.link[i].config_id && (n = !0);
-                    if (t.formData.link[i].new_result) for (s in t.formData.link[i].new_result) t.formData.link[i].new_result[s].config_id === t.formData.link[i].config_id && (n = !0);
-                  }
-                  if (o = t.formData.result.some(function (e) {
-                    return e.new_cid === t.formData.new_cid;
-                  }), !o || !t.formData.new_cid) {
-                    e.next = 11;
-                    break;
-                  }
-                  t.$message.error(t.$lang.causal_configuration_item_tips_text), e.next = 22;
-                  break;
-                case 11:
-                  if (!n) {
-                    e.next = 15;
-                    break;
-                  }
-                  t.$message.error(t.$lang.causal_configuration_item_tips_text), e.next = 22;
-                  break;
-                case 15:
-                  return t.btnLoading = !0, e.next = 18, Object(r["d"])(t.$qs.stringify(t.formData));
-                case 18:
-                  u = e.sent, l = u.data, t.btnLoading = !1, 200 !== l.status ? t.$message.error(l.msg) : (t.getData(), t.clearFormData(), t.$message.success(l.msg));
-                case 22:
-                case "end":
-                  return e.stop();
+        async submit() {
+          const quantityTypes = [4, 7, 9, 11, 14, 15, 16, 17, 18, 19];
+          const setQuantity = (subIds, id, values) => {
+            subIds[id] = {};
+            this.$set(subIds[id], "qty_minimum", values[0]);
+            this.$set(subIds[id], "qty_maximum", values[1]);
+          };
+          const setQuantityOptions = (subIds, option) => {
+            (option.sub_options || []).forEach(item => setQuantity(subIds, item.id, item.option_value));
+          };
+          const setLinkFields = (target, item) => {
+            this.$set(target, "config_id", item.config_id);
+            this.$set(target, "relation", item.relation);
+            this.$set(target, "sub_id", {});
+            if (quantityTypes.includes(item.selectedOption.option_type)) {
+              setQuantityOptions(target.sub_id, item.selectedOption);
+            } else {
+              for (const id in item.sub_id) setQuantity(target.sub_id, id, [0, 0]);
+            }
+          };
+          this.formData.link = [];
+          (this.pageData.link || []).forEach(link => {
+            if (!link.id) return;
+            const target = this.formData.link[link.id] = {};
+            setLinkFields(target, link);
+            this.$set(target, "result", {});
+            this.$set(target, "new_result", {});
+            (link.result || []).forEach((result, index) => {
+              if (result.id) {
+                setLinkFields(target.result[result.id] = {}, result);
+              } else {
+                const newIndex = index - link.result.filter(item => item.id).length;
+                setLinkFields(target.new_result[newIndex] = {}, result);
               }
-            }, e);
-          }))();
+            });
+          });
+          const useQuantity = quantityTypes.includes(this.addselectedOption.option_type);
+          this.formData.new_subid = [];
+          if (useQuantity) {
+            setQuantityOptions(this.formData.new_subid, this.addselectedOption);
+          } else {
+            (this.addselecetedSubIds || []).forEach(id => setQuantity(this.formData.new_subid, id, [0, 0]));
+          }
+          (this.addLinksResult || []).forEach((item, index) => {
+            const result = this.formData.result[index] = {};
+            this.$set(result, "new_cid", item.result_new_cid);
+            this.$set(result, "new_relation", item.result_new_relation);
+            const useQuantity = quantityTypes.includes(item.resultaddselectedOption.option_type);
+            this.$set(result, "new_subid", {});
+            if (useQuantity) {
+              setQuantityOptions(result.new_subid, item.resultaddselectedOption);
+            } else {
+              (item.resultaddselecetedSubIds || []).forEach(id => setQuantity(result.new_subid, id, [0, 0]));
+            }
+          });
+          let hasMatchingLink = false;
+          for (const id in this.formData.link) {
+            const link = this.formData.link[id];
+            for (const resultId in link.result) {
+              if (link.result[resultId].config_id === link.config_id) hasMatchingLink = true;
+            }
+            if (link.new_result) {
+              for (const resultId in link.new_result) {
+                if (link.new_result[resultId].config_id === link.config_id) hasMatchingLink = true;
+              }
+            }
+          }
+          const hasMatchingResult = this.formData.result.some(result => result.new_cid === this.formData.new_cid);
+          if ((hasMatchingResult && this.formData.new_cid) || hasMatchingLink) {
+            this.$message.error(this.$lang.causal_configuration_item_tips_text);
+            return;
+          }
+          this.btnLoading = true;
+          const {data} = await Object(r["d"])(this.$qs.stringify(this.formData));
+          this.btnLoading = false;
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+          } else {
+            this.getData();
+            this.clearFormData();
+            this.$message.success(data.msg);
+          }
         },
         cancel: function () {
           this.$router.push({

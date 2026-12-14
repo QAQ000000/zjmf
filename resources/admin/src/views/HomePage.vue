@@ -31,8 +31,7 @@ export default function (module, exports, requireModule) {
   requireModule.r(exports);
   var s = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (requireModule("a623"), requireModule("4de4"), requireModule("7db0"), requireModule("4160"), requireModule("caad"), requireModule("d81d"), requireModule("a434"), requireModule("b0c0"), requireModule("a9e3"), requireModule("dca8"), requireModule("ac1f"), requireModule("2532"), requireModule("1276"), requireModule("159b"), requireModule("96cf"), requireModule("1da1")),
-    i = requireModule("a27e");
+    i = (requireModule("a623"), requireModule("4de4"), requireModule("7db0"), requireModule("4160"), requireModule("caad"), requireModule("d81d"), requireModule("a434"), requireModule("b0c0"), requireModule("a9e3"), requireModule("dca8"), requireModule("ac1f"), requireModule("2532"), requireModule("1276"), requireModule("159b"), requireModule("a27e"));
   function r(t) {
     return Object(i["a"])({
       url: "report/base_info",
@@ -198,24 +197,14 @@ export default function (module, exports, requireModule) {
             d["a"].create(e, {
               animation: 500,
               handle: ".cursor-grabbing",
-              onEnd: function () {
-                var e = Object(o["a"])(regeneratorRuntime.mark(function e(a) {
-                  var s;
-                  return regeneratorRuntime.wrap(function (e) {
-                    while (1) switch (e.prev = e.next) {
-                      case 0:
-                        a.oldIndex !== a.newIndex && (s = t.modules[a.oldIndex], t.modules.splice(a.oldIndex, 1), t.modules.splice(a.newIndex, 0, s), t.updateBaseModule());
-                      case 1:
-                      case "end":
-                        return e.stop();
-                    }
-                  }, e);
-                }));
-                function a(t) {
-                  return e.apply(this, arguments);
+              onEnd: async function (event) {
+                if (event.oldIndex !== event.newIndex) {
+                  const moved = t.modules[event.oldIndex];
+                  t.modules.splice(event.oldIndex, 1);
+                  t.modules.splice(event.newIndex, 0, moved);
+                  t.updateBaseModule();
                 }
-                return a;
-              }()
+              }
             });
           }, 500);
         },
@@ -244,88 +233,74 @@ export default function (module, exports, requireModule) {
             }
           });
         },
-        getBaseInfo: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var s, n, o, i, l, c;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return e.dataLoading = !0, a.next = 3, r({
-                    start_time: e.start_time,
-                    end_time: e.end_time
-                  });
-                case 3:
-                  if (s = a.sent, n = s.data, 200 === n.status) {
-                    a.next = 9;
-                    break;
-                  }
-                  return e.$$message.error(n.msg), e.dataLoading = !1, a.abrupt("return", !1);
-                case 9:
-                  n.data.modules = n.data.modules || {}, n.data.modules.trade = n.data.modules.trade || [], n.data.modules.sales_ranking = n.data.modules.sales_ranking || [], n.data.modules.staff_sales_ranking = n.data.modules.staff_sales_ranking || [], "init" === t ? (e.pageData = n.data, e.tradeChartDataSet(n.data.modules.trade), e.monthChartDataSet(n.data.modules.sales_ranking), e.monthStaffChartDataSet(n.data.modules.staff_sales_ranking), e.salesRankingEmpty = Boolean(0 === n.data.modules.sales_ranking.length), e.staffSalesRankingEmpty = Boolean(0 === n.data.modules.staff_sales_ranking.length), e.tradeEmpty = Boolean(0 === n.data.modules.trade.length)) : "income" === t ? (e.pageData.modules.income = n.data.modules.income, e.$message.success(n.msg)) : "order" === t ? (e.pageData.modules.order = n.data.modules.order, e.$message.success(n.msg)) : "todo" === t ? (e.pageData.modules.todo = n.data.modules.todo, e.$message.success(n.msg)) : "trade" === t ? (e.pageData.modules.trade = n.data.modules.trade, e.tradeChartDataSet(n.data.modules.trade), e.tradeEmpty = Boolean(0 === n.data.modules.trade.length), e.$message.success(n.msg)) : "client" === t ? (e.pageData.modules.client = n.data.modules.client, e.$message.success(n.msg)) : "expiring" === t ? (e.pageData.modules.expiring = n.data.modules.expiring, e.$message.success(n.msg)) : "sales_ranking" === t ? (e.pageData.modules.sales_ranking = n.data.modules.sales_ranking, e.monthChartDataSet(n.data.modules.sales_ranking), e.salesRankingEmpty = Boolean(0 === n.data.modules.sales_ranking.length), e.$message.success(n.msg)) : "system_log" === t ? (e.pageData.modules.system_log = n.data.modules.system_log, e.$message.success(n.msg)) : "online_admin" === t ? (e.pageData.modules.online_admin = n.data.modules.online_admin, e.$message.success(n.msg)) : "staff_sales_ranking" === t ? (e.pageData.modules.staff_sales_ranking = n.data.modules.staff_sales_ranking, e.monthStaffChartDataSet(n.data.modules.staff_sales_ranking), e.staffSalesRankingEmpty = Boolean(0 === n.data.modules.staff_sales_ranking.length), e.$message.success(n.msg)) : "waiting_ticket" === t && (e.pageData.modules.waiting_ticket = n.data.modules.waiting_ticket, e.$message.success(n.msg)), e.dataLoading = !1, o = n.data.install_version.split("."), i = n.data.last_version.split("."), l = "", c = "", o.forEach(function (t) {
-                    l += t;
-                  }), i.forEach(function (t) {
-                    c += t;
-                  }), l === c && (e.hideUpdate = !0);
-                case 18:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        getBaseInfo: async function (section) {
+          this.dataLoading = true;
+          const response = await r({
+            start_time: this.start_time,
+            end_time: this.end_time
+          });
+          const result = response.data;
+          if (result.status !== 200) {
+            this.$$message.error(result.msg);
+            this.dataLoading = false;
+            return false;
+          }
+          const data = result.data;
+          const modules = data.modules = data.modules || {};
+          modules.trade = modules.trade || [];
+          modules.sales_ranking = modules.sales_ranking || [];
+          modules.staff_sales_ranking = modules.staff_sales_ranking || [];
+          if (section === "init") {
+            this.pageData = data;
+            this.tradeChartDataSet(modules.trade);
+            this.monthChartDataSet(modules.sales_ranking);
+            this.monthStaffChartDataSet(modules.staff_sales_ranking);
+            this.salesRankingEmpty = modules.sales_ranking.length === 0;
+            this.staffSalesRankingEmpty = modules.staff_sales_ranking.length === 0;
+            this.tradeEmpty = modules.trade.length === 0;
+          } else if (["income", "order", "todo", "trade", "client", "expiring", "sales_ranking", "system_log", "online_admin", "staff_sales_ranking", "waiting_ticket"].includes(section)) {
+            this.pageData.modules[section] = modules[section];
+            if (section === "trade") {
+              this.tradeChartDataSet(modules.trade);
+              this.tradeEmpty = modules.trade.length === 0;
+            } else if (section === "sales_ranking") {
+              this.monthChartDataSet(modules.sales_ranking);
+              this.salesRankingEmpty = modules.sales_ranking.length === 0;
+            } else if (section === "staff_sales_ranking") {
+              this.monthStaffChartDataSet(modules.staff_sales_ranking);
+              this.staffSalesRankingEmpty = modules.staff_sales_ranking.length === 0;
+            }
+            this.$message.success(result.msg);
+          }
+          this.dataLoading = false;
+          const installedVersion = data.install_version.split(".");
+          const latestVersion = data.last_version.split(".");
+          if (installedVersion.join("") === latestVersion.join("")) this.hideUpdate = true;
         },
-        getBaseModule: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var a, s, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return n = function (t) {
-                    return function (e, a) {
-                      var s = e[t],
-                        n = a[t];
-                      return s - n;
-                    };
-                  }, e.next = 3, l();
-                case 3:
-                  a = e.sent, s = a.data, t.checkTools = s.data.filter(function (t) {
-                    return 1 === t.enable;
-                  }).map(function (t) {
-                    return t.id;
-                  }), t.modules = s.data.sort(n("sort")).map(function (e) {
-                    var a = t.modules.find(function (t) {
-                      return t.id === e.id;
-                    });
-                    return a && (e.desc = a.desc), e.show_more = !1, e;
-                  });
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getBaseModule: async function () {
+          const response = await l();
+          const modules = response.data.data;
+          this.checkTools = modules.filter(module => module.enable === 1).map(module => module.id);
+          this.modules = modules.sort((left, right) => left.sort - right.sort).map(module => {
+            const previous = this.modules.find(item => item.id === module.id);
+            if (previous) module.desc = previous.desc;
+            module.show_more = false;
+            return module;
+          });
         },
-        updateBaseModule: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var a, s;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return (t.modules || []).map(function (e, a) {
-                    return e.sort = a, t.checkTools.includes(e.id) ? e.enable = 1 : e.enable = 0, e;
-                  }), e.next = 3, c({
-                    modules: t.modules
-                  });
-                case 3:
-                  a = e.sent, s = a.data, 200 !== s.status ? t.$message.error(s.msg) : (t.$message.success(s.msg), t.getBaseModule());
-                case 6:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        updateBaseModule: async function () {
+          (this.modules || []).forEach((module, index) => {
+            module.sort = index;
+            module.enable = this.checkTools.includes(module.id) ? 1 : 0;
+          });
+          const response = await c({ modules: this.modules });
+          const result = response.data;
+          if (result.status !== 200) {
+            this.$message.error(result.msg);
+          } else {
+            this.$message.success(result.msg);
+            this.getBaseModule();
+          }
         },
         tradeChartDataSet: function (t) {
           var e = [],
@@ -388,26 +363,19 @@ export default function (module, exports, requireModule) {
         resize: function () {
           this.tradeChart && this.tradeChart.resize(), this.monthRankChart && this.monthRankChart.resize(), this.monthStaffRankChart && this.monthStaffRankChart.resize();
         },
-        defaultModules: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var a, s;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return (t.modules || []).forEach(function (t) {
-                    t.enable = 1, t.sort = 0;
-                  }), e.next = 3, c({
-                    modules: t.modules
-                  });
-                case 3:
-                  a = e.sent, s = a.data, 200 !== s.status ? t.$message.error(s.msg) : (t.$message.success(s.msg), t.reload());
-                case 6:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        defaultModules: async function () {
+          (this.modules || []).forEach(module => {
+            module.enable = 1;
+            module.sort = 0;
+          });
+          const response = await c({ modules: this.modules });
+          const result = response.data;
+          if (result.status !== 200) {
+            this.$message.error(result.msg);
+          } else {
+            this.$message.success(result.msg);
+            this.reload();
+          }
         }
       },
       computed: {

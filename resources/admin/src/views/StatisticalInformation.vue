@@ -133,8 +133,7 @@ export default function (t, e, a) {
       }) : t._e()])])])], 1)], 1)], 1)]);
     },
     s = [],
-    o = (a("d81d"), a("a9e3"), a("ac1f"), a("841c"), a("96cf"), a("1da1")),
-    c = a("db75"),
+    c = (a("d81d"), a("a9e3"), a("ac1f"), a("841c"), a("db75")),
     u = {
       data: function () {
         return {
@@ -182,47 +181,29 @@ export default function (t, e, a) {
             }
           });
         },
-        getList: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, i;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return e.tableLoading = !0, n = {
-                    page: e.search.page,
-                    limit: e.search.limit,
-                    order: "",
-                    sort: "",
-                    start: e.search.dateValue ? e.$moment(e.search.dateValue[0]).unix() : "",
-                    end: e.search.dateValue ? e.$moment(e.search.dateValue[1]).unix() : "",
-                    gateway: e.search.gateway,
-                    type: e.search.type
-                  }, a.next = 4, Object(c["i"])(n);
-                case 4:
-                  if (r = a.sent, e.tableLoading = !1, 200 == r.data.status) {
-                    a.next = 8;
-                    break;
-                  }
-                  return a.abrupt("return", e.$message.error(r.data.msg));
-                case 8:
-                  if (1 == t) {
-                    for (i in r.data.data.type) e.options.push({
-                      label: r.data.data.type[i],
-                      value: i
-                    });
-                    e.gatewayOptions = r.data.data.gateways, e.gatewayOptions.unshift({
-                      title: "全部",
-                      name: ""
-                    });
-                  }
-                  e.total = r.data.data.count, e.tableList = r.data.data.rows;
-                case 11:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        getList: async function (initialize) {
+          this.tableLoading = true;
+          const params = {
+            page: this.search.page,
+            limit: this.search.limit,
+            order: "",
+            sort: "",
+            start: this.search.dateValue ? this.$moment(this.search.dateValue[0]).unix() : "",
+            end: this.search.dateValue ? this.$moment(this.search.dateValue[1]).unix() : "",
+            gateway: this.search.gateway,
+            type: this.search.type
+          };
+          const response = await Object(c["i"])(params);
+          this.tableLoading = false;
+          if (response.data.status != 200) return this.$message.error(response.data.msg);
+          const data = response.data.data;
+          if (initialize == 1) {
+            for (const key in data.type) this.options.push({ label: data.type[key], value: key });
+            this.gatewayOptions = data.gateways;
+            this.gatewayOptions.unshift({ title: "全部", name: "" });
+          }
+          this.total = data.count;
+          this.tableList = data.rows;
         },
         getDate: function (t) {
           var e = this;
@@ -235,28 +216,12 @@ export default function (t, e, a) {
             return t.select = !1, t;
           })), this.search.dateValue || (this.search.dateValue = null), this.getList();
         },
-        getData: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(c["h"])();
-                case 2:
-                  if (a = e.sent, 200 == a.data.status) {
-                    e.next = 5;
-                    break;
-                  }
-                  return e.abrupt("return", t.$message.error(a.data.msg));
-                case 5:
-                  t.basicInfo = a.data.data, t.currency = a.data.data.currency, t.client = a.data.data.client;
-                case 8:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        getData: async function () {
+          const { data: result } = await Object(c["h"])();
+          if (result.status != 200) return this.$message.error(result.msg);
+          this.basicInfo = result.data;
+          this.currency = result.data.currency;
+          this.client = result.data.client;
         },
         handleSizeChange: function () {
           this.search.page = 1, this.getList();
@@ -315,31 +280,32 @@ export default function (t, e, a) {
             return t.select = !1, t;
           })), this.search.dateValue || (this.search.dateValue = null);
         },
-        getData: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function a() {
-            var n, r, i, s, o, u, l, d;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return e.loading = !0, a.next = 3, Object(c["k"])({
-                    type: t
-                  });
-                case 3:
-                  if (n = a.sent, e.loading = !1, 200 == n.data.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return a.abrupt("return", e.$message.error(n.data.msg));
-                case 7:
-                  if (r = [], i = [], "week" == t) for (s in n.data.data.arr) i.push(n.data.data.arr[s]), r.push(s);else if ("month" == t) for (o in n.data.data.arr) u = Number(o) + 1, r.push(e.$moment().year() + "-" + (e.$moment().month() + 1) + "-" + u), i.push(n.data.data.arr[o]);else for (l in n.data.data.arr) d = Number(l) + 1, r.push(e.$moment().year() + "-" + d), i.push(n.data.data.arr[l]);
-                  e.chartFunc(i, r);
-                case 11:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        getData: async function (type) {
+          this.loading = true;
+          const response = await Object(c["k"])({ type });
+          this.loading = false;
+          if (response.data.status != 200) return this.$message.error(response.data.msg);
+          const values = [];
+          const labels = [];
+          if (type == "week") {
+            const entries = response.data.data.arr;
+            for (const key in entries) {
+              values.push(entries[key]);
+              labels.push(key);
+            }
+          } else {
+            const monthly = type == "month";
+            const entries = response.data.data.arr;
+            for (const key in entries) {
+              const dayOrMonth = Number(key) + 1;
+              const year = this.$moment().year();
+              labels.push(monthly
+                ? year + "-" + (this.$moment().month() + 1) + "-" + dayOrMonth
+                : year + "-" + dayOrMonth);
+              values.push(entries[key]);
+            }
+          }
+          this.chartFunc(values, labels);
         },
         chartFunc: function (t, e) {
           this.myChart = this.$echarts.init(document.getElementById("myCanvas"));

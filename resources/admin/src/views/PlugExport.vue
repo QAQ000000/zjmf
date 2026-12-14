@@ -50,8 +50,7 @@ export default function (t, e, n) {
   n.r(e);
   var r = __adminRender0,
     a = __adminStaticRenderFns0,
-    o = (n("ac1f"), n("841c"), n("96cf"), n("1da1")),
-    c = {
+    c = (n("ac1f"), n("841c"), {
       components: {},
       data: function () {
         return {
@@ -65,33 +64,13 @@ export default function (t, e, n) {
       computed: {},
       watch: {},
       methods: {
-        handleCurrentChange: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function n() {
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  e.search.page = t, e.getData();
-                case 2:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        handleCurrentChange: async function (page) {
+          this.search.page = page;
+          this.getData();
         },
-        handleSizeChange: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function n() {
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  e.search.limit = t, e.getData();
-                case 2:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        handleSizeChange: async function (limit) {
+          this.search.limit = limit;
+          this.getData();
         }
       },
       created: function () {},
@@ -103,7 +82,7 @@ export default function (t, e, n) {
       beforeDestroy: function () {},
       destroyed: function () {},
       activated: function () {}
-    },
+    }),
     i = c,
     u = n("2877"),
     s = Object(u["a"])(i, r, a, !1, null, "336957a5", null);

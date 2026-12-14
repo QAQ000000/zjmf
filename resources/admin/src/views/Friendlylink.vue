@@ -65,9 +65,10 @@ export default function (e, t, n) {
 
   n.r(t);
   var a = __adminRender0,
-    r = __adminStaticRenderFns0,
-    i = (n("b0c0"), n("a9e3"), n("96cf"), n("1da1")),
-    l = n("a27e");
+    r = __adminStaticRenderFns0;
+  n("b0c0");
+  n("a9e3");
+  var l = n("a27e");
   function s(e) {
     return Object(l["a"])({
       url: "menus/allLinks",
@@ -143,28 +144,13 @@ export default function (e, t, n) {
         this.getData();
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.tableLoading = !0, t.next = 3, s(e.formData);
-                case 3:
-                  if (n = t.sent, a = n.data, 200 === a.status) {
-                    t.next = 7;
-                    break;
-                  }
-                  return t.abrupt("return", e.$message.error(a.msg));
-                case 7:
-                  e.tableLoading = !1, e.tableData = a.data.list, e.total = a.data.count;
-                case 10:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          const {data} = await s(this.formData);
+          if (200 !== data.status) return this.$message.error(data.msg);
+          this.tableLoading = false;
+          this.tableData = data.data.list;
+          this.total = data.data.count;
         },
         handleSizeChange: function (e) {
           this.formData.limit = e, this.getData();
@@ -178,84 +164,30 @@ export default function (e, t, n) {
         handleIsEditLink: function (e) {
           this.linkForm.id = e.id, this.linkForm.name = e.name, this.linkForm.domain = e.domain, this.linkForm.link_tag = e.link_tag, this.linkForm.is_open = e.is_open, this.dialogVisible = !0;
         },
-        handleEditLink: function (e) {
-          var t = this;
-          this.$refs[e].validate(function () {
-            var e = Object(i["a"])(regeneratorRuntime.mark(function e(n) {
-              var a, r;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    if (!n) {
-                      e.next = 12;
-                      break;
-                    }
-                    return e.next = 3, o(t.linkForm);
-                  case 3:
-                    if (a = e.sent, r = a.data, 200 === r.status) {
-                      e.next = 7;
-                      break;
-                    }
-                    return e.abrupt("return", t.$message.error(r.msg));
-                  case 7:
-                    t.getData(), t.dialogVisible = !1, t.$message({
-                      message: "".concat(t.linkForm.id ? t.$lang.link_modified_successful : t.$lang.link_add_successful),
-                      type: "success"
-                    }), e.next = 13;
-                    break;
-                  case 12:
-                    return e.abrupt("return", !1);
-                  case 13:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }());
+        handleEditLink: function (form) {
+          this.$refs[form].validate(async valid => {
+            if (!valid) return false;
+            const {data} = await o(this.linkForm);
+            if (200 !== data.status) return this.$message.error(data.msg);
+            this.getData();
+            this.dialogVisible = false;
+            this.$message({
+              message: "".concat(this.linkForm.id ? this.$lang.link_modified_successful : this.$lang.link_add_successful),
+              type: "success"
+            });
+          });
         },
-        handleDeleteLink: function (e) {
-          var t = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function n() {
-            var a, r, i;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, t.$confirm(t.$lang.action_will_delete_link, t.$lang.hint, {
-                    confirmButtonText: t.$lang.confirm,
-                    cancelButtonText: t.$lang.cancel,
-                    type: "warning"
-                  }).catch(function (e) {
-                    return e;
-                  });
-                case 2:
-                  if (a = n.sent, "confirm" != a) {
-                    n.next = 14;
-                    break;
-                  }
-                  return n.next = 6, u(e);
-                case 6:
-                  if (r = n.sent, i = r.data, 200 === i.status) {
-                    n.next = 10;
-                    break;
-                  }
-                  return n.abrupt("return", t.$message.error(i.msg));
-                case 10:
-                  t.$message({
-                    message: t.$lang.successfully_delete,
-                    type: "success"
-                  }), t.getData(), n.next = 15;
-                  break;
-                case 14:
-                  return n.abrupt("return", t.$message.info(t.$lang.canceled));
-                case 15:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async handleDeleteLink(id) {
+          const action = await this.$confirm(this.$lang.action_will_delete_link, this.$lang.hint, {
+            confirmButtonText: this.$lang.confirm,
+            cancelButtonText: this.$lang.cancel,
+            type: "warning"
+          }).catch(error => error);
+          if ("confirm" != action) return this.$message.info(this.$lang.canceled);
+          const {data} = await u(id);
+          if (200 !== data.status) return this.$message.error(data.msg);
+          this.$message({message: this.$lang.successfully_delete, type: "success"});
+          this.getData();
         }
       }
     },
