@@ -23,6 +23,7 @@ function mount(name, services, props = {}) {
         this.href = href;
     }};
     const globals = {
+        AbortController,
         __adminRender0() {}, __adminStaticRenderFns0: [], regeneratorRuntime,
         __adminRender1() {}, __adminStaticRenderFns1: [],
         document: {getElementsByTagName: () => [{style: {}}]},

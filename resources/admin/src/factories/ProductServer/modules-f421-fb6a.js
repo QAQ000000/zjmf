@@ -68,10 +68,11 @@
     return z;
   });
   var a = r("a27e");
-  function n(e) {
+  function n(e, { signal } = {}) {
     return Object(a["a"])({
       url: "product_list_page",
-      params: e
+      params: e,
+      signal
     });
   }
   function o(e) {

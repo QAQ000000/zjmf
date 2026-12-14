@@ -114,6 +114,7 @@
 export default function (t, e, n) {
   "use strict";
 
+  // @include ./latest-query.js
   // @include ./product-server/product-dialogs.js
 
   n.r(e);
@@ -184,25 +185,31 @@ export default function (t, e, n) {
         };
       },
       methods: {
-        async getData() {
-          this.tableLoading = true;
-          const { data } = await Object(i["x"])({ type: "dcimcloud" });
-          if (data.status !== 200) return false;
-          this.tableLoading = false;
-          this.tableData = data.data;
-          const rows = [];
-          if (data.data.length) {
-            data.data.forEach(group => {
-              group.uid = Object(s["a"])();
-              rows.push(group);
-              (group.products || []).forEach(product => {
-                product.uid = Object(s["a"])();
-                rows.push(product);
+        getData() {
+          return runLatestQuery(this, "productList", signal => Object(i["x"])({ type: "dcimcloud" }, { signal }), {
+            loading: loading => { this.tableLoading = loading; },
+            error: error => {
+              this.$message.error(error.response?.data?.msg || error.message);
+              return false;
+            },
+            success: ({ data }) => {
+              if (data.status !== 200) {
+                this.$message.error(data.msg);
+                return false;
+              }
+              const rows = [];
+              (data.data || []).forEach(group => {
+                group.uid = Object(s["a"])();
+                rows.push(group);
+                (group.products || []).forEach(product => {
+                  product.uid = Object(s["a"])();
+                  rows.push(product);
+                });
               });
-            });
-          }
-          this.tableData = rows;
-          this.total = data.total;
+              this.tableData = rows;
+              this.total = data.total;
+            }
+          });
         },
         tableRowClassName: function (t) {
           var e = t.row;
@@ -347,6 +354,9 @@ export default function (t, e, n) {
       },
       created: function () {
         this.getData();
+      },
+      beforeDestroy() {
+        cancelLatestQueries(this);
       },
       mounted: function () {
         this.rowDrag();

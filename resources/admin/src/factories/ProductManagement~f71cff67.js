@@ -190,10 +190,11 @@ export default {
     return L;
   });
   var n = r("a27e");
-  function a(t) {
+  function a(t, { signal } = {}) {
     return Object(n["a"])({
       url: "product_list_page",
-      params: t
+      params: t,
+      signal
     });
   }
   function o(t) {

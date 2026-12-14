@@ -10,7 +10,7 @@ function readView(file) {
     return readSource(path.join(__dirname, '../src/views', file));
 }
 
-function loadMethods(file, modules, globals) {
+function loadMethods(file, modules, globals, lifecycle = {}) {
     const source = readView(file);
     assert.doesNotMatch(source, /\bregeneratorRuntime\b/);
     const credit = file === 'Credit/bill-actions.js';
@@ -20,7 +20,7 @@ function loadMethods(file, modules, globals) {
         __adminRender0() {}, __adminStaticRenderFns0: [],
         __adminRender1() {}, __adminStaticRenderFns1: [],
         window: {zjmf_cw_lang: {}}, localStorage: {getItem: () => '25'},
-        location: {href: '/admin/'}, ...globals,
+        AbortController, location: {href: '/admin/'}, ...globals,
     });
     const exports = {};
     const requireModule = id => {
@@ -29,6 +29,7 @@ function loadMethods(file, modules, globals) {
     };
     requireModule.r = () => {};
     factory({}, exports, requireModule);
+    lifecycle.beforeDestroy = exports.default.beforeDestroy;
     return credit ? exports.default.components.customerUserCredit.methods : exports.default.methods;
 }
 
@@ -133,11 +134,12 @@ for (const file of ['Bill.vue', 'BillManagement.vue']) {
         const failure = new Error('offline');
         const methods = loadMethods(file, {8879: {x(...args) {
             assert.equal(this, undefined);
-            assert.deepEqual(args, []);
+            assert.equal(args[0], undefined);
+            assert.equal(args[1].signal.aborted, false);
             if (data.status === failure) return Promise.reject(failure);
             return {data};
         }}});
-        const page = new Proxy({$message: {error: msg => events.push(['error', msg])}}, {
+        const page = new Proxy({$lang: {request_failed: 'offline'}, $message: {error: msg => events.push(['error', msg])}}, {
             set(target, key, value) {
                 events.push([key, value]);
                 return Reflect.set(target, key, value);
@@ -156,8 +158,8 @@ for (const file of ['Bill.vue', 'BillManagement.vue']) {
         }
         assert.deepEqual(plain(events.splice(0)), expected);
         data.status = failure;
-        await assert.rejects(search(), error => error === failure);
-        assert.deepEqual(events, []);
+        await search();
+        assert.deepEqual(events, [['error', 'offline']]);
     });
 }
 
@@ -195,21 +197,21 @@ test('Bill combine preview and submit preserve return values, loading and refres
     let submitResponse = {status: 403, msg: 'denied'};
     let submitAttempts = 0;
     const page = {
-        id: 12, invoiceIds: [7], combineDialogVis: true, btnLoading: false,
+        id: 12, invoiceIds: [7], combineDialogVis: true, btnLoading: false, combineLoading: false,
         $message: {
-            success: msg => events.push(['success', msg, page.combineDialogVis, page.btnLoading]),
-            error: msg => events.push(['error', msg, page.combineDialogVis, page.btnLoading]),
+            success: msg => events.push(['success', msg, page.combineDialogVis, page.combineLoading]),
+            error: msg => events.push(['error', msg, page.combineDialogVis, page.combineLoading]),
         },
         getData() {
             assert.equal(this, page);
-            events.push(['refresh', this.combineDialogVis, this.btnLoading]);
+            events.push(['refresh', this.combineDialogVis, this.combineLoading]);
             return Promise.withResolvers().promise;
         },
     };
     const methods = loadMethods('Bill.vue', {f6b0: {
         p(params) {
             assert.equal(this, undefined);
-            assert.equal(params.ids, page.invoiceIds);
+            assert.deepEqual(plain(params.ids), page.invoiceIds);
             assert.equal(params.uid, 12);
             return {data: {status: previewStatus, data: invoices}};
         },
@@ -218,7 +220,7 @@ test('Bill combine preview and submit preserve return values, loading and refres
             assert.equal(this, undefined);
             assert.equal(params.ids, page.invoiceIds);
             assert.equal(params.uid, 12);
-            assert.equal(page.btnLoading, true);
+            assert.equal(page.combineLoading, true);
             if (submitResponse === failed) throw failed;
             return Promise.resolve(submitResponse).then(data => ({data}));
         },
@@ -234,7 +236,7 @@ test('Bill combine preview and submit preserve return values, loading and refres
     assert.deepEqual(events.splice(0), [['success', 'merged', false, false], ['refresh', false, false]]);
     submitResponse = failed;
     await assert.rejects(methods.combineSubmit.call(page), error => error === failed);
-    assert.equal(page.btnLoading, false);
+    assert.equal(page.combineLoading, false);
     assert.deepEqual(events, []);
 
     const request = Promise.withResolvers();
@@ -242,11 +244,11 @@ test('Bill combine preview and submit preserve return values, loading and refres
     const pending = methods.combineSubmit.call(page);
     const attemptsBeforeRepeatedClick = submitAttempts;
     await methods.combineSubmit.call(page);
-    assert.equal(page.btnLoading, true);
+    assert.equal(page.combineLoading, true);
     assert.equal(submitAttempts, attemptsBeforeRepeatedClick);
     request.resolve({status: 200, msg: 'retried'});
     await pending;
-    assert.equal(page.btnLoading, false);
+    assert.equal(page.combineLoading, false);
 });
 
 test('BillManagement uses distinct advanced search payloads and replaces the latest route', async () => {
@@ -297,7 +299,7 @@ test('BillManagement uses distinct advanced search payloads and replaces the lat
     page.$route.query = {type: 'New', request_time: 2};
     request.resolve({data: results});
     assert.equal(await adSearch, undefined);
-    assert.deepEqual(calls, [['replace', {query: {type: 'New', page: 4}}, list, 10, false]]);
+    assert.deepEqual(calls, [['replace', {query: {type: 'New', page: 4}}, list, 10, true]]);
     assert.equal(page.$route.query.request_time, 2);
 });
 
@@ -308,8 +310,8 @@ test('BillManagement consumes the cached search before issuing a normal request'
     const results = {page: {total: 3}, data: [{id: 1}], income: [], price: 12, totalprice: 0};
     const methods = loadMethods('BillManagement.vue', {8879: {f(search) {
         assert.equal(this, undefined);
-        assert.equal(search, page.search);
-        assert.deepEqual(search, {username: undefined, payment: 'card', status: undefined,
+        assert.notEqual(search, page.search);
+        assert.deepEqual({...search}, {username: undefined, payment: 'card', status: undefined,
             total_small: undefined, total_big: undefined, create_time: [], due_time: undefined,
             paid_time: undefined, invoice_id: undefined});
         assert.equal(page.tableLoading, true);
@@ -321,6 +323,7 @@ test('BillManagement consumes the cached search before issuing a normal request'
     const cached = [{id: 8}];
     const page = {
         first: true, btnLoading: true, $route: {query: {}},
+        $lang: {request_failed: 'offline'}, $message: {error: msg => events.push(msg)},
         search: {username: '', payment: 'card', status: false, total_small: 0, create_time: []},
         $urlUpdate() { events.push(['url', this.search.username]); },
         $store: {state: {adFlag: true, searchObj: {count: 1, data: cached, price: 0}}, commit(...args) {
@@ -333,7 +336,7 @@ test('BillManagement consumes the cached search before issuing a normal request'
     assert.deepEqual(events.splice(0), [['url', ''], ['setAdFlag', false]]);
     assert.equal(page.billTableData, cached);
     assert.equal(page.vuexTotal, 1);
-    assert.equal(page.btnLoading, true);
+    assert.equal(page.btnLoading, false);
     assert.equal(await getData(), undefined);
     assert.deepEqual(events.splice(0), [['url', ''], ['request']]);
     assert.equal(page.billTableData, results.data);
@@ -345,11 +348,12 @@ test('BillManagement consumes the cached search before issuing a normal request'
     assert.equal(page.billTableData.length, 0);
     assert.equal(page.tableLoading, false);
     status = failure;
-    await assert.rejects(getData(), error => error === failure);
+    await getData();
+    assert.equal(events.at(-1), 'offline');
     assert.equal(page.tableLoading, false);
 });
 
-test('BillManagement lookup and pagination preserve callbacks and rejected errors', async () => {
+test('BillManagement lookup clears suggestions when requests fail and supports pagination', async () => {
     const failure = new Error('offline');
     const methods = loadMethods('BillManagement.vue', {af9c: {f(query) {
         assert.equal(this, undefined);
@@ -359,7 +363,7 @@ test('BillManagement lookup and pagination preserve callbacks and rejected error
     }}});
     const messages = [];
     const page = {
-        search: {}, $lang: {no_relevant_data_could_be_found: 'empty'},
+        search: {}, $lang: {no_relevant_data_could_be_found: 'empty', request_failed: 'offline'},
         $message: {error: msg => messages.push(msg)},
         getData() {
             assert.equal(this, page);
@@ -372,9 +376,10 @@ test('BillManagement lookup and pagination preserve callbacks and rejected error
         assert.deepEqual(plain(rows), [{username: 'empty', type: 'notFound'}]);
         return 'ignored';
     }), undefined);
-    assert.equal(await lookup('denied', assert.fail), undefined);
+    assert.equal(await lookup('denied', rows => assert.deepEqual(plain(rows), [])), undefined);
     assert.deepEqual(messages, ['denied']);
-    await assert.rejects(lookup('offline', assert.fail), error => error === failure);
+    await lookup('offline', rows => assert.deepEqual(plain(rows), []));
+    assert.deepEqual(messages, ['denied', 'offline']);
     assert.equal(await methods.handleSizeChange.call(page, 25), undefined);
     assert.equal(await methods.handleCurrentChange.call(page, 2), undefined);
     assert.deepEqual(page.search, {limit: 25, page: 2});
@@ -408,3 +413,59 @@ test('partially refunded bills retain their original status and show the refund 
         assert.deepEqual(text(), ['已支付'], file);
     }
 });
+
+
+for (const file of ['Bill.vue', 'BillManagement.vue']) {
+    test(`${file} ignores superseded and destroyed queries and recovers after failure`, async () => {
+        const requests = [];
+        const messages = [];
+        const lifecycle = {};
+        const respond = (params, {signal}) => {
+            const pending = Promise.withResolvers();
+            requests.push({params, signal, ...pending});
+            return pending.promise;
+        };
+        const methods = loadMethods(file, {f6b0: {k: respond}, 8879: {f: respond}}, {
+            history: {replaceState() {}},
+        }, lifecycle);
+        const page = {
+            search: {page: 1}, OriginalSearch: true,
+            $route: {query: {}}, $router: {resolve: () => ({href: '/'})},
+            $urlUpdate() {}, $store: {state: {billList: {}}, commit() {}},
+            $lang: {request_failed: 'offline'}, $message: {error: msg => messages.push(msg)},
+        };
+        const rows = () => page.billList || page.billTableData;
+        const result = id => ({data: {status: 200, invocies: [{id}], data: [{id}], page: {total: 1}}});
+        const first = methods.getData.call(page);
+        page.search.page = 2;
+        const second = methods.getData.call(page);
+        assert.equal(requests[0].signal.aborted, true);
+        assert.equal(requests[0].params.page, 1);
+        requests[0].resolve(result(1));
+        await first;
+        assert.equal(page.tableLoading, true);
+        requests[1].resolve(result(2));
+        await second;
+        assert.equal(rows()[0].id, 2);
+        assert.equal(page.tableLoading, false);
+
+        const failed = methods.getData.call(page);
+        requests[2].reject(new Error('transport failure'));
+        await failed;
+        assert.deepEqual(messages, ['offline']);
+        assert.equal(page.tableLoading, false);
+        assert.equal(page.btnLoading, false);
+        const retry = methods.getData.call(page);
+        requests[3].resolve(result(3));
+        await retry;
+        assert.equal(rows()[0].id, 3);
+
+        const destroyed = methods.getData.call(page);
+        lifecycle.beforeDestroy.call(page);
+        assert.equal(requests[4].signal.aborted, true);
+        requests[4].resolve(result(4));
+        await destroyed;
+        assert.notEqual(rows()?.[0]?.id, 4);
+        assert.deepEqual(messages, ['offline']);
+    });
+}

@@ -14,7 +14,6 @@
           batchSelectedIds: [],
           batchDialogVisible: !1,
           batchSaving: !1,
-          batchListRequest: 0,
           batchEnabled: {},
           batchValues: {},
           batchErrors: [],

@@ -147,6 +147,7 @@ export default function (module, exports, requireModule) {
   const {a: advancedInvoiceSearch} = requireModule("dd77");
   const {f: searchCustomers} = requireModule("af9c");
   const {x: getInvoiceSearchOptions, f: getInvoices, j: deleteInvoices, p: markInvoicesPaid, q: markInvoicesUnpaid, o: cancelInvoices, l: copyInvoices} = requireModule("8879");
+  // @include ./latest-query.js
   // @include ./bill-request-state.js
   // @include ./bill-confirm-action.js
   const component = {
@@ -220,7 +221,8 @@ export default function (module, exports, requireModule) {
       filters: {},
       methods: {
         tabsSearch: function (tab) {
-          window.cancel(), this.search.type = tab.name, this.getData();
+          this.search.type = tab.name;
+          this.getData();
         },
         goProduct: function (invoiceRow) {
           this.$router.push({
@@ -236,13 +238,18 @@ export default function (module, exports, requireModule) {
           params.page = page;
           params.table = this.$route.query.type;
           params.limit = Number(localStorage.getItem("limit")) || 50;
-          const {data} = await withBillLoading(this, ["btnLoading"], () => advancedInvoiceSearch(params));
-          this.billTableData = data.data;
-          this.vuexTotal = data.count;
-          const query = JSON.parse(JSON.stringify(this.$route.query));
-          query.page = page;
-          delete query.request_time;
-          this.$router.replace({ query });
+          return runLatestQuery(this, "invoices", signal => advancedInvoiceSearch(params, {signal}), {
+            success: ({data}) => {
+              this.billTableData = data.data;
+              this.vuexTotal = data.count;
+              const query = JSON.parse(JSON.stringify(this.$route.query));
+              query.page = page;
+              delete query.request_time;
+              this.$router.replace({query});
+            },
+            error: error => this.$message.error(error.response?.data?.msg || this.$lang.request_failed),
+            loading: pending => { this.tableLoading = this.btnLoading = pending; }
+          });
         },
         adSizeChange: function (page) {
           this.adSearch(page);
@@ -254,28 +261,40 @@ export default function (module, exports, requireModule) {
           "notFound" !== customer.type && (this.search.username = customer.username, this.search.uid = customer.id);
         },
         async querySearchAsync(query, callback) {
-          const { data } = await searchCustomers(query);
-          if (data.status !== 200) {
-            this.$message.error(data.msg);
-            return;
-          }
-          callback(data.data.length ? data.data : [{
-            username: this.$lang.no_relevant_data_could_be_found,
-            type: "notFound"
-          }]);
+          return runLatestQuery(this, "customers", signal => searchCustomers(query, {signal}), {
+            success: ({data}) => {
+              if (data.status !== 200) {
+                this.$message.error(data.msg);
+                callback([]);
+                return;
+              }
+              callback(data.data.length ? data.data : [{
+                username: this.$lang.no_relevant_data_could_be_found,
+                type: "notFound"
+              }]);
+            },
+            error: error => {
+              this.$message.error(error.response?.data?.msg || this.$lang.request_failed);
+              callback([]);
+            }
+          });
         },
         async searchPage() {
-          const { data } = await getInvoiceSearchOptions();
-          if (data.status !== 200) return;
-          const typeOptions = [];
-          for (const value in data.type_arr) {
-            typeOptions.push({ name: data.type_arr[value], value });
-          }
-          this.typeOptions = typeOptions;
-          this.usernameOptions = data.user;
-          this.saleOptions = data.salelist;
-          this.paymentOptions = data.gateway;
-          this.pay_statusOptions = data.invoice_payment_status;
+          return runLatestQuery(this, "invoice-options", signal => getInvoiceSearchOptions(undefined, {signal}), {
+            success: ({data}) => {
+              if (data.status !== 200) return;
+              const typeOptions = [];
+              for (const value in data.type_arr) {
+                typeOptions.push({ name: data.type_arr[value], value });
+              }
+              this.typeOptions = typeOptions;
+              this.usernameOptions = data.user;
+              this.saleOptions = data.salelist;
+              this.paymentOptions = data.gateway;
+              this.pay_statusOptions = data.invoice_payment_status;
+            },
+            error: error => this.$message.error(error.response?.data?.msg || this.$lang.request_failed)
+          });
         },
         searchHandeClick: function () {
           this.adPageFlag = false;
@@ -293,45 +312,42 @@ export default function (module, exports, requireModule) {
         },
         async getData() {
           this.$urlUpdate(this.search, location.href, this.$route.query);
-          if (this.$route.query.type && !this.OriginalSearch) {
-            this.adPageFlag = true;
-            const params = Object.assign({}, this.$route.query);
-            params.table = this.$route.query.type;
-            params.limit = Number(localStorage.getItem("limit")) || 50;
-            this.search.page = this.$route.query.page || 1;
-            delete params.type;
-            const {data} = await withBillLoading(this, ["tableLoading", "btnLoading"], () => advancedInvoiceSearch(params));
-            this.vuexTotal = data.count;
-            this.billTableData = data.data;
-            this.incomeArr = data.income;
-            this.price = data.price ? Number(data.price).toFixed(2) : 0;
-            this.totalPrice = data.totalprice ? Number(data.totalprice).toFixed(2) : 0;
-            return;
-          }
-          if (this.$store.state.adFlag && this.first) {
-            this.adPageFlag = this.$store.state.adFlag;
-            this.vuexTotal = this.$store.state.searchObj.count;
-            this.billTableData = this.$store.state.searchObj.data;
-            this.incomeArr = this.$store.state.searchObj.income;
-            this.price = this.$store.state.searchObj.price ? Number(this.$store.state.searchObj.price).toFixed(2) : 0;
-            this.totalPrice = this.$store.state.searchObj.totalprice ? Number(this.$store.state.searchObj.totalprice).toFixed(2) : 0;
-            this.first = false;
-            this.$store.commit("setAdFlag", false);
-            return;
-          }
-          this.billTableData = [];
-          for (const field of ["username", "payment", "status", "total_small", "total_big", "create_time", "due_time", "paid_time", "invoice_id"]) {
-            this.search[field] = this.search[field] || undefined;
-          }
-          const {data} = await withBillLoading(this, ["tableLoading", "btnLoading"], () => getInvoices(this.search));
-          if (data.status === 200) {
-            this.total = data.page.total;
-            this.billTableData = data.data;
-            this.incomeArr = data.income;
-            this.price = data.price ? Number(data.price).toFixed(2) : 0;
-            this.totalPrice = data.totalprice ? Number(data.totalprice).toFixed(2) : 0;
-          }
-
+          const advanced = this.$route.query.type && !this.OriginalSearch;
+          return runLatestQuery(this, "invoices", signal => {
+            if (advanced) {
+              this.adPageFlag = true;
+              const params = {...this.$route.query, table: this.$route.query.type,
+                limit: Number(localStorage.getItem("limit")) || 50};
+              this.search.page = this.$route.query.page || 1;
+              delete params.type;
+              return advancedInvoiceSearch(params, {signal});
+            }
+            if (this.$store.state.adFlag && this.first) return {cached: this.$store.state.searchObj};
+            this.billTableData = [];
+            for (const field of ["username", "payment", "status", "total_small", "total_big", "create_time", "due_time", "paid_time", "invoice_id"]) {
+              this.search[field] = this.search[field] || undefined;
+            }
+            return getInvoices({...this.search}, {signal});
+          }, {
+            success: ({data, cached}) => {
+              if (cached) {
+                this.adPageFlag = this.$store.state.adFlag;
+                this.first = false;
+                this.$store.commit("setAdFlag", false);
+                data = cached;
+              } else if (!advanced) {
+                if (data.status !== 200) return;
+                this.total = data.page.total;
+              }
+              if (cached || advanced) this.vuexTotal = data.count;
+              this.billTableData = data.data;
+              this.incomeArr = data.income;
+              this.price = data.price ? Number(data.price).toFixed(2) : 0;
+              this.totalPrice = data.totalprice ? Number(data.totalprice).toFixed(2) : 0;
+            },
+            error: error => this.$message.error(error.response?.data?.msg || this.$lang.request_failed),
+            loading: pending => { this.tableLoading = this.btnLoading = pending; }
+          });
         },
         goToView: function (customerId) {
           this.$router.push({
@@ -390,6 +406,7 @@ export default function (module, exports, requireModule) {
         }
       },
       beforeDestroy: function () {
+        cancelLatestQueries(this);
         this.$store.commit("searchQuery", {}), this.$store.commit("setAdFlag", !1);
       },
       watch: {

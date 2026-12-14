@@ -1,7 +1,3 @@
-// Baseline module 6012c in js/orderManagementList~31ecd969.32f8c6b4.js:1:393
-export default function (module, exports, requireModule) {
-  "use strict";
-
   requireModule.r(exports);
   requireModule("c740");
   requireModule("b0c0");
@@ -13,6 +9,9 @@ export default function (module, exports, requireModule) {
     v: loadOrderFilters, x: revokeAfterSale, b: requestAfterSale, o: requestRefund, e: loadOrders,
     j: submitEvaluation, q: loadRenewals, r: loadRenewalFilters
   } = requireModule("db75");
+  function showQueryError() {
+    this.$message.error(this.$lang?.request_failed || "请求失败，请重试");
+  }
   function pagination(queryKey, resetToFirstPage) {
     return {
       computed: {
@@ -74,6 +73,7 @@ export default function (module, exports, requireModule) {
             start_time: void 0,
             end_time: void 0
           },
+          searchOptionsLoaded: false,
           searchOptions: [{
             label: "全部",
             value: "all"
@@ -156,7 +156,10 @@ export default function (module, exports, requireModule) {
         };
       },
       mounted: function () {
-        this.getData(!0), this.getSearchStatus();
+        this.getData(), this.getSearchStatus();
+      },
+      beforeDestroy() {
+        cancelLatestQueries(this);
       },
       methods: {
         handleDelete: function () {
@@ -171,12 +174,16 @@ export default function (module, exports, requireModule) {
         dateSelectChange(dateRange) {
           dateRange ? (this.search.start_time = dateRange[0] / 1e3, this.search.end_time = dateRange[1] / 1e3) : (this.search.start_time = void 0, this.search.end_time = void 0);
         },
-        async getSearchStatus() {
-          const { data } = await loadOrderFilters();
-          if (data.status !== 200) return this.$message.error(data.msg);
-          this.orderStatus = data.data.order_status;
-          this.orderType = data.data.order_type;
-          this.supplier = data.data.supplier;
+        getSearchStatus() {
+          return runLatestQuery(this, "filters", loadOrderFilters, {
+            error: showQueryError.bind(this),
+            success: ({data}) => {
+              if (data.status !== 200) return this.$message.error(data.msg);
+              this.orderStatus = data.data.order_status;
+              this.orderType = data.data.order_type;
+              this.supplier = data.data.supplier;
+            }
+          });
         },
         revoke(order) {
           this.$confirm("是否撤销申请", this.$lang.hint, {
@@ -257,22 +264,26 @@ export default function (module, exports, requireModule) {
         refund(order) {
           this.formData.invoiceid = order.invoiceid, this.formData.name = order.name, this.formData.amount = Number(order.sub), this.formData.subtotal = Number(order.sub), this.diff_amount = Number(order.sub), this.DialogVisiable = !0;
         },
-        async getData(loadSearchOptions) {
-          this.tableLoading = true;
-          const { data } = await loadOrders(this.search);
-          if (data.status !== 200) {
-            this.tableLoading = false;
-            this.$message.error(data.msg);
-            return;
-          }
-          this.tableList = data.data.rows;
-          this.total = data.data.count;
-          this.tableLoading = false;
-          if (loadSearchOptions) {
-            for (const type in data.data.type) {
-              if (type !== "all") this.searchOptions.push({ label: data.data.type[type], value: type });
+        getData() {
+          const query = {...this.search};
+          return runLatestQuery(this, "list", signal => loadOrders(query, signal), {
+            loading: active => { this.tableLoading = active; },
+            error: showQueryError.bind(this),
+            success: ({data}) => {
+              if (data.status !== 200) {
+                this.$message.error(data.msg);
+                return;
+              }
+              this.tableList = data.data.rows;
+              this.total = data.data.count;
+              if (!this.searchOptionsLoaded && data.data.type) {
+                for (const type in data.data.type) {
+                  if (type !== "all") this.searchOptions.push({ label: data.data.type[type], value: type });
+                }
+                this.searchOptionsLoaded = true;
+              }
             }
-          }
+          });
         },
         handleIsEvaluation(order) {
           this.evaluationForm.id = order.invoiceid, this.evaluationForm.supplier_username = order.supplier_username, this.evaluationDialogVisible = !0;
@@ -381,19 +392,30 @@ export default function (module, exports, requireModule) {
       },
       mounted: function () {},
       computed: {},
+      beforeDestroy() {
+        cancelLatestQueries(this);
+      },
       methods: {
-        async getData() {
-          this.tableLoading = true;
-          const { data } = await loadRenewals(this.formData);
-          if (data.status !== 200) return this.$message.error(data.msg);
-          this.tableData = data.data.rows;
-          this.total = data.data.count;
-          this.tableLoading = false;
+        getData() {
+          const query = {...this.formData};
+          return runLatestQuery(this, "list", signal => loadRenewals(query, signal), {
+            loading: active => { this.tableLoading = active; },
+            error: showQueryError.bind(this),
+            success: ({data}) => {
+              if (data.status !== 200) return this.$message.error(data.msg);
+              this.tableData = data.data.rows;
+              this.total = data.data.count;
+            }
+          });
         },
-        async getRenewSearchData() {
-          const { data } = await loadRenewalFilters();
-          if (data.status !== 200) return this.$message.error(data.msg);
-          this.supplier = data.data.supplier;
+        getRenewSearchData() {
+          return runLatestQuery(this, "filters", loadRenewalFilters, {
+            error: showQueryError.bind(this),
+            success: ({data}) => {
+              if (data.status !== 200) return this.$message.error(data.msg);
+              this.supplier = data.data.supplier;
+            }
+          });
         },
         searchHandeClick: function () {},
         handleSearch: function () {

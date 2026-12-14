@@ -12,7 +12,7 @@ function mount(view, modules, query = {}, globals = {}) {
     const source = readSource(path.join(__dirname, '../src/views', view + '.vue'));
     const script = parseComponent(source).script.content.replace('export default ', '');
     const factory = vm.runInNewContext('(' + script + ')', {
-        __adminRender0() {}, __adminStaticRenderFns0: [], window: {zjmf_cw_lang: {}},
+        AbortController, __adminRender0() {}, __adminStaticRenderFns0: [], window: {zjmf_cw_lang: {}},
         localStorage: {getItem: () => null}, sessionStorage: {getItem: () => null},
         location: {href: 'http://fixture.test'}, ...globals,
     });
@@ -34,7 +34,7 @@ function mount(view, modules, query = {}, globals = {}) {
         $router: {push: route => events.push(['route', route])},
     };
     Object.assign(page, exports.default.data.call(page), exports.default.methods);
-    return {page, events, validate: valid => validate(valid)};
+    return {page, component: exports.default, events, validate: valid => validate(valid)};
 }
 
 test('group page validates before saving and preserves routing and request rejection', async () => {
@@ -182,6 +182,60 @@ for (const [view, addedMessage] of [
             assert.equal(page.btnLoading, false);
             assert.deepEqual(events.splice(0), [['success', message], [reset], ['route', {path: '/edit-product', query: {id}}]]);
         }
+    });
+}
+
+for (const view of ['ProductServer', 'ProductManagement', 'ZjmfcloudProduct']) {
+    test(`${view} ignores obsolete list requests and recovers from failures`, async () => {
+        const requests = [];
+        const canceledTimers = [];
+        const {page, component, events} = mount(view, {f421: {
+            x: (query, {signal}) => {
+                const pending = Promise.withResolvers();
+                requests.push({query, signal, ...pending});
+                return pending.promise;
+            },
+        }}, {}, {clearTimeout: timer => canceledTimers.push(timer)});
+        page.$urlUpdate = () => {};
+        page.tableData = [{id: 1}];
+        const list = id => response(200, {data: [{id, groups: [], products: []}], total: 1});
+
+        const old = page.getData();
+        const current = page.getData();
+        assert.equal(requests[0].signal.aborted, true);
+        requests[1].resolve(list(2));
+        await current;
+        requests[0].resolve(list(3));
+        await old;
+        assert.equal(page.tableData[0].id, 2);
+        assert.equal(page.tableLoading, false);
+        assert.deepEqual(events, []);
+
+        const businessError = page.getData();
+        requests[2].resolve(response(409, {msg: 'list unavailable'}));
+        await businessError;
+        assert.equal(page.tableData[0].id, 2);
+        assert.equal(page.tableLoading, false);
+        const networkError = page.getData();
+        requests[3].reject(new Error('offline'));
+        await networkError;
+        assert.equal(page.tableData[0].id, 2);
+        assert.equal(page.tableLoading, false);
+        assert.deepEqual(events.splice(0), [['error', 'list unavailable'], ['error', 'offline']]);
+
+        const retry = page.getData();
+        requests[4].resolve(list(4));
+        await retry;
+        assert.equal(page.tableData[0].id, 4);
+        const destroyed = page.getData();
+        if (view === 'ProductServer') page.search.timer = 19;
+        component.beforeDestroy.call(page);
+        if (view === 'ProductServer') assert.deepEqual(canceledTimers, [19]);
+        assert.equal(requests[5].signal.aborted, true);
+        requests[5].resolve(list(5));
+        await destroyed;
+        assert.equal(page.tableData[0].id, 4);
+        assert.deepEqual(events, []);
     });
 }
 

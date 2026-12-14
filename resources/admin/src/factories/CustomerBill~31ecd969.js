@@ -379,9 +379,10 @@ export default {
       method: "post"
     });
   }
-  function p(e) {
+  function p(e, options) {
     return Object(a["a"])({
       url: "user_invoice",
+      signal: options?.signal,
       params: e
     });
   }
@@ -495,9 +496,10 @@ export default {
       data: e
     });
   }
-  function z(e) {
+  function z(e, options) {
     return Object(a["a"])({
       url: "get_combine_invoices",
+      signal: options?.signal,
       params: e
     });
   }

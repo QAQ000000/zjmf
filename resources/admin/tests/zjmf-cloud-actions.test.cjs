@@ -14,7 +14,7 @@ function mount(view, modules, globals = {}) {
     const source = readSource(path.join(__dirname, '../src/views', `${view}.vue`));
     const script = parseComponent(source).script.content.replace('export default ', '');
     const factory = vm.runInNewContext(`(${script})`, {
-        __adminRender0() {}, __adminStaticRenderFns0: [], window: {zjmf_cw_lang: {}},
+        AbortController, __adminRender0() {}, __adminStaticRenderFns0: [], window: {zjmf_cw_lang: {}},
         localStorage: {getItem: () => '25'}, ...globals,
     });
     const imports = id => {

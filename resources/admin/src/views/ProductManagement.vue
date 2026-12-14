@@ -114,6 +114,7 @@
 export default function (module, exports, require) {
   "use strict";
 
+  // @include ./latest-query.js
   // @include ./product-server/product-dialogs.js
 
   require.r(exports);
@@ -192,23 +193,31 @@ export default function (module, exports, require) {
         };
       },
       methods: {
-        async getData() {
-          this.tableLoading = true;
-          const { data } = await fetchProductGroups({ type: "dcim" });
-          if (data.status !== 200) return false;
-          this.tableLoading = false;
-          this.tableData = data.data;
-          const rows = [];
-          if (data.data.length) data.data.forEach(group => {
-            group.uid = createRowKey();
-            rows.push(group);
-            (group.products || []).forEach(product => {
-              product.uid = createRowKey();
-              rows.push(product);
-            });
+        getData() {
+          return runLatestQuery(this, "productList", signal => fetchProductGroups({ type: "dcim" }, { signal }), {
+            loading: loading => { this.tableLoading = loading; },
+            error: error => {
+              this.$message.error(error.response?.data?.msg || error.message);
+              return false;
+            },
+            success: ({ data }) => {
+              if (data.status !== 200) {
+                this.$message.error(data.msg);
+                return false;
+              }
+              const rows = [];
+              (data.data || []).forEach(group => {
+                group.uid = createRowKey();
+                rows.push(group);
+                (group.products || []).forEach(product => {
+                  product.uid = createRowKey();
+                  rows.push(product);
+                });
+              });
+              this.tableData = rows;
+              this.total = data.total;
+            }
           });
-          this.tableData = rows;
-          this.total = data.total;
         },
         tableRowClassName: function ({ row }) {
           return row.products ? "group-row" : "product-row";
@@ -346,6 +355,9 @@ export default function (module, exports, require) {
       },
       created: function () {
         this.getData();
+      },
+      beforeDestroy() {
+        cancelLatestQueries(this);
       },
       mounted: function () {
         this.rowDrag();

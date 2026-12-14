@@ -2,35 +2,40 @@
           if (this.batchSaving) return Promise.resolve();
           this.clearBatchSelection();
           this.batchDialogVisible = false;
-          const requestId = ++this.batchListRequest;
-          return (async () => {
-            this.$urlUpdate(this.search, location.href, this.$route.query);
-            this.tableLoading = true;
-            const { data } = await Object(c["x"])({ keywords: this.search.keywords });
-            if (requestId !== this.batchListRequest) return false;
-            this.tableLoading = false;
-            if (data.status !== 200) return false;
-            this.expandRows = [];
-            (data.data || []).forEach(firstGroup => {
-              firstGroup.children = firstGroup.groups;
-              firstGroup.guid = Object(d["a"])();
-              this.expandRows.push(firstGroup.guid);
-              (firstGroup.groups || []).forEach(group => {
-                group.children = group.products;
-                group.guid = Object(d["a"])();
-                if (firstGroup.groups.length <= 15 || group.id === expandedGroupId) {
-                  this.expandRows.push(group.guid);
-                }
-                (group.products || []).forEach(product => {
-                  product.guid = Object(d["a"])();
-                  product.newQty = product.qty;
-                  product.editStock = false;
-                  product.loading = false;
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          return runLatestQuery(this, "productList", signal => Object(c["x"])({ keywords: this.search.keywords }, { signal }), {
+            loading: loading => { this.tableLoading = loading; },
+            error: error => {
+              this.$message.error(error.response?.data?.msg || error.message);
+              return false;
+            },
+            success: ({ data }) => {
+              if (data.status !== 200) {
+                this.$message.error(data.msg);
+                return false;
+              }
+              this.expandRows = [];
+              (data.data || []).forEach(firstGroup => {
+                firstGroup.children = firstGroup.groups;
+                firstGroup.guid = Object(d["a"])();
+                this.expandRows.push(firstGroup.guid);
+                (firstGroup.groups || []).forEach(group => {
+                  group.children = group.products;
+                  group.guid = Object(d["a"])();
+                  if (firstGroup.groups.length <= 15 || group.id === expandedGroupId) {
+                    this.expandRows.push(group.guid);
+                  }
+                  (group.products || []).forEach(product => {
+                    product.guid = Object(d["a"])();
+                    product.newQty = product.qty;
+                    product.editStock = false;
+                    product.loading = false;
+                  });
                 });
               });
-            });
-            this.tableData = data.data;
-          })();
+              this.tableData = data.data;
+            }
+          });
         },
         tableRowClassName: function (e) {
           var t = e.row;

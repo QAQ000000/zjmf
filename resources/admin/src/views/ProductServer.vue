@@ -334,6 +334,7 @@
 export default function (e, t, r) {
   "use strict";
 
+  // @include ./latest-query.js
   // @include ./product-server/product-dialogs.js
 
   r.r(t);
@@ -376,11 +377,12 @@ export default function (e, t, r) {
             if (this.batchSaving) return;
             this.clearBatchSelection();
             this.batchDialogVisible = false;
-            this.batchListRequest++;
+            cancelLatestQuery(this, "productList");
             this.tableLoading = true;
-            var e = this;
-            this.search.timer && clearTimeout(this.search.timer), this.search.timer = setTimeout(function () {
-              e.getData();
+            clearTimeout(this.search.timer);
+            this.search.timer = setTimeout(() => {
+              this.search.timer = null;
+              this.getData();
             }, 200);
           },
           deep: !0
@@ -390,6 +392,10 @@ export default function (e, t, r) {
         var e = location.href.split("searchObj")[1] ? this.$arrangeUrl(encodeURI(location.href.split("searchObj")[1])) : void 0;
         if (e) for (var t in JSON.parse(e)) this.search[t] = JSON.parse(e)[t];
         this.getData();
+      },
+      beforeDestroy() {
+        clearTimeout(this.search.timer);
+        cancelLatestQueries(this);
       },
       mounted: function () {
         this.rowDrag();

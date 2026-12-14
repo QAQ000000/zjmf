@@ -149,10 +149,11 @@ export default {
     return R;
   });
   var r = a("a27e");
-  function n(e) {
+  function n(e, signal) {
     return Object(r["a"])({
       url: "agent/order",
-      params: e
+      params: e,
+      signal
     });
   }
   function o(e) {
@@ -273,9 +274,10 @@ export default {
       params: e
     });
   }
-  function k() {
+  function k(signal) {
     return Object(r["a"])({
-      url: "agent/ordersearchpage"
+      url: "agent/ordersearchpage",
+      signal
     });
   }
   function x(e) {
@@ -288,15 +290,17 @@ export default {
       url: "agent/afterSaleDetail?id=".concat(e)
     });
   }
-  function $(e) {
+  function $(e, signal) {
     return Object(r["a"])({
       url: "agent/renew",
-      params: e
+      params: e,
+      signal
     });
   }
-  function S() {
+  function S(signal) {
     return Object(r["a"])({
-      url: "agent/renewsearchpage"
+      url: "agent/renewsearchpage",
+      signal
     });
   }
   function O(e) {

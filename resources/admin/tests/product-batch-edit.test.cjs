@@ -22,7 +22,7 @@ function fixture(request = async () => success({updated_count: 1}), list = async
     const requests = [], messages = [], timers = [], sorters = [];
     let guid = 0;
     const factory = vm.runInNewContext('(' + descriptor.script.content.replace('export default ', '') + ')', {
-        __adminRender0() {}, __adminStaticRenderFns0: [], regeneratorRuntime,
+        AbortController, __adminRender0() {}, __adminStaticRenderFns0: [], regeneratorRuntime,
         window: {zjmf_cw_lang: {}}, location: {href: 'http://fixture.test/admin/#/product-server'},
         sessionStorage: {getItem: () => 'http://fixture.test'},
         document: {querySelector: selector => ({selector})},

@@ -129,15 +129,17 @@ export default {
     return D;
   });
   var n = a("a27e");
-  function r(e) {
+  function r(e, options) {
     return Object(n["a"])({
       url: "invoice/search_page",
+      signal: options?.signal,
       params: e
     });
   }
-  function i(e) {
+  function i(e, options) {
     return Object(n["a"])({
       url: "invoice/index",
+      signal: options?.signal,
       params: e
     });
   }
@@ -438,9 +440,10 @@ export default {
       data: e
     });
   }
-  function v(e) {
+  function v(e, options) {
     return Object(n["a"])({
       url: "order/getclients",
+      signal: options?.signal,
       params: {
         username: e
       }
@@ -541,9 +544,10 @@ export default {
     return r;
   });
   var n = a("a27e");
-  function r(e) {
+  function r(e, options) {
     return Object(n["a"])({
       url: "searchfornamelist",
+      signal: options?.signal,
       method: "post",
       data: e
     });

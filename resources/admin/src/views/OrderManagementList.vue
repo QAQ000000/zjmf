@@ -20,6 +20,11 @@
 </legacy-template>
 
 <script>
+// Baseline module 6012c in js/orderManagementList~31ecd969.32f8c6b4.js:1:393
+export default function (module, exports, requireModule) {
+  "use strict";
+
+// @include ./latest-query.js
 // @include ./OrderManagementList/orders-and-renewals.js
 </script>
 

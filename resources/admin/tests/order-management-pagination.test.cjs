@@ -9,7 +9,7 @@ const filename = path.join(__dirname, '../src/views/OrderManagementList.vue');
 const source = compiler.parseComponent(readSource(filename));
 
 function loadOrderTabs(requests) {
-    const context = {};
+    const context = {AbortController};
     for (const index of [0, 1, 2]) {
         context[`__adminRender${index}`] = () => {};
         context[`__adminStaticRenderFns${index}`] = [];

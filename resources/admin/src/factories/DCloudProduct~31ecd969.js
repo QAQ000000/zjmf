@@ -232,10 +232,11 @@ export default {
     return q;
   });
   var r = n("a27e");
-  function a(t) {
+  function a(t, { signal } = {}) {
     return Object(r["a"])({
       url: "product_list_page",
-      params: t
+      params: t,
+      signal
     });
   }
   function o(t) {

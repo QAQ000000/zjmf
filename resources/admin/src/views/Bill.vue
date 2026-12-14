@@ -105,7 +105,7 @@
         <div class="fz-14 color-333 font-bold">&#32;{{ $lang.total }}： {{ combineInvoice.currency.prefix }}{{ parseFloat(combineInvoice.total).toFixed(2) }}&#32;</div>
         <div>
           <el-button size="small" @click="combineDialogVis = false">{{ $lang.cancel }}</el-button>
-          <el-button size="small" type="primary" :loading="btnLoading" @click="combineSubmit">{{ $lang.confirm }}</el-button>
+          <el-button size="small" type="primary" :loading="btnLoading || combineLoading" @click="combineSubmit">{{ $lang.confirm }}</el-button>
         </div>
       </div>
     </div>
@@ -123,6 +123,7 @@ export default function (module, exports, requireModule) {
   const customerBillingApi = requireModule("f6b0");
   const {c: getCustomerBillSearch, k: getCustomerInvoices, p: previewCombinedInvoices, j: combineInvoices} = customerBillingApi;
   const {x: getInvoiceSearchOptions, j: deleteInvoices, p: markInvoicesPaid, q: markInvoicesUnpaid, o: cancelInvoices, l: copyInvoices} = requireModule("8879");
+  // @include ./latest-query.js
   // @include ./bill-request-state.js
   // @include ./bill-confirm-action.js
   const component = {
@@ -156,6 +157,7 @@ export default function (module, exports, requireModule) {
           },
           selectedTableDataIds: [],
           btnLoading: !1,
+          combineLoading: false,
           invoiceIds: [],
           combineInvoice: {
             currency: {},
@@ -167,14 +169,18 @@ export default function (module, exports, requireModule) {
       },
       methods: {
         async searchPage() {
-          const { data } = await getInvoiceSearchOptions();
-          if (data.status !== 200) {
-            this.$message.error(data.msg);
-            return;
-          }
-          this.usernameOptions = data.user;
-          this.paymentOptions = data.gateway;
-          this.pay_statusOptions = data.invoice_payment_status;
+          return runLatestQuery(this, "invoice-options", signal => getInvoiceSearchOptions(undefined, {signal}), {
+            success: ({data}) => {
+              if (data.status !== 200) {
+                this.$message.error(data.msg);
+                return;
+              }
+              this.usernameOptions = data.user;
+              this.paymentOptions = data.gateway;
+              this.pay_statusOptions = data.invoice_payment_status;
+            },
+            error: error => this.$message.error(error.response?.data?.msg || this.$lang.request_failed)
+          });
         },
         async newBillHandleClick() {
           const { data } = await getCustomerBillSearch({ uid: this.id });
@@ -206,15 +212,17 @@ export default function (module, exports, requireModule) {
           const {href} = this.$router.resolve({path: this.$route.path, query});
           history.replaceState(history.state, "", href);
           const cached = this.$store.state.billList;
-          if (Object.keys(cached).length) {
-            this.billList = cached.invocies;
-            this.total = cached.count;
-            this.invoice_status = cached.invoice_status;
-            return;
-          }
-          return withBillLoading(this, ["tableLoading", "btnLoading"], async () => {
-            try {
-              const {data} = await getCustomerInvoices.call(customerBillingApi, this.search);
+          return runLatestQuery(this, "invoices", signal => {
+            if (Object.keys(cached).length) return {cached};
+            return getCustomerInvoices.call(customerBillingApi, {...this.search}, {signal});
+          }, {
+            success: ({data, cached}) => {
+              if (cached) {
+                this.billList = cached.invocies;
+                this.total = cached.count;
+                this.invoice_status = cached.invoice_status;
+                return;
+              }
               if (data.status !== 200) {
                 this.$message.error(data.msg);
                 return false;
@@ -222,9 +230,14 @@ export default function (module, exports, requireModule) {
               this.billList = data.invocies;
               this.total = data.count;
               this.invoice_status = data.invoice_status;
-            } catch (error) {
+            },
+            error: error => {
               this.$message.error(error.response?.data?.msg || this.$lang.request_failed);
               return false;
+            },
+            loading: pending => {
+              this.tableLoading = pending;
+              this.btnLoading = pending;
             }
           });
         },
@@ -280,13 +293,17 @@ export default function (module, exports, requireModule) {
           confirmBillAction(this, "will_delete_data", deleteInvoices);
         },
         async getCombineInvoices() {
-          const { data } = await previewCombinedInvoices({ uid: this.id, ids: this.invoiceIds });
-          if (data.status !== 200) return false;
-          this.combineInvoice = data.data;
+          return runLatestQuery(this, "combine-preview", signal => previewCombinedInvoices({uid: this.id, ids: [...this.invoiceIds]}, {signal}), {
+            success: ({data}) => {
+              if (data.status !== 200) return false;
+              this.combineInvoice = data.data;
+            },
+            error: error => this.$message.error(error.response?.data?.msg || this.$lang.request_failed)
+          });
         },
         async combineSubmit() {
-          if (this.btnLoading) return;
-          const {data} = await withBillLoading(this, ["btnLoading"], () => combineInvoices({uid: this.id, ids: this.invoiceIds}));
+          if (this.btnLoading || this.combineLoading) return;
+          const {data} = await withBillLoading(this, ["combineLoading"], () => combineInvoices({uid: this.id, ids: this.invoiceIds}));
           if (data.status !== 200) {
             this.$message.error(data.msg);
             return;
@@ -296,6 +313,7 @@ export default function (module, exports, requireModule) {
           this.getData();
         }
       },
+      beforeDestroy() { cancelLatestQueries(this); },
       created: function () {
         const query = this.$route.query;
         if (Object.prototype.hasOwnProperty.call(query, "searchObj")) {

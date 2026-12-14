@@ -1,13 +1,15 @@
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
+const {readSource} = require('../tools/source-files.cjs');
 const path = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
 
 function loadView(file, apiId, api) {
-    const source = readFileSync(path.join(__dirname, '../src/views', file), 'utf8');
+    const source = readSource(path.join(__dirname, '../src/views', file));
     const script = file.endsWith('.vue') ? source.match(/<script>([\s\S]*?)<\/script>/)[1] : source;
     const factory = vm.runInNewContext(`(${script.replace('export default ', '')})`, {
+        AbortController,
+        localStorage: {getItem: () => "20"},
         __adminRender0() {}, __adminStaticRenderFns0: [],
         __adminRender1() {}, __adminStaticRenderFns1: [],
         __adminRender2() {}, __adminStaticRenderFns2: [],
@@ -140,7 +142,7 @@ for (const [action, ref, api, dialog, expectedPayload, clearsUpload] of [
 ]) {
     test(`order management ${action} snapshots its payload before validation and accepts string status`, async () => {
         const events = [];
-        const {components: {OrderDetail: {methods}}} = loadView('OrderManagementList/orders-and-renewals.js', 'db75', {
+        const {components: {OrderDetail: {methods}}} = loadView('OrderManagementList.vue', 'db75', {
             [api]: payload => {
                 events.push(['request', plain(payload), page.btnloding]);
                 return response('200', {msg: 'ok'});
@@ -167,13 +169,11 @@ for (const [action, ref, api, dialog, expectedPayload, clearsUpload] of [
     });
 }
 
-test('order and renewal list failures preserve their distinct returns and loading state', async () => {
+test('order and renewal business failures clear loading and retain their notification returns', async () => {
     const notice = {};
-    const rejected = new Error('offline');
-    const {components: {OrderDetail, RenewOrder}} = loadView('OrderManagementList/orders-and-renewals.js', 'db75', {
-        e: search => { assert.equal(search, order.search); return response(403, {msg: 'denied'}); },
-        q: form => { assert.equal(form, renew.formData); return response(403, {msg: 'denied'}); },
-        v: () => Promise.reject(rejected),
+    const {components: {OrderDetail, RenewOrder}} = loadView('OrderManagementList.vue', 'db75', {
+        e: () => response(403, {msg: 'denied'}),
+        q: () => response(403, {msg: 'denied'}),
     });
     const $message = {error: msg => { assert.equal(msg, 'denied'); return notice; }};
     const order = {search: {}, $message, tableLoading: false};
@@ -181,14 +181,66 @@ test('order and renewal list failures preserve their distinct returns and loadin
     assert.equal(await OrderDetail.methods.getData.call(order), undefined);
     assert.equal(order.tableLoading, false);
     assert.equal(await RenewOrder.methods.getData.call(renew), notice);
-    assert.equal(renew.tableLoading, true);
-    await assert.rejects(OrderDetail.methods.getSearchStatus.call(order), error => error === rejected);
+    assert.equal(renew.tableLoading, false);
 });
+
+for (const [name, apiKey, queryKey, rowsKey] of [
+    ['OrderDetail', 'e', 'search', 'tableList'],
+    ['RenewOrder', 'q', 'formData', 'tableData'],
+]) {
+    test(`${name} cancels old reads, keeps query snapshots and recovers after rejection`, async () => {
+        const requests = [];
+        const notices = [];
+        const {components} = loadView('OrderManagementList.vue', 'db75', {
+            [apiKey](query, signal) {
+                const request = deferred();
+                requests.push({query, signal, ...request});
+                return request.promise;
+            },
+        });
+        const component = components[name];
+        const page = {...component.data(), $message: {error: message => notices.push(message)}, $lang: {request_failed: 'retry'}};
+        const load = () => component.methods.getData.call(page);
+        const list = (id, type) => response(200, {data: {rows: [id], count: id, type}});
+        const old = load();
+        const previousPage = page[queryKey].page;
+        page[queryKey].page = 6;
+        const current = load();
+        assert.equal(requests[0].signal.aborted, true);
+        assert.equal(requests[0].query.page, previousPage);
+        assert.equal(requests[1].query.page, 6);
+        assert.equal(page.tableLoading, true);
+        requests[1].resolve(list(6, {all: '全部', manual: '手动'}));
+        await current;
+        requests[0].resolve(list(1, {old: '旧选项'}));
+        await old;
+        assert.deepEqual(page[rowsKey], [6]);
+        assert.equal(page.total, 6);
+        if (name === 'OrderDetail') assert.deepEqual(plain(page.searchOptions.map(option => option.value)), ['all', 'manual']);
+        assert.equal(page.tableLoading, false);
+        const failed = load();
+        requests[2].reject(new Error('offline'));
+        await failed;
+        assert.deepEqual(notices, ['retry']);
+        assert.deepEqual(page[rowsKey], [6]);
+        assert.equal(page.tableLoading, false);
+        const retry = load();
+        requests[3].resolve(list(7));
+        await retry;
+        assert.deepEqual(page[rowsKey], [7]);
+        const destroyed = load();
+        component.beforeDestroy.call(page);
+        assert.equal(requests[4].signal.aborted, true);
+        requests[4].reject(new Error('stale failure'));
+        await destroyed;
+        assert.deepEqual(notices, ['retry']);
+    });
+}
 
 for (const view of ['OrderDetail', 'RenewOrder']) {
     test(`${view} evaluation returns false for invalid input and preserves success side effect order`, async () => {
         const events = [];
-        const {components} = loadView('OrderManagementList/orders-and-renewals.js', 'db75', {
+        const {components} = loadView('OrderManagementList.vue', 'db75', {
             j: form => { events.push(['request', form === page.evaluationForm, plain(form)]); return response(200, {msg: 'ok'}); },
         });
         let validate;
