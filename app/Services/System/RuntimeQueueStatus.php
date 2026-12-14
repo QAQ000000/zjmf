@@ -71,6 +71,7 @@ final class RuntimeQueueStatus
         $queues = [];
         foreach ($names as $queueName) {
             $pending = $queue->pendingSize($queueName);
+            // Redis has no ready-since timestamp, so Laravel reads the head job's creation time.
             $queues[] = $this->metrics(
                 $queueName,
                 $pending,
@@ -86,7 +87,9 @@ final class RuntimeQueueStatus
 
     private function metrics(string $name, int $pending, int $delayed, int $reserved, mixed $oldest, int $now): array
     {
-        $timestamp = filter_var($oldest, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => $now]]);
+        $timestamp = is_int($oldest) || is_string($oldest)
+            ? filter_var($oldest, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => $now]])
+            : false;
 
         return [
             'name' => $name,

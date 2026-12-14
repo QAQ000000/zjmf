@@ -157,6 +157,7 @@ final class AdminCacheIsolationTest extends TestCase
         $this->assertNotNull($queue->pop('main'));
         $this->travel(150)->seconds();
         $queue->later(60, $job, '', 'billing');
+        $queue->push($job, '', 'default');
         $queue->push($job, '', 'untracked');
         $before = DB::table('laravel_jobs')->orderBy('id')->get()->all();
 
@@ -164,11 +165,11 @@ final class AdminCacheIsolationTest extends TestCase
         $this->assertSame('database', $status['driver']);
         $this->assertTrue($status['available']);
         $rows = array_column($status['queues'], null, 'name');
-        $this->assertSame([], array_diff(
-            ['main', 'billing', 'provision', 'mail', 'sms', 'SendActivationMarketing', 'bots', 'autoCreate'],
-            array_keys($rows),
-        ));
-        $this->assertArrayNotHasKey('untracked', $rows);
+        $this->assertSame([
+            'main', 'default', 'billing', 'provision', 'mail', 'sms', 'SendActivationMarketing', 'bots', 'autoCreate',
+            'sendActivationMailBase', 'sendActivationMail',
+        ], array_column($status['queues'], 'name'));
+        $this->assertQueueRow($rows['default'], 'default', 1, 0, 0, 0);
         $this->assertQueueRow($rows['main'], 'main', 0, 0, 1, null);
         $this->assertQueueRow($rows['billing'], 'billing', 2, 1, 0, 150);
         $this->assertQueueRow($rows['bots'], 'bots', 0, 0, 0, null);
