@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\Logic\BillingCycleTiming;
 use App\Services\Logic\UpstreamProductSync;
 use App\Services\Orders\AdminOrderBilling;
+use App\Services\Pricing\ProductBasePrice;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
@@ -184,10 +185,7 @@ class Product extends Model
 	}
 	private static function hasCyclePricing(array $pricing, string $cycle): bool
 	{
-		$columns = config("price_type")[$cycle] ?? [];
-		return is_array($columns) && isset(config("billing_cycle")[$cycle], $columns[0], $columns[1])
-			&& is_numeric($pricing[$columns[0]] ?? null) && $pricing[$columns[0]] >= 0
-			&& is_numeric($pricing[$columns[1]] ?? null);
+		return isset(config("billing_cycle")[$cycle]) && ProductBasePrice::configured($pricing, $cycle);
 	}
 
 	public static function isPurchaseCycleAvailable(array $payType, array $pricing, string $cycle): bool

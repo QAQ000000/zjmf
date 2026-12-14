@@ -4,6 +4,7 @@ namespace App\Services\Orders;
 
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Logic\BillingCycleTiming;
+use App\Services\Pricing\ProductBasePrice;
 use Illuminate\Support\Facades\DB;
 
 final class AdminOrderBilling
@@ -69,13 +70,7 @@ final class AdminOrderBilling
         if ($cycle === 'free') {
             return true;
         }
-        $columns = config('price_type')[$cycle] ?? [];
-        if (!isset($columns[0], $columns[1])) {
-            return false;
-        }
-        $price = $pricing[$columns[0]] ?? null;
-
-        return is_numeric($price) && $price >= 0;
+        return ProductBasePrice::configured($pricing, $cycle, requireSetup: false);
     }
 
     public static function supportsCycle(array $payType, string $cycle): bool

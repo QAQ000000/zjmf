@@ -7,6 +7,7 @@ use App\Services\Pricing\CustomerPriceMultiplier;
 use App\Services\Pricing\PriceDecimal;
 use App\Services\Pricing\PriceFixedAllocation;
 use App\Services\Pricing\PricePercentageAllocation;
+use App\Services\Pricing\ProductBasePrice;
 use App\Services\Pricing\PurchasePromotion;
 use App\Support\ThinkDbBridge;
 
@@ -15,14 +16,15 @@ final class CheckoutLinePricing
     public function calculate(array $product, array $prices, string $cycle, int $currencyId, int $uid, array $selected, int $hostId = 0, ?array $preloaded = null): array
     {
         $priceColumns = config('price_type')[$cycle] ?? [];
-        $originalRecurring = $recurring = $prices[$priceColumns[0] ?? ''] ?? 0;
+        $basePrice = ProductBasePrice::forCycle($prices, $cycle);
+        $originalRecurring = $recurring = $basePrice['cycle'];
         if ($hostId > 0 && !empty($product['p_uid']) && empty($product['hidden'])) {
             $recurring = $this->developerPrice($recurring, $product, $hostId, $uid, $preloaded);
         }
 
         $parts = [[
             'cycle' => $recurring,
-            'setup' => $prices[$priceColumns[1] ?? ''] ?? 0,
+            'setup' => $basePrice['setup'],
             'is_rebate' => true,
             'is_discount' => true,
         ]];

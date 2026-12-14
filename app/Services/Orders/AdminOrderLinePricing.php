@@ -7,6 +7,7 @@ use App\Services\Pricing\CustomerPriceMultiplier;
 use App\Services\Pricing\PriceDecimal;
 use App\Services\Pricing\PriceFixedAllocation;
 use App\Services\Pricing\PricePercentageAllocation;
+use App\Services\Pricing\ProductBasePrice;
 use App\Services\Pricing\PurchasePromotion;
 use InvalidArgumentException;
 
@@ -50,18 +51,9 @@ final class AdminOrderLinePricing
         return (float) $value == 0.0 ? '0.00' : bcadd(PriceDecimal::normalize($value), '0', 2);
     }
 
-    public function setupFee(mixed $value): int|float|string
-    {
-        return is_numeric($value) && $value > 0 ? $value : 0;
-    }
-
     public function catalogPrices(array $product, array $pricing, array $priceColumns, array $selected, int $uid): array
     {
-        $parts = ['product' => [
-            'setup' => $this->setupFee($pricing[$priceColumns[1] ?? ''] ?? null),
-            'cycle' => $pricing[$priceColumns[0] ?? ''] ?? 0,
-            'eligible' => true,
-        ]];
+        $parts = ['product' => ProductBasePrice::fromColumns($pricing, $priceColumns) + ['eligible' => true]];
         foreach ($selected as $index => $option) {
             $parts[$index] = ['setup' => $option['setup'], 'cycle' => $option['recurring'], 'eligible' => true];
         }
@@ -125,7 +117,7 @@ final class AdminOrderLinePricing
                     [$recurring, $setup] = quantityStagePrice($id, $currency['id'], $quantity, $cycle);
                 } elseif ($quantity === null || $quantity > 0) {
                     $recurring = $quantity === null ? $child['price_cycle'] : bcmul($child['price_cycle'], $quantity, 2);
-                    $setup = $this->setupFee($child['price_setup'] ?? null);
+                    $setup = ProductBasePrice::setupFee($child['price_setup'] ?? null);
                 }
             }
 

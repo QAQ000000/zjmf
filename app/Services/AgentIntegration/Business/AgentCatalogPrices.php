@@ -3,6 +3,9 @@
 namespace App\Services\AgentIntegration\Business;
 
 use App\Services\Logic\ProductEditWriter;
+use App\Services\Pricing\CustomerPriceMultiplier;
+use App\Services\Pricing\PricePercentageAllocation;
+use App\Services\Pricing\ProductBasePrice;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -33,18 +36,19 @@ final class AgentCatalogPrices
     public function read(array $product): array
     {
         $stored = $this->rows((int) $product['id'])->get()->keyBy('currency');
-        $percent = ($product['api_type'] === 'zjmf_api' && (int) $product['upstream_version'] > 0
-            && $product['upstream_price_type'] === 'percent') ? (string) $product['upstream_price_value'] : '100';
-        $multiplier = bcdiv($percent, '100', 12);
+        $percent = CustomerPriceMultiplier::forCatalogue($product);
         $cycles = config('price_type');
         $result = [];
         foreach (DB::table('currencies')->orderBy('id')->get(['id', 'code']) as $currency) {
-            $row = $stored->get($currency->id);
+            $row = (array) $stored->get($currency->id);
             $prices = [];
-            foreach ($cycles as $cycle => [$amountKey, $setupKey]) {
-                $amount = (string) ($row->$amountKey ?? '-1');
-                $prices[] = ['cycle' => $cycle, 'amount' => bccomp($amount, '0', 2) < 0 ? '-1.00' : bcmul($amount, $multiplier, 2),
-                    'setup_fee' => bcmul((string) ($row->$setupKey ?? '0'), $multiplier, 2)];
+            foreach ($cycles as $cycle => $columns) {
+                $available = ProductBasePrice::configured($row, $cycle, requireSetup: false);
+                $base = ProductBasePrice::fromColumns($row, $columns);
+                $part = ['cycle' => $available ? $base['cycle'] : 0, 'setup' => $base['setup'], 'eligible' => true];
+                [$payable] = PricePercentageAllocation::apply([$part], $percent);
+                $prices[] = ['cycle' => $cycle, 'amount' => $available ? $payable['cycle'] : '-1.00',
+                    'setup_fee' => $payable['setup']];
             }
             $result[] = ['currency_id' => (int) $currency->id, 'currency' => $currency->code, 'cycles' => $prices];
         }

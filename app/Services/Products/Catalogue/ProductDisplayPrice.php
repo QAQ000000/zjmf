@@ -7,6 +7,7 @@ use App\Services\Logic\ProductDisplayCycle;
 use App\Services\Pricing\CustomerPriceMultiplier;
 use App\Services\Pricing\PriceDecimal;
 use App\Services\Pricing\PricePercentageAllocation;
+use App\Services\Pricing\ProductBasePrice;
 
 final class ProductDisplayPrice
 {
@@ -26,7 +27,7 @@ final class ProductDisplayPrice
         $trial = ['ontrial' => 0];
         if (!empty($payType['pay_ontrial_status']) && is_numeric($prices['ontrial'] ?? null)) {
             $trialActive = $prices['ontrial'] >= 0;
-            $trialSetup = $prices['ontrialfee'] ?? 0;
+            $trialSetup = ProductBasePrice::setupFee($prices['ontrialfee'] ?? null);
             $trialAmounts = $trialActive && $percent != 100 ? PricePercentageAllocation::apply([
                 ['cycle' => $prices['ontrial'], 'setup' => $trialSetup, 'eligible' => true],
             ], $percent)[0] : ['cycle' => $prices['ontrial'], 'setup' => $trialSetup];
@@ -44,6 +45,7 @@ final class ProductDisplayPrice
             $display = ['product_price' => '0.00', 'setup_fee' => 0, 'billingcycle' => '',
                 'billingcycle_zh' => lang($prices && $type === 'recurring' ? 'PRICE_CONFIG_ERROR' : 'PRICE_NO_CONFIG')];
         } else {
+            $display['setup_fee'] = ProductBasePrice::setupFee($display['setup_fee']);
             $amounts = self::amounts($cart, $catalogue, $product['id'], $currency, $display['billingcycle'],
                 $display['product_price'], $display['setup_fee'], $percent);
             $eligible = $amounts['eligible'];
@@ -109,12 +111,13 @@ final class ProductDisplayPrice
 
     private static function cycle(array $prices, string $cycle): ?array
     {
-        [$amount, $setup] = config('price_type')[$cycle] ?? ['', ''];
-        if ($cycle !== 'free' && (!is_numeric($prices[$amount] ?? null) || $prices[$amount] < 0)) {
+        if ($cycle !== 'free' && !ProductBasePrice::configured($prices, $cycle, requireSetup: false)) {
             return null;
         }
 
-        return ['product_price' => $prices[$amount] ?? 0, 'setup_fee' => $prices[$setup] ?? 0,
+        $base = ProductBasePrice::forCycle($prices, $cycle);
+
+        return ['product_price' => $base['cycle'], 'setup_fee' => $base['setup'],
             'billingcycle' => $cycle, 'billingcycle_zh' => lang(strtoupper($cycle))];
     }
 }

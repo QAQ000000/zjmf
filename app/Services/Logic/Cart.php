@@ -5,6 +5,7 @@ namespace App\Services\Logic;
 use App\Models\Product;
 use App\Services\Orders\AdminOrderBilling;
 use App\Services\Pricing\PriceDecimal;
+use App\Services\Pricing\ProductBasePrice;
 use App\Services\Products\Catalogue\ProductDisplayPrice;
 use Illuminate\Support\Facades\DB;
 
@@ -54,10 +55,10 @@ class Cart
 			if (!Product::isPurchaseCycleAvailable($paytype, $pricing, $billingcycle)) {
 				continue;
 			}
-			$columns = $priceType[$billingcycle] ?? [];
+			$base = ProductBasePrice::forCycle($pricing, $billingcycle);
 			$cycle = [
-				"product_price" => $billingcycle === "free" ? "0.00" : $pricing[$columns[0]],
-				"setup_fee" => $billingcycle === "free" ? "0.00" : $pricing[$columns[1]],
+				"product_price" => $billingcycle === "free" ? "0.00" : $base['cycle'],
+				"setup_fee" => $billingcycle === "free" ? "0.00" : $base['setup'],
 				"billingcycle" => $billingcycle,
 				"billingcycle_zh" => lang(strtoupper($billingcycle)),
 			];
@@ -107,10 +108,10 @@ class Cart
 			"fourly", "fively", "sixly", "sevenly", "eightly", "ninely", "tenly", "ontrial", "onetime", "free"];
 		foreach ($periods as $index => $cycle) {
 			if (AdminOrderBilling::isCycleAvailable($payType, $pricing, $cycle)) {
-				$columns = config("price_type")[$cycle] ?? [];
+				$base = ProductBasePrice::forCycle($pricing, $cycle);
 				$product["child"][$currencyid][$index] = [
-					"product_price" => $cycle === "free" ? "0.00" : $pricing[$columns[0]],
-					"setup_fee" => $cycle === "free" ? "0.00" : ($pricing[$columns[1]] ?? "0.00"),
+					"product_price" => $cycle === "free" ? "0.00" : $base['cycle'],
+					"setup_fee" => $base['setup'] === 0 ? "0.00" : $base['setup'],
 					"billingcycle" => $cycle,
 					"billingcycle_zh" => config("billing_cycle")[$cycle],
 				];
