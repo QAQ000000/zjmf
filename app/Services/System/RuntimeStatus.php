@@ -4,14 +4,16 @@ namespace App\Services\System;
 
 use App\Services\Cron\DailyCronStepState;
 use App\Services\Logic\PaidInvoiceDispatches;
-use Illuminate\Redis\RedisManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 final class RuntimeStatus
 {
-    public function __construct(private readonly RuntimeProcessStatus $processes) {}
+    public function __construct(
+        private readonly RuntimeProcessStatus $processes,
+        private readonly RuntimeQueueStatus $queues,
+    ) {}
 
     public function read(): array
     {
@@ -24,6 +26,7 @@ final class RuntimeStatus
             'opcache' => $this->opcache(),
             'processes' => $this->processes->read(),
             'operations' => $this->operations(),
+            'queue' => $this->queues->read(),
         ];
     }
 
@@ -48,24 +51,8 @@ final class RuntimeStatus
         }
 
         $name = $cache['connection'] ?? 'default';
-        $config = config('database.redis');
-        $connection = $config[$name] ?? null;
-        if (!is_array($connection)) {
-            return ['status' => 'unreachable'];
-        }
-
-        // Use a separate connection with short timeouts without altering application Redis.
-        $limits = [
-            'timeout' => 1.0, 'read_timeout' => 1.0, 'read_write_timeout' => 1.0,
-            'persistent' => false, 'retry_interval' => 0, 'max_retries' => 0,
-        ];
-        $config['options'] = array_replace($config['options'] ?? [], $limits);
-        $config[$name] = array_replace($connection, $limits, [
-            'options' => array_replace($connection['options'] ?? [], $limits),
-        ]);
-        $manager = new RedisManager(app(), $config['client'] ?? 'phpredis', $config);
-
         try {
+            $manager = RuntimeRedisConnection::manager($name);
             $start = hrtime(true);
             $redis = $manager->connection($name);
             $pong = $redis->command('ping');

@@ -58,6 +58,25 @@
       <el-tag v-else size="small" :type="tag(processes.status)">{{ labels[processes.status] }}</el-tag>
     </el-card>
     <el-card v-if="status" shadow="never" style="margin-top: 16px">
+      <strong slot="header">任务队列<span v-if="queue.driver">（{{ queue.driver }}）</span></strong>
+      <el-table v-if="queue.available" :data="queue.queues" size="small" empty-text="无队列">
+        <el-table-column prop="name" label="队列" min-width="110" />
+        <el-table-column label="待处理" min-width="72" align="center">
+          <template slot-scope="{row}">{{ queueValue(row.pending) }}</template>
+        </el-table-column>
+        <el-table-column label="延迟" min-width="72" align="center">
+          <template slot-scope="{row}">{{ queueValue(row.delayed) }}</template>
+        </el-table-column>
+        <el-table-column label="已预留" min-width="72" align="center">
+          <template slot-scope="{row}">{{ queueValue(row.reserved) }}</template>
+        </el-table-column>
+        <el-table-column :label="queue.driver === 'redis' ? '队首等待（估算）' : '最久等待'" min-width="128" align="center">
+          <template slot-scope="{row}">{{ queueWait(row) }}</template>
+        </el-table-column>
+      </el-table>
+      <el-tag v-else size="small" type="warning">状态不可读</el-tag>
+    </el-card>
+    <el-card v-if="status" shadow="never" style="margin-top: 16px">
       <strong slot="header">履约与每日任务</strong>
       <dl>
         <dt>队列滞留</dt>
@@ -115,6 +134,7 @@ export default function (module, exports, requireModule) {
     data() { return {status: null, labels, processLabels, error: '', loading: false, refreshing: false}; },
     computed: {
       processes() { return this.status?.processes || {status: 'unavailable'}; },
+      queue() { return this.status?.queue || {available: false}; },
       operations() { return this.status?.operations || {}; }
     },
     created() { this.load(); },
@@ -124,6 +144,11 @@ export default function (module, exports, requireModule) {
         return ['unreachable', 'unavailable', 'stale'].includes(status) ? 'warning' : 'info';
       },
       memory(bytes) { return bytes == null ? '不可用' : (bytes / 1048576).toFixed(2) + ' MiB'; },
+      queueValue(count) { return count == null ? '未知' : count; },
+      queueWait(row) {
+        if (row.oldest_wait_seconds != null) return row.oldest_wait_seconds + ' 秒';
+        return row.pending === 0 ? '无待处理' : '未知';
+      },
       checkedAt(value) { return new Date(value).toLocaleString('zh-CN', {hour12: false}); },
       async load() {
         if (this.loading) return;

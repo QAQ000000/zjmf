@@ -137,6 +137,94 @@ final class AdminCacheIsolationTest extends TestCase
         $this->assertSame(['status' => 'unused'], $status->read()['redis']);
     }
 
+    public function test_runtime_status_reads_database_queue_states_without_reserving_jobs(): void
+    {
+        $this->assertIsolatedTestDatabase();
+        config([
+            'queue.default' => 'database',
+            'queue.connections.database.connection' => config('database.default'),
+            'queue.connections.database.table' => 'laravel_jobs',
+            'queue.connections.database.queue' => 'main',
+        ]);
+        $migration = require base_path('database/migrations/2026_11_28_000002_create_laravel_jobs_table.php');
+        $migration->up();
+        $this->freezeTime();
+        $queue = Queue::connection('database');
+        $job = new InvoicePaidJob(['invoiceid' => 12]);
+        $queue->later(20, $job, '', 'billing');
+        $queue->push($job, '', 'billing');
+        $queue->push($job, '', 'main');
+        $this->assertNotNull($queue->pop('main'));
+        $this->travel(150)->seconds();
+        $queue->later(60, $job, '', 'billing');
+        $queue->push($job, '', 'untracked');
+        $before = DB::table('laravel_jobs')->orderBy('id')->get()->all();
+
+        $status = app(RuntimeStatus::class)->read()['queue'];
+        $this->assertSame('database', $status['driver']);
+        $this->assertTrue($status['available']);
+        $rows = array_column($status['queues'], null, 'name');
+        $this->assertSame([], array_diff(
+            ['main', 'billing', 'provision', 'mail', 'sms', 'SendActivationMarketing', 'bots', 'autoCreate'],
+            array_keys($rows),
+        ));
+        $this->assertArrayNotHasKey('untracked', $rows);
+        $this->assertQueueRow($rows['main'], 'main', 0, 0, 1, null);
+        $this->assertQueueRow($rows['billing'], 'billing', 2, 1, 0, 150);
+        $this->assertQueueRow($rows['bots'], 'bots', 0, 0, 0, null);
+        $this->assertEquals($before, DB::table('laravel_jobs')->orderBy('id')->get()->all());
+
+        Schema::drop('laravel_jobs');
+        $status = app(RuntimeStatus::class)->read();
+        $this->assertSame(['driver' => 'database', 'available' => false, 'queues' => []], $status['queue']);
+        $this->assertArrayHasKey('operations', $status);
+    }
+
+    public function test_runtime_status_reads_redis_queue_states_without_migrating_jobs(): void
+    {
+        $this->startRedis();
+        config(['queue.default' => 'redis', 'queue.connections.redis.queue' => 'billing']);
+        $this->freezeTime();
+        $queue = Queue::connection('redis');
+        $job = new InvoicePaidJob(['invoiceid' => 12]);
+        $queue->push($job, '', 'billing');
+        $queue->push($job, '', 'billing');
+        $this->assertNotNull($queue->pop('billing'));
+        $queue->later(20, $job, '', 'billing');
+        $queue->pushRaw('{"uuid":"legacy-ready","attempts":0}', 'bots');
+        $this->travel(150)->seconds();
+        $queue->later(60, $job, '', 'billing');
+        $redis = Redis::connection('test-isolation');
+        $keys = ['queues:billing', 'queues:billing:delayed', 'queues:billing:reserved', 'queues:billing:notify'];
+        $before = array_map(fn (string $key) => $redis->dump($key), $keys);
+
+        $status = app(RuntimeStatus::class)->read()['queue'];
+        $this->assertSame('redis', $status['driver']);
+        $this->assertTrue($status['available']);
+        $names = array_column($status['queues'], 'name');
+        $this->assertSame(1, count(array_keys($names, 'billing', true)));
+        $rows = array_column($status['queues'], null, 'name');
+        $this->assertQueueRow($rows['billing'], 'billing', 1, 2, 1, 150);
+        $this->assertQueueRow($rows['bots'], 'bots', 1, 0, 0, null);
+        $this->assertSame($before, array_map(fn (string $key) => $redis->dump($key), $keys));
+
+        config(['database.redis.test-isolation.host' => $this->directory.'/absent.sock']);
+        $status = app(RuntimeStatus::class)->read();
+        $this->assertSame(['driver' => 'redis', 'available' => false, 'queues' => []], $status['queue']);
+        $this->assertArrayHasKey('operations', $status);
+    }
+
+    private function assertQueueRow(array $row, string $name, int $pending, int $delayed, int $reserved, ?int $oldest): void
+    {
+        $this->assertSame([
+            'name' => $name,
+            'pending' => $pending,
+            'delayed' => $delayed,
+            'reserved' => $reserved,
+            'oldest_wait_seconds' => $oldest,
+        ], $row);
+    }
+
     public function test_status_and_refresh_require_separate_admin_permissions(): void
     {
         $this->createTables();
@@ -170,7 +258,8 @@ final class AdminCacheIsolationTest extends TestCase
         ]);
         $this->assertSame('/runtime-status', $menu->get_rule(2)[0]['list'][0]['url'] ?? null);
         $this->getJson('/admin/system/runtime-status')->assertJsonPath('status', 200)
-            ->assertJsonPath('data.can_refresh', false);
+            ->assertJsonPath('data.can_refresh', false)
+            ->assertJsonPath('data.queue', ['driver' => 'sync', 'available' => false, 'queues' => []]);
         $this->postJson('/admin/system/refresh-site-cache')->assertJsonPath('status', 401);
 
         DB::table('auth_access')->insert(['role_id' => 2, 'rule_id' => $refresh, 'rule_name' => RuntimeStatusMenu::REFRESH]);
