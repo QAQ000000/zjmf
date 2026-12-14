@@ -13,7 +13,40 @@ export default function (module, exports, requireModule) {
     v: loadOrderFilters, x: revokeAfterSale, b: requestAfterSale, o: requestRefund, e: loadOrders,
     j: submitEvaluation, q: loadRenewals, r: loadRenewalFilters
   } = requireModule("db75");
+  function pagination(queryKey, resetToFirstPage) {
+    return {
+      computed: {
+        paginationQuery() {
+          return this[queryKey];
+        },
+        paginationClass() {
+          return resetToFirstPage ? "" : "mt-10";
+        },
+        paginationDisabled() {
+          return !resetToFirstPage && this.tableLoading;
+        }
+      },
+      methods: {
+        syncPaginationPage(page) {
+          if (resetToFirstPage) this[queryKey].page = page;
+        },
+        syncPaginationSize(limit) {
+          if (resetToFirstPage) this[queryKey].limit = limit;
+        },
+        changePaginationPage(page) {
+          this[queryKey].page = page;
+          this.getData();
+        },
+        changePaginationSize(limit) {
+          this[queryKey].limit = limit;
+          if (resetToFirstPage) this[queryKey].page = 1;
+          this.getData();
+        }
+      }
+    };
+  }
   const orderList = {
+      mixins: [pagination("search", true)],
       data: function () {
         const validateRefundAmount = (_rule, amount, callback) => {
           if (amount > this.diff_amount) callback(new Error("可退款金额不足"));
@@ -241,9 +274,6 @@ export default function (module, exports, requireModule) {
             }
           }
         },
-        handleSizeChange: function () {
-          this.search.page = 1, this.getData();
-        },
         handleIsEvaluation(order) {
           this.evaluationForm.id = order.invoiceid, this.evaluationForm.supplier_username = order.supplier_username, this.evaluationDialogVisible = !0;
         },
@@ -278,6 +308,7 @@ export default function (module, exports, requireModule) {
   const { a: normalizeComponent } = requireModule("2877");
   const orders = normalizeComponent(orderList, __adminRender1, __adminStaticRenderFns1, !1, null, "5ef01862", null).exports;
   const renewalList = {
+      mixins: [pagination("formData", false)],
       name: "RenewOrder",
       components: {},
       prop: {},
@@ -363,12 +394,6 @@ export default function (module, exports, requireModule) {
           const { data } = await loadRenewalFilters();
           if (data.status !== 200) return this.$message.error(data.msg);
           this.supplier = data.data.supplier;
-        },
-        handleCurrentChange(page) {
-          this.formData.page = page, this.getData();
-        },
-        handleSizeChange(limit) {
-          this.formData.limit = limit, this.getData();
         },
         searchHandeClick: function () {},
         handleSearch: function () {

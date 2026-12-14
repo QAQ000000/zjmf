@@ -78,16 +78,15 @@ export default function (module, exports, requireModule) {
       this.setDefaultPayGateway();
     },
     async getLogListData() {
-      this.tableLoading = true;
-      try {
-        const {status, data} = await fetchInvoiceLog({invoice_id: this.$route.query.id, uid: this.$route.query.uid});
-        if (status === 200) this.tableData = data.data;
-        else this.$message.error(data.msg);
-      } catch (error) {
-        if (!error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
-      } finally {
-        this.tableLoading = false;
-      }
+      return this.withBillLoading(['tableLoading'], async () => {
+        try {
+          const {status, data} = await fetchInvoiceLog({invoice_id: this.$route.query.id, uid: this.$route.query.uid});
+          if (status === 200) this.tableData = data.data;
+          else this.$message.error(data.msg);
+        } catch (error) {
+          if (!error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
+        }
+      });
     }
   };
 }

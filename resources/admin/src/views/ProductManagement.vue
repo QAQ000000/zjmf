@@ -114,6 +114,8 @@
 export default function (module, exports, require) {
   "use strict";
 
+  // @include ./product-server/product-dialogs.js
+
   require.r(exports);
   require("4160"), require("159b");
   const { f: fetchCopySourceProducts } = require("6a8e");
@@ -294,61 +296,7 @@ export default function (module, exports, require) {
           }
           this.addProductDialog = true;
         },
-        submitForm() {
-          this.$refs.addProductRef.validate(async valid => {
-            if (!valid) return false;
-            this.btnLoading = true;
-            const { data } = await createProduct(this.formData);
-            if (data.status !== 200) {
-              this.$message.error(data.msg);
-            } else {
-              this.productId = data.id;
-              this.$message({ type: "success", message: this.$lang.successfully_added });
-              this.addProductDialog = false;
-              this.$refs.addProductRef.resetFields();
-              this.$router.push({ path: "/edit-product", query: { id: this.productId } });
-            }
-            this.btnLoading = false;
-          });
-        },
-        cancelAdd: function () {
-          this.addProductDialog = !1, this.$refs.addProductRef.resetFields();
-        },
-        async showCopyProduct() {
-          this.copyProductDialog = true;
-          const { data } = await fetchCopySourceProducts();
-          if (data.status !== 200) {
-            this.$message.error(data.msg);
-            return;
-          }
-          this.existingproductOptions = data.client_groups;
-        },
-        cancelCopy: function () {
-          this.copyProductDialog = !1, this.$refs.copyProductFormRef.resetFields();
-        },
-        copyProduct() {
-          this.$refs.copyProductFormRef.validate(async valid => {
-            if (!valid) return false;
-            this.btnLoading = true;
-            const { data } = await duplicateProduct(this.copyProductFormData);
-            if (data.status !== 200) {
-              this.$message.error(data.msg);
-            } else {
-              this.pid = data.pid;
-              this.$message({ type: "success", message: data.msg });
-              this.copyProductDialog = false;
-              this.$refs.copyProductFormRef.resetFields();
-              this.$router.push({ path: "/edit-product", query: { id: this.pid } });
-            }
-            this.btnLoading = false;
-          });
-        },
-        closeCopy: function () {
-          this.$refs.copyProductFormRef.resetFields();
-        },
-        closeAdd: function () {
-          this.$refs.addProductRef.resetFields();
-        },
+        ...productDialogMethods({ createProduct, duplicateProduct, fetchCopySourceProducts }),
         rowDrag() {
           const body = document.querySelector(".el-table__body-wrapper tbody");
           setTimeout(() => {

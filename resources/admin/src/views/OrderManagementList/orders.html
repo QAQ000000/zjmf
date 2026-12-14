@@ -127,7 +127,7 @@
       </template>
     </el-table-column>
   </el-table>
-  <el-pagination :current-page="search.page" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="search.limit" layout="total, sizes, prev, pager, next, jumper" :total="total" @size-change="handleSizeChange" @current-change="getData" @update:currentPage='$set(search, "page", $event)' @update:current-page='$set(search, "page", $event)' @update:pageSize='$set(search, "limit", $event)' @update:page-size='$set(search, "limit", $event)'></el-pagination>
+  <!-- @include ./pagination.html -->
   <el-dialog title="退款" :visible="DialogVisiable" width="500px" @update:visible="DialogVisiable = $event" @closed="resetForm">
     <el-form ref="refundForm" :model="formData" :rules="rules" label-width="100px">
       <el-row :gutter="15">

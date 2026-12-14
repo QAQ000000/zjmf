@@ -96,7 +96,7 @@
       </template>
     </el-table-column>
   </el-table>
-  <el-pagination class="mt-10" layout="total, sizes, prev, pager, next, jumper" :disabled="tableLoading" :total="total" :page-size="formData.limit" :current-page="formData.page" :page-sizes="[10, 15, 20, 25, 50, 100]" @size-change="handleSizeChange" @current-change="handleCurrentChange"></el-pagination>
+  <!-- @include ./pagination.html -->
   <el-dialog title="评价" :visible="evaluationDialogVisible" width="30%" @update:visible="evaluationDialogVisible = $event" @closed='handleEvaluateDialogVisibleClosed("evaluateRef")'>
     <el-form ref="evaluateRef" size="small" label-width="80px" label-position="top" :model="evaluationForm" :rules="evaluateReles">
       <el-form-item label="店铺名称">

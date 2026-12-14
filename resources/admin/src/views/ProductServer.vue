@@ -334,6 +334,8 @@
 export default function (e, t, r) {
   "use strict";
 
+  // @include ./product-server/product-dialogs.js
+
   r.r(t);
   var a = __adminRender0,
     n = __adminStaticRenderFns0,
@@ -356,6 +358,11 @@ export default function (e, t, r) {
         // @include ./product-server/custom-fields-domains-images-and-stock.js
         // @include ./product-server/catalog-list-and-groups.js
         // @include ./product-server/manage-products.js
+        ...productDialogMethods({
+          createProduct: c["c"],
+          duplicateProduct: c["h"],
+          fetchCopySourceProducts: u["f"]
+        }),
         // @include ./product-server/catalog-sort.js
         // @include ./product-server/group-editor.js
         // @include ./product-server/operating-systems.js

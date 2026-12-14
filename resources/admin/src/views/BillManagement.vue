@@ -147,6 +147,8 @@ export default function (module, exports, requireModule) {
   const {a: advancedInvoiceSearch} = requireModule("dd77");
   const {f: searchCustomers} = requireModule("af9c");
   const {x: getInvoiceSearchOptions, f: getInvoices, j: deleteInvoices, p: markInvoicesPaid, q: markInvoicesUnpaid, o: cancelInvoices, l: copyInvoices} = requireModule("8879");
+  // @include ./bill-request-state.js
+  // @include ./bill-confirm-action.js
   const component = {
       metaInfo: {
         title: window.zjmf_cw_lang.bill_management
@@ -234,10 +236,9 @@ export default function (module, exports, requireModule) {
           params.page = page;
           params.table = this.$route.query.type;
           params.limit = Number(localStorage.getItem("limit")) || 50;
-          const { data } = await advancedInvoiceSearch(params);
+          const {data} = await withBillLoading(this, ["btnLoading"], () => advancedInvoiceSearch(params));
           this.billTableData = data.data;
           this.vuexTotal = data.count;
-          this.btnLoading = false;
           const query = JSON.parse(JSON.stringify(this.$route.query));
           query.page = page;
           delete query.request_time;
@@ -293,20 +294,18 @@ export default function (module, exports, requireModule) {
         async getData() {
           this.$urlUpdate(this.search, location.href, this.$route.query);
           if (this.$route.query.type && !this.OriginalSearch) {
-            this.tableLoading = true;
             this.adPageFlag = true;
             const params = Object.assign({}, this.$route.query);
             params.table = this.$route.query.type;
             params.limit = Number(localStorage.getItem("limit")) || 50;
             this.search.page = this.$route.query.page || 1;
             delete params.type;
-            const { data } = await advancedInvoiceSearch(params);
+            const {data} = await withBillLoading(this, ["tableLoading", "btnLoading"], () => advancedInvoiceSearch(params));
             this.vuexTotal = data.count;
             this.billTableData = data.data;
             this.incomeArr = data.income;
             this.price = data.price ? Number(data.price).toFixed(2) : 0;
             this.totalPrice = data.totalprice ? Number(data.totalprice).toFixed(2) : 0;
-            this.tableLoading = false;
             return;
           }
           if (this.$store.state.adFlag && this.first) {
@@ -321,11 +320,10 @@ export default function (module, exports, requireModule) {
             return;
           }
           this.billTableData = [];
-          this.tableLoading = true;
           for (const field of ["username", "payment", "status", "total_small", "total_big", "create_time", "due_time", "paid_time", "invoice_id"]) {
             this.search[field] = this.search[field] || undefined;
           }
-          const { data } = await getInvoices(this.search);
+          const {data} = await withBillLoading(this, ["tableLoading", "btnLoading"], () => getInvoices(this.search));
           if (data.status === 200) {
             this.total = data.page.total;
             this.billTableData = data.data;
@@ -333,8 +331,7 @@ export default function (module, exports, requireModule) {
             this.price = data.price ? Number(data.price).toFixed(2) : 0;
             this.totalPrice = data.totalprice ? Number(data.totalprice).toFixed(2) : 0;
           }
-          this.btnLoading = false;
-          this.tableLoading = false;
+
         },
         goToView: function (customerId) {
           this.$router.push({
@@ -368,107 +365,19 @@ export default function (module, exports, requireModule) {
           this.getData();
         },
         markPaidHandleClick() {
-          if (this.selectedTableDataIds.length === 0) {
-            this.$message.warning(this.$lang.select_operate_data);
-            return;
-          }
-          this.$confirm(this.$lang.make_sure_mark_paid, this.$lang.hint, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel,
-            type: "warning"
-          }).then(async () => {
-            this.paidLoading = true;
-            const { data } = await markInvoicesPaid({ ids: this.selectedTableDataIds });
-            if (data.status === 200) {
-              this.getData();
-              this.$message.success(data.msg);
-            } else {
-              this.$message.warning(data.msg);
-            }
-            this.paidLoading = false;
-          }).catch(() => {});
+          confirmBillAction(this, "make_sure_mark_paid", markInvoicesPaid, "paidLoading");
         },
         markUnpaidHandleClick() {
-          if (this.selectedTableDataIds.length === 0) {
-            this.$message.warning(this.$lang.select_operate_data);
-            return;
-          }
-          this.$confirm(this.$lang.make_sure_mark_unpaid, this.$lang.hint, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel,
-            type: "warning"
-          }).then(async () => {
-            const { data } = await markInvoicesUnpaid({ ids: this.selectedTableDataIds });
-            if (data.status === 200) {
-              this.getData();
-              this.$message.success(data.msg);
-            } else {
-              this.$message.warning(data.msg);
-            }
-          }).catch(() => {});
+          confirmBillAction(this, "make_sure_mark_unpaid", markInvoicesUnpaid);
         },
         markCancelledHandleClick() {
-          if (this.selectedTableDataIds.length === 0) {
-            this.$message.warning(this.$lang.select_operate_data);
-            return;
-          }
-          this.$confirm(this.$lang.make_sure_mark_cancelled, this.$lang.hint, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel,
-            type: "warning"
-          }).then(async () => {
-            this.cancelLoading = true;
-            const { data } = await cancelInvoices({ ids: this.selectedTableDataIds });
-            if (data.status === 200) {
-              this.getData();
-              this.$message.success(data.msg);
-            } else {
-              this.$message.warning(data.msg);
-            }
-            this.cancelLoading = false;
-          }).catch(() => {});
+          confirmBillAction(this, "make_sure_mark_cancelled", cancelInvoices, "cancelLoading");
         },
         copyBillHandleClick() {
-          if (this.selectedTableDataIds.length === 0) {
-            this.$message.warning(this.$lang.select_operate_data);
-            return;
-          }
-          this.$confirm(this.$lang.make_sure_copy, this.$lang.hint, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel,
-            type: "warning"
-          }).then(async () => {
-            this.copyLoading = true;
-            const { data } = await copyInvoices({ ids: this.selectedTableDataIds });
-            if (data.status === 200) {
-              this.getData();
-              this.$message.success(data.msg);
-            } else {
-              this.$message.warning(data.msg);
-            }
-            this.copyLoading = false;
-          }).catch(() => {});
+          confirmBillAction(this, "make_sure_copy", copyInvoices, "copyLoading");
         },
         deleteOrderHandleClick() {
-          if (this.selectedTableDataIds.length === 0) {
-            this.$message.warning(this.$lang.select_operate_data);
-            return;
-          }
-          this.$confirm(this.$lang.will_delete_data, this.$lang.hint, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel,
-            type: "warning"
-          }).then(async () => {
-            this.deleteLoading = true;
-            const { data } = await deleteInvoices({ ids: this.selectedTableDataIds });
-            if (data.status === 200) {
-              this.getData();
-              this.$message.success(data.msg);
-            } else {
-              this.$message.warning(data.msg);
-            }
-            this.deleteLoading = false;
-          }).catch(() => {});
+          confirmBillAction(this, "will_delete_data", deleteInvoices, "deleteLoading");
         },
         sendMessageHandleClick: function () {},
         async handleSizeChange(limit) {

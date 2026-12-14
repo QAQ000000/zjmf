@@ -296,6 +296,7 @@ export default function (module, exports, requireModule) {
 
   requireModule.r(exports);
   requireModule("a4d3"), requireModule("e01a"), requireModule("a623"), requireModule("4de4"), requireModule("4160"), requireModule("d81d"), requireModule("13d5"), requireModule("b0c0"), requireModule("a9e3"), requireModule("d3b7"), requireModule("ac1f"), requireModule("25f0"), requireModule("1276"), requireModule("4c53"), requireModule("159b");
+  // @include ./bill-request-state.js
   const component = {
       metaInfo: {
         title: window.zjmf_cw_lang.bill
@@ -421,6 +422,7 @@ export default function (module, exports, requireModule) {
         }
       },
       methods: {
+        withBillLoading(fields, request) { return withBillLoading(this, fields, request); },
         ...requireModule('bill-detail-queries'),
         ...requireModule('bill-detail-actions'),
         goList: function () {

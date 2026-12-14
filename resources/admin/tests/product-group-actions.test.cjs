@@ -135,6 +135,56 @@ test('catalog group editor saves the matching payload and leaves the refresh ind
     assert.equal(page.addGroupVis, false);
 });
 
+for (const [view, addedMessage] of [
+    ['ProductServer', 'added'], ['ProductManagement', 'added'], ['ZjmfcloudProduct', 'added!'],
+]) {
+    test(`${view} resets the correct form and submits only after validation`, async () => {
+        const requests = [];
+        const {page, events, validate} = mount(view, {f421: {
+            c: payload => { requests.push(payload); return response(200, {id: 41}); },
+            h: payload => { requests.push(payload); return response(200, {pid: 42, msg: 'copied'}); },
+        }});
+        page.$lang.successfully_added = 'added';
+        page.$router.push = ({path, query: {id}}) => events.push(['route', {path, query: {id}}]);
+        page.$message = Object.assign(({type, message}) => events.push([type, message]), page.$message);
+        page.$refs.addProductRef.resetFields = () => events.push(['reset add']);
+        page.$refs.copyProductFormRef = {
+            validate: page.$refs.addProductRef.validate,
+            resetFields: () => events.push(['reset copy']),
+        };
+
+        page.addProductDialog = true;
+        page.copyProductDialog = true;
+        page.cancelAdd();
+        assert.equal(page.addProductDialog, false);
+        assert.equal(page.copyProductDialog, true);
+        page.cancelCopy();
+        assert.equal(page.copyProductDialog, false);
+        assert.deepEqual(events.splice(0), [['reset add'], ['reset copy']]);
+        assert.deepEqual(requests, []);
+
+        for (const [action, visibility, payload, reset, id, message] of [
+            ['submitForm', 'addProductDialog', page.formData, 'reset add', 41, addedMessage],
+            ['copyProduct', 'copyProductDialog', page.copyProductFormData, 'reset copy', 42, 'copied'],
+        ]) {
+            page[visibility] = true;
+            const before = requests.length;
+            assert.equal(page[action](), undefined);
+            assert.equal(await validate(false), false);
+            assert.equal(requests.length, before);
+            assert.equal(page.btnLoading, false);
+            assert.equal(page[visibility], true);
+            assert.deepEqual(events, []);
+
+            await validate(true);
+            assert.equal(requests[before], payload);
+            assert.equal(page[visibility], false);
+            assert.equal(page.btnLoading, false);
+            assert.deepEqual(events.splice(0), [['success', message], [reset], ['route', {path: '/edit-product', query: {id}}]]);
+        }
+    });
+}
+
 test('DCIM dragging awaits the sort API and refreshes after reporting success', async () => {
     let onEnd, finishSort;
     const payloads = [];
