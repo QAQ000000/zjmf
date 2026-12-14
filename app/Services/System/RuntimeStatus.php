@@ -27,6 +27,7 @@ final class RuntimeStatus
             'processes' => $this->processes->read(),
             'operations' => $this->operations(),
             'queue' => $this->queues->read(),
+            'notification_failures' => $this->notificationFailures(),
         ];
     }
 
@@ -42,6 +43,30 @@ final class RuntimeStatus
             'failed_daily_steps' => Schema::hasColumns('configuration', ['setting', 'value'])
                 ? count(app(DailyCronStepState::class)->failedSteps()) : null,
         ];
+    }
+
+    private function notificationFailures(): array
+    {
+        $now = now()->timestamp;
+        $window = [$now - 86400, $now];
+
+        return [
+            'mail' => $this->countNotificationFailures('email_log', 0, 'create_time', $window),
+            'sms' => $this->countNotificationFailures('message_log', 0, 'create_time', $window),
+            'bot' => $this->countNotificationFailures('bot_deliveries', 'failed', 'updated_at', $window),
+        ];
+    }
+
+    private function countNotificationFailures(string $table, int|string $status, string $timestamp, array $window): ?int
+    {
+        try {
+            return DB::table($table)
+                ->where($table.'.status', $status)
+                ->whereBetween($table.'.'.$timestamp, $window)
+                ->count();
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     private function redis(array $cache): array

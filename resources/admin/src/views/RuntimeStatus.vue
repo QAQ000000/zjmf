@@ -87,6 +87,17 @@
         <dd>{{ operations.failed_daily_steps == null ? '不可用' : operations.failed_daily_steps }}</dd>
       </dl>
     </el-card>
+    <el-card v-if="status" shadow="never" style="margin-top: 16px">
+      <strong slot="header">通知失败（近 24 小时）</strong>
+      <dl>
+        <dt>邮件</dt>
+        <dd>{{ notificationFailures.mail == null ? '不可用' : notificationFailures.mail }}</dd>
+        <dt>短信</dt>
+        <dd>{{ notificationFailures.sms == null ? '不可用' : notificationFailures.sms }}</dd>
+        <dt>机器人</dt>
+        <dd>{{ notificationFailures.bot == null ? '不可用' : notificationFailures.bot }}</dd>
+      </dl>
+    </el-card>
   </section>
 </template>
 
@@ -135,7 +146,8 @@ export default function (module, exports, requireModule) {
     computed: {
       processes() { return this.status?.processes || {status: 'unavailable'}; },
       queue() { return this.status?.queue || {available: false}; },
-      operations() { return this.status?.operations || {}; }
+      operations() { return this.status?.operations || {}; },
+      notificationFailures() { return this.status?.notification_failures || {}; }
     },
     created() { this.load(); },
     methods: {
