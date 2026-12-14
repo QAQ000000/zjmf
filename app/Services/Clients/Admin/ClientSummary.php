@@ -84,7 +84,7 @@ final class ClientSummary
             active_log(sprintf($this->context->lang["UserManage_user_summary_fail"], $clientId, lang("USER_NOT")));
             return jsonrule(["status" => 404, "msg" => lang("USER_NOT"), "data" => (object) []]);
         }
-        $summary["status"] = config("client_status")[$summary["status"]]["status"];
+        $summary["status"] = config("client_status1")[$summary["status"]]["name"] ?? "";
         $summary["certifi_status"] = getClientCeritfi($clientId);
         $currencyId = $summary["currency"];
         $currency = app(Currencies::class)->displayCurrency($currencyId);

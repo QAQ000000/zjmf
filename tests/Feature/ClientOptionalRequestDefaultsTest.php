@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Home\CreditLimitController;
 use App\Http\LegacyRequest as Request;
+use App\Services\Clients\Home\ProfileUpdates;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ProductEditDatabase;
@@ -30,6 +31,53 @@ final class ClientOptionalRequestDefaultsTest extends TestCase
     public static function paymentPaths(): array
     {
         return [['/start_pay', '406'], ['/openapi/pay', 400]];
+    }
+
+    public function test_profile_omitted_custom_preserves_values_and_explicit_fields_still_validate(): void
+    {
+        DB::table('customfields')->insert([
+            ['id' => 31, 'type' => 'client', 'fieldname' => '备注', 'required' => 0, 'adminonly' => 0, 'relid' => 0],
+            ['id' => 32, 'type' => 'client', 'fieldname' => '编号', 'required' => 1, 'adminonly' => 0, 'relid' => 0],
+        ]);
+        DB::table('customfieldsvalues')->insert(['fieldid' => 32, 'relid' => 7, 'value' => 'old']);
+        $headers = $this->authorization();
+
+        $this->putJson('/user_info', ['username' => 'Updated'], $headers)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('customfieldsvalues', ['fieldid' => 32, 'relid' => 7, 'value' => 'old']);
+        $this->putJson('/user_info', ['username' => 'Rejected', 'custom' => []], $headers)
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '编号必须');
+        $this->assertDatabaseHas('clients', ['id' => 7, 'username' => 'Updated']);
+        $this->putJson('/user_info', ['username' => 'Updated', 'custom' => [32 => 'new']], $headers)
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('customfieldsvalues', ['fieldid' => 32, 'relid' => 7, 'value' => 'new']);
+        $this->assertDatabaseCount('customfieldsvalues', 1);
+    }
+
+    public function test_profile_empty_custom_is_not_a_client_column_and_malformed_fields_are_rejected(): void
+    {
+        $headers = $this->authorization();
+        $this->putJson('/user_info', ['username' => 'Updated', 'custom' => []], $headers)
+            ->assertOk()->assertJsonPath('status', 200);
+        DB::table('customfields')->insert(['id' => 31, 'type' => 'client', 'adminonly' => 1, 'relid' => 0]);
+        DB::table('customfields')->insert(['id' => 32, 'type' => 'client', 'adminonly' => 0, 'relid' => 0]);
+        foreach ([null, 'bad', false, [31 => 'hidden'], ['bad' => 'value'], [32 => ['nested']]] as $custom) {
+            $this->putJson('/user_info', ['username' => 'Rejected', 'custom' => $custom], $headers)
+                ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '参数错误');
+        }
+        $this->assertDatabaseHas('clients', ['id' => 7, 'username' => 'Updated']);
+        $this->assertDatabaseEmpty('customfieldsvalues');
+    }
+
+    public function test_profile_write_cannot_reactivate_a_closed_customer(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['status' => 2]);
+        $request = Request::create('/user_info', 'PUT', ['username' => 'Updated', 'status' => 1]);
+        $request->attributes->set('uid', 7);
+        $this->app->instance('request', $request);
+        $legacy = new \think\Request($request);
+        (new ProfileUpdates($legacy, home_system_lang()))->update($legacy);
+
+        $this->assertDatabaseHas('clients', ['id' => 7, 'username' => 'Updated', 'status' => 2]);
     }
 
     #[DataProvider('paymentPaths')]

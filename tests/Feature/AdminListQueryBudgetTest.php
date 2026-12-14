@@ -27,7 +27,7 @@ final class AdminListQueryBudgetTest extends TestCase
         $this->createProductEditTables([
             'accounts', 'api_user_product', 'auth_rule', 'cancel_requests', 'certifi_company',
             'certifi_log', 'certifi_person', 'client_groups', 'clients', 'clients_level_rule',
-            'configuration', 'currencies', 'customfields', 'customfieldsvalues', 'host', 'host_config_options',
+            'configuration', 'credit', 'currencies', 'customfields', 'customfieldsvalues', 'host', 'host_config_options',
             'hook_plugin', 'invoices', 'invoice_items', 'orders', 'plugin', 'pricing', 'products',
             'product_config_groups', 'product_config_links', 'product_config_options',
             'product_config_options_sub', 'product_groups', 'product_upgrade_products', 'role', 'role_user', 'sale_ladder', 'sale_products', 'sales_product_groups', 'servers', 'ticket',
@@ -232,6 +232,15 @@ final class AdminListQueryBudgetTest extends TestCase
         foreach (['accounts', 'host', 'invoices', 'api_user_product'] as $table) {
             $this->assertSame(1, $this->queryCount($table), $table);
         }
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_client_list_preserves_closed_status_and_its_label(): void
+    {
+        DB::table('clients')->where('id', 20)->update(['status' => 2]);
+        $this->adminGet('/admin/client_list?limit=20')->assertJsonPath('status', 200)
+            ->assertJsonPath('list.0.id', 20)->assertJsonPath('list.0.status', 2)->assertJsonPath('list.0.client_status', '关闭');
     }
 
     #[RunInSeparateProcess]

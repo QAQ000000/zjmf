@@ -301,7 +301,7 @@ class PaymentService extends BaseService
      */
     public function notify()
     {
-        $xml = file_get_contents("php://input");
+        $xml = request()->getContent();
         if (empty($xml)) {
             throw new \Exception('NO_DATA');
         }
@@ -309,8 +309,8 @@ class PaymentService extends BaseService
         if (!$result) {
             throw new \Exception('XML_ERROR');
         }
-        if ($result['return_code'] != 'SUCCESS') {
-            throw new \Exception($result['return_msg']);
+        if (($result['return_code'] ?? null) !== 'SUCCESS') {
+            throw new \Exception($result['return_msg'] ?? 'INVALID_RETURN_CODE');
         }
         if (!$this->checkSign($result)) {
             throw new \Exception('签名校验失败');

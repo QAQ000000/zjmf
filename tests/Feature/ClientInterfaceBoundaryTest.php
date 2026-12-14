@@ -80,6 +80,24 @@ class ClientInterfaceBoundaryTest extends TestCase
             ->assertOk()->assertJsonPath('status', 406);
     }
 
+    public function test_rich_text_upload_preserves_the_request_port(): void
+    {
+        $directory = sys_get_temp_dir().'/zjmf-upload-port-'.bin2hex(random_bytes(8));
+        mkdir($directory, 0700);
+        config(['attachment' => $directory.'/', 'attachment_url' => '/upload/']);
+        $token = createJwt(['id' => 7, 'username' => 'Interface client']);
+        try {
+            $response = $this->withHeader('Authorization', 'JWT '.$token)
+                ->post('http://localhost:8099/uploads', ['image' => UploadedFile::fake()->image('asset.png')])
+                ->assertOk()->assertJsonPath('status', 200);
+            $url = $response->json('data');
+            $this->assertStringStartsWith('http://localhost:8099/upload/', $url);
+            $this->assertFileExists($directory.'/'.basename($url));
+        } finally {
+            (new \Illuminate\Filesystem\Filesystem())->deleteDirectory($directory);
+        }
+    }
+
     public static function invalidAdminUploadSessions(): iterable
     {
         foreach (self::uploads() as [$route]) {

@@ -38,7 +38,7 @@ class UploadController extends \cmf\controller\HomeBaseController
 		if ($info) {
 			$res["status"] = 200;
 			$res["msg"] = "上传成功";
-			$res["data"] = request()->domain() . request()->rootUrl() . config("attachment_url") . $info->getFilename();
+			$res["data"] = request()->domain(true) . request()->rootUrl() . config("attachment_url") . $info->getFilename();
 		} else {
 			$res["status"] = 406;
 			$res["msg"] = "上传失败";

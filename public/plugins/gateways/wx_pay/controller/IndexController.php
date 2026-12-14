@@ -68,8 +68,17 @@ class IndexController extends Controller
      */
     public function notifyHandle()
     {
-        $class = new WxPayPlugin();
-        $client = app(PaymentService::class, ['config' => $class->config()]);
+        try {
+            $class = new WxPayPlugin();
+            $config = $class->config();
+            if (!is_array($config)) {
+                return $this->unconfiguredNotifyResponse();
+            }
+            $client = app(PaymentService::class, ['config' => $config]);
+        } catch (\Throwable $e) {
+            report($e);
+            return $this->unconfiguredNotifyResponse();
+        }
         try {
             $result = $client->notify();
             $invoiceId = substr($result['out_trade_no'], 8);
@@ -95,6 +104,13 @@ class IndexController extends Controller
             }
         }
         $client->replyNotify($booked, $booked ? '' : 'PAYMENT_NOT_RECORDED');
+    }
+
+    private function unconfiguredNotifyResponse()
+    {
+        return response('<xml><return_code><![CDATA[FAIL]]></return_code><return_msg><![CDATA[PAYMENT_NOT_RECORDED]]></return_msg></xml>', 200, [
+            'Content-Type' => 'application/xml',
+        ]);
     }
 
     /**

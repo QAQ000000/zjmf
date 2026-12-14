@@ -120,7 +120,7 @@ final class ClientDirectory
             $value["host_total"] = $host_active . "(" . $host_total . ")";
             $value["status"] = $value["client_status"];
             $value["sale"] = $sale[$value["sale_id"]] ?? (object) [];
-            $value["client_status"] = config("client_status")[$value["client_status"]]["status"];
+            $value["client_status"] = config("client_status1")[$value["client_status"]]["name"] ?? "";
             $value["company_status"] = config("client_certifi_status")[$value["company_status"]];
             $value["person_status"] = config("client_certifi_status")[$value["person_status"]];
             $value["wechat_id"] = empty($value["wechat_id"]) ? lang("USER_WECHAT_NO") : lang("USER_WECHAT_IS");

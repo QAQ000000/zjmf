@@ -125,23 +125,24 @@ class WxPayPlugin extends Plugin
     {
         $name = $this->info['name'];
 
-        $config = db('plugin')->where('name', $name)->value('config');
-        if (!empty($config) && $config != "null") {
-            $config = json_decode($config, true);
-        } else {
-            return json(['msg'=>'请先将配置好商户信息','status'=>400]);
+        $stored = db('plugin')->where('name', $name)->value('config');
+        $config = is_string($stored) ? json_decode($stored, true) : null;
+        foreach (['AppId', 'MerchantId', 'Key'] as $field) {
+            if (!is_string($config[$field] ?? null) || trim($config[$field]) === '') {
+                return json(['msg'=>'请先将配置好商户信息','status'=>400]);
+            }
         }
 
         $product = [];
-        if($config['ProductNative'] == 1) $product[] = 'native';
-        if($config['ProductJsapi'] == 1) $product[] = 'jsapi';
-        if($config['ProductWap'] == 1) $product[] = 'wap';
-        
+        if (($config['ProductNative'] ?? 0) == 1) $product[] = 'native';
+        if (($config['ProductJsapi'] ?? 0) == 1) $product[] = 'jsapi';
+        if (($config['ProductWap'] ?? 0) == 1) $product[] = 'wap';
+
         return [
             'appid' => $config['AppId'],
             'mchid' => $config['MerchantId'],
             'apikey' => $config['Key'],
-            'appsecret' => $config['AppSecret'],
+            'appsecret' => $config['AppSecret'] ?? '',
             'product' => $product
         ];
     }

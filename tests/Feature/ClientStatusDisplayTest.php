@@ -41,6 +41,7 @@ class ClientStatusDisplayTest extends TestCase
         return [
             'disabled summary' => ['summary', 0, '停用'],
             'enabled summary' => ['summary', 1, '正常'],
+            'closed summary' => ['summary', 2, '关闭'],
             'disabled profile' => ['profile', 0, '停用'],
             'enabled profile' => ['profile', 1, '正常'],
         ];

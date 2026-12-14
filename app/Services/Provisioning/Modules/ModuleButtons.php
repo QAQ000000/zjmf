@@ -34,7 +34,7 @@ final class ModuleButtons
 						if (!is_array($v)) {
 							unset($button[$k]);
 						} else {
-							$button[] = ["type" => "custom", "func" => $k, "name" => $v["name"] ?? $k, "place" => in_array($v["place"], ["control", "console"]) ? $v["place"] : "control", "desc" => $v["desc"] ?: ""];
+							$button[] = ["type" => "custom", "func" => $k, "name" => $v["name"] ?? $k, "place" => in_array($v["place"] ?? null, ["control", "console"], true) ? $v["place"] : "control", "desc" => $v["desc"] ?? ""];
 						}
 					}
 				}
@@ -48,7 +48,7 @@ final class ModuleButtons
 		$custom_button = $this->context->provision->clientButton($hostid);
 		$button = $default_button;
 		foreach ($custom_button as $k => $v) {
-			$button[$v["place"]][] = ["type" => $v["type"], "func" => $v["func"], "name" => $v["name"], "desc" => $v["desc"] ?: ""];
+			$button[$v["place"]][] = ["type" => $v["type"], "func" => $v["func"], "name" => $v["name"], "desc" => $v["desc"] ?? ""];
 		}
 		if (!isset($button["control"])) {
 			$button["control"] = [];
@@ -85,7 +85,7 @@ final class ModuleButtons
 				} else {
 					$hide = $this->context->provision->adminButtonHide($module, $params);
 					foreach ($buttons as $k => $v) {
-						if (!is_string($v) || $hide[$k] === true) {
+						if (!is_string($v) || ($hide[$k] ?? false) === true) {
 							unset($button[$k]);
 						} else {
 							$button[] = ["type" => "custom", "func" => $k, "name" => $v];
@@ -118,11 +118,11 @@ final class ModuleButtons
 			}
 			$hide = $this->context->provision->adminButtonHide($module, $params);
 			foreach ($this->context->support() as $k => $v) {
-				if (!function_exists($module . "_" . $k) || $v["type"] != "button") {
+				if (!function_exists($module . "_" . $k) || ($v["type"] ?? null) !== "button") {
 					continue;
 				}
 				if ($is_admin) {
-					if (($v["auth"] == "admin" || $v["auth"] == "both") && $hide[$k] !== true) {
+					if (($v["auth"] == "admin" || $v["auth"] == "both") && ($hide[$k] ?? false) !== true) {
 						if (($params["domainstatus"] == "Active" || $params["domainstatus"] == "Suspended") && $k == "CreateAccount") {
 							continue;
 						}

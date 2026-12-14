@@ -152,24 +152,29 @@ class TicketController extends CommonController
 		header("Access-Control-Expose-Headers: Content-disposition");
 		$params = $request->param();
 		$uid = $request->uid;
-		if (empty($uid)) {
-			if (!cmf_get_conf("nologin_send_ticket", 0)) {
-				$result["status"] = 406;
-				$result["msg"] = "没有权限";
-				return json($result);
-			}
-			$ticket = model("Ticket")->getTicket(["tid" => $params["tid"], "c" => $params["c"]]);
-		} else {
-			$ticket = model("Ticket")->getTicket(["tid" => $params["tid"], "uid" => $uid]);
+		$guestCode = $params["c"] ?? "";
+		if (!$uid && (!is_string($guestCode) || trim($guestCode) === "" || !cmf_get_conf("nologin_send_ticket", 0))) {
+			return json(["status" => 406, "msg" => "没有权限"]);
 		}
+		$tid = $params["tid"] ?? null;
+		if ((!is_string($tid) && !is_int($tid)) || trim((string) $tid) === "") {
+			return json(["status" => 406, "msg" => "ID错误"]);
+		}
+		$identity = $uid ? ["uid" => $uid] : ["c" => $guestCode];
+		$ticket = model("Ticket")->getTicket(["tid" => $tid] + $identity);
 		if (empty($ticket)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
 			return json($result);
 		}
-		// Missing rid/index used to answer 500, and a missing reply indexed null.
-		$rid = intval($params["rid"] ?? 0);
-		$index = intval($params["index"] ?? 0);
+		$rid = $params["rid"] ?? null;
+		$index = $params["index"] ?? 0;
+		if ((!is_int($rid) && !is_string($rid)) || !ctype_digit((string) $rid) || (int) $rid < 1
+			|| (!is_int($index) && !is_string($index)) || !ctype_digit((string) $index)) {
+			return json(["status" => 406, "msg" => "ID错误"]);
+		}
+		$rid = (int) $rid;
+		$index = (int) $index;
 		$reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $ticket["id"])->where("id", $rid)->find();
 		if (empty($reply)) {
 			return jsons(["status" => 406, "msg" => "ID错误"]);

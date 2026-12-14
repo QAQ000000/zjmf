@@ -48,8 +48,8 @@ class BaseService
         $this->appId = $config['appid'];
         $this->mchId = $config['mchid'];
         $this->apiKey = $config['apikey'];
-        $this->sslCertPath = $config['sslcert_path'];
-        $this->sslKeyPath = $config['sslkey_path'];
+        $this->sslCertPath = $config['sslcert_path'] ?? null;
+        $this->sslKeyPath = $config['sslkey_path'] ?? null;
         if (isset($config['sub_mchid'])) {
             $this->subMchId = $config['sub_mchid'];
         }

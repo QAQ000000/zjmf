@@ -25,6 +25,27 @@ final class ProfileUpdates
         }
         unset($data["__token__"]);
         unset($data["_method"]);
+        $customs = $data['custom'] ?? null;
+        unset($data['custom']);
+        if (array_key_exists('custom', $this->request->param())) {
+            if (!is_array($customs)) {
+                return json(['status' => 400, 'msg' => '参数错误']);
+            }
+            $fields = \App\Support\ThinkDbBridge::name('customfields')->field('id,fieldname,fieldtype,fieldoptions,required,regexpr')
+                ->where('type', 'client')->where('adminonly', 0)->select()->toArray();
+            $fields = array_column($fields, null, 'id');
+            foreach ($customs as $fieldId => $value) {
+                if (!isset($fields[$fieldId]) || !is_scalar($value)) {
+                    return json(['status' => 400, 'msg' => '参数错误']);
+                }
+            }
+            $customModel = new \app\common\model\CustomfieldsModel();
+            $submittedOrRequired = array_filter($fields, static fn ($field) => $field['required'] || isset($customs[$field['id']]));
+            $res = $customModel->check($submittedOrRequired, $customs);
+            if ($res['status'] === 'error') {
+                return json(['status' => 400, 'msg' => $res['msg']]);
+            }
+        }
         if (isset($data["avatar"][0])) {
             $upload = new \app\common\logic\Upload();
             $avatar = $upload->moveTo($data["avatar"], config("client_avatar"));
@@ -32,11 +53,6 @@ final class ProfileUpdates
                 return json(["status" => 400, "msg" => $avatar["error"]]);
             }
         }
-        if (isset($data["custom"]) && !empty($data["custom"])) {
-            $customs = $data["custom"];
-            unset($data["custom"]);
-        }
-        $data["status"] = 1;
         $data["update_time"] = time();
         $currency_id = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
         if (empty($data["currency"])) {
@@ -118,17 +134,13 @@ final class ProfileUpdates
         if (!empty($params["know_us"]) && $params["know_us"] != $resultuid["know_us"]) {
             $dec .= "  了解途径: " . $resultuid["know_us"] . "改为" . $params["know_us"] . " - ";
         }
-        $custom_model = new \app\common\model\CustomfieldsModel();
-        $client_customs = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname,fieldtype,fieldoptions,required,regexpr")->where("type", "client")->where("adminonly", 0)->select()->toArray();
-        $res = $custom_model->check($client_customs, $customs);
-        if ($res["status"] == "error") {
-            return json(["status" => 400, "msg" => $res["msg"]]);
-        }
         $flag = true;
         \App\Support\ThinkDbBridge::startTrans();
         try {
             db("clients")->where("id", $id)->update($data);
-            $custom_model->updateCustomValue(0, $id, $customs, "client");
+            if ($customs) {
+                $customModel->updateCustomValue(0, $id, $customs, 'client');
+            }
             \App\Support\ThinkDbBridge::commit();
         } catch (\Exception $e) {
             \App\Support\ThinkDbBridge::rollback();

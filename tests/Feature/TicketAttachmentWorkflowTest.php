@@ -179,6 +179,29 @@ class TicketAttachmentWorkflowTest extends TestCase
         $this->assertSame('one^reply.txt,two^reply.txt', DB::table('ticket_reply')->value('attachment'));
     }
 
+    public function test_reply_download_rejects_missing_or_malformed_ticket_numbers(): void
+    {
+        foreach ([
+            [], ['tid' => ''], ['tid' => ['TKT001']], ['tid' => 'TKT001'],
+            ['tid' => 'TKT001', 'rid' => [1]], ['tid' => 'TKT001', 'rid' => 1, 'index' => [0]],
+        ] as $input) {
+            $this->postJson('/ticket/download', $input)->assertOk()->assertJsonPath('status', 406);
+        }
+    }
+
+    public function test_guest_reply_download_requires_a_nonempty_access_code(): void
+    {
+        DB::table('configuration')->where('setting', 'nologin_send_ticket')->update(['value' => '1']);
+        $this->withoutHeader('Authorization')->postJson('/ticket/download', ['tid' => 'TKT001'])
+            ->assertOk()->assertJsonPath('status', 405);
+        // The authenticated route rejects guests before the legacy controller fallback.
+        foreach ([[], ['c' => ''], ['c' => ['guest']]] as $input) {
+            $request = \Illuminate\Http\Request::create('/ticket/download', 'POST', $input + ['tid' => 'TKT001']);
+            $response = app(HomeTicketController::class)->downloadAttachment(new ThinkRequest($request));
+            $this->assertSame(['status' => 406, 'msg' => '没有权限'], $response->getData(true));
+        }
+    }
+
     public function test_the_reported_viewticket_post_persists_a_real_reply_and_returns_a_redirect(): void
     {
         // Omit only unrelated layout initialization. Both real page upload

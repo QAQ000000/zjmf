@@ -71,4 +71,25 @@ final class ProvisionActionDelegationTest extends TestCase
         ], $module->clientButtonOutput(71));
         $this->assertSame([['default', 71, false], ['custom', 71]], $module->calls);
     }
+    public function test_optional_capabilities_and_hidden_button_metadata_do_not_break_details(): void
+    {
+        eval('namespace { function buttonfixture_ChangePackage($params) {} function buttonfixture_Status($params) {} function buttonfixture_CreateAccount($params) {} function buttonfixture_On($params) {} function buttonfixture_ClientButton($params) { return ["help" => ["name" => "Help"]]; } function buttonfixture_AdminButton($params) { return ["help" => "Help"]; } }');
+        $module = new class extends Provision {
+            public function __construct() {}
+            public function getParams($hostid = 0) { return ['module_type' => 'buttonfixture', 'domainstatus' => 'Pending']; }
+            public function checkAndRequire($module = '') { return true; }
+        };
+        $this->assertSame([
+            ['type' => 'default', 'func' => 'create', 'name' => '开通'],
+            ['type' => 'default', 'func' => 'on', 'name' => '开机'],
+        ], $module->defaultButton(2));
+        $this->assertSame([
+            'control' => [
+                ['type' => 'default', 'func' => 'on', 'name' => '开机'],
+                ['type' => 'custom', 'func' => 'help', 'name' => 'Help', 'desc' => ''],
+            ], 'console' => [],
+        ], $module->clientButtonOutput(2));
+        $this->assertSame([['type' => 'custom', 'func' => 'help', 'name' => 'Help']], $module->adminButton(2));
+    }
+
 }
