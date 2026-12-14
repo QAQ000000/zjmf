@@ -103,7 +103,7 @@ final class ClientInvoiceDetailsQueryBudgetTest extends TestCase
         $this->assertSame(range($size, 1), array_column($rows, 'hid'));
         $this->assertSame(array_fill(0, $size, 19), array_column($rows, 'groupid'));
         $this->assertSame('Product -node-'.$size.'(192.0.2.1)(period)' . "\nField=Value ".$size, $rows[0]['description']);
-        $this->assertCount(15, $cold, implode("\n", array_column($cold, 'query')));
+        $this->assertCount(18, $cold, implode("\n", array_column($cold, 'query')));
         foreach (['host', 'nav', 'customfields', 'customfieldsvalues'] as $table) {
             $this->assertCount(1, $this->reads($cold, $table), $table);
         }
@@ -113,7 +113,7 @@ final class ClientInvoiceDetailsQueryBudgetTest extends TestCase
         [$hotResponse, $hot] = $this->measure(false);
         $this->assertSame($response, $hotResponse);
         $this->assertCount(0, $this->reads($hot, 'nav'));
-        $this->assertCount(9, $hot, implode("\n", array_column($hot, 'query')));
+        $this->assertCount(12, $hot, implode("\n", array_column($hot, 'query')));
         if ($size <= 20) {
             $this->assertLegacyResponseMatches($response);
         }
@@ -271,7 +271,9 @@ final class ClientInvoiceDetailsQueryBudgetTest extends TestCase
         // Use the same authenticated request and database, but the frozen pre-optimization method.
         $this->assertSame(7, (int) request()->attributes->get('uid'));
         $legacy = new LegacyClientInvoiceDetailsFixture(new \think\Request());
-        $this->assertSame(json_decode($legacy->getInvoicesDetail()->getContent(), true, 512, JSON_THROW_ON_ERROR), $response);
+        $expected = json_decode($legacy->getInvoicesDetail()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $expected['data']['detail'] += ['refunded_amount' => '0.00', 'partially_refunded' => false];
+        $this->assertSame($expected, $response);
     }
 
     private function headers(): array

@@ -244,6 +244,7 @@ $_LANG['whole'] ='All' ;
 $_LANG['unpaid'] ='unpaid' ;
 $_LANG['paid'] ='paid' ;
 $_LANG['refunded'] ='refunded' ;
+$_LANG['invoice_partially_refunded'] = 'Partially refunded';
 $_LANG['cancelled'] = "Was cancelled";
 $_LANG['completed'] = 'Draft completed';
 $_LANG['overdue'] = 'Overdue';

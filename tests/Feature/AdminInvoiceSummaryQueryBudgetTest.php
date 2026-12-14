@@ -82,8 +82,8 @@ final class AdminInvoiceSummaryQueryBudgetTest extends TestCase
         $queries = DB::getQueryLog();
         DB::disableQueryLog();
 
-        $this->assertLessThanOrEqual(17, count($queries), json_encode(array_column($queries, 'query')));
-        foreach (['host' => 1, 'customfields' => 1, 'customfieldsvalues' => 1, 'accounts' => 3, 'credit' => 2] as $table => $count) {
+        $this->assertLessThanOrEqual(19, count($queries), json_encode(array_column($queries, 'query')));
+        foreach (['host' => 1, 'customfields' => 1, 'customfieldsvalues' => 1, 'accounts' => 4, 'credit' => 3] as $table => $count) {
             $tableQueries = array_filter($queries, static fn (array $query): bool => preg_match('/\\bfrom `'.$table.'`/i', $query['query']) === 1);
             $this->assertCount($count, $tableQueries, $table);
         }

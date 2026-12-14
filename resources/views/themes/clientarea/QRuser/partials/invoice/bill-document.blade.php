@@ -25,6 +25,7 @@
   @elseif(($ViewBilling['detail']['status'] ?? null) == 'Refunded')
 <p class="mb-0"><h5 class="text-success btnWidth text-style text-img-center">{{ $Lang['refunded'] ?? '' }}</h5></p>
   @endif
+  @include('theme::partials.invoice.partial-refund', ['invoice' => $ViewBilling['detail'] ?? [], 'currency' => $ViewBilling['currency'] ?? []])
 </div>
   </div>
   <hr>

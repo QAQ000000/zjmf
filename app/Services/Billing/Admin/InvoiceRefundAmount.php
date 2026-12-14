@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\DB;
 
 final class InvoiceRefundAmount
 {
+    public const ACTIVE = 0;
+
     public static function remainingByReceipt(array $amounts, bool $lock = false): array
     {
         if ($amounts === []) {
@@ -14,7 +16,7 @@ final class InvoiceRefundAmount
 
         $remaining = array_map(static fn ($amount): string => bcadd((string) $amount, '0', 2), $amounts);
         // The receipt ID links active refunds, including legacy entries on other invoices.
-        $refunds = DB::table('accounts')->whereIn('refund', array_keys($amounts))->where('delete_time', 0);
+        $refunds = DB::table('accounts')->whereIn('refund', array_keys($amounts))->where('delete_time', self::ACTIVE);
         if ($lock) {
             $refunds->orderBy('id')->lockForUpdate();
         }

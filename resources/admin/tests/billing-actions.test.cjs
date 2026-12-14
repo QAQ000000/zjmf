@@ -363,3 +363,30 @@ test('BillManagement lookup and pagination preserve callbacks and rejected error
     page.getData = () => { throw failure; };
     await assert.rejects(methods.handleCurrentChange.call(page, 3), error => error === failure);
 });
+
+test('partially refunded bills retain their original status and show the refund amount on all admin bill pages', () => {
+    const {compileToFunctions} = require('vue-template-compiler');
+    const Vue = require('vue');
+    const bill = {status: 'Paid', refunded_amount: '10.20', partially_refunded: true};
+    const original = {name: '已支付', color: '#67C23A'};
+
+    for (const [file, section, state] of [
+        ['Bill.vue', /<el-table-column prop="status"[\s\S]*?<template slot-scope="[^"]+">([\s\S]*?)<\/template>/,
+            {a: bill, invoice_status: {Paid: original}}],
+        ['BillManagement.vue', /<el-table-column prop="status"[\s\S]*?<template slot-scope="[^"]+">([\s\S]*?)<\/template>/,
+            {t: {row: {...bill, status: original}}}],
+        ['BillDetail.vue', /<el-col v-if="updateInfo"[^>]*>([\s\S]*?<div v-if="billInfo\.partially_refunded[^\n]+)/,
+            {billInfo: {...bill, status_zh: original}}],
+    ]) {
+        const content = readView(file).match(section)[1];
+        const page = new Vue({data: () => state, ...compileToFunctions(`<div>${content}</div>`)});
+        const row = state.a || state.t?.row || state.billInfo;
+        const text = () => page._render().children.flatMap(child => child.children || [])
+            .map(child => child.text.trim());
+        assert.deepEqual(text(), ['已支付', '部分退款 10.20'], file);
+        row.partially_refunded = false;
+        assert.deepEqual(text(), ['已支付'], file);
+        row.partially_refunded = undefined;
+        assert.deepEqual(text(), ['已支付'], file);
+    }
+});

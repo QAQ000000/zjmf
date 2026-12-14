@@ -246,6 +246,7 @@ $_LANG['whole'] = "全部";
 $_LANG['unpaid'] = "未支付";
 $_LANG['paid'] = "已支付";
 $_LANG['refunded'] = "已退款";
+$_LANG['invoice_partially_refunded'] = '部分退款';
 $_LANG['cancelled'] = "被取消";
 $_LANG['completed'] = '已草稿';
 $_LANG['overdue'] = '已逾期';

@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Admin;
 
+use App\Services\Billing\Core\InvoiceRefundDisplay;
 use Illuminate\Support\Facades\DB;
 
 final class InvoiceSummary
@@ -123,6 +124,7 @@ final class InvoiceSummary
 		if (empty($invoices)) {
 			return jsonrule(["status" => 400, "msg" => lang("账单不存在")]);
 		}
+		[$invoices] = app(InvoiceRefundDisplay::class)->append([$invoices]);
 		$uid = $invoices["uid"];
 		$virtual_credit = $invoices["subtotal"] - $invoices["total"] - $invoices["credit"];
 		$credit_limit_is_pay = 1;

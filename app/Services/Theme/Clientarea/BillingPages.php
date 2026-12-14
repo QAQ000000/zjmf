@@ -42,7 +42,8 @@ final class BillingPages
         $getCombineInvoices = (new CombinedInvoices($request))->getCombineInvoices();
         $dataBilling = $getInvoices["data"]["invoices"];
         foreach ($dataBilling as &$value) {
-            $value = ["id" => $value["id"], "subtotal" => $value["subtotal"], "paid_time" => $value["paid_time"], "due_time" => $value["due_time"], "status" => $value["status"], "status_zh" => $value["status_zh"], "type" => $value["type"], "type_zh" => $value["type_zh"], "payment_zh" => $value["payment_zh"]];
+            $value = ["id" => $value["id"], "subtotal" => $value["subtotal"], "paid_time" => $value["paid_time"], "due_time" => $value["due_time"], "status" => $value["status"], "status_zh" => $value["status_zh"], "type" => $value["type"], "type_zh" => $value["type_zh"], "payment_zh" => $value["payment_zh"],
+                "partially_refunded" => $value["partially_refunded"], "refunded_amount" => $value["refunded_amount"]];
         }
         $data["Currency"] = $getInvoices["data"]["currency"];
         $data["Combine_billing"] = $getCombineInvoices["data"]["invoices"];

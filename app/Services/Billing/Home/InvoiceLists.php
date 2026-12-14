@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Home;
 
+use App\Services\Billing\Core\InvoiceRefundDisplay;
 use Illuminate\Support\Facades\DB;
 
 final class InvoiceLists
@@ -282,7 +283,7 @@ final class InvoiceLists
 			}
 		}
 		$invoices = array_values($invoices);
-		$data["invoices"] = $invoices;
+		$data["invoices"] = app(InvoiceRefundDisplay::class)->append($invoices);
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
@@ -378,7 +379,7 @@ final class InvoiceLists
 		})->order("b." . $order, $sort)->order("b.paid_time", "desc")->order("b.id", "desc")->limit($limit)->page($page)->select()->toArray();
 		$data["currency"] = $client_currency;
 		$data["total"] = $total;
-		$data["invoices"] = $invoices;
+		$data["invoices"] = app(InvoiceRefundDisplay::class)->append($invoices);
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 }

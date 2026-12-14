@@ -18,7 +18,7 @@ final class AdminClientInvoiceTypeCompatibilityTest extends TestCase
         $this->assertIsolatedTestDatabase();
         $this->withoutExceptionHandling();
         $this->createProductEditTables(['configuration', 'user', 'user_token', 'role', 'role_user', 'auth_rule', 'clients',
-            'invoices', 'invoice_items', 'host', 'upgrades', 'currencies', 'plugin']);
+            'invoices', 'invoice_items', 'host', 'upgrades', 'currencies', 'plugin', 'accounts', 'credit']);
         DB::table('user')->insert([
             ['id' => 1, 'user_status' => 1, 'user_login' => 'Synthetic admin', 'last_login_time' => time(), 'last_act_time' => time(), 'is_sale' => 0, 'only_mine' => 0],
             ['id' => 2, 'user_status' => 1, 'user_login' => 'Synthetic sales', 'last_login_time' => time(), 'last_act_time' => time(), 'is_sale' => 1, 'only_mine' => 1],

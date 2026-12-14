@@ -2,6 +2,8 @@
 
 namespace App\Services\Billing\Admin;
 
+use App\Services\Billing\Core\InvoiceRefundDisplay;
+
 final class InvoiceDirectory
 {
     public function __construct(private readonly InvoiceContext $context) {}
@@ -180,7 +182,7 @@ final class InvoiceDirectory
 		$sale = array_column(get_sale(), "user_nickname", "id");
 		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->field("c.companyname,c.username,c.sale_id,i.id,i.uid,i.invoice_num,i.paid_time,
             i.create_time,i.due_time,i.subtotal,i.subtotal as sub,i.total,cu.prefix,cu.suffix,
-            i.status,i.payment,i.credit,i.type,i.use_credit_limit")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->group("i.id")->withAttr("subtotal", function ($value, $data) {
+            i.status,i.status as status_code,i.payment,i.credit,i.type,i.use_credit_limit")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->group("i.id")->withAttr("subtotal", function ($value, $data) {
 			return $data["prefix"] . $value . $data["suffix"];
 		})->withAttr("payment", function ($value, $data) use($gateways) {
 			if ($data["status"] == "Paid") {
@@ -219,6 +221,10 @@ final class InvoiceDirectory
 		})->withAttr("sale_id", function ($value) use($sale) {
 			return $sale[$value];
 		})->where($where)->where($fun)->page($page)->limit($limit)->order($order ?? "i.id", $sort)->select()->toArray();
+		$rows = app(InvoiceRefundDisplay::class)->append($rows);
+		foreach ($rows as &$row) {
+			unset($row["status_code"]);
+		}
 		return $rows;
 	}
 

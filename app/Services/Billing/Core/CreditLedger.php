@@ -3,6 +3,7 @@
 namespace App\Services\Billing\Core;
 
 use App\Support\SiteDataCache;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -53,6 +54,35 @@ final class CreditLedger
         // These sets and the nested BCMath order are inherited from creditRefund().
         return bcadd((string) ($totals->applied ?? 0),
             bcadd((string) ($totals->renewed ?? 0), (string) ($totals->removed ?? 0), 2), 2);
+    }
+
+    public function returnedAfterPayment(array $invoiceIds): array
+    {
+        $provenance = $this->hasProvenance();
+        $grammar = DB::connection()->getQueryGrammar();
+        $description = $grammar->wrap('entry.description');
+        $invoiceId = $grammar->wrap('invoice.id');
+        $legacyDescription = DB::connection()->getDriverName() === 'sqlite'
+            ? "'Credit Removed from Invoice #' || $invoiceId"
+            : "CONCAT('Credit Removed from Invoice #', $invoiceId)";
+
+        return DB::table('credit as entry')->join('invoices as invoice', function ($join) use ($provenance, $description, $legacyDescription): void {
+            $join->on('invoice.uid', '=', 'entry.uid')->where(function (Builder $query) use ($provenance, $description, $legacyDescription): void {
+                if ($provenance) {
+                    $query->where(static fn (Builder $explicit) => $explicit->where('entry.operation_type', self::REMOVE)
+                        ->whereColumn('entry.invoice_id', 'invoice.id'));
+                }
+                $query->orWhere(static function (Builder $legacy) use ($provenance, $description, $legacyDescription): void {
+                    if ($provenance) {
+                        $legacy->where('entry.operation_type', '');
+                    }
+                    $legacy->whereColumn('entry.relid', 'invoice.id')->whereRaw("$description = $legacyDescription");
+                });
+            });
+        })->whereIn('invoice.id', $invoiceIds)->whereIn('invoice.status', ['Paid', 'Refunded'])->where('invoice.paid_time', '>', 0)
+            ->whereColumn('entry.create_time', '>=', 'invoice.paid_time')->where('entry.amount', '<', 0)
+            ->select('invoice.id')->selectRaw('SUM('.$grammar->wrap('entry.amount').') AS amount')
+            ->groupBy('invoice.id')->pluck('amount', 'invoice.id')->all();
     }
 
     public function displayCondition(int $invoiceId): array

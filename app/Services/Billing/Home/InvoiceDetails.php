@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Home;
 
+use App\Services\Billing\Core\InvoiceRefundDisplay;
 use App\Services\Logic\Menu;
 use Illuminate\Support\Facades\DB;
 
@@ -170,6 +171,7 @@ final class InvoiceDetails
 			$credit_limit["pay_time"] = $detail["paid_time"];
 			array_push($accounts, $credit_limit);
 		}
+		[$detail] = app(InvoiceRefundDisplay::class)->append([$detail]);
 		$invoice_items = $this->projectItems($invoice_items);
 		$client_currency = getUserCurrency($uid);
 		$data = ["payee" => configuration("company_name"), "detail" => $detail, "invoice_items" => $invoice_items, "currency" => $client_currency, "accounts" => $accounts ?? []];

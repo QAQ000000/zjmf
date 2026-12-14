@@ -76,6 +76,7 @@
       </el-col>
       <el-col v-if="updateInfo" :xs="24" :md="12" :lg="6">
         <div class="tac pay-status" :style="{   color: billInfo.status_zh.color }">&#32;{{ billInfo.status_zh.name }}</div>
+        <div v-if="billInfo.partially_refunded === true" class="tac">部分退款 {{ billInfo.refunded_amount }}</div>
         <div class="tac mt-10">&#32;{{ $lang.payment_term }}: <span>{{ billInfo.payment }}</span></div>
       </el-col>
       <el-col v-if="!updateInfo" class="mb-10" :xs="24" :md="12" :lg="6">
@@ -288,7 +289,6 @@
   </el-dialog>
 </div>
 </template>
-
 <script>
 // Baseline module 9e24 in js/BillDetail~31ecd969.01f940b0.js:1:5774
 export default function (t, e, a) {

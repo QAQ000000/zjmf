@@ -110,6 +110,7 @@
 <x-qruser.status :class="'status status-'.$status" :variant="match ($status) {
     'paid' => 'success', 'unpaid', 'pending' => 'warning', 'refunded' => 'info', default => 'secondary',
 }">{{ $bill['status_zh']['name'] ?? '' }}</x-qruser.status>
+@include('theme::partials.invoice.partial-refund', ['invoice' => $bill, 'currency' => $Currency ?? []])
 </td>
 <td>
 <a href="viewbilling?id={{ $bill['id'] ?? '' }}" class="text-success mr-2"><i class="fas fa-eye"></i> {{ $Lang['see'] ?? '' }}</a>

@@ -2,6 +2,7 @@
 
 namespace App\Services\Clients\Admin;
 
+use App\Services\Billing\Core\InvoiceRefundDisplay;
 use App\Services\Logic\Currencies;
 use App\Support\AdminRequestInput;
 use Illuminate\Http\Request;
@@ -196,6 +197,7 @@ final class ClientBillingReader
 
     private function formatClientInvoices(array $invoices, array $types, array $gateways): array
     {
+        $invoices = app(InvoiceRefundDisplay::class)->append($invoices);
         $titles = array_column($gateways, "title", "name");
         foreach ($invoices as &$invoice) {
             $payment = $titles[$invoice["payment"]] ?? null;

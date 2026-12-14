@@ -67,6 +67,7 @@
       <el-table-column prop="status" :label="$lang.state" sortable="" width="100" align="center">
         <template slot-scope="{ row: a }">
           <span v-if="invoice_status[a.status]" :style="{   color: invoice_status[a.status].color }">{{ invoice_status[a.status].name }}</span>
+          <div v-if="a.partially_refunded === true">部分退款 {{ a.refunded_amount }}</div>
         </template>
       </el-table-column>
       <el-table-column prop="type" :label="$lang.bill_type" sortable="" width="110"></el-table-column>
