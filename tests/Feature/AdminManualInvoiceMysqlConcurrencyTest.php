@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Support\Facades\DB;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
@@ -348,7 +349,9 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
         $this->assertRefundBookedOnce($operation, $type, $payload);
     }
 
-    public function test_worker_defers_during_a_refund_and_recovers_after_a_partial_refund(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_worker_defers_during_a_refund_and_recovers_according_to_the_final_invoice_status(bool $full): void
     {
         foreach (['000001_create_failed_jobs_table', '000002_create_laravel_jobs_table'] as $migration) {
             (require database_path("migrations/2026_11_28_{$migration}.php"))->up();
@@ -360,7 +363,7 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
             'queue.failed.database' => DB::getDefaultConnection(),
         ]);
 
-        $payload = array_replace($this->prepareRefundRace('refund', 'only'), ['amount' => '2.00']);
+        $payload = array_replace($this->prepareRefundRace('refund', 'only'), ['amount' => $full ? '7.00' : '2.00']);
         $dispatches = app(\App\Services\Logic\PaidInvoiceDispatches::class);
         $dispatchId = $dispatches->record(71, false, false);
         $this->assertTrue($dispatches->publish($dispatchId));
@@ -376,8 +379,8 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
         $this->assertDatabaseHas('paid_invoice_dispatches', ['id' => $dispatchId, 'status' => 'pending', 'dispatch_token' => '']);
         $this->assertDatabaseHas('invoices', ['id' => 71, 'invoice_num' => '']);
         $this->resumeWorker($refund);
-        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid']);
-        $this->assertDatabaseHas('accounts', ['invoice_id' => 71, 'refund' => 25, 'amount_out' => '2.00']);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => $full ? 'Refunded' : 'Paid']);
+        $this->assertDatabaseHas('accounts', ['invoice_id' => 71, 'refund' => 25, 'amount_out' => $payload['amount']]);
 
         $this->travel(16)->seconds();
         $this->artisan('zjmf:dispatch-paid-invoices', ['invoice' => 71])->assertSuccessful();
@@ -385,8 +388,8 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
         $work();
         $this->assertDatabaseCount('laravel_jobs', 0);
         $this->assertDatabaseCount('failed_jobs', 0);
-        $this->assertDatabaseHas('paid_invoice_dispatches', ['id' => $dispatchId, 'status' => 'completed']);
-        $this->assertNotSame('', DB::table('invoices')->where('id', 71)->value('invoice_num'));
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['id' => $dispatchId, 'status' => $full ? 'skipped' : 'completed']);
+        $this->assertSame($full, DB::table('invoices')->where('id', 71)->value('invoice_num') === '');
     }
 
     public function test_concurrent_replays_apply_partial_wallet_payment_once(): void

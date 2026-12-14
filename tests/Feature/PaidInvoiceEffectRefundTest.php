@@ -76,12 +76,23 @@ final class PaidInvoiceEffectRefundTest extends TestCase
         $this->assertSame(200, $this->refund()['status']);
     }
 
+    public function test_replayed_http_provisioning_does_not_call_the_driver_twice(): void
+    {
+        $this->mock(Host::class)->shouldReceive('createFinal')->once()->with(51, '')->andReturn(['skipped' => true]);
+
+        $this->receiveProvisioning()->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.0', true);
+        $this->receiveProvisioning()->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.0', true);
+
+        $this->assertDatabaseCount('paid_invoice_effects', 1);
+        $this->assertDatabaseHas('paid_invoice_effects', ['dispatch_id' => 61, 'item_id' => 21, 'status' => 'completed']);
+    }
+
     private function receiveProvisioning(): TestResponse
     {
         $tasks = [(new PaidInvoiceEffects(61))->task(21, 'create', ['ip' => ''])];
         $batch = [['url' => 'paid_invoice_effects', 'data' => $tasks]];
         $cacheKey = md5(json_encode($batch, JSON_THROW_ON_ERROR));
-        $token = 'effect-refund-test-token';
+        $token = bin2hex(random_bytes(16));
         Cache::put($cacheKey, $token, 60);
         $payload = $batch + ['token' => $token, 'sign' => legacyAsyncPayloadSign($batch)];
         PendingResourceRetryInput::$body = json_encode($payload, JSON_THROW_ON_ERROR);
