@@ -37,6 +37,7 @@
 
 ### 2.3 其他注意事项
 
+- **第三方登录**：旧版 QQ 和微博登录已退役，内置驱动保留微信和支付宝。升级后保留旧配置与账号绑定，残留的 QQ 和微博插件文件也不会被加载。原来使用这两种方式的客户和管理员需改用其他已启用的登录方式。
 - **空字符串保留**：[bootstrap/app.php](file:///www/wwwroot/mf/zjmf-laravel13/bootstrap/app.php) 已移除 `ConvertEmptyStringsToNull`，以适配 `shd_*` 表中的 `NOT NULL DEFAULT ''` 字段。
 - **Cookie 兼容**：历史代码中使用 `think_cookie()`（而非 Laravel 返回 `Cookie` 对象的 `cookie()`）。
 - **认证边界**：`routes/admin.php` 与 `routes/openapi.php` 必须在 `routes/home.php` 之前注册，防止前台 `{html}` 兜底路由吞掉 API 或后台路由。

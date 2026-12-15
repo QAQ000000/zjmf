@@ -2,6 +2,7 @@
 
 namespace App\Services\Clients\Home;
 
+use App\Services\Security\LoginPlugins;
 use App\Services\Security\RegistrationEmailAllowlist;
 use Illuminate\Http\JsonResponse;
 
@@ -82,6 +83,10 @@ final class OAuthLoginBinding
 
 	private function completeLoginBinding(?array $client, array $registrationData, int $type)
 	{
+		if (LoginPlugins::driverClass($_SESSION["oauth"]["dirName"]) === null) {
+			unset($_SESSION["oauth"]);
+			return json(["status" => 400, "msg" => "第三方登录方式不可用", "oauthStatus" => "invalid"]);
+		}
 		$binding = [
 			"type" => $_SESSION["oauth"]["dirName"],
 			"openid" => $_SESSION["oauth"]["openid"],

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Security\LoginPlugins;
 use App\Services\Security\PasswordResetChallenges;
 
 /**
@@ -108,27 +109,26 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$list = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => "oauth", "status" => 1])->order("order", "asc")->select()->toArray();
 			$oauth = array_map("basename", glob(plugin_root() . "oauth/*", GLOB_ONLYDIR));
 			$oauth2 = array_map("basename", glob(WEB_ROOT . "plugins/oauth/*", GLOB_ONLYDIR));
-			foreach ($list as $k => $plugin) {
-				if (!$plugin["config"]) {
+			foreach ($list as $plugin) {
+				$class = LoginPlugins::driverClass($plugin["name"]);
+				if (!$plugin["config"] || $class === null) {
 					continue;
 				}
-				$plugins[$k]["name"] = $plugin["title"];
-				$plugins[$k]["dirName"] = $plugin["name"];
-				$plugins[$k]["url"] = request()->domain() . "/oauth/url/" . $plugin["name"];
-				$class = \cmf_get_oauthPlugin_class_shd($plugin["name"], "oauth");
 				$obj = new $class();
 				$meta = $obj->meta();
+				$oauth_img = "";
 				if (in_array($plugin["name"], $oauth)) {
 					$oauth_img = plugin_root() . "oauth/{$plugin["name"]}/{$meta["logo_url"]}";
 				}
 				if (in_array($plugin["name"], $oauth2)) {
 					$oauth_img = WEB_ROOT . "plugins/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
 				}
-				if (stripos($oauth_img, ".svg") === false) {
-					$plugins[$k]["img"] = base64EncodeImage($oauth_img);
-				} else {
-					$plugins[$k]["img"] = svgBase64EncodeImage($oauth_img);
-				}
+				$plugins[] = [
+					"name" => $plugin["title"],
+					"dirName" => $plugin["name"],
+					"url" => request()->domain() . "/oauth/url/" . $plugin["name"],
+					"img" => base64EncodeImage($oauth_img),
+				];
 			}
 			$dataLogin["Oauth"] = $plugins;
 		}

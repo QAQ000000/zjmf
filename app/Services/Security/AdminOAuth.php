@@ -165,7 +165,6 @@ final class AdminOAuth
         $key = match ($provider) {
             'alipay' => 'app_id',
             'weixin' => 'appid',
-            default => 'client_id',
         };
 
         return hash('sha256', (string) $credentials[$key]);

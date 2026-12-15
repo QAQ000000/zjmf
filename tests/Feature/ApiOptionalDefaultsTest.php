@@ -141,13 +141,21 @@ final class ApiOptionalDefaultsTest extends TestCase
 
     public function test_login_options_use_the_request_domain_for_oauth_urls(): void
     {
+        $this->createProductEditTables(['user']);
         DB::table('plugin')->insert([
-            'module' => 'oauth', 'name' => 'qq', 'title' => 'QQ', 'status' => 1, 'config' => '{"client_id":"fixture"}',
+            ['module' => 'oauth', 'name' => 'qq', 'title' => 'QQ', 'status' => 1, 'config' => '{}'],
+            ['module' => 'oauth', 'name' => 'weibo', 'title' => '微博', 'status' => 1, 'config' => '{}'],
+            ['module' => 'oauth', 'name' => 'missing', 'title' => 'Missing', 'status' => 1, 'config' => '{}'],
+            ['module' => 'oauth', 'name' => 'weixin', 'title' => '微信', 'status' => 1, 'config' => '{"appid":"fixture"}'],
         ]);
 
         $this->getJson('https://fixture.example/openapi/login')->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.login_email.captcha', 0)
-            ->assertJsonPath('data.Oauth.0.url', 'https://fixture.example/oauth/url/qq');
+            ->assertJsonCount(1, 'data.Oauth')
+            ->assertJsonPath('data.Oauth.0.url', 'https://fixture.example/oauth/url/weixin');
+        $this->getJson('/oauth')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.dirName', 'weixin');
+        $this->withExceptionHandling()->get('/oauth/url/qq')->assertNotFound();
+        $this->get('/oauth/url/weibo')->assertNotFound();
     }
 
     public function test_login_options_with_all_login_modes_disabled_remain_an_array(): void

@@ -11,14 +11,24 @@ final class LoginPlugins
 
     private const CREDENTIALS = [
         'alipay' => ['app_id', 'app_private_key', 'alipay_public_key'],
-        'qq' => ['client_id', 'client_secret'],
-        'weibo' => ['client_id', 'client_secret'],
         'weixin' => ['appid', 'appSecret'],
     ];
 
+    public static function driverClass(mixed $provider): ?string
+    {
+        if (!is_string($provider) || !preg_match('/\A[A-Za-z][A-Za-z0-9_]*\z/', $provider)
+            || in_array(strtolower($provider), ['qq', 'weibo'], true)) {
+            return null;
+        }
+
+        $class = cmf_get_oauthPlugin_class_shd($provider, 'oauth');
+
+        return class_exists($class) ? $class : null;
+    }
+
     public function supportsAdmin(string $provider): bool
     {
-        return isset(self::CREDENTIALS[$provider]) && class_exists(cmf_get_oauthPlugin_class_shd($provider, 'oauth'));
+        return isset(self::CREDENTIALS[$provider]) && self::driverClass($provider) !== null;
     }
 
     public function complete(string $provider, array $config): bool

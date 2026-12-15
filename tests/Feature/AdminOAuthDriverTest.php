@@ -9,41 +9,16 @@ use Tests\TestCase;
 
 final class AdminOAuthDriverTest extends TestCase
 {
-    public function test_qq_subject_must_belong_to_the_configured_application(): void
-    {
-        $application = 'app-1';
-        Http::preventStrayRequests()->fake([
-            'https://graph.qq.com/oauth2.0/token?*' => Http::response('access_token=token&expires_in=3600'),
-            'https://graph.qq.com/oauth2.0/me?*' => static function () use (&$application) {
-                return Http::response(['client_id' => $application, 'openid' => 'qq-id']);
-            },
-        ]);
-        $driver = app(AdminOAuthDriver::class);
-        $credentials = ['client_id' => 'app-1', 'client_secret' => 'secret'];
-        $callback = 'https://example.test/oauth/callback/qq';
-        $url = $driver->authorizationUrl('qq', $callback, 'example-state', $credentials);
-        parse_str(parse_url($url, PHP_URL_QUERY), $parameters);
-        $this->assertSame('https', parse_url($url, PHP_URL_SCHEME));
-        $this->assertSame($callback, $parameters['redirect_uri']);
-        $this->assertSame('example-state', $parameters['state']);
-        $this->assertSame('qq-id', $driver->subject('qq', $callback, ['code' => 'single-use'], $credentials));
-        $application = 'app-2';
-        $this->assertNull($driver->subject('qq', $callback, ['code' => 'single-use'], $credentials));
-    }
-
-    public function test_weibo_and_weixin_return_provider_ids_without_fetching_profiles(): void
+    public function test_weixin_returns_the_provider_id_without_fetching_profiles(): void
     {
         Http::preventStrayRequests()->fake([
-            'https://api.weibo.com/oauth2/access_token' => Http::response(['access_token' => 'weibo-token', 'uid' => 'weibo-id']),
             'https://api.weixin.qq.com/sns/oauth2/access_token?*' => Http::response(['access_token' => 'wechat-token', 'openid' => 'wechat-id']),
         ]);
         $driver = app(AdminOAuthDriver::class);
         $query = ['code' => 'single-use'];
-        $this->assertSame('weibo-id', $driver->subject('weibo', 'https://example.test/oauth/callback/weibo', $query,
-            ['client_id' => 'app-1', 'client_secret' => 'secret']));
         $this->assertSame('wechat-id', $driver->subject('weixin', 'https://example.test/oauth/callback/weixin', $query,
             ['appid' => 'app-2', 'appSecret' => 'secret']));
-        Http::assertSentCount(2);
+        Http::assertSentCount(1);
     }
 
     public function test_alipay_accepts_only_a_signed_response_and_sends_a_signed_request(): void

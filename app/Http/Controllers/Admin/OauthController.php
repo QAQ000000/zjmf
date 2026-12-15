@@ -53,8 +53,8 @@ class OauthController extends AdminBaseController
 			$plugins[$plugin["name"]]["name"] = $plugin["title"];
 		}
 		foreach ($oauth as $k => $pluginDir) {
-			$class = cmf_get_oauthPlugin_class_shd($pluginDir, $this->modules);
-			if (!class_exists($class)) {
+			$class = LoginPlugins::driverClass($pluginDir);
+			if ($class === null) {
 				unset($oauth[$k]);
 				continue;
 			}
@@ -107,8 +107,8 @@ class OauthController extends AdminBaseController
 		if ($dirName === null || $dirName === 'passkey') {
 			return jsonrule(["status" => 400, "msg" => lang("ILLEGAL_PARAM")]);
 		}
-		$class = cmf_get_oauthPlugin_class_shd($dirName, $this->modules);
-		if (!class_exists($class)) {
+		$class = LoginPlugins::driverClass($dirName);
+		if ($class === null) {
 			return jsonrule(["msg" => "三方登录{$dirName}不存在", "status" => 400]);
 		}
 		$installed = \App\Support\ThinkDbBridge::name("plugin")->where(["name" => $dirName, "module" => $this->modules])->find();
@@ -131,7 +131,7 @@ class OauthController extends AdminBaseController
 		if (!$meta["name"]) {
 			return jsonrule(["msg" => $meta["title"] . "信息缺失", "status" => 400]);
 		}
-		$plugin = ["status" => 1, "create_time" => time(), "name" => $dirName, "title" => $meta["name"], "description" => $meta["description"], "url" => $meta["logo_url"] ? $meta["logo_url"] : "", "author" => $meta["author"], "version" => $meta["version"] ?: 0, "config" => "", "module" => $this->modules];
+		$plugin = ["status" => 1, "create_time" => time(), "name" => $dirName, "title" => $meta["name"], "description" => $meta["description"], "url" => $meta["logo_url"] ? $meta["logo_url"] : "", "author" => $meta["author"], "version" => $meta["version"] ?? 0, "config" => "", "module" => $this->modules];
 		$sub_id = \App\Support\ThinkDbBridge::name("plugin")->insert($plugin);
 		active_log("三方登录{$meta["name"]}激活成功");
 		return jsonrule(["msg" => $meta["name"] . "激活成功", "status" => 200]);
@@ -153,8 +153,8 @@ class OauthController extends AdminBaseController
 		foreach ($pluginDbAll as $pluginDbk => $pluginDb) {
 			$configDb = json_decode($pluginDb["config"] ?? "", true);
 			$configDb = is_array($configDb) ? $configDb : [];
-			$class = cmf_get_oauthPlugin_class_shd($pluginDb["name"], $this->modules);
-			if (!class_exists($class)) {
+			$class = LoginPlugins::driverClass($pluginDb["name"]);
+			if ($class === null) {
 				unset($pluginDbAll[$pluginDbk]);
 				continue;
 			}
@@ -215,8 +215,8 @@ class OauthController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => lang("ILLEGAL_PARAM")]);
 		}
 		unset($config[LoginPlugins::ADMIN_ENABLED]);
-		$class = cmf_get_oauthPlugin_class_shd($dirName, $this->modules);
-		if (!class_exists($class)) {
+		$class = LoginPlugins::driverClass($dirName);
+		if ($class === null) {
 			return jsonrule(["status" => 400, "msg" => "三方登录{$dirName}不存在"]);
 		}
 		$methods = get_class_methods($class);
@@ -264,6 +264,9 @@ class OauthController extends AdminBaseController
 		$dirName = $this->providerName($request);
 		if ($dirName === null || $dirName === 'passkey') {
 			return jsonrule(["status" => 400, "msg" => lang("ILLEGAL_PARAM")]);
+		}
+		if (LoginPlugins::driverClass($dirName) === null) {
+			return jsonrule(["msg" => "三方登录{$dirName}不存在", "status" => 400]);
 		}
 		$pluginDb = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => $this->modules, "name" => $dirName])->field("id,status")->find();
 		if (!$pluginDb) {

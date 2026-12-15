@@ -15,8 +15,6 @@ final class AdminOAuthDriver
         $config = $this->config($provider, $credentials);
         [$endpoint, $parameters] = match ($provider) {
             'alipay' => ['https://openauth.alipay.com/oauth2/publicAppAuthorize.htm', ['app_id' => $config['app_id'], 'scope' => 'auth_user']],
-            'qq' => ['https://graph.qq.com/oauth2.0/authorize', ['client_id' => $config['client_id'], 'response_type' => 'code', 'scope' => 'snsapi_login']],
-            'weibo' => ['https://api.weibo.com/oauth2/authorize', ['client_id' => $config['client_id'], 'response_type' => 'code']],
             'weixin' => ['https://open.weixin.qq.com/connect/qrconnect', ['appid' => $config['appid'], 'response_type' => 'code', 'scope' => 'snsapi_login']],
         };
 
@@ -34,8 +32,6 @@ final class AdminOAuthDriver
 
         $subject = match ($provider) {
             'alipay' => $this->alipaySubject($config, $code),
-            'qq' => $this->qqSubject($config, $callback, $code),
-            'weibo' => $this->weiboSubject($config, $callback, $code),
             'weixin' => $this->weixinSubject($config, $code),
         };
 
@@ -56,40 +52,6 @@ final class AdminOAuthDriver
     private function http(): PendingRequest
     {
         return Http::acceptJson()->withoutRedirecting()->connectTimeout(3)->timeout(8);
-    }
-
-    private function qqSubject(array $config, string $callback, string $code): mixed
-    {
-        $response = $this->http()->get('https://graph.qq.com/oauth2.0/token', $config + [
-            'grant_type' => 'authorization_code', 'redirect_uri' => $callback, 'code' => $code, 'fmt' => 'json',
-        ])->throw();
-        $token = $response->json();
-        if (! is_array($token)) {
-            parse_str($response->body(), $token);
-        }
-        if (! $this->hasAccessToken($token)) {
-            return null;
-        }
-        $response = $this->http()->get('https://graph.qq.com/oauth2.0/me', [
-            'access_token' => $token['access_token'], 'fmt' => 'json',
-        ])->throw();
-        $identity = $response->json();
-        if (! is_array($identity) && preg_match('/\A\s*callback\s*\((.*)\)\s*;?\s*\z/s', $response->body(), $parts)) {
-            $identity = json_decode($parts[1], true);
-        }
-
-        $appId = $identity['client_id'] ?? null;
-        return (is_int($appId) || is_string($appId)) && (string) $appId === $config['client_id']
-            ? ($identity['openid'] ?? null) : null;
-    }
-
-    private function weiboSubject(array $config, string $callback, string $code): mixed
-    {
-        $response = $this->http()->asForm()->post('https://api.weibo.com/oauth2/access_token', $config + [
-            'grant_type' => 'authorization_code', 'redirect_uri' => $callback, 'code' => $code,
-        ])->throw()->json();
-
-        return $this->hasAccessToken($response) ? ($response['uid'] ?? null) : null;
     }
 
     private function weixinSubject(array $config, string $code): mixed

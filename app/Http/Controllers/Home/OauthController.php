@@ -6,6 +6,7 @@ use App\Services\Captcha\CaptchaManager;
 use App\Services\Clients\Home\OAuthLoginBinding;
 use App\Services\Clients\Home\OAuthProviders;
 use App\Services\Clients\Home\RegistrationSalesperson;
+use App\Services\Security\LoginPlugins;
 use App\Services\Security\RegistrationEmailAllowlist;
 use Illuminate\Support\Facades\DB;
 
@@ -49,15 +50,11 @@ class OauthController extends CommonController
 	 */
 	public function url(\think\Request $request)
 	{
-		if (empty($request->dirName)) {
-		}
-		$pluginDb = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => $this->modules, "name" => $request->dirName])->field("config")->find();
-		if (!$pluginDb["config"]) {
-		}
-		$config = json_decode($pluginDb["config"], true);
-		$class = cmf_get_oauthPlugin_class_shd($request->dirName, $this->modules);
-		if (!class_exists($class)) {
-		}
+		$class = LoginPlugins::driverClass($request->dirName);
+		abort_if($class === null, 404);
+		$pluginDb = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => $this->modules, "name" => $request->dirName, "status" => 1])->field("config")->find();
+		$config = json_decode($pluginDb["config"] ?? "", true);
+		abort_unless(is_array($config) && $config !== [], 404);
 		$obj = new $class();
 		$params["name"] = $request->dirName;
 		$params["callback"] = $this->domain . "/oauth/callback/" . $request->dirName;
@@ -94,7 +91,7 @@ class OauthController extends CommonController
 		if (empty($request->dirName)) {
 			return jsonrule(["status" => 400, "msg" => lang("ILLEGAL_PARAM")]);
 		}
-		$pluginDb = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => $this->modules, "name" => $request->dirName])->field("config")->find();
+		$pluginDb = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => $this->modules, "name" => $request->dirName, "status" => 1])->field("config")->find();
 		if (empty($pluginDb["config"])) {
 			return jsonrule(["status" => 400, "msg" => "三方登录" . $request->dirName . "未激活或模块不存在"]);
 		}
@@ -102,8 +99,8 @@ class OauthController extends CommonController
 		if (!is_array($config)) {
 			return jsonrule(["status" => 400, "msg" => "三方登录配置无效"]);
 		}
-		$class = cmf_get_oauthPlugin_class_shd($request->dirName, $this->modules);
-		if (!class_exists($class)) {
+		$class = LoginPlugins::driverClass($request->dirName);
+		if ($class === null) {
 			return jsonrule(["msg" => "三方登录{$request->dirName}模块不存在", "status" => 400]);
 		}
 		$obj = new $class();

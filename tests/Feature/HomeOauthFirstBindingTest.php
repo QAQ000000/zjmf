@@ -125,6 +125,19 @@ final class HomeOauthFirstBindingTest extends TestCase
         $this->assertArrayNotHasKey('oauth', $_SESSION);
     }
 
+    public function test_retired_provider_cannot_finish_a_binding_started_before_upgrade(): void
+    {
+        $_SESSION['oauth'] = ['dirName' => 'qq', 'openid' => 'fixture-openid'];
+        tp_cache('registeremailretired@example.test', '123456', 60);
+
+        $this->postJson('/oauth/bind_login_email', ['email' => 'retired@example.test', 'code' => '123456'])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('oauthStatus', 'invalid');
+
+        $this->assertDatabaseEmpty('clients');
+        $this->assertDatabaseEmpty('clients_oauth');
+        $this->assertArrayNotHasKey('oauth', $_SESSION);
+    }
+
     public function test_disabled_existing_client_cannot_complete_binding(): void
     {
         DB::table('clients')->insert(['email' => 'disabled@example.test', 'status' => 0]);

@@ -215,25 +215,50 @@ class AdminEmptyPluginListsTest extends TestCase
     public function test_oauth_admin_login_is_opt_in_and_requires_an_active_configured_driver(): void
     {
         $plugins = app(LoginPlugins::class);
-        $credentials = ['client_id' => 'example-app', 'client_secret' => 'example-secret'];
-        DB::table('plugin')->insert(['module' => 'oauth', 'name' => 'weibo', 'title' => '微博',
+        $credentials = ['appid' => 'example-app', 'appSecret' => 'example-secret'];
+        DB::table('plugin')->insert(['module' => 'oauth', 'name' => 'weixin', 'title' => '微信',
             'config' => json_encode($credentials)]);
         $this->assertSame([], $plugins->adminProviders());
-        $payload = ['dirName' => 'weibo', 'admin_login_enabled' => 1, 'app' => ['client_id' => 'example-app']];
+        $payload = ['dirName' => 'weixin', 'admin_login_enabled' => 1, 'app' => ['appid' => 'example-app']];
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/oauth/config_post', $payload)->assertJsonPath('status', 400);
         $this->assertSame($credentials, json_decode(DB::table('plugin')->value('config'), true));
         $payload['app'] = $credentials;
         $this->postJson('/admin/oauth/config_post', $payload)->assertJsonPath('status', 200);
-        $this->assertSame(['weibo'], $plugins->adminProviders());
-        $this->assertSame($credentials, $plugins->credentials('weibo'));
+        $this->assertSame(['weixin'], $plugins->adminProviders());
+        $this->assertSame($credentials, $plugins->credentials('weixin'));
         $this->getJson('/admin/oauth')->assertJsonMissingPath('data.0.config')->assertDontSee('example-secret');
-        $this->postJson('/admin/oauth/suspend', ['dirName' => 'weibo'])->assertJsonPath('status', 200);
+        $this->postJson('/admin/oauth/suspend', ['dirName' => 'weixin'])->assertJsonPath('status', 200);
         $this->assertSame([], $plugins->adminProviders());
-        $this->postJson('/admin/oauth/suspend', ['dirName' => 'weibo'])->assertJsonPath('status', 200);
+        $this->postJson('/admin/oauth/suspend', ['dirName' => 'weixin'])->assertJsonPath('status', 200);
         $payload['admin_login_enabled'] = 0;
         $this->postJson('/admin/oauth/config_post', $payload)->assertJsonPath('status', 200);
         $this->assertSame([], $plugins->adminProviders());
         $this->assertSame($credentials, json_decode(DB::table('plugin')->value('config'), true));
+    }
+
+    public function test_retired_oauth_providers_stay_unavailable_with_old_files_and_settings(): void
+    {
+        foreach (['qq', 'weibo'] as $provider) {
+            mkdir($this->pluginRoot.'/oauth/'.$provider, 0700, true);
+            class_alias(EmptyListOauthFixture::class, "oauth\\{$provider}\\{$provider}");
+            DB::table('plugin')->insert([
+                'name' => $provider, 'title' => $provider, 'module' => 'oauth', 'status' => 1,
+                'config' => '{"client_id":"fixture","client_secret":"fixture","_admin_login_enabled":1}',
+            ]);
+        }
+
+        $this->withSession(['ADMIN_ID' => 1]);
+        foreach (['/admin/oauth', '/admin/oauth/config'] as $url) {
+            $this->getJson($url)->assertJsonPath('status', 200)
+                ->assertJsonMissing(['dirName' => 'qq'])->assertJsonMissing(['dirName' => 'weibo']);
+        }
+        foreach (['qq', 'weibo'] as $provider) {
+            foreach (['active', 'suspend', 'config_post'] as $action) {
+                $this->postJson('/admin/oauth/'.$action, ['dirName' => $provider])->assertJsonPath('status', 400);
+            }
+        }
+        $this->assertSame([], app(LoginPlugins::class)->adminProviders());
+        $this->assertDatabaseCount('plugin', 2);
     }
 
     public function test_oauth_settings_require_the_existing_admin_permissions(): void

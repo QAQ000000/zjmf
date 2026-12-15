@@ -31,35 +31,35 @@ final class AdminOAuthTest extends TestCase
         updateConfiguration('second_verify_admin', '0');
         DB::table('user')->insert(['id' => 1, 'user_login' => 'admin', 'user_email' => 'admin@example.invalid',
             'user_type' => 1, 'user_status' => 1, 'user_pass' => PasswordHashes::make(self::PASSWORD)]);
-        DB::table('plugin')->insert(['module' => 'oauth', 'name' => 'qq', 'title' => 'QQ', 'status' => 1,
+        DB::table('plugin')->insert(['module' => 'oauth', 'name' => 'weixin', 'title' => '微信', 'status' => 1,
             'config' => $this->configuration()]);
         Http::preventStrayRequests();
         Http::fake([
-            'https://graph.qq.com/oauth2.0/token*' => Http::response(['access_token' => 'synthetic-access-token']),
-            'https://graph.qq.com/oauth2.0/me*' => Http::response(['client_id' => 'app-one', 'openid' => 'synthetic-openid',
-                'email' => 'admin@example.invalid']),
+            'https://api.weixin.qq.com/sns/oauth2/access_token*' => Http::response([
+                'access_token' => 'synthetic-access-token', 'openid' => 'synthetic-openid',
+            ]),
         ]);
     }
 
     public function test_binding_requires_password_and_is_scoped_to_the_authenticated_admin(): void
     {
-        $this->postJson('/admin/me/oauth/qq', ['admin_id' => 1, 'password' => self::PASSWORD])->assertJsonPath('status', 405);
-        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/me/oauth/qq', ['password' => 'wrong'])
+        $this->postJson('/admin/me/oauth/weixin', ['admin_id' => 1, 'password' => self::PASSWORD])->assertJsonPath('status', 405);
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/me/oauth/weixin', ['password' => 'wrong'])
             ->assertJsonPath('status', 400);
         $state = $this->startBinding(['admin_id' => 900]);
         $this->providerCallback($state)->assertRedirect('/admin/?oauth_status=bound#/edit-person');
-        $this->assertDatabaseHas('admin_oauth_bindings', ['admin_id' => 1, 'provider' => 'qq',
+        $this->assertDatabaseHas('admin_oauth_bindings', ['admin_id' => 1, 'provider' => 'weixin',
             'subject_hash' => hash('sha256', 'synthetic-openid')]);
         $this->providerCallback($state)->assertRedirect('/admin/?oauth_status=error#/edit-person');
-        Http::assertSentCount(2);
+        Http::assertSentCount(1);
         $this->getJson('/admin/me/oauth')->assertJsonPath('data.0.bound', true);
-        $this->deleteJson('/admin/me/oauth/qq', ['password' => self::PASSWORD])->assertJsonPath('status', 200);
+        $this->deleteJson('/admin/me/oauth/weixin', ['password' => self::PASSWORD])->assertJsonPath('status', 200);
         $this->assertDatabaseCount('admin_oauth_bindings', 0);
     }
 
     public function test_login_requires_a_binding_and_consumes_its_result_once(): void
     {
-        $this->getJson('/admin/auth/methods')->assertJsonPath('data.oauth.0.provider', 'qq');
+        $this->getJson('/admin/auth/methods')->assertJsonPath('data.oauth.0.provider', 'weixin');
         $this->providerCallback($this->startLogin())->assertRedirect('/admin/?oauth_error=1#/login');
         $this->assertFalse(session()->has('ADMIN_ID'));
         $this->seedBinding();
@@ -75,7 +75,7 @@ final class AdminOAuthTest extends TestCase
     {
         $state = $this->startLogin();
         $this->providerCallback('unrelated-client-state')->assertRedirect('https://site.example.invalid');
-        $this->providerCallback($state, 'weixin')->assertRedirect('/admin/?oauth_error=1#/login');
+        $this->providerCallback($state, 'alipay')->assertRedirect('/admin/?oauth_error=1#/login');
         $this->providerCallback($state)->assertRedirect('/admin/?oauth_error=1#/login');
         Http::assertNothingSent();
     }
@@ -88,12 +88,9 @@ final class AdminOAuthTest extends TestCase
         $this->providerCallback($state)->assertRedirect('/admin/?oauth_error=1#/login');
         $this->seedBinding();
         $state = $this->startLogin();
-        DB::table('plugin')->where('name', 'qq')->update(['config' => $this->configuration('replacement-app')]);
+        DB::table('plugin')->where('name', 'weixin')->update(['config' => $this->configuration('replacement-app')]);
         $this->providerCallback($state)->assertRedirect('/admin/?oauth_error=1#/login');
         Http::assertNothingSent();
-        Http::fake(['https://graph.qq.com/oauth2.0/me*' => Http::response([
-            'client_id' => 'replacement-app', 'openid' => 'synthetic-openid',
-        ])]);
         $this->providerCallback($this->startLogin())->assertRedirect('/admin/?oauth_error=1#/login');
         $this->assertFalse(session()->has('ADMIN_ID'));
     }
@@ -145,7 +142,7 @@ final class AdminOAuthTest extends TestCase
             'user_pass' => PasswordHashes::make(self::PASSWORD)]);
         DB::table('role')->insert(['id' => 2, 'status' => 1]);
         DB::table('role_user')->insert(['role_id' => 2, 'user_id' => 2]);
-        $url = $this->withSession(['ADMIN_ID' => 2])->postJson('/admin/me/oauth/qq', ['password' => self::PASSWORD])
+        $url = $this->withSession(['ADMIN_ID' => 2])->postJson('/admin/me/oauth/weixin', ['password' => self::PASSWORD])
             ->assertJsonPath('status', 200)->json('data.url');
         $state = $this->readState($url);
         session()->put('ADMIN_ID', 1);
@@ -154,7 +151,7 @@ final class AdminOAuthTest extends TestCase
         Http::assertNothingSent();
         session()->put('ADMIN_ID', 2);
         session()->save();
-        $url = $this->postJson('/admin/me/oauth/qq', ['password' => self::PASSWORD])
+        $url = $this->postJson('/admin/me/oauth/weixin', ['password' => self::PASSWORD])
             ->assertJsonPath('status', 200)->json('data.url');
         $this->providerCallback($this->readState($url))->assertRedirect('/admin/?oauth_status=error#/edit-person');
         $this->assertDatabaseCount('admin_oauth_bindings', 1);
@@ -165,11 +162,11 @@ final class AdminOAuthTest extends TestCase
     {
         $this->seedBinding();
         $state = $this->startLogin();
-        DB::table('plugin')->where('name', 'qq')->update(['status' => 0]);
+        DB::table('plugin')->where('name', 'weixin')->update(['status' => 0]);
         $this->getJson('/admin/auth/methods')->assertJsonPath('data.oauth', []);
         $this->providerCallback($state)->assertRedirect('/admin/?oauth_error=1#/login');
         Http::assertNothingSent();
-        DB::table('plugin')->where('name', 'qq')->update(['status' => 1]);
+        DB::table('plugin')->where('name', 'weixin')->update(['status' => 1]);
         DB::table('user')->where('id', 1)->update(['user_status' => 0]);
         $this->providerCallback($this->startLogin())->assertRedirect('/admin/?oauth_error=1#/login');
         $this->assertFalse(session()->has('ADMIN_ID'));
@@ -185,7 +182,7 @@ final class AdminOAuthTest extends TestCase
 
     private function startBinding(array $extra = []): string
     {
-        $url = $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/me/oauth/qq', $extra + ['password' => self::PASSWORD])
+        $url = $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/me/oauth/weixin', $extra + ['password' => self::PASSWORD])
             ->assertJsonPath('status', 200)->json('data.url');
 
         return $this->readState($url);
@@ -193,13 +190,13 @@ final class AdminOAuthTest extends TestCase
 
     private function startLogin(): string
     {
-        return $this->readState($this->get('/admin/auth/oauth/qq')->assertRedirect()->headers->get('Location'));
+        return $this->readState($this->get('/admin/auth/oauth/weixin')->assertRedirect()->headers->get('Location'));
     }
 
     private function readState(string $url): string
     {
         parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
-        $this->assertSame('https://site.example.invalid/oauth/callback/qq', $query['redirect_uri']);
+        $this->assertSame('https://site.example.invalid/oauth/callback/weixin', $query['redirect_uri']);
         $this->assertStringStartsWith(AdminOAuth::STATE_PREFIX, $query['state']);
         $this->resumeBrowser();
 
@@ -211,19 +208,19 @@ final class AdminOAuthTest extends TestCase
         $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
     }
 
-    private function providerCallback(string $state, string $provider = 'qq')
+    private function providerCallback(string $state, string $provider = 'weixin')
     {
         return $this->get('/oauth/callback/'.$provider.'?'.http_build_query(['state' => $state, 'code' => 'synthetic-code']));
     }
 
     private function seedBinding(): void
     {
-        DB::table('admin_oauth_bindings')->insert(['admin_id' => 1, 'provider' => 'qq', 'application_hash' => hash('sha256', 'app-one'),
+        DB::table('admin_oauth_bindings')->insert(['admin_id' => 1, 'provider' => 'weixin', 'application_hash' => hash('sha256', 'app-one'),
             'subject_hash' => hash('sha256', 'synthetic-openid')]);
     }
 
     private function configuration(string $application = 'app-one'): string
     {
-        return json_encode(['client_id' => $application, 'client_secret' => 'synthetic-secret', LoginPlugins::ADMIN_ENABLED => 1], JSON_THROW_ON_ERROR);
+        return json_encode(['appid' => $application, 'appSecret' => 'synthetic-secret', LoginPlugins::ADMIN_ENABLED => 1], JSON_THROW_ON_ERROR);
     }
 }
