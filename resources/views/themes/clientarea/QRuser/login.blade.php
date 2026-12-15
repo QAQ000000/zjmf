@@ -282,7 +282,6 @@ onsubmit="return encryptPass('phonePwdInp');" @endif>
                     </div>
 @endif
                     @if($emailCodeLogin || $passkeyLogin)
-                        <p role="alert" class="text-danger text-center mb-0" data-alternative-error hidden></p>
                         <script src="/alternative-auth.js?v={{ filemtime(public_path('alternative-auth.js')) }}" defer></script>
                         <script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/login-alternative.js') }}" defer></script>
                     @endif

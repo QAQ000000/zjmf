@@ -6,26 +6,42 @@
     const password = document.getElementById('emailPasswordForm');
     const toggle = document.getElementById('emailCodeSwitch');
     const passkey = root.querySelector('[data-passkey-login]');
-    const error = root.querySelector('[data-alternative-error]');
     const second = document.getElementById('alternativeSecondForm');
     const secondError = second.querySelector('[data-second-error]');
     const modal = $('#alternativeSecondModal');
     const purpose = 'allow_login_email_captcha';
     let challenge = '', pending = '', secondChallenge = '', busy = false;
+    let errorToast = null;
 
-    function showError(target, message = '') {
-        target.textContent = message;
-        target.hidden = !message;
+    function clearError() {
+        errorToast?.remove();
+        errorToast = null;
     }
 
-    async function action(callback, target = error) {
+    function showError(message = '') {
+        clearError();
+        if (message) errorToast = toastr.error(message, undefined, {escapeHtml: true});
+    }
+
+    async function action(callback, target = null) {
         if (busy) return;
         busy = true;
-        showError(target);
+        if (target) {
+            target.textContent = '';
+            target.hidden = true;
+        } else {
+            clearError();
+        }
         try {
             await callback();
         } catch (failure) {
-            showError(target, failure.name === 'NotAllowedError' ? '操作已取消' : failure.message);
+            const message = failure.name === 'NotAllowedError' ? '操作已取消' : failure.message;
+            if (target) {
+                target.textContent = message;
+                target.hidden = !message;
+            } else {
+                showError(message);
+            }
         } finally {
             busy = false;
         }
@@ -56,7 +72,7 @@
         second.reset();
         second.elements.channel.replaceChildren(...response.data.channels.map(channel =>
             new Option(channel === 'email' ? '邮箱' : '手机', channel)));
-        showError(secondError);
+        secondError.hidden = true;
         modal.modal('show');
     }
 
@@ -102,7 +118,7 @@
                 } else if (account.value) password.elements.email.value = account.value;
                 email.hidden = !email.hidden;
                 password.hidden = !email.hidden;
-                showError(error);
+                clearError();
                 syncToggle();
             };
             link.addEventListener('click', changeMode);
