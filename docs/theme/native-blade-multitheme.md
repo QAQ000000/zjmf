@@ -46,7 +46,7 @@ config-parent-theme:"QRuser"
 
 ## 对外契约与保留边界
 
-菜单与后台主题设置改为扫描 Blade 主题链。菜单接口仍保留 `service_cloud => service_cloud.tpl` 等历史返回值，`.tpl` 在这里仅是兼容的显示值，不是磁盘路径或模板后缀。
+菜单与后台主题设置改为扫描 Blade 主题链。菜单接口返回 `service_cloud => service_cloud.blade.php` 等选项，显示值对应实际的 Blade 文件。
 
 `web` 官网主题、后台 SSR、插件和 `App\Compat\Think\View` 保留本批前的边界。显式自定义 `view_path` 的旧渲染请求继续由兼容层处理；已迁移的客户中心/购物车视图不再依赖 public TPL。历史 `site=web` 元数据不会使原生客户中心正文退回已经移除的 TPL 源文件。
 

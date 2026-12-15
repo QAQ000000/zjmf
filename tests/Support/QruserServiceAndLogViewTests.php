@@ -17,7 +17,7 @@ trait QruserServiceAndLogViewTests
         $this->seedTemplateLookups();
         $pages = ['service', 'service_cdn', 'service_cloud', 'service_cloud_server', 'service_domain',
             'service_hosting', 'service_product', 'service_server', 'service_sms', 'service_soft', 'service_ssl'];
-        $this->assertSame(array_combine($pages, array_map(static fn ($page) => $page.'.tpl', $pages)),
+        $this->assertSame(array_combine($pages, array_map(static fn ($page) => $page.'.blade.php', $pages)),
             ThemeSelection::serviceTemplates('QRuser'));
 
         $hostileText = 'Desk & Rack "</script><em data-fixture-marker>plain text</em>';

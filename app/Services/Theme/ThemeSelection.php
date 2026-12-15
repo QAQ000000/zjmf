@@ -170,19 +170,19 @@ final class ThemeSelection
         return $templates;
     }
 
-    /** Keep the admin menu's historical name => name.tpl JSON contract, without reading TPL files. */
+    /** Admin menu template options: template name => Blade file label. */
     public static function serviceTemplates(string $theme): array
     {
         $themes = self::clientareaThemes($theme);
         if ($themes === []) {
             return [];
         }
-        $templates = ['service' => 'service.tpl'];
+        $templates = ['service' => 'service.blade.php'];
         foreach ($themes as $candidate) {
             foreach (self::viewDirectories('clientarea', $candidate) as $directory) {
                 foreach (glob($directory.'/service_*.blade.php') ?: [] as $path) {
                     $name = basename($path, '.blade.php');
-                    $templates[$name] ??= $name.'.tpl';
+                    $templates[$name] ??= $name.'.blade.php';
                 }
             }
         }

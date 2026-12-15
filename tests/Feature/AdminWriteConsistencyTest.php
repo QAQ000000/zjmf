@@ -126,7 +126,7 @@ class AdminWriteConsistencyTest extends TestCase
             $this->postJson('/admin/menus/getDefaultSenior', ['pIds' => '31'])->assertOk()
                 ->assertJsonPath('data.templatePage', 'service_cloud');
             $this->postJson('/admin/menus/getProductList', ['m_id' => 1, 'ids' => [31]])->assertOk()
-                ->assertJsonPath('data.tplList.service_cloud', 'service_cloud.tpl');
+                ->assertJsonPath('data.tplList.service_cloud', 'service_cloud.blade.php');
         }
         $views = sys_get_temp_dir().'/zjmf-admin-blade-themes-'.bin2hex(random_bytes(8));
         $this->beforeApplicationDestroyed(fn () => \Illuminate\Support\Facades\File::deleteDirectory($views));
@@ -154,7 +154,7 @@ class AdminWriteConsistencyTest extends TestCase
         $this->postJson('/admin/menus/getDefaultSenior', ['pIds' => '31'])->assertOk()
             ->assertJsonPath('data.templatePage', 'service_custom');
         $this->postJson('/admin/menus/getProductList', ['m_id' => 1, 'ids' => [31]])->assertOk()
-            ->assertJsonPath('data.tplList.service_custom', 'service_custom.tpl');
+            ->assertJsonPath('data.tplList.service_custom', 'service_custom.blade.php');
 
     }
 
