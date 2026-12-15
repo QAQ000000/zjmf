@@ -4,7 +4,7 @@ namespace app\admin\model;
 
 class PluginModel extends \think\Model
 {
-	public const DRIVER_MODULES = ["gateways", "certification", "firewall", "oauth", "sms", "automatic", "mail"];
+	public const DRIVER_MODULES = ["gateways", "certification", "oauth", "sms", "mail"];
 	public function __construct($data = [])
 	{
 		parent::__construct($data);

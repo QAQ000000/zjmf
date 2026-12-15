@@ -55,6 +55,24 @@ class PluginModuleDefaultsTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_retired_paypal_cannot_be_reenabled(): void
+    {
+        $this->seedPlugin('gateways', 'Paypal', 10);
+        DB::table('plugin')->where('id', 10)->update(['status' => 0]);
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/pl_toggle', ['id' => 10, 'enable' => 1])
+            ->assertOk()->assertJsonPath('status', 400);
+        $this->assertDatabaseHas('plugin', ['id' => 10, 'status' => 0]);
+    }
+
+    public function test_retired_plugin_categories_are_unavailable(): void
+    {
+        $this->withSession(['ADMIN_ID' => 1])->withExceptionHandling();
+        foreach (['firewall', 'automatic'] as $module) {
+            $this->getJson('/admin/pl_index/'.$module)->assertNotFound();
+        }
+    }
+
     public static function gatewayActions(): array
     {
         return [

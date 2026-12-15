@@ -37,6 +37,9 @@
 
 ### 2.3 其他注意事项
 
+- **旧支付网关**：PayPal 驱动已下架，升级会停用旧登记并清除关联的默认支付选项。旧账单及交易记录保留，未付账单可另选已启用的网关。旧 PayPal 回调停止接收，升级前需核对尚未完成的 PayPal 交易。
+- **旧代理下载**：移除 `mf_finance` 和 `mf_finance_dcim` 下载包，原 `/api/product/{id}/resource` 返回 410。若在旧目录上覆盖部署，需要从 Web 根目录移除这两个旧 ZIP 文件。现有 DCIM、DCIMCloud 的供应商协议继续使用。
+- **遗留插件分类**：移除未接入驱动的 `firewall` 和 `automatic` 分类。
 - **第三方登录**：旧版 QQ 和微博登录已退役，内置驱动保留微信和支付宝。升级后保留旧配置与账号绑定，残留的 QQ 和微博插件文件也不会被加载。原来使用这两种方式的客户和管理员需改用其他已启用的登录方式。
 - **空字符串保留**：[bootstrap/app.php](file:///www/wwwroot/mf/zjmf-laravel13/bootstrap/app.php) 已移除 `ConvertEmptyStringsToNull`，以适配 `shd_*` 表中的 `NOT NULL DEFAULT ''` 字段。
 - **Cookie 兼容**：历史代码中使用 `think_cookie()`（而非 Laravel 返回 `Cookie` 对象的 `cookie()`）。

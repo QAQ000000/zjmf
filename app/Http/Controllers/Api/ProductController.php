@@ -5,7 +5,6 @@ use App\Services\Logic\Cart;
 use App\Services\Logic\Currencies;
 use App\Services\Logic\Product;
 use App\Services\Products\ApiProductDetails;
-use App\Services\Logic\Provision;
 use Illuminate\Support\Facades\DB;
 
 class ProductController
@@ -173,13 +172,4 @@ class ProductController
 
         return $displayed;
     }
-
-    public function downloadResource(){
-        $param = request()->param();
-
-        $Provision = new Provision();
-        $result = $Provision->downloadResource($param);
-        return json($result);
-    }
-
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Http\Controllers\Controller;
+use App\Services\Logic\GatewayDirectory;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Str;
 use ReflectionClass;
@@ -19,6 +20,8 @@ class GatewayController extends Controller
         foreach ([$_plugin, $_controller, $_action] as $segment) {
             abort_unless(preg_match('/^[A-Za-z][A-Za-z0-9_]*$/D', $segment), 404);
         }
+
+        abort_if(GatewayDirectory::isRetired($_plugin), 404);
 
         $class = 'gateways\\'.$_plugin.'\\controller\\'.Str::studly($_controller).'Controller';
         abort_unless(class_exists($class), 404);

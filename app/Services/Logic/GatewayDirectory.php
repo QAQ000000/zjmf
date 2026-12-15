@@ -7,6 +7,11 @@ use Illuminate\Support\Facades\DB;
 
 final class GatewayDirectory
 {
+    public static function isRetired(mixed $name): bool
+    {
+        return is_string($name) && strcasecmp($name, 'paypal') === 0;
+    }
+
     public function listWithIcons(mixed $status = 1): array
     {
         return $this->list('id,name,title,status,module,url,author_url', $status, withIcons: true);
@@ -30,6 +35,9 @@ final class GatewayDirectory
         $fieldKeys = array_flip(explode(',', $fields));
         $list = [];
         foreach ($rows as $row) {
+            if (self::isRetired($row['name'])) {
+                $row['status'] = 0;
+            }
             if ($status == 1 && $row['status'] != 1) {
                 continue;
             }

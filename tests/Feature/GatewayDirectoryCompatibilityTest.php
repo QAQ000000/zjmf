@@ -33,7 +33,7 @@ class GatewayDirectoryCompatibilityTest extends TestCase
         });
         DB::table('plugin')->insert([
             ['id' => 10, 'name' => 'AliPay', 'title' => 'Primary', 'status' => 1, 'module' => 'gateways', 'order' => 8],
-            ['id' => 30, 'name' => 'Paypal', 'title' => 'Fallback', 'status' => 1, 'module' => 'gateways', 'order' => 3],
+            ['id' => 30, 'name' => 'EpayAlipay', 'title' => 'Fallback', 'status' => 1, 'module' => 'gateways', 'order' => 3],
             ['id' => 20, 'name' => 'HpjAlipayPay', 'title' => 'Invalid primary icon', 'status' => 0, 'module' => 'gateways', 'order' => 3],
             ['id' => 40, 'name' => 'CodexMissingGatewayIcon', 'title' => 'No icon', 'status' => 2, 'module' => 'gateways', 'order' => 11],
             ['id' => 50, 'name' => 'CodexOtherModule', 'title' => 'Mail plugin', 'status' => 1, 'module' => 'mail', 'order' => 0],
@@ -57,12 +57,12 @@ class GatewayDirectoryCompatibilityTest extends TestCase
         $fullRows = [
             [
                 'id' => 30,
-                'name' => 'Paypal',
+                'name' => 'EpayAlipay',
                 'title' => 'Fallback',
                 'status' => 1,
                 'module' => 'gateways',
-                'url' => 'upload/pay/Paypal.png',
-                'author_url' => $this->imageDataUri(File::get(base_path('public/plugins/gateways/paypal/Paypal.png'))),
+                'url' => 'upload/pay/EpayAlipay.png',
+                'author_url' => $this->imageDataUri(File::get(base_path('public/plugins/gateways/epay_alipay/EpayAlipay.png'))),
             ],
             [
                 'id' => 10,
@@ -120,7 +120,7 @@ class GatewayDirectoryCompatibilityTest extends TestCase
 
         $expectedIcons = [
             'HpjAlipayPay' => '',
-            'Paypal' => $this->imageDataUri(File::get(base_path('public/plugins/gateways/paypal/Paypal.png'))),
+            'EpayAlipay' => $this->imageDataUri(File::get(base_path('public/plugins/gateways/epay_alipay/EpayAlipay.png'))),
             'AliPay' => $this->imageDataUri($png),
             'CodexMissingGatewayIcon' => '',
         ];
@@ -129,7 +129,7 @@ class GatewayDirectoryCompatibilityTest extends TestCase
             $rows = $list('gateways', 0);
             $this->assertSame($expectedIcons, array_column($rows, 'author_url', 'name'), $list);
             $this->assertSame([
-                'upload/pay/HpjAlipayPay.png', 'upload/pay/Paypal.png',
+                'upload/pay/HpjAlipayPay.png', 'upload/pay/EpayAlipay.png',
                 'upload/pay/AliPay.png', 'upload/pay/CodexMissingGatewayIcon.png',
             ], array_column($rows, 'url'), $list);
         }
@@ -146,6 +146,38 @@ class GatewayDirectoryCompatibilityTest extends TestCase
         }]);
 
         $this->assertSame([30, 10], array_column(gateway_list1(), 'id'));
+    }
+
+    public function test_retired_paypal_is_unavailable_even_with_an_enabled_legacy_record(): void
+    {
+        DB::table('plugin')->insert(['id' => 60, 'name' => 'PayPal', 'title' => 'PayPal',
+            'status' => 1, 'module' => 'gateways', 'order' => 0]);
+
+        foreach (['gateway_list', 'gateway_list1', 'gateway_list_openapi'] as $list) {
+            $this->assertNotContains('PayPal', array_column($list(), 'name'));
+        }
+        $this->assertNull(get_gateway_status('PayPal'));
+        $this->assertSame(0, array_column(gateway_list1('gateways', 0), 'status', 'name')['PayPal']);
+    }
+
+    public function test_paypal_retirement_migration_clears_only_retired_gateway_defaults(): void
+    {
+        Schema::create('clients', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('defaultgateway');
+        });
+        DB::table('plugin')->insert(['id' => 60, 'name' => 'PayPal', 'title' => 'PayPal',
+            'status' => 1, 'module' => 'gateways', 'order' => 0]);
+        foreach (['paypal', '60', 'AliPay', '10'] as $gateway) {
+            DB::table('clients')->insert(['defaultgateway' => $gateway]);
+        }
+
+        $migration = require database_path('migrations/2026_12_15_000002_retire_paypal_gateway.php');
+        $migration->up();
+
+        $this->assertDatabaseHas('plugin', ['id' => 60, 'name' => 'PayPal', 'status' => 0]);
+        $this->assertDatabaseHas('plugin', ['id' => 10, 'name' => 'AliPay', 'status' => 1]);
+        $this->assertSame(['', '', 'AliPay', '10'], DB::table('clients')->orderBy('id')->pluck('defaultgateway')->all());
     }
 
     private function writeIcon(string $name, string $contents): void

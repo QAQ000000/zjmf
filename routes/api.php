@@ -35,4 +35,4 @@ Route::get("product/prodetail", [App\Http\Controllers\Api\ProductController::cla
 Route::get("product/list", [App\Http\Controllers\Api\ProductController::class, 'proList']);
 Route::get("product/upgrade_product", [App\Http\Controllers\Api\ProductController::class, 'getUpgradeProduct']);
 Route::get("product/{id}", [App\Http\Controllers\Api\ProductController::class, 'detail']);
-Route::get("product/{id}/resource", [App\Http\Controllers\Api\ProductController::class, 'downloadResource']);
+Route::get("product/{id}/resource", static fn () => abort(410));

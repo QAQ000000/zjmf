@@ -317,11 +317,6 @@ class Provision
 	{
 		return (new Modules\ModuleOperations($this->moduleContext()))->sslCertCustomButton($name, $req, $hostid, $type);
 	}
-	/** @see Modules\ModuleLifecycle::downloadResource() */
-	public function downloadResource($param)
-	{
-		return (new Modules\ModuleLifecycle($this->moduleContext()))->downloadResource($param);
-	}
 
     private function moduleContext(): Modules\ModuleContext
     {

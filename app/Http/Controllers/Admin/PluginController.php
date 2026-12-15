@@ -250,9 +250,6 @@ class PluginController extends AdminBaseController
 		}
 		$info["config"] = json_encode($plugin->getConfig());
 		$pluginModel->data($info)->allowField(true)->save();
-		if ($type_dir == "automatic") {
-			$plugin->configInit();
-		}
 		if ($type_dir == "mail" && $this->request->param("mail_default_send", "", "trim") == 1) {
 			updateConfiguration("email_operator", strtolower($pluginName));
 		}
@@ -298,9 +295,6 @@ class PluginController extends AdminBaseController
 					\App\Support\ThinkDbBridge::name("message_template")->where("sms_operator", strtolower($plugin["name"]))->delete();
 					\App\Support\ThinkDbBridge::name("message_template_link")->where("sms_operator", strtolower($plugin["name"]))->delete();
 				}
-			} elseif ($plugin["module"] == "automatic") {
-				$bot_lgc = new \app\common\logic\Bot();
-				$bot_lgc->to_botsys_uninstall_quitbot_all($plugin["name"]);
 			} elseif ($plugin["module"] == "mail") {
 				if (!empty($params["mail_default_send_name"])) {
 					updateConfiguration("email_operator", strtolower($params["mail_default_send_name"]));
@@ -349,6 +343,9 @@ class PluginController extends AdminBaseController
 		if ($this->request->param("disable")) {
 			$status = 0;
 			$successMessage = "禁用成功！";
+		}
+		if ($status === 1 && $pluginModel->module === 'gateways' && \App\Services\Logic\GatewayDirectory::isRetired($pluginModel->name)) {
+			return jsonrule(["msg" => "支付接口已下架", "status" => 400]);
 		}
 		$pluginModel->startTrans();
 		try {

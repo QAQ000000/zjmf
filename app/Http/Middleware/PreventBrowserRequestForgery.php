@@ -20,7 +20,6 @@ class PreventBrowserRequestForgery extends PreventRequestForgery
         'gateway/epay_wxpay/index/returnHandle',
         'gateway/hpj_alipay_pay/index/notifyHandle',
         'gateway/hpj_wechat_pay/index/notifyHandle',
-        'gateway/paypal/index/notify_handle',
         'gateway/wx_pay/index/notifyHandle',
     ];
 

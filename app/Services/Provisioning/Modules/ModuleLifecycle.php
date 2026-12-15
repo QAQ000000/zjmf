@@ -114,17 +114,4 @@ final class ModuleLifecycle
 		}
 		return $result;
 	}
-	public function downloadResource($param)
-	{
-		$pid = $param["id"] ?? 0;
-		$module = \App\Support\ThinkDbBridge::name("products")->alias("p")->leftJoin("server_groups sg", "sg.id=p.server_group")->leftJoin("servers s", "s.gid=sg.id")->where("p.id", $pid)->value("s.server_type");
-		if ($module == "dcimcloud") {
-			$res = ["status" => 200, "msg" => "模块文件不存在", "data" => ["module" => "mf_finance", "url" => request()->domain() . "/plugins/servers/mf_finance/data/abc.zip", "version" => "1.0.0"]];
-		} elseif ($module == "dcim") {
-			$res = ["status" => 200, "msg" => "模块文件不存在", "data" => ["module" => "mf_finance_dcim", "url" => request()->domain() . "/plugins/servers/mf_finance_dcim/data/abc.zip", "version" => "1.0.0"]];
-		} else {
-			$res = ["status" => 400, "msg" => "不支持该代理"];
-		}
-		return $res;
-	}
 }

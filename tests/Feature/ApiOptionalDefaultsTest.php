@@ -33,6 +33,11 @@ final class ApiOptionalDefaultsTest extends TestCase
         $this->withoutExceptionHandling();
     }
 
+    public function test_retired_proxy_package_download_returns_gone(): void
+    {
+        $this->withExceptionHandling()->getJson('/api/product/1/resource')->assertGone();
+    }
+
     public static function productIdForms(): array
     {
         return [

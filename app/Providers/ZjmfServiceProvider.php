@@ -43,6 +43,9 @@ class ZjmfServiceProvider extends ServiceProvider
             if (!in_array($prefix, $pluginTypes, true)) {
                 return;
             }
+            if ($prefix === 'gateways' && str_starts_with(strtolower($class), 'gateways\\paypal\\')) {
+                return;
+            }
             $file = $pluginsRoot . '/' . str_replace('\\', '/', $class) . '.php';
             if (is_file($file)) {
                 $head = @file_get_contents($file, false, null, 0, 256);

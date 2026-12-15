@@ -215,6 +215,7 @@ class GatewayCallbackRoutingTest extends TestCase
     public static function unavailableCallbacks(): array
     {
         return [
+            'retired PayPal callback' => ['/gateway/paypal/index/notify_handle'],
             'unknown plugin' => ['/gateway/missing_synthetic_plugin/index/notifyHandle'],
             'unknown controller' => ['/gateway/codex_callback/missing_controller/notifyHandle'],
             'unknown action' => ['/gateway/codex_callback/index/missingHandle'],

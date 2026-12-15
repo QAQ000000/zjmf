@@ -5,6 +5,9 @@
  */
 function get_gateway_status($name)
 {
+	if (\App\Services\Logic\GatewayDirectory::isRetired($name)) {
+		return null;
+	}
 	$where = ["status" => 1, "module" => "gateways", "name" => $name];
 	$id = db("plugin")->where($where)->value("id");
 	return $id;
@@ -54,7 +57,7 @@ function getGateway($uid)
 			$client_gateway = $v["name"];
 		}
 	}
-	if (empty($client_gateway)) {
+	if (empty($client_gateway) || \App\Services\Logic\GatewayDirectory::isRetired($client_gateway)) {
 		$client_gateway = $gateways[0]["name"] ?? null;
 	}
 	return $client_gateway;
