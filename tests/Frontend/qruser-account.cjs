@@ -70,21 +70,17 @@ function fixture(config = {}, deferReady = false) {
     const target = 'https://example.test/qr?fixture=A&B';
     const data = {invoiceId, gatewayType: 'url', hostId: '8', target, showCreditLimit: true, useCreditLimit: true};
     const f = fixture(data);
-    f.$('.paySelect option:selected').val('1');
+    f.$('input[name=use_credit]').prop('checked', true);
     f.$('.select-pay').val('demo');
-    f.globals.payTypeChange = (id) => assert.equal(id, invoiceId);
     load('payment', f.globals);
-    const wallet = f.$('#myLargeModalLabel').inserted;
-    assert.equal(wallet.children[1].textValue, '信用额支付');
-    assert.equal(wallet.children[1].properties.selected, true);
-    wallet.handlers.change();
+    assert.equal(f.$('#myLargeModalLabel').inserted, undefined);
     assert.equal(f.$('#pay-type #canvas').qr.text, target);
     assert.equal(f.$('#pay-type #canvas').attributes.href, target);
 
     f.globals.window.payNow();
     const payment = f.requests.shift();
     assert.equal(payment.url, '/pay?action=billing&pay=true');
-    assert.deepEqual({...payment.data}, {invoiceid: '23', use_credit: 0, payment: 'demo', use_credit_limit: 1});
+    assert.deepEqual({...payment.data}, {invoiceid: '23', use_credit: 1, payment: 'demo'});
 
     load('payment', f.globals);
     assert.equal(f.timers.size, 1, 'Refreshing a fragment only leaves one poll active');
@@ -104,7 +100,9 @@ function fixture(config = {}, deferReady = false) {
     load('payment', f.globals);
     f.globals.window.payNow();
     const fragment = '<div class="add-html"><form action="/gateway"><button>Pay</button></form></div>';
-    f.requests.shift().success(fragment);
+    const payment = f.requests.shift();
+    assert.equal(payment.data.use_credit, 0);
+    payment.success(fragment);
     assert.deepEqual(mounts, [fragment]);
     assert.equal(f.timers.size, 0, 'Replacing the payment fragment stops the previous poll');
 }

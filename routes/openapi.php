@@ -129,7 +129,6 @@ Route::middleware(['zjmf.check'])->group(function () {
         Route::post("pay", [App\Http\Controllers\OpenApi\PayController::class, 'pay']);
         Route::post("invoices/{id}/fund", [App\Http\Controllers\OpenApi\PayController::class, 'fund']);
         Route::delete("invoices/{id}/fund", [App\Http\Controllers\OpenApi\PayController::class, 'fundDelete']);
-        Route::post("invoices/{id}/credit", [App\Http\Controllers\OpenApi\PayController::class, 'credit']);
         Route::get("invoices/{id}/status", [App\Http\Controllers\OpenApi\PayController::class, 'status']);
         Route::get("invoices/{id}", [App\Http\Controllers\OpenApi\InvoicesController::class, 'invoices']);
         Route::post("invoices/combines", [App\Http\Controllers\OpenApi\InvoicesController::class, 'combineInvoices']);

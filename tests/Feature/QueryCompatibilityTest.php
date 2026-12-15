@@ -104,7 +104,7 @@ class QueryCompatibilityTest extends TestCase
     {
         $this->createBindingTables();
         DB::table('clients')->insert(['id' => 7, 'phonenumber' => '', 'email' => 'current@example.invalid']);
-        Cache::put('bind_phone13800000001', '654321');
+        app(\App\Services\Clients\PhoneBindingVerification::class)->issue(7, 'home-bind', ['area' => '86', 'phone' => '13800000001'], '654321');
         $request = Request::create('/bind_phone_handle', 'POST', [
             'phone_code' => '86', 'phone' => '13800000001', 'code' => '123456',
         ]);
@@ -112,7 +112,7 @@ class QueryCompatibilityTest extends TestCase
         $this->app->instance('request', $request);
 
         $result = $this->data((new UserController())->bind_phone_handle());
-        $this->assertSame(['status' => 400, 'msg' => '验证码错误'], $result);
+        $this->assertSame(['status' => 400, 'msg' => '验证码错误或已过期'], $result);
         $this->assertSame('', DB::table('clients')->where('id', 7)->value('phonenumber'));
     }
 

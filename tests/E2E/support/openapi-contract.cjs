@@ -53,7 +53,6 @@ const REFUSALS = {
     "PUT openapi/hosts/{id}/module/vnc": [406, "不支持的方法"],
     "PUT openapi/hosts/{id}/renew": [400, "请求错误"],
     "POST openapi/hosts/{id}/renew": [400, "周期错误"],
-    "POST openapi/invoices/{id}/credit": [400, "The system does not support credit payment"],
     "POST openapi/login": [400, "illegal parameter"],
     "PUT openapi/login_notice": [400, "Incorrect verification code"],
     "PUT openapi/password": [400, "请求错误"],
@@ -104,7 +103,6 @@ function createContract(entry, seed, api) {
     const ids = {
         'openapi/invoices/{id}': seed.invoice_id,
         'openapi/invoices/{id}/fund': seed.invoice_id,
-        'openapi/invoices/{id}/credit': seed.invoice_id,
         'openapi/invoices/{id}/status': seed.paid_invoice_id,
         'openapi/tickets/{id}': seed.ticket_thread_id,
         'openapi/tickets/{id}/reply': seed.ticket_thread_id,

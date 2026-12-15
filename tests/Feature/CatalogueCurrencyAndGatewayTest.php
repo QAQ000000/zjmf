@@ -118,37 +118,12 @@ final class CatalogueCurrencyAndGatewayTest extends TestCase
         $this->assertSame(1, $cart->currencyPriority('', 7)['id']);
     }
 
-    public static function creditScenarios(): array
+    public function test_gateway_response_exposes_only_the_authenticated_customers_wallet_and_currency(): void
     {
-        return [
-            'paid and unpaid credit invoices' => ['50.35', '20.40', 1, 70.75, 29.25],
-            'empty aggregates' => ['0', '0', 1, 0, 100],
-            'credit limit exhausted' => ['120.15', '20.40', 1, 140.55, 0],
-            'system disables credit payments' => ['50.35', '20.40', 0, 70.75, 29.25],
-        ];
-    }
-
-    #[DataProvider('creditScenarios')]
-    public function test_gateway_http_response_uses_authenticated_customer_and_preserves_credit_filters(
-        string $paid, string $unpaid, int $enabled, float|int $used, float|int $balance,
-    ): void {
-        DB::table('configuration')->where('setting', 'credit_limit')->update(['value' => (string) $enabled]);
-        foreach ([
-            ['uid' => 8, 'status' => 'Paid', 'use_credit_limit' => 1],
-            ['status' => 'Unpaid', 'type' => 'product'],
-            ['status' => 'Paid', 'use_credit_limit' => 1, 'invoice_id' => 99],
-            ['status' => 'Paid', 'use_credit_limit' => 1, 'is_delete' => 1],
-            ['status' => 'Paid', 'use_credit_limit' => 0],
-            ['status' => 'Unpaid', 'type' => 'credit_limit', 'is_delete' => 1],
-        ] as $excluded) {
-            DB::table('invoices')->insert($excluded + ['uid' => 7, 'total' => '50000.00']);
-        }
-        if ($paid !== '0') {
-            DB::table('invoices')->insert(['uid' => 7, 'status' => 'Paid', 'use_credit_limit' => 1, 'total' => $paid]);
-        }
-        if ($unpaid !== '0') {
-            DB::table('invoices')->insert(['uid' => 7, 'status' => 'Unpaid', 'type' => 'credit_limit', 'total' => $unpaid]);
-        }
+        DB::table('invoices')->insert([
+            ['uid' => 7, 'status' => 'Paid', 'type' => 'product', 'use_credit_limit' => 1, 'total' => '50.35'],
+            ['uid' => 7, 'status' => 'Unpaid', 'type' => 'credit_limit', 'use_credit_limit' => 0, 'total' => '20.40'],
+        ]);
         DB::table('plugin')->insert(['name' => 'DisabledFixture', 'module' => 'gateways', 'status' => 0]);
         config(['zjmf.jwt_key' => str_repeat('gateway-fixture', 4)]);
         $token = JWT::encode([
@@ -162,11 +137,8 @@ final class CatalogueCurrencyAndGatewayTest extends TestCase
             $response = $this->withHeader('Authorization', 'JWT '.$token)
                 ->getJson('/cartgateway?uid=8')->assertOk()->assertJsonPath('status', 200)
                 ->assertJsonPath('data.gateways', [])->assertJsonPath('data.client.currency', 2)
-                ->assertJsonPath('data.client.is_open_credit_limit', $enabled);
+                ->assertJsonCount(2, 'data.client')->assertJsonMissingPath('data.client.is_open_credit_limit');
             $this->assertEquals(12.34, $response->json('data.client.credit'));
-            $this->assertEquals((float) $paid, $response->json('data.client.amount_to_be_settled'));
-            $this->assertEquals($used, $response->json('data.client.credit_limit_used'));
-            $this->assertEquals($balance, $response->json('data.client.credit_limit_balance'));
             foreach (DB::getQueryLog() as $query) {
                 $this->assertMatchesRegularExpression('/^select\b/i', ltrim($query['query']));
             }

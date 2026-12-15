@@ -18,7 +18,7 @@
         <el-menu-item index="transactions" :route='{   path: "/customer-view/transactions",   query: {     id: id   } }'>{{ $lang.transaction_record }}&#32;</el-menu-item>
       </router-link>
       <router-link v-if="1 == edition &amp;&amp; 1 == license_type" style="display: inline-block" :to='{   path: "/customer-view/credit",   query: {     id: id   } }'>
-        <el-menu-item index="credit" :route='{   path: "/customer-view/credit",   query: {     id: id   } }'>{{ $lang.credit_manage }}&#32;</el-menu-item>
+        <el-menu-item index="credit" :route='{   path: "/customer-view/credit",   query: {     id: id   } }'>{{ $lang.credit_bill }}&#32;</el-menu-item>
       </router-link>
       <router-link style="display: inline-block" :to='{   path: "/customer-view/tickets",   query: {     id: id   } }'>
         <el-menu-item index="tickets" :route='{   path: "/customer-view/tickets",   query: {     id: id   } }'>{{ $lang.work_order }}</el-menu-item>
@@ -50,7 +50,7 @@
       <el-tab-pane :label="$lang.product_service" name="productList"></el-tab-pane>
       <el-tab-pane :label="$lang.bill" name="bill"></el-tab-pane>
       <el-tab-pane :label="$lang.transaction_record" name="transactions"></el-tab-pane>
-      <el-tab-pane v-if="1 == edition &amp;&amp; 1 == license_type" :label="$lang.credit_manage" name="credit"></el-tab-pane>
+      <el-tab-pane v-if="1 == edition &amp;&amp; 1 == license_type" :label="$lang.credit_bill" name="credit"></el-tab-pane>
       <el-tab-pane :label="$lang.work_order" name="tickets"></el-tab-pane>
       <el-tab-pane :label="$lang.log" name="log"></el-tab-pane>
       <el-tab-pane :label="$lang.API_overview" name="CustomerApiOverview"></el-tab-pane>

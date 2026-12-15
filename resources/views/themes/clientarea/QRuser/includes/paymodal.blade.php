@@ -1,66 +1,5 @@
-@use('Illuminate\Support\Js', 'Js')
-
-<style>
-  .paySelect {
-float: right;
-width: 25%;
-border-color: #ddd;
-margin-left: 42%;
-  }
-
-  @media screen and (max-width: 440px) {
-.paySelect {
-  width: 33%;
-}
-
-  }
-
-  @media screen and (max-width: 375px) {
-.paySelect {
-  margin-left: 21%;
-}
-  }
-
-  @media screen and (max-width: 320px) {
-.paySelect {
-  margin-left: 7%;
-  width: 36%;
-}
-  }
-</style>
 <script>
   var _url = '';
-
-  function payTypeChange(invoiceid) {
-let paymt = 1;
-var url = _url + '/change_paymt';
-if ($('.paySelect option:selected').val() == 0) {
-  paymt = 0
-}
-let invoiceidNew = $("#myLargeModalLabel").html().split(' - ')[1]
-
-$.ajax({
-  type: "POST",
-  data: {
-invoiceid: invoiceidNew,
-paymt: paymt
-  },
-  url: url,
-  success: function (data) {
-if ($('.paySelect option:selected').val() == 0) {
-  payamount(invoiceidNew, 0)
-} else {
-  payamount(invoiceidNew)
-}
-  }
-})
-  }
-
-  $(function () {
-$(".close").click(function () {
-  $(".modal-header .paySelect").remove();
-})
-  })
 </script>
 <div id="pay">
   <div class="modal fade pay" id="myModal" tabindex="-1" role="dialog" aria-labelledby="myLargeModalLabel"
@@ -69,14 +8,6 @@ aria-hidden="true">
   <div class="modal-content">
 <div class="modal-header">
   <h6 class="modal-title mt-0" id="myLargeModalLabel"></h6>
-  {{-- @if($Action != 'recharge')
-<select class="paySelect selectpicker" data-style="btn-default" onchange="payTypeChange({{ Js::encode(($Pay['invoiceid'] ?? null)) }})">
-  <option value="0">现金支付</option>
-@if((!empty($paymt['is_open_credit_limit']) && ($paymt['credit_limit_balance'] ?? null) >= ($paymt['subtotal'] ?? null)))
-<option value="1">信用额支付</option>
-@endif
-</select>
-@endif --}}
   <button type="button" class="close" data-dismiss="modal" aria-label="Close">
 <span aria-hidden="true">&times;</span>
   </button>

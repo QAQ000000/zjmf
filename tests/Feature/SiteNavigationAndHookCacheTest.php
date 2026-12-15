@@ -14,7 +14,7 @@ final class SiteNavigationAndHookCacheTest extends TestCase
 {
     use ProductEditDatabase;
 
-    public function test_navigation_reuses_public_rows_and_projects_credit_and_language_per_request(): void
+    public function test_navigation_reuses_public_rows_and_projects_credit_history_and_language_per_request(): void
     {
         $this->createNavigationTables();
         DB::table('plugin')->insert(['name' => 'FixtureAddon', 'module' => 'addons', 'status' => 1]);
@@ -22,6 +22,12 @@ final class SiteNavigationAndHookCacheTest extends TestCase
             ['id' => 1, 'status' => 1, 'is_open_credit_limit' => 1],
             ['id' => 2, 'status' => 1, 'is_open_credit_limit' => 0],
         ]);
+        $this->createProductEditTables(['invoices']);
+        DB::table('invoices')->insert([
+            ['uid' => 1, 'type' => 'credit_limit', 'status' => 'Unpaid', 'use_credit_limit' => 0],
+            ['uid' => 2, 'type' => 'product', 'status' => 'Unpaid', 'use_credit_limit' => 1],
+        ]);
+        DB::table('configuration')->where('setting', 'credit_limit')->update(['value' => '0']);
         DB::table('nav')->insert([
             ['id' => 11, 'url' => 'overview', 'lang' => '{"english":"Overview","chinese":"概览"}', 'nav_type' => 0, 'plugin' => ''],
             ['id' => 12, 'url' => 'credit', 'lang' => '{"english":"Credit"}', 'nav_type' => 0, 'plugin' => ''],
@@ -39,8 +45,9 @@ final class SiteNavigationAndHookCacheTest extends TestCase
 
         DB::enableQueryLog();
         $this->startRequest(1);
-        $this->assertSame(['Overview', 'Credit'], array_column((new Menu())->getNavs(language: 'english'), 'name'));
-        $this->assertSame(['概览', 'Default credit'], array_column((new Menu())->getNavs(language: 'chinese'), 'name'));
+        $this->assertSame(['Overview', 'Credit history'], array_column((new Menu())->getNavs(language: 'english'), 'name'));
+        $this->assertSame(['概览', '历史信用账单'], array_column((new Menu())->getNavs(language: 'chinese'), 'name'));
+        $this->assertSame(1, $this->selectsFrom('invoices'));
         $this->assertSame(1, $this->selectsFrom('menu_active'));
         $this->assertSame(1, $this->selectsFrom('menus'));
         $this->assertSame(0, $this->selectsFrom('plugin'));
@@ -61,6 +68,10 @@ final class SiteNavigationAndHookCacheTest extends TestCase
         DB::table('configuration')->where('setting', 'affiliate_enabled')->update(['value' => '1']);
         $this->assertSame(['billing', 'affiliates'], array_column((new Menu())->getNavs(), 'url'));
         DB::table('clients')->where('id', 2)->update(['is_open_credit_limit' => 1]);
+        $this->startRequest(2);
+        $this->assertSame(['billing', 'affiliates'], array_column((new Menu())->getNavs(), 'url'));
+        DB::table('invoices')->where('uid', 2)->update(['status' => 'Paid']);
+        $this->startRequest(2);
         $this->assertSame(['billing', 'credit', 'affiliates'], array_column((new Menu())->getNavs(), 'url'));
         DB::table('menus')->where('id', 1)->update(['nav_list' => json_encode([$entries[2]])]);
         $this->assertSame([], (new Menu())->getNavs());

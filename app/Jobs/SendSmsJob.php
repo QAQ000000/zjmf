@@ -36,7 +36,7 @@ class SendSmsJob implements ShouldQueue
             $isMarket = $d['is_market'] ?? false;
             $result = isset($d['msgid'])
                 ? $sms->sendSmsForMarerkingFinal($phone, $d['msgid'], $parameters, $sync, $uid, $delay, $isMarket)
-                : $sms->sendSmsFinal($d['type'] ?? '', $phone, $parameters, $sync, $uid, $delay, $isMarket);
+                : $sms->sendSmsFinal($d['type'] ?? '', $phone, $parameters, $sync, $uid, $delay, $isMarket, !empty($d['sensitive']));
 
             if (!empty($d['retry_on_delivery_failure']) && is_array($result)
                 && isset($result['data']) && (int) ($result['status'] ?? 0) !== 200) {

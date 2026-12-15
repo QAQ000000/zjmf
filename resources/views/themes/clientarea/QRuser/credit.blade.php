@@ -1,8 +1,6 @@
 @use('Illuminate\Support\Js', 'Js')
-@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
-<script src="@themeAsset('assets/libs/echarts/echarts.min.js')"></script>
 @include('theme::includes.tablestyle')
 <style>
   .height_edu{
@@ -26,21 +24,7 @@ top: -5px;
 -webkit-transition: all .4s;
 transition: all .4s;
   }
-  .fontws div i{
-display: block;
-width: 5px;
-height: 5px;
-margin-top: 6px;
-border-radius: 50%;
-margin-right: 15px;
-  }
-  
-@media screen and (max-width:  1700px) {
-  .xianys{
-  height: auto;
-  }
-}
-@media screen and (max-width:  992px) {
+  @media screen and (max-width:  992px) {
 .marg_il{
   margin-bottom: 10px;
 }
@@ -62,144 +46,10 @@ margin-right: 15px;
 }
 
 </style>
-<script>
-  $(function () {
-var percentNum = `{!! Theme::jsFragment(($Credit['credit_limit_used_percent'] ?? null)) !!}`
-var myChart = echarts.init(document.getElementById("MyCharts"));
-var placeHolderStyle = {
-normal: {
-label: {
-show: false
-},
-labelLine: {
-show: false
-},
-color: "rgba(0,0,0,0)",
-borderWidth: 0
-},
-emphasis: {
-color: "rgba(0,0,0,0)",
-borderWidth: 0
-}
-};
-
-
-var dataStyle = {
-normal: {
-formatter: '已用'+'{c}%',
-position: 'center',
-show: true,
-textStyle: {
-fontSize: '12',
-fontWeight: 'normal',
-color: '#34374E'
-}
-}
-};
-
-
-option = {
-title: [{
-left: 'center',
-top: 'center',
-textAlign: 'center',
-textStyle: {
-fontWeight: 'normal',
-fontSize: '12',
-color: '#AAAFC8',
-textAlign: 'center',
-},
-}],
-
-//第一个图表
-series: [{
-type: 'pie',
-hoverAnimation: false, //鼠标经过的特效
-radius: ['85%', '100%'],
-center: ['48%', '50%'],
-startAngle: 225,
-labelLine: {
-normal: {
-show: false
-}
-},
-label: {
-normal: {
-position: 'center'
-}
-},
-data: [{
-value: 100,
-itemStyle: {
-normal: {
-color: '#E1E8EE'
-}
-},
-}, {
-value: 35,
-itemStyle: placeHolderStyle,
-},
-
-]
-},
-//上层环形配置
-{
-
-type: 'pie',
-hoverAnimation: false, //鼠标经过的特效
-radius: ['85%', '100%'],
-center: ['48%', '50%'],
-startAngle: 225,
-labelLine: {
-normal: {
-show: false
-}
-},
-label: {
-normal: {
-position: 'center'
-}
-},
-data: [{
-value: percentNum,
-itemStyle: {
-normal: {
-color: '#556ee6'
-}
-},
-label: dataStyle,
-}, {
-value: 35,
-itemStyle: placeHolderStyle,
-},
-
-]
-},
-
-
-]
-};
-myChart.setOption(option, true);
-
-  })
-
-</script>
-<div class="card">  
+<div class="card">
 <div class="card-body">
 <div class="row">
-  <div class="col-lg-4 col-md-12">
- <div class="clearfix height_edu shadow p-3 mb-5 bg-white rounded xianys">
-<div class="float-left">
-  <div style="width: 200px;height: 100px;" id="MyCharts"></div>
-</div>
-<div class="float-left fontws">
-<div class="clearfix mt-2"><i class="float-left bg-light"></i> 剩余可用额度：<span>{{ $Credit['prefix'] ?? '' }}{{ $Credit['credit_limit_balance'] ?? '' }}{{ $Credit['suffix'] ?? '' }}</span></div>
-<div class="clearfix mt-2"><i class="float-left bg-primary"></i>已&nbsp;&nbsp;用&nbsp;&nbsp;额&nbsp;&nbsp;&nbsp;度：<span>{{ $Credit['prefix'] ?? '' }}{{ $Credit['credit_limit_used'] ?? '' }}{{ $Credit['suffix'] ?? '' }}</span></div>
-<div class="clearfix mt-2"><i class="float-left bg-light"></i>总&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;额&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;度：<span>{{ $Credit['prefix'] ?? '' }}{{ $Credit['credit_limit'] ?? '' }}{{ $Credit['suffix'] ?? '' }}</span></div>
-</div>
- </div>
-  </div>
-  <div class="col-lg-4 col-md-6 marg_il"> 
+  <div class="col-md-6 marg_il">
 <div class="d-flex justify-content-between bg-light height_edu">
   <div class="px-3 py-3" style="width: 100%;">
 <div class="float-left pt-2">
@@ -225,14 +75,17 @@ myChart.setOption(option, true);
   <div></div>
 </div>
   </div>
-  <div class="col-lg-4 col-md-6 marg_il">
+  <div class="col-md-6 marg_il">
 <div class="d-flex justify-content-between bg-light height_edu">
   <div class="px-3 py-3" style="width: 100%;">
 <div class="float-left pt-2">
   <div class="fontws">
-{{ $Lang['amount_settled'] ?? '' }}<a  href="javascript: prepayment();">
+{{ $Lang['amount_settled'] ?? '' }}
+@if((float) ($Credit['amount_to_be_settled'] ?? 0) > 0)
+<a href="javascript: prepayment();">
   <span class="prepayment">{{ $Lang['prepayment'] ?? '' }}</span>
 </a>
+@endif
   </div>
   <div class="fontws mt-2 font-size-14">{{ $Credit['prefix'] ?? '' }}{{ $Credit['amount_to_be_settled'] ?? '' }}{{ $Credit['suffix'] ?? '' }}</div>
   <div class="mt-2">{{ $Lang['next_month'] ?? '' }}：{{ $Credit['bill_generation_date'] ?? '' }}日</div>

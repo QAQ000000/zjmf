@@ -9,11 +9,10 @@ final class ClientProfile
     public function read(\think\Request $request, bool $full = true, bool $withGroup = true, bool $credentials = true)
 	{
 		$id = $request->uid;
-		$userinfo = ClientRequestRecord::project((int) $id, "id,username,usertype,sex,profession,signature,companyname,groupid,email,wechat_id,country,province,city,region,address1,postcode,phonenumber,currency,defaultgateway,credit,billingcid,cardtype,cardlastfour,host,language,emailoptout,marketing_emails_opt_in,overrideautoclose,allow_sso,know_us,is_login_sms_reminder,password,create_time,sale_id,qq,api_password,second_verify,status,email_remind,is_open_credit_limit,api_open,send_close");
+		$userinfo = ClientRequestRecord::project((int) $id, "id,username,usertype,sex,profession,signature,companyname,groupid,email,wechat_id,country,province,city,region,address1,postcode,phonenumber,currency,defaultgateway,credit,billingcid,cardtype,cardlastfour,host,language,emailoptout,marketing_emails_opt_in,overrideautoclose,allow_sso,know_us,is_login_sms_reminder,password,create_time,sale_id,qq,api_password,second_verify,status,email_remind,api_open,send_close");
 		$userinfo["defaultgateway"] = getGateway($id);
 		$userinfo["is_password"] = isset($userinfo["password"][1]) ? 1 : 0;
 		unset($userinfo["password"]);
-		$userinfo["is_open_credit_limit"] = configuration("credit_limit") == 1 ? $userinfo["is_open_credit_limit"] : 0;
 		if (isset($userinfo["wechat_id"]) && !empty($userinfo["wechat_id"])) {
 			$wechat_info = db("wechat_user")->where("id", $userinfo["wechat_id"])->find();
 			if (!$wechat_info) {

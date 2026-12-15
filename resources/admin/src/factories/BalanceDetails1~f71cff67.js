@@ -31,8 +31,6 @@ export default {
     return b;
   }), n.d(t, "b", function () {
     return h;
-  }), n.d(t, "a", function () {
-    return _;
   }), n.d(t, "k", function () {
     return v;
   }), n.d(t, "t", function () {
@@ -139,13 +137,6 @@ export default {
   function h(e) {
     return Object(a["a"])({
       url: "invoice/add_pay_invoice",
-      method: "post",
-      data: e
-    });
-  }
-  function _(e) {
-    return Object(a["a"])({
-      url: "invoice/apply_credit_limit",
       method: "post",
       data: e
     });

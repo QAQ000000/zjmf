@@ -4,13 +4,13 @@ function init () {
     $('#statusSel').val(status)
 
 }
-function payamount (invoiceid, use_credit_limit) {
+function payamount (invoiceid) {
     $("#pay .modal-body").html($('#loading-icon').html());
     $('.pay').modal('show');
     var url = _url + '/pay?action=billing';
     $.ajax({
         type: "POST",
-        data: { invoiceid: invoiceid, use_credit_limit: use_credit_limit },
+        data: { invoiceid: invoiceid },
         url: url,
         success: function (data) {
 
@@ -77,7 +77,6 @@ function prepayment () {
             if (data.status !== 200) {
                 toastr.error(data.msg)
             } else {
-                // 会返回账单id，之后就是付款逻辑，付款不允许信用额支付
                 payamount(data.invoiceid)
             }
         }

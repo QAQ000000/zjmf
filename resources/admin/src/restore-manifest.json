@@ -57,16 +57,16 @@
     "restore-manifest/styles-7.json"
   ],
   "coverage": {
-    "routes": 213,
-    "routesWithFactory": 212,
-    "factories": 1567,
-    "views": 265,
-    "templates": 260,
+    "routes": 212,
+    "routesWithFactory": 211,
+    "factories": 1563,
+    "views": 264,
+    "templates": 259,
     "renderFallbacks": 5,
-    "stylesheets": 156,
-    "inlineStylesheets": 133,
-    "cssScopes": 175,
-    "scopedStyleBlocks": 174,
+    "stylesheets": 155,
+    "inlineStylesheets": 132,
+    "cssScopes": 174,
+    "scopedStyleBlocks": 173,
     "globalStyleBlocks": 16,
     "compiledStyleBlocks": 3
   },
@@ -89,7 +89,8 @@
     "applicationDetail~f71cff67",
     "commentList~31ecd969",
     "hotApp~31ecd969",
-    "highlyRecommended~31ecd969"
+    "highlyRecommended~31ecd969",
+    "CreditSetting~f71cff67"
   ],
   "retiredFactories": [
     {

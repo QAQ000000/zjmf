@@ -188,23 +188,17 @@ class InvoiceCombinationTest extends TestCase
         $this->assertDatabaseHas('invoices', ['id' => $response->json('data.invoice_id'), 'payment' => '']);
     }
 
-    public function test_credit_limit_settlement_registers_the_combined_parent_and_children_together(): void
+    public function test_retired_credit_cannot_settle_a_combined_invoice(): void
     {
-        DB::table('clients')->where('id', 7)->update(['is_open_credit_limit' => 1, 'credit_limit' => '85.00']);
-        DB::table('configuration')->insert([
-            ['setting' => 'credit_limit', 'value' => '1'],
-            ['setting' => 'shd_credit_limit', 'value' => '1'],
-        ]);
+        $this->withExceptionHandling();
         $parent = $this->postJson('/combine_invoices', ['ids' => [61, 62]])->assertJsonPath('status', 200)->json('data.invoice_id');
-        $this->postJson('/openapi/invoices/'.$parent.'/credit')->assertOk()->assertJsonPath('status', 1001);
+        $this->postJson('/openapi/invoices/'.$parent.'/credit')->assertNotFound();
 
-        $this->assertDatabaseHas('invoices', ['id' => $parent, 'status' => 'Paid', 'use_credit_limit' => 1, 'total' => 85]);
+        $this->assertDatabaseHas('invoices', ['id' => $parent, 'status' => 'Unpaid', 'use_credit_limit' => 0, 'total' => 85]);
         foreach ([61, 62] as $source) {
-            $this->assertDatabaseHas('invoices', ['id' => $source, 'status' => 'Paid', 'use_credit_limit' => 0]);
-            $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => $source]);
+            $this->assertDatabaseHas('invoices', ['id' => $source, 'status' => 'Unpaid', 'combined_into' => $parent]);
         }
-        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => $parent, 'status' => 'queued']);
-        $this->assertDatabaseCount('paid_invoice_dispatches', 3);
+        $this->assertDatabaseEmpty('paid_invoice_dispatches');
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 100]);
     }
 

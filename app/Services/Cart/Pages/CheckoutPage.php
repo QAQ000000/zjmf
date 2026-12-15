@@ -3,7 +3,6 @@
 namespace App\Services\Cart\Pages;
 
 use App\Services\Billing\Home\BalancePayment;
-use App\Services\Billing\Home\CreditPayment;
 use App\Services\Billing\Home\HomePaymentContext;
 use App\Services\Captcha\CaptchaManager;
 use App\Services\Cart\Home\CartConfigurationDetails;
@@ -74,7 +73,9 @@ final class CheckoutPage
                 exit;
             }
         } elseif ($request->isPost() && $param["statuscart"] == "checkout") {
-            if (!$param["terms"]) {
+            if (($param["paymt"] ?? "") === "credit_limit") {
+                $data["ErrorMsg"] = "信用额支付已停用，请选择其他支付方式";
+            } elseif (!$param["terms"]) {
                 $data["ErrorMsg"] = "请勾选服务条款";
             } else {
                 if (!$request->uid) {
@@ -106,11 +107,8 @@ final class CheckoutPage
                         // Persist the destination before payment: a retry must not create or pay a second order.
                         $this->rememberCheckout($checkoutKey, $uid, $url);
                         if (($param["paymt"] ?? "") === "credit") {
-                            $payment = $request->withInput(["invoiceid" => $settle["data"]["invoiceid"], "use_credit" => 1, "use_credit_limit" => 0]);
+                            $payment = $request->withInput(["invoiceid" => $settle["data"]["invoiceid"], "use_credit" => 1]);
                             (new BalancePayment(new HomePaymentContext($payment)))->applyCredit($payment);
-                        } elseif (($param["paymt"] ?? "") === "credit_limit") {
-                            $payment = $request->withInput(["invoiceid" => $settle["data"]["invoiceid"], "use_credit" => 0, "use_credit_limit" => 1]);
-                            (new CreditPayment(new HomePaymentContext($payment)))->applyCreditLimit($payment);
                         }
                         throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($url));
                     } elseif ($settle["status"] == 1001) {
@@ -165,15 +163,8 @@ final class CheckoutPage
         $af_model = empty($param["aff"]) ? null : \App\Support\ThinkDbBridge::name("affiliates")->where("url_identy", $param["aff"])->find();
         $data["aff"] = $af_model["uid"] ?? "";
         if ($request->uid) {
-            $client = \App\Support\ThinkDbBridge::name("clients")->field("credit,credit_limit,is_open_credit_limit,currency")->where("id", $request->uid)->find();
-            $client["is_open_credit_limit"] = configuration("credit_limit") == 1 ? $client["is_open_credit_limit"] : 0;
-            $client["amount_to_be_settled"] = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $request->uid)->sum("total");
-            $unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", $request->uid)->sum("total");
-            $client["credit_limit_used"] = round($client["amount_to_be_settled"] + $unpaid, 2);
-            $client["credit_limit_balance"] = round($client["credit_limit"] - $client["credit_limit_used"] > 0 ? $client["credit_limit"] - $client["credit_limit_used"] : 0, 2);
-            $data["client"] = $client;
+            $data["client"] = ThinkDbBridge::name("clients")->field("credit,currency")->where("id", $request->uid)->find();
         }
-        $data["is_open_shd_credit_limit"] = configuration("shd_credit_limit");
         $context->selectTheme();
         return $data;
     }

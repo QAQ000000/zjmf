@@ -15,7 +15,14 @@ final class CreditLimitDirectory
         $sort = !empty($params["sort"]) ? trim($params["sort"]) : "DESC";
         $month = strtotime(date("Y-m"));
         $now = time();
-        $clients = DB::table('clients as a')->leftJoin('currencies as b', 'a.currency', '=', 'b.id')->where('a.is_open_credit_limit', 1);
+        $clients = DB::table('clients as a')->leftJoin('currencies as b', 'a.currency', '=', 'b.id')
+            ->whereExists(static function (Builder $history): void {
+                $history->selectRaw('1')->from('invoices')->whereColumn('invoices.uid', 'a.id')
+                    ->where('is_delete', 0)->where('delete_time', 0)
+                    ->where(static fn (Builder $invoices) => $invoices->where('type', 'credit_limit')
+                        ->orWhere(static fn (Builder $settled) => $settled->where('use_credit_limit', 1)
+                            ->whereIn('status', ['Paid', 'Refunded'])));
+            });
         if (!empty($params['keywords'])) {
             $clients->where(function ($query) use ($params): void {
                 $keyword = '%'.trim($params['keywords']).'%';

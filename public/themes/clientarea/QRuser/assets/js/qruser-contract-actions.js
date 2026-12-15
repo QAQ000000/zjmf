@@ -61,8 +61,6 @@ function reset() {
 $('#afcUpdateBtn').on('click', function () {
     // 变成可输入
     $('#paAddress').removeAttr('disabled');
-    $('#paPhone').removeAttr('disabled');
-    $('#paEmail').removeAttr('disabled');
     // 切换按钮
     $('#afcCreateBtn').hide();
     $('#afcUpdateBtn').hide();
@@ -102,8 +100,6 @@ $('#afcSaveBtn').on('click', function () {
         type: 'POST',
         data: {
             address1: $('#paAddress').val(),
-            phonenumber: $('#paPhone').val(),
-            email: $('#paEmail').val(),
         },
         success: function (res) {
             if (res.status != 200) {

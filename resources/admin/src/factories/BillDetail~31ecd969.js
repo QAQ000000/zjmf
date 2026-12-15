@@ -238,8 +238,6 @@ export default {
     return b;
   }), a.d(e, "b", function () {
     return _;
-  }), a.d(e, "a", function () {
-    return y;
   }), a.d(e, "k", function () {
     return v;
   }), a.d(e, "t", function () {
@@ -346,13 +344,6 @@ export default {
   function _(t) {
     return Object(n["a"])({
       url: "invoice/add_pay_invoice",
-      method: "post",
-      data: t
-    });
-  }
-  function y(t) {
-    return Object(n["a"])({
-      url: "invoice/apply_credit_limit",
       method: "post",
       data: t
     });

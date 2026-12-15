@@ -16,7 +16,7 @@ class ConfigGeneralController extends AdminBaseController
         "company_name", "company_qq", "company_email", "company_profile", "domain", "system_url", "language",
         "language_system", "allow_user_language", "title", "activity_limit", "num_records", "per_page_limit",
         "main_tenance_mode", "main_tenance_mode_message", "main_tenance_mode_url", "home_ip_check", "admin_ip_check",
-        "cancellation_time", "credit_limit", "allow_custom_clients_id", "custom_clients_id_start",
+        "cancellation_time", "allow_custom_clients_id", "custom_clients_id_start",
         "logo_url", "logo_url_home", "logo_url_home_mini", "logo_url_bill", "invoice_payto", "main_phone",
         "main_address", "record_no", "map", "www_logo", "seo_keywords", "seo_desc", "web_widgets", "header", "footer",
         "login_header_footer", "login_header", "login_footer", "server_clause_url", "privacy_clause_url",

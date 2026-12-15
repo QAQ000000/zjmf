@@ -178,21 +178,18 @@ final class AdminInvoiceSummaryQueryBudgetTest extends TestCase
             ->assertJsonPath('accounts.0.is_refund', $refundable)->assertJsonPath('accounts.1.is_refund', $refundable);
     }
 
-    public function test_credit_limit_display_and_available_balance_keep_existing_debt_filters(): void
+    public function test_historical_credit_limit_display_survives_removal_of_the_payment_choice(): void
     {
         DB::table('invoices')->where('id', 101)->update(['use_credit_limit' => 1, 'credit' => '0.00', 'total' => '100.00']);
         $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/invoice/summary/101')->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('invoices.payment', '信用额支付')->assertJsonPath('accounts.0.type', 'credit_limit')
             ->assertJsonPath('accounts.0.is_refund', 0)->assertJsonPath('exists_pay', []);
-        DB::table('invoices')->where('id', 101)->update(['status' => 'Unpaid', 'subtotal' => '25.00', 'total' => '25.00']);
         DB::table('invoices')->insert([
-            ['id' => 102, 'uid' => 7, 'status' => 'Paid', 'type' => 'product', 'use_credit_limit' => 1, 'invoice_id' => 0, 'total' => '20.00', 'is_delete' => 0],
-            ['id' => 103, 'uid' => 7, 'status' => 'Unpaid', 'type' => 'credit_limit', 'use_credit_limit' => 0, 'invoice_id' => 0, 'total' => '15.00', 'is_delete' => 0],
-            ['id' => 104, 'uid' => 7, 'status' => 'Unpaid', 'type' => 'credit_limit', 'use_credit_limit' => 0, 'invoice_id' => 0, 'total' => '99.00', 'is_delete' => 1],
+            'id' => 103, 'uid' => 7, 'status' => 'Unpaid', 'type' => 'credit_limit', 'payment' => 'bank',
+            'subtotal' => '15.00', 'total' => '15.00',
         ]);
-        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/invoice/summary/101')->assertOk()->assertJsonPath('status', 200)
-            ->assertJsonPath('exists_pay.credit_limit.money', '65.00')->assertJsonPath('exists_pay.credit_limit.is_pay', 1)
-            ->assertJsonPath('exists_pay.credit.is_pay', 0);
+        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/invoice/summary/103')->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonMissingPath('exists_pay.credit_limit')->assertJsonPath('exists_pay.credit.is_pay', 1);
     }
 
     public function test_custom_field_values_keep_raw_entities_first_duplicate_missing_and_hidden_field_semantics(): void

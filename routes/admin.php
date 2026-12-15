@@ -528,7 +528,6 @@ Route::get("invoice/option_page/{id}", [App\Http\Controllers\Admin\InvoiceContro
 Route::post("invoice/option", [App\Http\Controllers\Admin\InvoiceController::class, 'option']);
 Route::get("invoice/add_pay_invoice_page/{id}", [App\Http\Controllers\Admin\InvoiceController::class, 'addPayInvoicePage']);
 Route::post("invoice/add_pay_invoice", [App\Http\Controllers\Admin\InvoiceController::class, 'addPayInvoice']);
-Route::post("invoice/apply_credit_limit", [App\Http\Controllers\Admin\InvoiceController::class, 'applyCreditLimit']);
 Route::post("invoice/delete_pay_invoice", [App\Http\Controllers\Admin\InvoiceController::class, 'deletePayInvoice']);
 Route::get("invoice/refund_page", [App\Http\Controllers\Admin\InvoiceController::class, 'refundPage']);
 Route::post("invoice/refund", [App\Http\Controllers\Admin\InvoiceController::class, 'refund']);
@@ -552,15 +551,10 @@ Route::post("accounts_search", [App\Http\Controllers\Admin\AccountController::cl
 Route::post("credit/reduce", [App\Http\Controllers\Admin\CreditController::class, 'reduce']);
 Route::get("credit_limit", [App\Http\Controllers\Admin\CreditLimitController::class, 'index']);
 Route::get("credit_limit/log", [App\Http\Controllers\Admin\CreditLimitController::class, 'log']);
-Route::post("credit_limit", [App\Http\Controllers\Admin\CreditLimitController::class, 'save']);
-Route::put("credit_limit", [App\Http\Controllers\Admin\CreditLimitController::class, 'update']);
-Route::delete("credit_limit", [App\Http\Controllers\Admin\CreditLimitController::class, 'delete']);
 Route::get("credit_limit/list", [App\Http\Controllers\Admin\CreditLimitController::class, 'list']);
 Route::get("credit_limit/user_invoice", [App\Http\Controllers\Admin\CreditLimitController::class, 'userInvoice']);
 Route::get("credit_limit/user_invoice_detail", [App\Http\Controllers\Admin\CreditLimitController::class, 'creditLimitInvoice']);
 Route::get("credit_limit/client_list", [App\Http\Controllers\Admin\CreditLimitController::class, 'clientList']);
-Route::get("credit_limit/config", [App\Http\Controllers\Admin\CreditLimitController::class, 'getConfig']);
-Route::post("credit_limit/config", [App\Http\Controllers\Admin\CreditLimitController::class, 'postConfig']);
 Route::delete("downloads/cat/{id}", [App\Http\Controllers\Admin\DownloadsController::class, 'deleteCat']);
 Route::get("downloads/edit/{id}", [App\Http\Controllers\Admin\DownloadsController::class, 'getEdit']);
 Route::delete("downloads/file", [App\Http\Controllers\Admin\DownloadsController::class, 'deleteFile']);

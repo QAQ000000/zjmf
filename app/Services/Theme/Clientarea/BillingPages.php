@@ -112,41 +112,8 @@ final class BillingPages
                 }
             } else {
                 $data["Action"] = "billing";
-                $client = \App\Support\ThinkDbBridge::name("clients")->field("credit,credit_limit,is_open_credit_limit,currency")->where("id", $uid)->find();
-                $client["is_open_credit_limit"] = configuration("credit_limit") == 1 ? $client["is_open_credit_limit"] : 0;
-                $credit = $client["credit"];
+                $credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
                 $subtotal = $invoice["subtotal"];
-                $client["amount_to_be_settled"] = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $uid)->sum("total");
-                $unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", $uid)->sum("total");
-                $client["credit_limit_used"] = round($client["amount_to_be_settled"] + $unpaid, 2);
-                $client["credit_limit_balance"] = round($client["credit_limit"] - $client["credit_limit_used"] > 0 ? $client["credit_limit"] - $client["credit_limit_used"] : 0, 2);
-                $param = $request->param();
-                if (!empty($client["is_open_credit_limit"]) && $subtotal <= $client["credit_limit_balance"]) {
-                    if (isset($param["use_credit_limit"])) {
-                        if ($param["use_credit_limit"] == 1) {
-                            $data["Pay"]["use_credit_limit"] = 1;
-                            $apply_limit_credit = (new BillingHome\CreditPayment($paymentContext))->applyCreditLimit($request);
-                            if ($apply_limit_credit["status"] == 1001) {
-                                $data["Pay"]["PayStatus"] = "Paid";
-                            } else {
-                                $data["ErrorMsg"] = $apply_limit_credit["msg"];
-                            }
-                            $data["Title"] = get_title_lang("title_viewbilling");
-                            return ($this->view)("viewbilling", $data);
-                        }
-                    } else {
-                        $currency = \App\Support\ThinkDbBridge::name("currencies")->field("prefix,suffix")->where("id", $client["currency"])->find();
-                        $data["Pay"]["use_credit_limit"] = 1;
-                        $data["Pay"]["total"] = $subtotal;
-                        $data["Pay"]["total_desc"] = $currency["prefix"] . $subtotal . $currency["suffix"];
-                        $data["Pay"]["deduction"] = $subtotal;
-                        $data["Pay"]["credit_limit_balance"] = $client["credit_limit_balance"];
-                        $data["Pay"]["invoiceid"] = $invoiceid;
-                        $data["Pay"]["action"] = "viewbilling";
-                        $data["Title"] = get_title_lang("title_viewbilling");
-                        return ($this->view)("viewbilling", $data);
-                    }
-                }
                 if ($credit <= 0) {
                     $request->flag = false;
                     $pay_data = app(BillingHome\GatewayPayment::class, ["context" => $paymentContext])->startPay($request);
@@ -157,7 +124,6 @@ final class BillingPages
                         $data["Pay"]["total"] = $subtotal;
                     }
                 } else {
-                    $subtotal = $invoice["subtotal"];
                     $credit_page = app(BillingHome\PaymentInvoiceAccess::class, ["context" => $paymentContext])->useCreditPage();
                     if (($credit_page["status"] ?? 400) != 200 || !is_array($credit_page["data"] ?? null)) {
                         $data["ErrorMsg"] = $credit_page["msg"] ?? lang("ERROR MESSAGE");
@@ -309,29 +275,9 @@ final class BillingPages
         $currency = $choices["currency"];
         $recharge = $invoice["type"] === "recharge";
         $data["Action"] = $recharge ? "recharge" : "billing";
-        $requestedLimit = $request->param("use_credit_limit");
         $confirmed = in_array($request->param("pay"), [true, 1, "1", "true"], true);
-        $canUseLimit = false;
-        if (!in_array($invoice["type"], ["credit_limit", "recharge"], true)) {
-            $data["paymt"] = app(BillingHome\PaymentInvoiceAccess::class, ["context" => $paymentContext])->creditLimitPageData($invoice, $uid);
-            $canUseLimit = $invoice["use_credit_limit"] == 1 && $data["paymt"]["is_open_credit_limit"]
-                && $invoice["subtotal"] <= $data["paymt"]["credit_limit_balance"];
-        }
-        if ($canUseLimit && ($requestedLimit === null || $requestedLimit == 1)) {
-            $data["Pay"] = [
-                "use_credit_limit" => 1, "invoiceid" => $invoiceId,
-                "credit_limit_balance" => $data["paymt"]["credit_limit_balance"],
-                "total" => $invoice["subtotal"],
-                "total_desc" => ($currency["prefix"] ?? "") . $invoice["subtotal"] . ($currency["suffix"] ?? ""),
-                "deduction" => $invoice["subtotal"],
-            ];
-            if ($confirmed && $requestedLimit == 1) {
-                $this->applyTemplatePaymentResult($data, (new BillingHome\CreditPayment($paymentContext))->applyCreditLimit($request, true));
-            }
-            return $this->renderPaymentFragment($data);
-        }
-        if ($confirmed && $requestedLimit == 1) {
-            $data["ErrorMsg"] = "当前账单不可使用信用额支付";
+        if ($confirmed && $request->param("use_credit_limit") == 1) {
+            $data["ErrorMsg"] = "信用额支付已停用，请选择其他支付方式";
             return $this->renderPaymentFragment($data);
         }
 

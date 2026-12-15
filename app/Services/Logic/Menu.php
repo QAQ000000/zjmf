@@ -21,12 +21,12 @@ class Menu
 	 * 参数格式：配置表中的key => 对应功能菜单的url | id
 	 * @var string[]
 	 */
-	protected $displayNav = ["allow_resource_api" => "apimanage", "affiliate_enabled" => ["url" => "affiliates"], "voucher_manager" => ["id" => [20, 21, 22, 23]], "credit_limit" => ["url" => "credit"], "addfunds_enabled" => ["url" => "addfunds"], "certifi_open" => ["url" => "verified"], "contract_open" => "contract"];
+	protected $displayNav = ["allow_resource_api" => "apimanage", "affiliate_enabled" => ["url" => "affiliates"], "voucher_manager" => ["id" => [20, 21, 22, 23]], "addfunds_enabled" => ["url" => "addfunds"], "certifi_open" => ["url" => "verified"], "contract_open" => "contract"];
 	/**
 	 * 免费版菜单不显示
 	 * @var array
 	 */
-	protected $verisonDisplayNav = [["id" => [20, 21, 22, 23]], ["url" => "credit"], ["url" => "contract"]];
+	protected $verisonDisplayNav = [["id" => [20, 21, 22, 23]], ["url" => "contract"]];
 	protected static $order = 0;
 	public $menu_table = "menus";
 	/**

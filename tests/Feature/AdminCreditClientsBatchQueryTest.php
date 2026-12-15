@@ -85,6 +85,7 @@ final class AdminCreditClientsBatchQueryTest extends TestCase
         }
         $this->seedClients(8);
         DB::table('clients')->where('id', 8)->update(['is_open_credit_limit' => 0]);
+        DB::table('invoices')->where('uid', 8)->delete();
         DB::table('clients')->where('id', 7)->update(['currency' => 999, 'credit_limit' => '-10.00']);
         // Native SQL does not filter delete_time, invoice type, or historical repayment relationships here.
         foreach ([
@@ -114,6 +115,23 @@ final class AdminCreditClientsBatchQueryTest extends TestCase
             [$actual] = $this->read(['keywords' => $keyword]);
             $this->assertSame($old->getContent(), $actual->getContent());
         }
+    }
+
+    public function test_history_includes_closed_limits_and_excludes_unused_limits(): void
+    {
+        $this->seedClients(4);
+        DB::table('clients')->whereIn('id', [1, 2])->update(['is_open_credit_limit' => 0]);
+        DB::table('invoices')->where('uid', 1)->where('type', 'credit_limit')->delete();
+        DB::table('invoices')->where('uid', 1)->update(['status' => 'Refunded']);
+        DB::table('invoices')->where('uid', 2)->where('type', 'product')->delete();
+        DB::table('invoices')->where('uid', 3)->delete();
+        DB::table('invoices')->where('uid', 4)->where('type', 'credit_limit')->update(['delete_time' => 1]);
+        DB::table('invoices')->where('uid', 4)->where('type', 'product')->update(['status' => 'Unpaid']);
+
+        [$response] = $this->read(['order' => 'id', 'sort' => 'asc']);
+
+        $response->assertJsonPath('total', 2)->assertJsonPath('list.0.id', 1)->assertJsonPath('list.1.id', 2);
+        $response->assertJsonPath('list.1.credit_limit_unpaid', '2.17');
     }
 
     public function test_empty_page_and_anonymous_requests_do_not_load_client_rows(): void

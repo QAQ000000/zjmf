@@ -80,7 +80,6 @@
             data: {
                 amount: $('input[name=amount]').val(),
                 payment: $('.select-pay').val(),
-                use_credit_limit: 0,
             },
             success: (markup) => {
                 if (!mounted) return;
@@ -99,45 +98,27 @@
             invoiceid: config.invoiceId,
             use_credit: useCredit,
             payment,
-            use_credit_limit: 0,
         });
     }
 
     window.payNow = function () {
-        const wallet = $('.paySelect option:selected').val();
+        const useCredit = $('input[name=use_credit]').prop('checked') ? 1 : 0;
         replacePayment(
             '/pay?action=billing&pay=true',
             {
                 invoiceid: config.invoiceId,
-                use_credit: wallet == 0 ? 1 : 0,
+                use_credit: useCredit,
                 payment: $('.select-pay').val(),
-                use_credit_limit: wallet == 1 ? 1 : 0,
             },
             () => {
-                if (config.creditEnough || config.useCreditLimit) complete();
+                if (config.creditEnough && useCredit) complete();
             },
         );
     };
 
     $(function () {
         if (!mounted) return;
-        const heading = $('#myLargeModalLabel').text('账单 - ' + config.invoiceId);
-        if (
-            !$('.modal-header .paySelect').length &&
-            config.invoiceStatus !== 'Paid' &&
-            config.action !== 'recharge'
-        ) {
-            const wallet = $('<select>')
-                .addClass('form-control paySelect')
-                .on('change', () => payTypeChange(config.invoiceId));
-            wallet.append($('<option>').val('0').text('现金支付'));
-            if (config.showCreditLimit) {
-                wallet.append(
-                    $('<option>').val('1').text('信用额支付').prop('selected', config.useCreditLimit),
-                );
-            }
-            heading.after(wallet);
-        }
+        $('#myLargeModalLabel').text('账单 - ' + config.invoiceId);
 
         if (config.paymentStatus === 'Paid') {
             $('.pay_area_mask').css({ display: 'flex', 'flex-flow': 'column' });

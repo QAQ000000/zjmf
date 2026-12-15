@@ -72,7 +72,7 @@ final class InvoiceSummary
         // The latest gateway historically includes deleted records.
         $latestGateway = $accountRows->filter(static fn ($row): bool => $row->refund !== null && $row->refund == 0)
             ->sortByDesc("id")->first()?->gateway;
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->field("b.credit as user_credit,b.is_open_credit_limit,b.credit_limit_balance,a.notes,a.uid")->field("a.subtotal as sub,a.use_credit_limit,a.id,a.uid,a.type,b.username,a.create_time,a.due_time,a.paid_time,a.subtotal,a.total,a.status,a.credit,a.payment,a.last_capture_attempt")->leftJoin("clients b ", "a.uid = b.id")->withAttr("payment", function ($value, $data) use($gateways, $activeAccounts, $interfacePay, $latestGateway) {
+		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->field("b.credit as user_credit,a.notes,a.uid")->field("a.subtotal as sub,a.use_credit_limit,a.id,a.uid,a.type,b.username,a.create_time,a.due_time,a.paid_time,a.subtotal,a.total,a.status,a.credit,a.payment,a.last_capture_attempt")->leftJoin("clients b ", "a.uid = b.id")->withAttr("payment", function ($value, $data) use($gateways, $activeAccounts, $interfacePay, $latestGateway) {
 			$count = $activeAccounts->count();
 			if ($data["use_credit_limit"] == 1 && $interfacePay == 0 && $data["credit"] == 0) {
 				return "信用额支付";
@@ -126,15 +126,12 @@ final class InvoiceSummary
 		}
 		[$invoices] = app(InvoiceRefundDisplay::class)->append([$invoices]);
 		$uid = $invoices["uid"];
-		$virtual_credit = $invoices["subtotal"] - $invoices["total"] - $invoices["credit"];
-		$credit_limit_is_pay = 1;
 		if ($invoices["credit"] > 0 || $interfacePay) {
-			$credit_limit_is_pay = 0;
 			$invoices["use_credit_limit"] = 0;
 		}
-		if ($invoices["status"] != "Paid" || $invoices["status"] == "Refunded") {
-			$credit_limit = app(\App\Services\Logic\CreditLimitSettlement::class)->available((int) $invoices["uid"]);
-			$exists_pay = ["credit" => ["is_pay" => $invoices["use_credit_limit"] == 1 ? 0 : ($invoices["user_credit"] > 0 ? 1 : 0), "money" => $invoices["user_credit"] > 0 ? $invoices["user_credit"] : 0], "credit_limit" => ["is_pay" => $invoices["is_open_credit_limit"] && $invoices["sub"] <= $credit_limit && $virtual_credit == 0 ? $credit_limit_is_pay : 0, "money" => $credit_limit ?: 0]];
+		if ($invoices["status"] != "Paid") {
+			$wallet = max(0, $invoices["user_credit"]);
+			$exists_pay = ["credit" => ["is_pay" => $wallet > 0 ? 1 : 0, "money" => $wallet]];
 		}
 		$currencyId = priorityCurrency($uid);
 		$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("id", $currencyId)->find();

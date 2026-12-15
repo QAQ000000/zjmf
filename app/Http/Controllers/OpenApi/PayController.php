@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Http\DownstreamBinding;
-use App\Services\Logic\CreditLimitSettlement;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
 
@@ -65,15 +64,8 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 			$returndata["pay_html"] = $pay_html;
 		}
 		if ($uid) {
-			$client = \App\Support\ThinkDbBridge::name("clients")->field("credit,credit_limit,is_open_credit_limit")->where("id", request()->uid)->find();
-			$client["is_open_credit_limit"] = configuration("credit_limit") == 1 ? $client["is_open_credit_limit"] : 0;
-			$client["amount_to_be_settled"] = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", request()->uid)->sum("total");
-			$unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", request()->uid)->sum("total");
-			$client["credit_limit_used"] = round($client["amount_to_be_settled"] + $unpaid, 2);
-			$client["credit_limit_balance"] = round($client["credit_limit"] - $client["credit_limit_used"] > 0 ? $client["credit_limit"] - $client["credit_limit_used"] : 0, 2);
-			$returndata["client"] = $client;
+			$returndata["client"] = ["credit" => $credit];
 		}
-		$returndata["is_open_shd_credit_limit"] = configuration("shd_credit_limit");
 		return json(["status" => 200, "data" => $returndata]);
 	}
 	/**
@@ -199,29 +191,6 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 		}
 		$data = ["invoiceid" => $invoiceid];
 		return json(["status" => 200, "msg" => "Delete balance successfully", "data" => $data]);
-	}
-	public function credit()
-	{
-		$param = $this->request->param();
-		$invoiceid = (int) ($param["id"] ?? 0);
-		try {
-			$downstream = app(DownstreamBinding::class)->fromInput($param);
-		} catch (\InvalidArgumentException $error) {
-			return json(["status" => 400, "msg" => $error->getMessage()]);
-		}
-		$settlement = app(CreditLimitSettlement::class)->settle((int) $this->request->uid, $invoiceid, openApi: true);
-		if ($settlement["status"] !== 200) {
-			return json($settlement);
-		}
-
-		$result["status"] = 1001;
-		$result["msg"] = "支付完成";
-		$result["data"]["hostid"] = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("type", "host")->where("delete_time", 0)->column("rel_id");
-		$result["data"]["url"] = $settlement["data"]["url"] ?? "";
-		if ($downstream !== null && !empty($result["data"]["hostid"][0])) {
-			app(DownstreamBinding::class)->save((int) $result["data"]["hostid"][0], (int) $this->request->uid, $downstream);
-		}
-		return json($result);
 	}
 	public function status()
 	{

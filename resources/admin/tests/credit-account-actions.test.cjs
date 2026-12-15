@@ -79,47 +79,10 @@ test('invoice details preserve request filters, date formatting and loading stat
     assert.equal(account.orderDetailLoading, false);
 });
 
-test('credit updates close dialogs before saving and refresh after the result message', async () => {
-    const requests = [];
-    let save = () => response(200, {msg: 'saved'});
-    let remove = () => response(400, {msg: 'cannot remove'});
-    const {account, events} = mount('Credit', {c600: {
-        f: params => { requests.push({...params}); return save(); },
-        e: uid => { requests.push(uid); return remove(); },
-    }});
-    account.creditLimitLog = (...args) => {
-        events.push(['refresh', ...args]);
-        return new Promise(() => {});
-    };
-    account.dialogFormVisible = account.dialogTime = true;
-    const saving = account.putCreditLimit('time');
-    assert.equal(account.dialogFormVisible, false);
-    assert.equal(account.dialogTime, false);
-    assert.deepEqual(events, []);
-    assert.equal(await saving, undefined);
-    assert.deepEqual(requests[0], {uid: '42', bill_generation_date: 7, bill_repayment_period: 15});
-    assert.deepEqual(events, [['success', 'saved'], ['refresh', 1, 10]]);
-
-    save = () => response(400, {msg: 'invalid limit'});
-    await account.putCreditLimit('limit');
-    assert.deepEqual(requests[1], {uid: '42', credit_limit: 2000});
-    assert.deepEqual(events.slice(-2), [['error', 'invalid limit'], ['refresh', 1, 10]]);
-    save = () => Promise.reject(offline);
-    await assert.rejects(account.putCreditLimit('limit'), error => error === offline);
-    assert.equal(events.length, 4);
-
-    await account.deleteCreditLimit();
-    assert.equal(requests[3], '42');
-    assert.deepEqual(events.slice(-2), [['error', 'cannot remove'], 'childClik']);
-    remove = () => response(200, {msg: 'removed'});
-    await account.deleteCreditLimit();
-    assert.deepEqual(events.slice(-2), [['success', 'removed'], 'childClik']);
-});
-
-test('credit logs use current pagination and emit after assigning the response', async () => {
+test('credit logs use current pagination and keep the history response', async () => {
     const requests = [];
     let log = response(200, {data: [{create_time: 1}, {create_time: 2}]});
-    const {account, events} = mount('Credit', {c600: {d: params => {
+    const {account} = mount('Credit', {c600: {d: params => {
         requests.push({...params, type: [...params.type]});
         return log;
     }}});
@@ -128,7 +91,6 @@ test('credit logs use current pagination and emit after assigning the response',
     account.logSearch.type = 'Change Credit Limit';
     account.logSearch.start_time = 5;
     account.formatDate = time => `date:${time}`;
-    account.$emit = event => events.push([event, account.limitLogData]);
     const loading = account.creditLimitLog(1, 10);
     assert.equal(account.limitLogLoading, true);
     await loading;
@@ -137,41 +99,34 @@ test('credit logs use current pagination and emit after assigning the response',
     });
     assert.equal(account.limitLogLoading, true);
     assert.deepEqual(log.data.data.map(row => row.create_time), ['date:1000', 'date:2000']);
-    assert.deepEqual(events, [['childClik', log.data]]);
+    assert.equal(account.limitLogData, log.data);
     log = response(200, {data: [{create_time: 6}]});
     await account.creditLimitLog();
     assert.equal(account.limitLogLoading, false);
 });
 
-test('credit overview preserves status handling, enable parameters and refresh order', async () => {
+test('credit overview loads historical bills for a closed account without presenting account changes', async () => {
     const requests = [];
-    const {page, events} = mount('Credit', {c600: {
-        b: uid => { requests.push(uid); return response(400, {msg: 'missing', certifi_message: 'pending'}); },
+    const {page, account} = mount('Credit', {c600: {
         c: uid => {
             requests.push(uid);
             return response(200, {
-                user: {this_month_bill: {due_time: 5, create_time: 1}},
-                credit_limit_config: {
-                    shd_credit_limit_amount: '500', shd_credit_limit_bill_generation_date: '4',
-                    shd_credit_limit_bill_repayment_period: '20',
-                },
+                user: {is_open_credit_limit: 0, this_month_bill: {due_time: 5, create_time: 1}},
             });
         },
-        a: params => { requests.push({...params}); return response(200); },
     }});
     page.formatDate = time => `date:${time}`;
-    await page.getPersonDetail();
-    assert.equal(page.certifiInfo, 'pending');
     const loading = page.creditLimit();
     assert.equal(page.pageloding, true);
     await loading;
     assert.equal(page.pageloding, false);
     assert.deepEqual(page.creditLimitData.this_month_bill, {due_time: 'date:5000', create_time: 'date:1000'});
-    assert.deepEqual(requests, [42, 42]);
-    page.creditLimit = () => { events.push('refresh'); return new Promise(() => {}); };
-    assert.equal(await page.MsgCreditLimit(), undefined);
-    assert.deepEqual(requests[2], {uid: '42', credit_limit: '500', bill_generation_date: 4, bill_repayment_period: '20'});
-    assert.deepEqual(events, [['error', 'missing'], ['success', 'enabled'], 'refresh']);
+    assert.deepEqual(requests, [42]);
+    const source = readSource(path.join(__dirname, '../src/views/Credit.vue'));
+    assert.match(source, /<customerUserCredit v-if="creditLimitData"/);
+    assert.equal(page.MsgCreditLimit, undefined);
+    assert.equal(account.putCreditLimit, undefined);
+    assert.equal(account.deleteCreditLimit, undefined);
 });
 
 test('credit bill pagination dispatches immediately and advanced search uses the route after the response', async () => {

@@ -240,15 +240,16 @@ class TemplatePaymentWorkflowTest extends TestCase
         $this->assertSame([], DpaymentPlugin::$calls);
     }
 
-    public function test_credit_limit_confirmation_discards_the_pending_wallet_selection_without_debiting(): void
+    public function test_retired_credit_limit_confirmation_does_not_create_debt_or_debit_the_wallet(): void
     {
         $this->seedInvoice(['total' => 70, 'use_credit_limit' => 1]);
         DB::table('configuration')->insert(['setting' => 'credit_limit', 'value' => '1']);
         DB::table('clients')->where('id', 7)->update(['credit_limit' => 105, 'is_open_credit_limit' => 1]);
         $this->billing(['use_credit_limit' => 1])->assertOk()->assertDontSee('PayStatus');
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'total' => 70]);
-        $this->billing(['use_credit_limit' => 1, 'pay' => 'true'])->assertOk()->assertSee('PayStatus');
-        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'total' => 100, 'credit' => 0]);
+        $this->billing(['use_credit_limit' => 1, 'pay' => 'true'])->assertOk()->assertSee('信用额支付已停用');
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'total' => 70, 'credit' => 0]);
+        $this->assertDatabaseEmpty('paid_invoice_dispatches');
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 25]);
         $this->assertDatabaseCount('credit', 0);
         $this->assertSame([], DpaymentPlugin::$calls);
@@ -445,7 +446,7 @@ class TemplatePaymentWorkflowTest extends TestCase
         });
         Schema::create('accounts', function (Blueprint $table): void {
             $table->id();
-            foreach (['uid', 'invoice_id', 'pay_time', 'delete_time'] as $field) {
+            foreach (['uid', 'invoice_id', 'pay_time', 'delete_time', 'refund', 'create_time'] as $field) {
                 $table->integer($field)->default(0);
             }
             foreach (['amount_in', 'amount_out', 'fees'] as $field) {

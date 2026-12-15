@@ -2,7 +2,7 @@ export default function (module, exports, requireModule) {
   const {
     y: sendInvoiceEmail, o: cancelInvoices, q: markInvoicesUnpaid,
     p: markInvoicesPaid, c: postManualPayment, s: saveInvoiceOptions,
-    b: applyWalletBalance, a: applyCreditLimit, k: removeWalletBalance,
+    b: applyWalletBalance, k: removeWalletBalance,
     u: refundInvoice, w: saveInvoiceNotes, i: deleteInvoiceItem,
     m: saveInvoiceItems, h: deleteTransaction,
   } = requireModule('8879');
@@ -121,13 +121,12 @@ export default function (module, exports, requireModule) {
         }
       });
     },
-    async addPayInvoice(type) {
+    async addPayInvoice() {
       if (this.tabBtnLoading) return;
       return this.withBillLoading(['tabBtnLoading'], async () => {
         try {
-          const submit = type === '余额' ? applyWalletBalance : applyCreditLimit;
           const payload = {id: this.id, amount: this.addPayAmount};
-          const {data} = await submit(type === '余额' && Number(payload.amount) > 0
+          const {data} = await applyWalletBalance(Number(payload.amount) > 0
             ? withRequestId(this, 'walletRequest', payload, 'apply') : payload);
           if (data.status !== 200) return this.$message.error(data.msg);
           this.walletRequest = null;
@@ -239,11 +238,10 @@ export default function (module, exports, requireModule) {
         this.refundDelShow = true;
       }
     },
-    showPayModal(type) {
+    showPayModal() {
       this.walletRequest = null;
-      this.payText = type;
       this.payShow = true;
-      this.addPayAmount = type === '信用额' ? this.billInfo.sub : undefined;
+      this.addPayAmount = undefined;
     }
   };
 }

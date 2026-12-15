@@ -150,7 +150,7 @@ class Sms
 			return ["status" => 400, "msg" => lang("SEND FAIL") . ":" . (isset($result["status"]) ? $result["msg"] : ""), "data" => $result];
 		}
 	}
-	public function sendSms($type, $phone, $param, $sync = false, $uid = "", $delay_time = 0, $is_market = false)
+	public function sendSms($type, $phone, $param, $sync = false, $uid = "", $delay_time = 0, $is_market = false, bool $sensitive = false)
 	{
 		$rangeType = preg_match("/^((\\+86)|(86))?[1][3456789][0-9]{9}\$/", $phone) ? 0 : 1;
 		if ($rangeType == 0) {
@@ -174,12 +174,15 @@ class Sms
 			$_param["param"] = $param;
 			$_param["delay_time"] = $delay_time;
 			$_param["is_market"] = $is_market;
+			if ($sensitive) {
+				$_param["sensitive"] = true;
+			}
 			SendSmsJob::dispatch($_param);
 			return ["status" => 200, "msg" => lang("SEND SUCCESS"), "data" => true];
 		}
-		return $this->sendSmsFinal($type, $phone, $param, $sync, $uid, $delay_time, $is_market);
+		return $this->sendSmsFinal($type, $phone, $param, $sync, $uid, $delay_time, $is_market, $sensitive);
 	}
-	public function sendSmsFinal($type, $phone, $param, $sync = false, $uid = "", $delay_time = 0, $is_market = false)
+	public function sendSmsFinal($type, $phone, $param, $sync = false, $uid = "", $delay_time = 0, $is_market = false, bool $sensitive = false)
 	{
 		$rangeType = preg_match("/^((\\+86)|(86))?[1][3456789][0-9]{9}\$/", $phone) ? 0 : 1;
 		if ($rangeType == 0) {
@@ -215,6 +218,12 @@ class Sms
 			return ["status" => 400, "msg" => lang("SEND FAIL")];
 		}
 		$msgid = $templateid["id"];
+		if ($sensitive) {
+			$status = $result["status"] === "success" ? 200 : 400;
+			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, [], $uid, $status === 200 ? 1 : 0, 0, 0,
+				$status === 200 ? "" : lang("SEND FAIL"));
+			return ["status" => $status, "msg" => lang($status === 200 ? "SEND SUCCESS" : "SEND FAIL")];
+		}
 		\think\facade\Log::record(json_encode($result) . "data" . json_encode($param) . " uid:" . $type . " phone:" . $phone, "sms");
 		if (isset($result["status"]) && $result["status"] == "success") {
 			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, $param, $uid, 1, 0, 0, "", $result["content"] ?? "");

@@ -189,7 +189,6 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::get("use_credit_page", [App\Http\Controllers\Home\PayController::class, 'useCreditPage']);
     Route::post("invoice_page", [App\Http\Controllers\Home\PayController::class, 'invoicePage']);
     Route::post("apply_credit", [App\Http\Controllers\Home\PayController::class, 'applyCredit']);
-    Route::post("apply_credit_limit", [App\Http\Controllers\Home\PayController::class, 'applyCreditLimit']);
     Route::post("ticket/evaluate", [App\Http\Controllers\Home\TicketController::class, 'evaluate']);
     Route::get("ticket/list", [App\Http\Controllers\Home\TicketController::class, 'getList']);
     Route::post("cart/settle", [App\Http\Controllers\Home\CartController::class, 'settle']);
@@ -351,7 +350,6 @@ Route::middleware(['zjmf.check'])->group(function () {
         Route::post("product_divert/verificationResult", [App\Http\Controllers\Home\ViewProductDivertController::class, 'verificationResult']);
     });
     Route::any("product_divert/servicedetail", [App\Http\Controllers\Home\ViewClientsController::class, 'servicedetail']);
-    Route::post("change_paymt", [App\Http\Controllers\Home\PayController::class, 'changePaymt']);
 });
 Route::middleware(['user.check'])->group(function () {
     Route::get("login_register_index", [App\Http\Controllers\Home\LoginController::class, 'LoginRegisterIndex']);

@@ -15,6 +15,7 @@ use App\Services\Clients\Home\OAuthLoginBinding;
 use App\Services\Clients\Home\OAuthProviders;
 use App\Services\Clients\Home\ProfileUpdates;
 use App\Services\Clients\Home\SystemMessageList;
+use App\Services\Clients\PhoneBindingVerification;
 use App\Services\Products\Home\HostList;
 use App\Services\Theme\Clientarea\BillingPages;
 use App\Services\Theme\Clientarea\CertificationPage;
@@ -290,7 +291,11 @@ class ViewClientsController extends ViewBaseController
 			$t = get_title_lang("security_super_strong");
 		}
 		$data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
-		$data["BindPhoneChange"] = session("bind_phone_change") ?? 0;
+		$data["BindPhoneChange"] = 0;
+		if (!empty($model['phonenumber'])) {
+			$key = app(PhoneBindingVerification::class)->approvalKey((int) $request->uid, $model, session()->getId());
+			$data["BindPhoneChange"] = (int) Cache::has($key);
+		}
 		$data["BindEmailChange"] = session("bind_email_change") ?? 0;
 		$data["Title"] = get_title_lang("title_security");
 		$data["percentage"] = [$t, intval($number / $count * 100)];

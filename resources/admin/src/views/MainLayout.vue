@@ -232,7 +232,7 @@
               </el-menu-item>
             </router-link>
             <router-link v-else :to='e.url ? e.url : ""'>
-              <el-menu-item v-if='0 == license_type &amp;&amp; e.title != $lang.invoice_settings &amp;&amp; "/contracts_setting" != e.url &amp;&amp; "/credit-management" != e.url &amp;&amp; "/credit-setting" != e.url || 1 == license_type' :index='e.url ? e.url : ""'>
+              <el-menu-item v-if='0 == license_type &amp;&amp; e.title != $lang.invoice_settings &amp;&amp; "/contracts_setting" != e.url &amp;&amp; "/credit-management" != e.url  || 1 == license_type' :index='e.url ? e.url : ""'>
                 <span class="menu-content">{{ e.title }}&#32;<span v-if="!(479 != e.id || $store.state.isFirstVersion)" class="first-version-dot"></span></span>
               </el-menu-item>
             </router-link>

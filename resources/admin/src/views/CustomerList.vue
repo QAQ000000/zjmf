@@ -117,16 +117,6 @@
             <span v-if="r.sale_id">{{ r.user_nickname }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="credit_limit" :label="$lang.credit_amount" width="200">
-          <template slot-scope="{ row: r }">
-            <div>
-              <span>{{ r.prefix }}{{ r.credit_limit_used }}</span>
-            </div>
-            <div class="second-row">
-              <span>{{ r.prefix }}{{ r.credit_limit }}</span>
-            </div>
-          </template>
-        </el-table-column>
         <el-table-column v-if='"0" != allow_resource_api' prop="create_time" :label="$lang.API_open_time" sortable="custom" width="135" align="center">
           <template slot-scope="{ row: a }">&#32;{{ a.api_create_time ? $moment(1e3 * a.api_create_time).format("YYYY-MM-DD HH:mm") : "-" }}&#32;</template>
         </el-table-column>

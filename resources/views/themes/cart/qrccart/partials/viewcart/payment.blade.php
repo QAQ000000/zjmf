@@ -36,14 +36,6 @@
 
 @endif
 
-@if(!empty($client['is_open_credit_limit']) && ($client['credit_limit_balance'] ?? null) >= ($ShopData['total_price'] ?? null) && $is_open_shd_credit_limit)
-<div class="checkboxDiv">
-<input class="payment-checkbox" type="checkbox" name="paymt" data-name="switch" value="credit_limit" id="paymt" style="margin-right:5px;"> 使用信用额支付
-<span class="mr-1" style="margin-left: 35px;padding-bottom:5px;">
-<img width="20" src="@themeAsset('assets/img/CreditCard.png')" alt="">
-</span>
-{{ $ShopData['currency']['prefix'] ?? '' }}{{ $client['credit_limit_balance'] ?? '' }}</div>
-@endif
 </div>
 
 <div class="row">

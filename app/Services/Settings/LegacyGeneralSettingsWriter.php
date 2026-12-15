@@ -53,7 +53,6 @@ final class LegacyGeneralSettingsWriter
      * @param .name:custom_login_background_char type:string require:0 default: other: desc:前台登录背景图文字
      * @param .name:custom_login_background_description type:string require:0 default: other: desc:登录页描述
      * @param .name:clientarea_default_themes type:string require:0 default: other: desc:客户中心模板
-     * @param .name:credit_limit type:int require:0 default: other: desc:是否开启前台信用额 1开启，0关闭
      */
     public function postGeneral()
     {
@@ -273,15 +272,6 @@ final class LegacyGeneralSettingsWriter
             }
             updateConfiguration("cart_product_description", $param["cart_product_description"] ? trim($param["cart_product_description"]) : "");
             updateConfiguration("clientarea_default_themes", $param["clientarea_default_themes"] ? trim($param["clientarea_default_themes"]) : "default");
-            $company_name = configuration("credit_limit");
-            if ($param["credit_limit"] != $company_name) {
-                if ($param["credit_limit"] == 1) {
-                    $dec .= "前台信用额由“关闭”改为“开启”，";
-                } else {
-                    $dec .= "前台信用额由“开启”改为“关闭”，";
-                }
-            }
-            updateConfiguration("credit_limit", $param["credit_limit"] ?: 0);
             active_log_final(sprintf($this->context->language["ConfigGen_admin_postGeneral"], $dec));
             unset($dec);
             unset($company_name);

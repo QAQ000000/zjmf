@@ -294,7 +294,7 @@
               </el-row>
             </el-row>
           </div>
-          <div class="wrapper__from mb-40" :data-title="$lang.credit_limit_setting1">
+          <div class="wrapper__from mb-40" :data-title="$lang.credit_bill">
             <el-row class="ml-23">
               <el-row>
                 <el-col :xs="24" :sm="10">

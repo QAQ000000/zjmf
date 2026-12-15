@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Home\ViewCartController;
-use App\Http\Controllers\Home\PayController;
 use App\Services\Http\LegacyHttpClient;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -196,7 +195,7 @@ final class HomeCartUpstreamContractTest extends TestCase
         yield 'legal empty override' => [['status' => 200, 'data' => ['product' => []]], false];
         yield 'ordinary payment without optional field' => [['status' => 200, 'data' => ['product' => []]], false, null];
         yield 'balance payment' => [['status' => 200, 'data' => ['product' => []]], false, 'credit'];
-        yield 'credit limit payment' => [['status' => 200, 'data' => ['product' => []]], false, 'credit_limit'];
+        yield 'retired credit limit payment' => [['status' => 200, 'data' => ['product' => []]], true, 'credit_limit'];
         yield 'invalid quota' => [['status' => 200, 'data' => ['product' => ['ontrial' => 1]]], true];
         yield 'sold out after adding to cart' => [['status' => 200, 'data' => ['product' => []]], true, '', true];
         yield 'two lines exceed combined stock' => [['status' => 200, 'data' => ['product' => []]], true, '', true, true];
@@ -224,30 +223,18 @@ final class HomeCartUpstreamContractTest extends TestCase
             public function view($template, $data = [], $config = []) { return compact('template', 'data'); }
         };
         $this->app->instance(ViewCartController::class, $page);
-        $pay = $this->mock(PayController::class);
-        foreach (['credit' => 'applyCredit', 'credit_limit' => 'applyCreditLimit'] as $mode => $method) {
-            if (!$failed && $payment === $mode) {
-                $pay->shouldReceive($method)->once()->withArgs(function ($request) use ($mode): bool {
-                    $invoice = DB::table('invoices')->sole();
-                    $this->assertSame((int) $invoice->id, (int) $request->invoiceid);
-                    $this->assertSame($mode === 'credit' ? 1 : 0, $request->use_credit);
-                    $this->assertSame($mode === 'credit_limit' ? 1 : 0, $request->use_credit_limit);
-                    return true;
-                })->andReturn(['status' => 1001]);
-            } else {
-                $pay->shouldNotReceive($method);
-            }
-        }
         $input = ['action' => 'viewcart', 'statuscart' => 'checkout', 'terms' => 1, 'pos' => $twoLines ? [0, 1] : [0]];
         if ($payment !== null) {
             $input['paymt'] = $payment;
         }
         $result = $this->post('/cart', $input);
         if ($failed) {
-            $result->assertOk()->assertJsonPath('template', 'viewcart')
-                ->assertJsonPath('data.ErrorMsg', $shortage
-                    ? lang('CART_SETTLE_PRO_STOCK_CONTROL', ['Fixture upstream product'])
-                    : '上游购买限制响应异常，请稍后重试');
+            $expectedError = match (true) {
+                $payment === 'credit_limit' => '信用额支付已停用，请选择其他支付方式',
+                $shortage => sprintf(lang('CART_SETTLE_PRO_STOCK_CONTROL'), 'Fixture upstream product'),
+                default => '上游购买限制响应异常，请稍后重试',
+            };
+            $result->assertOk()->assertJsonPath('template', 'viewcart')->assertJsonPath('data.ErrorMsg', $expectedError);
             $this->assertSame($original, DB::table('cart_session')->value('cart_data'));
             $this->assertDatabaseEmpty('orders');
             $this->assertDatabaseEmpty('invoices');

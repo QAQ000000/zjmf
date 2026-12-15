@@ -110,8 +110,6 @@
     return h;
   }), i.d(t, "b", function () {
     return f;
-  }), i.d(t, "a", function () {
-    return b;
   }), i.d(t, "k", function () {
     return v;
   }), i.d(t, "t", function () {
@@ -218,13 +216,6 @@
   function f(e) {
     return Object(a["a"])({
       url: "invoice/add_pay_invoice",
-      method: "post",
-      data: e
-    });
-  }
-  function b(e) {
-    return Object(a["a"])({
-      url: "invoice/apply_credit_limit",
       method: "post",
       data: e
     });

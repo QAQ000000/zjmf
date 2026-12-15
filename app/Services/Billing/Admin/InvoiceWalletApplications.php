@@ -143,31 +143,6 @@ final class InvoiceWalletApplications
 		return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
 	}
 
-	/**
-	 * @title 向账单使用信用额
-	 * @description 接口说明:向账单使用信用额
-	 * @author xj
-	 * @url  admin/invoice/apply_credit_limit
-	 * @method POST
-	 * @param .name:id type:int require:1  other: desc:账单ID
-	 * @param .name:amount type:int require:1  other: desc:金额
-	 */
-	public function applyCreditLimit()
-	{
-		$invoiceid = filter_var(request()->param("id"), FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
-		if ($invoiceid === false) {
-			return jsonrule(["status" => 400, "msg" => "未找到支付项目"]);
-		}
-
-		$uid = (int) \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->value("uid");
-		$settlement = app(\App\Services\Logic\CreditLimitSettlement::class)->settle($uid, $invoiceid, mayAccessClient: $this->context->mayAccessClient(...));
-		if ($settlement["status"] !== 200) {
-			return jsonrule($settlement);
-		}
-
-		$hostIds = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("type", "host")->where("delete_time", 0)->column("rel_id");
-		return jsonrule(["status" => 200, "msg" => "支付成功", "data" => ["hostid" => $hostIds]]);
-	}
 
 	/**
 	 * @title 从账单中删除付款金额

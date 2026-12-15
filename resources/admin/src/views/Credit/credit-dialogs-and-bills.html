@@ -1,37 +1,16 @@
 <div>
-  <el-dialog :title="$lang.adjust_amount" :visible="dialogFormVisible" width="500px" @update:visible="dialogFormVisible = $event">
-    <div style="padding-bottom: 10px">{{ $lang.current_total_amount }}：￥{{ creditLimitData.credit_limit }}{{ $lang.yuan }}</div>
-    <div style="padding-bottom: 15px">{{ $lang.enter_adjusted_amount }}: <el-input style="width: 180px" type="number" :value="creditForm.credit_limit" placeholder="" v-model="creditForm.credit_limit"></el-input></div>
-    <div class="dialog-footer" slot="footer">
-      <el-button type="primary" @click='putCreditLimit("edu")'>{{ $lang.confirm }}</el-button>
-      <el-button @click="dialogFormVisible = false">{{ $lang.cancel }}</el-button>
-    </div>
-  </el-dialog>
-  <el-dialog :title="$lang.adjust_time" :visible="dialogTime" width="500px" @update:visible="dialogTime = $event">
-    <div>{{ $lang.a_month }}&#32;<el-select style="width: 90px" placeholder="" v-model="creditForm.bill_generation_date"><el-option v-for="(e, t) in days" :key="t" :label="e.label" :value="e.value"></el-option></el-select>{{ $lang.daily_generating_bill }}</div>
-    <div class="mt-10">{{ $lang.bill_repayment_period }}&#32;<el-input style="width: 60px" value="5" type="number" min="1" max="31" placeholder="" v-model="creditForm.bill_repayment_period"></el-input>&#32;{{ $lang.day }}</div>
-    <div class="dialog-footer" slot="footer">
-      <el-button type="primary" @click='putCreditLimit("time")'>{{ $lang.confirm_the_change }}</el-button>
-      <el-button @click="dialogTime = false">{{ $lang.cancel }}</el-button>
-    </div>
-  </el-dialog>
   <div class="title" style="padding: 20px 0">{{ $lang.information }}</div>
   <div class="info_cerdit_box">
     <ul class="info_cerdit">
-      <li>{{ $lang.remain_available_amount }}：{{ creditLimitData.prefix }}{{ creditLimitData.credit_limit_balance }}{{ creditLimitData.suffix }}</li>
       <li>{{ $lang.name_authentication }}：{{ creditLimitData.certify ? $lang.individual_has_realname : $lang.unverified }}</li>
       <li>{{ $lang.have_used_limit }}：{{ creditLimitData.prefix }}{{ creditLimitData.credit_limit_used }}{{ creditLimitData.suffix }}</li>
       <li>{{ $lang.mobile_bind }}：{{ creditLimitData.phonenumber ? $lang.is_bind : $lang.no_bind }}</li>
-      <li>{{ $lang.total_amount }}：{{ creditLimitData.prefix }}{{ creditLimitData.credit_limit }}{{ creditLimitData.suffix }}&#32;<el-button style="margin-left: 10px" type="primary" size="mini" @click="dialogFormVisible = true">{{ $lang.adjust_amount }}</el-button>&#32;<span class="zhushi" @click="dialogTableVisible = true">{{ $lang.view_adjustment_record }}</span></li>
+      <li>{{ $lang.total_amount }}：{{ creditLimitData.prefix }}{{ creditLimitData.credit_limit }}{{ creditLimitData.suffix }}&#32;<span class="zhushi" @click="dialogTableVisible = true">{{ $lang.view_adjustment_record }}</span></li>
       <li>{{ $lang.email_address }}：{{ creditLimitData.email ? $lang.is_bind : $lang.no_bind }}</li>
     </ul>
     <div class="cerdit_cierfix cierfix">
       <div class="left" style="margin: 0"><span v-if="!creditLimitData.this_month_bill">{{ $lang.bill_of_month }}</span><span v-if='creditLimitData.this_month_bill &amp;&amp; "Unpaid" == creditLimitData.this_month_bill.status'>{{ $lang.bill_of_month }}</span><span v-if='creditLimitData.this_month_bill &amp;&amp; "Paid" == creditLimitData.this_month_bill.status'>{{ $lang.bill_paid_month }}</span>&#32;{{ creditLimitData.prefix }}{{ creditLimitData.this_month_bill ? creditLimitData.this_month_bill.total : "0" }}&#32;<span v-if='creditLimitData.this_month_bill &amp;&amp; "Unpaid" == creditLimitData.this_month_bill.status'> （{{ $lang.reimbursement }}：{{ creditLimitData.this_month_bill ? creditLimitData.this_month_bill.due_time : "" }}） </span><br>{{ $lang.amount_to_liquidat }}{{ creditLimitData.prefix }}{{ creditLimitData.amount_to_be_settled }}{{ creditLimitData.suffix }}&#32;</div>
-      <div class="left">
-        <el-button size="mini" @click="deleteCreditLimit">{{ $lang.close_credit }}</el-button>
-      </div>
     </div>
-    <div class="tishi">{{ $lang.a_month }}{{ creditLimitData.bill_generation_date }}{{ $lang.daily_bill_generation }}{{ creditLimitData.bill_repayment_period }}{{ $lang.day }}&#32;<el-button style="margin-left: 10px" type="primary" size="mini" @click="dialogTime = true">{{ $lang.adjust_date }}</el-button></div>
   </div>
   <div class="title" style="padding: 20px 0">{{ $lang.credit_bill }}</div>
   <div class="content custom-tabs">

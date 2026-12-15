@@ -56,7 +56,6 @@ final class OpenApiContactPermissionsTest extends TestCase
         yield 'payment page' => ['POST', '/pay', ['invoiceid' => 71, 'flag' => 1, 'payment' => 'fixture']];
         yield 'use balance' => ['POST', '/invoices/71/fund'];
         yield 'remove balance' => ['DELETE', '/invoices/71/fund'];
-        yield 'credit payment' => ['POST', '/invoices/71/credit'];
         yield 'payment status' => ['GET', '/invoices/71/status'];
         yield 'affiliate withdrawal' => ['POST', '/affiliates/withdraw', ['num' => 5]];
     }

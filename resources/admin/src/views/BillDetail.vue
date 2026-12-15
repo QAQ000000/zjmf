@@ -58,8 +58,7 @@
           </el-form-item>
           <div v-if="!($valIsNull(invoiceSummaryData) || $valIsNull(invoiceSummaryData.exists_pay))" class="pay-button">
             <div v-if="0 != parseFloat(billInfo.sub)" style="margin-left: auto; margin-right: 10px">
-              <el-button v-if='1 == invoiceSummaryData.exists_pay.credit.is_pay &amp;&amp; "recharge" != billInfo.type &amp;&amp; parseFloat(billInfo.surplus) &gt; 0' size="small" @click='showPayModal("余额")'>{{ $lang.balance_payment }}&#32;</el-button>
-              <el-button v-if='1 == invoiceSummaryData.exists_pay.credit_limit.is_pay &amp;&amp; "recharge" != billInfo.type &amp;&amp; "credit_limit" != billInfo.type &amp;&amp; parseFloat(billInfo.surplus) &gt; 0' size="small" @click='showPayModal("信用额")'>{{ $lang.credit_payment }}&#32;</el-button>
+              <el-button v-if='1 == invoiceSummaryData.exists_pay.credit.is_pay &amp;&amp; "recharge" != billInfo.type &amp;&amp; parseFloat(billInfo.surplus) &gt; 0' size="small" @click="showPayModal">{{ $lang.balance_payment }}&#32;</el-button>
             </div>
           </div>
         </el-form>
@@ -273,18 +272,18 @@
       <el-button type="primary" :loading="tabBtnLoading" @click="deletePay">{{ $lang.confirm }}</el-button>
     </span>
   </el-dialog>
-  <el-dialog :title="$lang.use + payText + $lang.payment" :visible="payShow" width="30%" @update:visible="!tabBtnLoading && (payShow = $event)">
+  <el-dialog :title="$lang.balance_payment" :visible="payShow" width="30%" @update:visible="!tabBtnLoading && (payShow = $event)">
     <p>
-      <span>{{ $lang.usable }}{{ payText }}：</span>
-      <span v-if="!($valIsNull(invoiceSummaryData) || $valIsNull(invoiceSummaryData.exists_pay))">{{ "余额" == payText ? invoiceSummaryData.exists_pay.credit.money : invoiceSummaryData.exists_pay.credit_limit.money }}</span>
+      <span>{{ $lang.usable }}{{ $lang.remain_sum }}：</span>
+      <span v-if="!($valIsNull(invoiceSummaryData) || $valIsNull(invoiceSummaryData.exists_pay))">{{ invoiceSummaryData.exists_pay.credit.money }}</span>
     </p>
     <p>
-      <span>{{ "余额" == payText ? $lang.enter_the_payment_amount : $lang.credit_is_paid_full }}：</span>
-      <el-input-number :style='{   width: "50%" }' size="small" :disabled='"信用额" == payText' placeholder="" :controls="false" :precision="2" :max="billInfo.surplus" v-model="addPayAmount"></el-input-number>
+      <span>{{ $lang.enter_the_payment_amount }}：</span>
+      <el-input-number :style='{   width: "50%" }' size="small" placeholder="" :controls="false" :precision="2" :max="billInfo.surplus" v-model="addPayAmount"></el-input-number>
     </p>
     <span class="dialog-footer" slot="footer">
       <el-button :disabled="tabBtnLoading" @click="payShow = false">{{ $lang.cancel }}</el-button>
-      <el-button type="primary" :loading="tabBtnLoading" @click="addPayInvoice(payText)">{{ $lang.confirm }}</el-button>
+      <el-button type="primary" :loading="tabBtnLoading" @click="addPayInvoice">{{ $lang.confirm }}</el-button>
     </span>
   </el-dialog>
 </div>
@@ -410,7 +409,6 @@ export default function (module, exports, requireModule) {
           refundShow: !1,
           updateInfo: !0,
           invoiceSummaryData: {},
-          payText: "余额",
           payShow: !1,
           diff_amount: 0
         };

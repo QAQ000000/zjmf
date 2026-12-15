@@ -6,41 +6,7 @@
   <div v-if="!(creditLimitData || pageloding)" style="text-align: center; line-height: 500px" slot="empty">
     <span>&#32;{{ $lang.no_data }}&#32;</span>
   </div>
-  <div v-if="0 == creditLimitData.is_open_credit_limit" class="creadit_main">
-    <div class="creadit_content_wrapper">
-      <section class="creadit_main_info">
-        <div class="main_info_item">
-          <span class="fz-12 color-999">{{ $lang.real_name }}</span>
-          <span class="main_info_certification">{{ creditLimitData.certify ? $lang.individual_certified : $lang.unverified }}</span>
-        </div>
-        <div class="main_info_item">
-          <span class="fz-12 color-999">{{ $lang.mobile_bind }}</span>
-          <span class="fz-12 color-333">{{ creditLimitData.phonenumber ? creditLimitData.phonenumber : $lang.no_bind }}</span>
-        </div>
-        <div class="main_info_item">
-          <span class="fz-12 color-999">{{ $lang.email_address }}</span>
-          <span class="fz-12 color-333">{{ creditLimitData.email ? creditLimitData.email : $lang.no_bind }}</span>
-        </div>
-        <div class="main_info_btn">
-          <el-button type="primary w-100 h-100" :loading="enableLoading" @click="enableCredit">{{ $lang.enable_credit }}</el-button>
-        </div>
-      </section>
-      <section class="creadit_img">
-        <img src="img/credit.70f14354.png" alt="">
-      </section>
-    </div>
-  </div>
-  <el-dialog title="启用信用额" :visible="dialogFormVisible" width="500px" @update:visible="dialogFormVisible = $event">
-    <div style="padding-bottom: 10px">{{ $lang.enter_credit_date }}</div>
-    <div style="padding-bottom: 15px">{{ $lang.line_credit }}<el-input style="width: 180px" value="" placeholder="" v-model="form.credit_line"></el-input></div>
-    <div style="padding-bottom: 15px">{{ $lang.month_bill_date }}&#32;<el-select style="width: 90px" placeholder="" v-model="form.days"><el-option v-for="(e, t) in days" :key="t" :label="e.label" :value="e.value"></el-option></el-select></div>
-    <div>{{ $lang.bill_repayment_period }}&#32;<el-input style="width: 60px" value="5" placeholder="" v-model="form.term"></el-input>{{ $lang.day }}</div>
-    <div class="dialog-footer" slot="footer">
-      <el-button type="primary" @click="showdialogFormVisible">{{ $lang.submit }}</el-button>
-      <el-button @click="dialogFormVisible = false">{{ $lang.cancel }}</el-button>
-    </div>
-  </el-dialog>
-  <customerUserCredit v-if="1 == creditLimitData.is_open_credit_limit" :creditLimitData="creditLimitData" :certifiInfo="certifiInfo" @childClik="childClik"></customerUserCredit>
+  <customerUserCredit v-if="creditLimitData" :creditLimitData="creditLimitData"></customerUserCredit>
 </div>
 </template>
 
@@ -66,7 +32,7 @@ export default function (e, t, i) {
       metaInfo: {
         title: window.zjmf_cw_lang.bill_management
       },
-      props: ["creditLimitData", "certifiInfo"],
+      props: ["creditLimitData"],
       data: function () {
         return {
           chuyidue_time: [],
@@ -101,17 +67,9 @@ export default function (e, t, i) {
           logpage: 1,
           logsize: 10,
           limitLogData: "",
-          creditForm: {
-            uid: this.$parent.uid,
-            credit_limit: 2e3,
-            bill_generation_date: 7,
-            bill_repayment_period: 15
-          },
           dialogOrderVisible: !1,
-          dialogTime: !1,
           dialogTableVisible: !1,
           orderDetailLoading: !1,
-          dialogFormVisible: !1,
           tableLoading: !1,
           limitLogLoading: !1,
           adPageFlag: !1,
@@ -162,24 +120,11 @@ export default function (e, t, i) {
             due_time: [],
             subtotal_small: "",
             subtotal_big: ""
-          },
-          days: []
+          }
         };
       },
       filters: {},
       methods: {
-        init: function () {
-          var e = new Date(),
-            t = e.getDate();
-          this.initSelectYear(t);
-        },
-        initSelectYear: function (e) {
-          this.days = [];
-          for (var t = new Date(), i = t.getFullYear(), a = t.getMonth() + 1, n = new Date(i, a, 0), r = n.getDate(), l = 0; l < r; l++) this.days.push({
-            value: l + 1,
-            label: l + 1 + "日"
-          });
-        },
         orderSortChange: function (e, t, i) {
           this.invoicedetail.order = e.prop, "ascending" === e.order ? this.invoicedetail.sort = "asc" : this.invoicedetail.sort = "desc", this.showDialogOrderVisible(this.invoicedetail.invoice_id);
         },
@@ -333,7 +278,7 @@ export default function (e, t, i) {
         }
       },
       created: function () {
-        this.searchPage(), this.getData(), this.creditLimitLog(this.logpage, this.logsize), this.init();
+        this.searchPage(), this.getData(), this.creditLimitLog(this.logpage, this.logsize);
       }
     },
     g = m,
@@ -348,42 +293,13 @@ export default function (e, t, i) {
         return {
           pageloding: !1,
           uid: this.$route.query.id,
-          creditLimitData: "",
-          certifiInfo: "",
-          dialogFormVisible: !1,
-          enableLoading: !1,
-          form: {
-            credit_line: "",
-            term: "",
-            days: ""
-          },
-          days: [],
-          credit_limit_config: {}
+          creditLimitData: ""
         };
       },
       created: function () {
-        this.getPersonDetail(), this.creditLimit(), this.init();
+        this.creditLimit();
       },
-      mounted: function () {},
       methods: {
-        enableCredit: function () {
-          "1" == this.credit_limit_config.shd_credit_limit ? this.dialogFormVisible = !0 : this.$message.error(this.$lang.xye_switch_credit);
-        },
-        init: function () {
-          var e = new Date(),
-            t = e.getDate();
-          this.initSelectYear(t);
-        },
-        initSelectYear: function (e) {
-          this.days = [];
-          for (var t = new Date(), i = t.getFullYear(), a = t.getMonth() + 1, n = new Date(i, a, 0), r = n.getDate(), l = 0; l < r; l++) this.days.push({
-            value: l + 1,
-            label: l + 1 + this.$lang.day
-          });
-        },
-        childClik: function () {
-          this.creditLimit();
-        },
         creditLimit: async function () {
           this.pageloding = true;
           const {data} = await Object(l["c"])(Number(this.$route.query.id));
@@ -398,42 +314,6 @@ export default function (e, t, i) {
           }
           if (data.user) this.pageloding = false;
           this.creditLimitData = data.user;
-          this.credit_limit_config = data.credit_limit_config;
-          this.form.credit_line = data.credit_limit_config.shd_credit_limit_amount;
-          this.form.term = data.credit_limit_config.shd_credit_limit_bill_repayment_period;
-          this.form.days = Number(data.credit_limit_config.shd_credit_limit_bill_generation_date);
-        },
-        getPersonDetail: async function () {
-          const {data} = await Object(l["b"])(Number(this.$route.query.id));
-          if (data.status === 400) this.$message({type: "error", message: data.msg});
-          this.certifiInfo = data.certifi_message;
-        },
-        showdialogFormVisible: function () {
-          this.dialogFormVisible = !1, this.open();
-        },
-        MsgCreditLimit: async function () {
-          const {data} = await Object(l["a"])({
-            uid: this.$route.query.id,
-            credit_limit: this.form.credit_line,
-            bill_generation_date: this.form.days,
-            bill_repayment_period: this.form.term
-          });
-          if (data.status === 200) {
-            this.$message({type: "success", message: this.$lang.credit_enable_success});
-          } else {
-            this.$message({type: "error", message: data.msg});
-          }
-          this.creditLimit();
-        },
-        open: function () {
-          var e = this;
-          this.$confirm(this.$lang.click_enable_credit, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel,
-            type: "warning"
-          }).then(function () {
-            e.MsgCreditLimit();
-          }).catch(function () {});
         },
         formatDate: function (e) {
           if ("undefined" === typeof e) return "";

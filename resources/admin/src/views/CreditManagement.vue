@@ -1,6 +1,6 @@
 <template>
 <div class="creditManagement">
-  <h2>{{ $lang.credit_management }}</h2>
+  <h2>{{ $lang.credit_bill }}</h2>
   <el-tabs @tab-click="handleClick" v-model="activeName">
     <el-tab-pane :label="$lang.records_of_consumption" name="payment">
       <div class="search-box">
@@ -207,11 +207,6 @@
           <template slot-scope="{ row: n }">
             <div>{{ n.phonenumber }}</div>
             <div class="second-row">{{ n.email }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column prop="credit_limit_balance" :label="$lang.current_balance" sortable="custom">
-          <template slot-scope="{ row: n }">
-            <div>&#32;{{ n.prefix }}{{ n.credit_limit_balance }}{{ n.suffix }}&#32;</div>
           </template>
         </el-table-column>
         <el-table-column prop="credit_limit_unpaid" :label="$lang.amount_to_be_returned" sortable="custom">

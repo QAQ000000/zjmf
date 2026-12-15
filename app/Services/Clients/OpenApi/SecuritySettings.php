@@ -3,6 +3,7 @@
 namespace App\Services\Clients\OpenApi;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Clients\PhoneBindingVerification;
 use App\Services\Logic\ClientPasswordChange;
 use Illuminate\Support\Facades\Cache;
 
@@ -67,58 +68,33 @@ final class SecuritySettings
 
     public function phoneBind(\think\Request $request)
     {
-        $validate = new \think\Validate(["phone_code" => "require", "phone" => "require", "code" => "require"]);
         $data = $this->request->param();
+        $validate = new \think\Validate(['phone_code' => 'require', 'phone' => 'require', 'code' => 'require']);
         if (!$validate->check($data)) {
-            return json(["status" => 400, "msg" => $validate->getError()]);
+            return json(['status' => 400, 'msg' => $validate->getError()]);
         }
-        $mobile = $data["phone"];
-        $id = $this->request->uid;
-        $clientsModel = new \app\home\model\ClientsModel();
-        $res = $clientsModel->where("phonenumber", $mobile)->find();
-        if (!empty($res)) {
-            if ($res["id"] != $id) {
-                return json(["status" => 400, "msg" => "The mobile phone number has been bound by others"]);
-            }
-            if ($res["phonenumber"] == $data["phone"]) {
-                return json(["status" => 400, "msg" => "You have bound this phone number, no need to repeat the operation"]);
-            }
+        $number = PhoneBindingVerification::number($data['phone_code'], $data['phone']);
+        $id = (int) $request->uid;
+        $client = \App\Support\ThinkDbBridge::name('clients')->find($id);
+        if (!$client || $client['phonenumber'] !== '') {
+            return json(['status' => 400, 'msg' => 'Please use the phone change workflow for a bound account']);
         }
-        $code = $data["code"];
-        $rel_code = Cache::get("verification_code_bind_phone" . $data["phone_code"] . $mobile);
-        if (!isset($rel_code)) {
-            return json(["status" => 400, "msg" => "Verification code has expired"]);
+        if (!$number || PhoneBindingVerification::targetInUse($id, $number)) {
+            return json(['status' => 400, 'msg' => 'Please enter an available phone number']);
         }
-        if ($code != $rel_code) {
-            return json(["status" => 400, "msg" => "Verification code error"]);
+        $verification = app(PhoneBindingVerification::class);
+        if (!$verification->consume($id, 'openapi-bind', $number, $data['code'])) {
+            return json(['status' => 400, 'msg' => 'Verification code error or expired']);
         }
-        $User = \app\home\model\ClientsModel::get($id);
-        $where = ["id" => $id];
-        $res = $User->save(["phonenumber" => $mobile, "phone_code" => $data["phone_code"]], $where);
-        if ($res) {
-            \think\facade\Cache::rm("bind_phone" . $mobile);
-            $email_logic = new \app\common\logic\Email();
-            $email_logic->sendEmailBind($res["email"] ?? "", "bind phone");
-            $message_template_type = array_column(config("message_template_type"), "id", "name");
-            $sms = new \app\common\logic\Sms();
-            $client = check_type_is_use($message_template_type[strtolower("email_bond_notice")], $id, $sms);
-            if ($client) {
-                $params = ["username" => $User["username"], "epw_type" => "手机", "epw_account" => $mobile];
-                $ret = sendmsglimit($client["phonenumber"]);
-                if ($ret["status"] == 400) {
-                    return json(["status" => 400, "msg" => lang("SEND FAIL") . ":" . $ret["msg"]]);
-                }
-                $ret = $sms->sendSms($message_template_type[strtolower("email_bond_notice")], $client["phone_code"] . $client["phonenumber"], $params, false, $id);
-                if ($ret["status"] == 200) {
-                    $data = ["ip" => get_client_ip6(), "phone" => $client["phonenumber"], "time" => time()];
-                    \App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-                }
-            }
-            active_logs(sprintf($this->lang["User_home_bind_phone_handle_success"], substr_replace($mobile, "****", 3, 4)), $id);
-            active_logs(sprintf($this->lang["User_home_bind_phone_handle_success"], substr_replace($mobile, "****", 3, 4)), $id, "", 2);
-            return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+        if (!$verification->replace($id, $client, $number)) {
+            return json(['status' => 400, 'msg' => lang('ERROR MESSAGE')]);
         }
-        return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+        $description = sprintf($this->lang['User_home_bind_phone_handle_success'], substr_replace($number['phone'], '****', 3, 4));
+        active_logs($description, $id);
+        active_logs($description, $id, '', 2);
+        PhoneBindingVerification::notify($client, $number['phone']);
+
+        return json(['status' => 200, 'msg' => lang('SUCCESS MESSAGE')]);
     }
 
     public function emailBind(\think\Request $request)

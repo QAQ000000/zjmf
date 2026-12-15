@@ -180,16 +180,7 @@ class CartController extends \cmf\controller\HomeBaseController
 		$pagedata["gateway_list"] = gateway_list_openapi("gateways");
 		$pagedata["default_gateway"] = getGateway($uid);
 		if ($uid) {
-			$client = \App\Support\ThinkDbBridge::name("clients")->field("username,email,address1,phonenumber,credit,credit_limit,is_open_credit_limit")->where("id", $uid)->find();
-			$client["is_open_credit_limit"] = configuration("shd_credit_limit") ? configuration("credit_limit") == 1 ? $client["is_open_credit_limit"] : 0 : 0;
-			$client["amount_to_be_settled"] = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $uid)->sum("total");
-			$unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", $uid)->sum("total");
-			$client["credit_limit_used"] = round($client["amount_to_be_settled"] + $unpaid, 2);
-			$client["credit_limit_balance"] = round($client["credit_limit"] - $client["credit_limit_used"] > 0 ? $client["credit_limit"] - $client["credit_limit_used"] : 0, 2);
-			unset($client["credit_limit"]);
-			unset($client["amount_to_be_settled"]);
-			unset($client["credit_limit_used"]);
-			$pagedata["client"] = $client;
+			$pagedata["client"] = \App\Support\ThinkDbBridge::name("clients")->field("username,email,address1,phonenumber,credit")->where("id", $uid)->find();
 		}
 		return json(["status" => 200, "msg" => "Success message", "data" => $pagedata]);
 	}
@@ -324,15 +315,8 @@ class CartController extends \cmf\controller\HomeBaseController
 		$pagedata["gateway_list"] = gateway_list("gateways");
 		$pagedata["default_gateway"] = getGateway($uid);
 		if ($uid) {
-			$client = \App\Support\ThinkDbBridge::name("clients")->field("credit,credit_limit,is_open_credit_limit")->where("id", request()->uid)->find();
-			$client["is_open_credit_limit"] = configuration("credit_limit") == 1 ? $client["is_open_credit_limit"] : 0;
-			$client["amount_to_be_settled"] = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", request()->uid)->sum("total");
-			$unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", request()->uid)->sum("total");
-			$client["credit_limit_used"] = round($client["amount_to_be_settled"] + $unpaid, 2);
-			$client["credit_limit_balance"] = round($client["credit_limit"] - $client["credit_limit_used"] > 0 ? $client["credit_limit"] - $client["credit_limit_used"] : 0, 2);
-			$pagedata["client"] = $client;
+			$pagedata["client"] = \App\Support\ThinkDbBridge::name("clients")->field("credit")->where("id", $uid)->find();
 		}
-		$pagedata["is_open_shd_credit_limit"] = configuration("shd_credit_limit");
 		return jsons(["status" => 200, "msg" => lang("CART_FETDATA_SUCCESS"), "data" => $pagedata]);
 	}
 }

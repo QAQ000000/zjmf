@@ -138,22 +138,6 @@ final class PaymentInvoiceAccess
 			"payment" => in_array($default, $names, true) ? $default : ($names[0] ?? ""),
 		];
 	}
-	public function creditLimitPageData(array $invoice, int $uid): array
-	{
-		$client = ThinkDbBridge::name("clients")->field("credit_limit,is_open_credit_limit")->where("id", $uid)->find();
-		$open = configuration("credit_limit") == 1 ? ($client["is_open_credit_limit"] ?? 0) : 0;
-		$invoices = ThinkDbBridge::name("invoices")->where("uid", $uid)->where("is_delete", 0)->getBuilder();
-		$pending = (clone $invoices)->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->sum("total");
-		$unpaid = $invoices->where("type", "credit_limit")->where("status", "Unpaid")->sum("total");
-		$used = round($pending + $unpaid, 2);
-
-		return [
-			"is_open_credit_limit" => $open,
-			"credit_limit_balance" => round(max(0, ($client["credit_limit"] ?? 0) - $used), 2),
-			"subtotal" => $invoice["subtotal"],
-			"is_open_shd_credit_limit" => configuration("shd_credit_limit"),
-		];
-	}
 	public function templatePaymentAmounts(array $invoice, string $wallet, bool $useBalance): array
 	{
 		$paid = max("0.00", bcsub((string) $invoice["total"], (string) getSurplus($invoice["id"]), 2));

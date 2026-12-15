@@ -36,9 +36,6 @@
             <el-option v-for="(e, a) in num_recordsOptions" :key="a" :label="e" :value="e"></el-option>
           </el-select>
         </el-form-item>
-        <el-form-item v-if="1 == license_type" :label="$lang.front_desk_credit" prop="credit_limit">
-          <el-switch active-value="1" inactive-value="0" v-model="showForm.credit_limit"></el-switch>
-        </el-form-item>
         <el-form-item :label="$lang.custom_start_customer_id" prop="allow_custom_clients_id">
           <el-switch active-value="1" inactive-value="0" v-model="showForm.allow_custom_clients_id"></el-switch>
         </el-form-item>
@@ -128,7 +125,6 @@ export default function (e, a, t) {
           },
           showForm: {
             per_page_limit: "",
-            credit_limit: "",
             allow_custom_clients_id: "",
             custom_clients_id_start: ""
           },
@@ -179,8 +175,7 @@ export default function (e, a, t) {
             }]
           },
           num_recordsOptions: [10, 15, 20, 25, 50, 100],
-          btnLoading: !1,
-          license_type: 1
+          btnLoading: !1
         };
       },
       methods: {
@@ -209,7 +204,7 @@ export default function (e, a, t) {
               });
               break;
             case "3":
-              a = ["per_page_limit", "credit_limit", "allow_custom_clients_id", "custom_clients_id_start"], Object(n["a"])({
+              a = ["per_page_limit", "allow_custom_clients_id", "custom_clients_id_start"], Object(n["a"])({
                 param: a
               }).then(function (a) {
                 200 !== a.data.status ? e.$message({
@@ -332,7 +327,7 @@ export default function (e, a, t) {
         }
       },
       created: function () {
-        this.getOptions(), this.getDetail(), this.license_type = sessionStorage.getItem("zjmf_cw_license_type");
+        this.getOptions(), this.getDetail();
       }
     },
     r = o,

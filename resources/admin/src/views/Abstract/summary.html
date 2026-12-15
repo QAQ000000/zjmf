@@ -515,13 +515,6 @@
                       <el-button type="danger" round="" @click="toBalance">{{ $lang.manage_balance }}</el-button>
                     </div>
                   </el-col>
-                  <el-col v-if="0 != creditLimitData.is_open_credit_limit &amp;&amp; 200 == clApiStatus" :xs="24" :lg="8" :md="12">
-                    <div class="cw-content-item" :class="{   active: cwBackBg.Credit }" @mouseenter="(cwBackBg.Credit = true, cwBackBg.totalIn = false)" @mouseleave="cwBackBg.Credit = false">
-                      <div class="item-title">&#32;{{ $lang.credits }}&#32;</div>
-                      <div class="item-money-wrapper">&#32;{{ creditLimitData.prefix }}{{ creditLimitData.credit_limit_balance }}{{ creditLimitData.suffix }}&#32;</div>
-                      <div class="item-num">&#32;{{ $lang.total_amount }}：{{ creditLimitData.prefix }}{{ creditLimitData.credit_limit }}{{ creditLimitData.suffix }}&#32;</div>
-                    </div>
-                  </el-col>
                 </el-row>
               </div>
             </div>

@@ -80,6 +80,7 @@ class AdminUserModel extends \think\Model
 			$count = count($retired);
 			foreach ([...$visibleRules, ...$role] as $rule) {
 				if ((int) $rule["id"] === 1903 || isset($retired[$rule["pid"]])
+					|| trim((string) ($rule["url"] ?? ""), "/") === "credit-setting"
 					|| preg_match('~(?:(?:ViewPlugins|AppStore|Developer)Controller|(?:^|[\\\\/])(?:plugins?|addons|behavior|module-plugin|app_store)(?:[\\\\/]|$))~i', (string) ($rule["name"] ?? ""))
 					|| preg_match('~/(?:plugins?|addons|behavior|module-plugin|app_store|app-store|app-detail|app-inner|app-leaderboard|app-list|my-app|install-progress|customer-developer|application-list|application-detail|appcheck-list|comment-list|hot-app|highly-recommended|customer-view/developer)(?:[/?#]|$)~i', (string) ($rule["url"] ?? ""))) {
 					$retired[$rule["id"]] = true;
@@ -96,6 +97,14 @@ class AdminUserModel extends \think\Model
 		$languagesys = \think\facade\Request::param("languagesys");
 		$now_language = $languagesys ?? $user_language;
 		foreach ($role as &$v) {
+			if (trim((string) ($v["url"] ?? ""), "/") === "credit-management") {
+				$v["title"] = match ($now_language) {
+					'english' => 'Credit history',
+					'chinese_tw' => '歷史信用帳單',
+					default => '历史信用账单',
+				};
+				continue;
+			}
 			$language_map = json_decode($v["language_map"] ?? "", true);
 			if (empty($language_map)) {
 				continue;

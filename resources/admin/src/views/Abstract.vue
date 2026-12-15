@@ -25,7 +25,6 @@ export default function (t, e, n) {
   n("159b");
   var r = n("a78e"),
     o = n.n(r),
-    c = n("c600"),
     l = n("f6b0"),
     u = n("78e3"),
     d = n("7ded"),
@@ -152,8 +151,7 @@ export default function (t, e, n) {
             noPay: !1,
             upcomingPro: !1,
             alredyPro: !1,
-            balance: !1,
-            Credit: !1
+            balance: !1
           },
           sale_idOptions: [],
           client_groupsOptions: [],
@@ -335,9 +333,7 @@ export default function (t, e, n) {
           statusClassName: null,
           basicStatusname: void 0,
           activePopover: null,
-          editNotes: !1,
-          creditLimitData: "",
-          clApiStatus: 200
+          editNotes: !1
         };
       },
       filters: {
@@ -384,25 +380,6 @@ export default function (t, e, n) {
               username: this.summary.username
             }
           });
-        },
-        formatDate: function (t) {
-          if ("undefined" === typeof t) return "";
-          var e = new Date(parseInt(t)),
-            n = e.getFullYear(),
-            i = e.getMonth() + 1;
-          i = i < 10 ? "0" + i : i;
-          var s = e.getDate();
-          return s = s < 10 ? "0" + s : s, n + "-" + i + "-" + s;
-        },
-        creditLimit: async function () {
-          const {data} = await Object(c["c"])(this.id);
-          this.clApiStatus = data.status;
-          const bill = data.user.this_month_bill;
-          if (bill) {
-            bill.due_time = this.formatDate(1000 * bill.due_time);
-            bill.create_time = this.formatDate(1000 * bill.create_time);
-          }
-          this.creditLimitData = data.user;
         },
         notesChangeSubmit: async function () {
           this.editNotes = false;
@@ -500,7 +477,7 @@ export default function (t, e, n) {
         // @include ./Abstract/customer-closure.js
       },
       created: function () {
-        this.creditLimit(), this.getData(), this.personDetail();
+        this.getData(), this.personDetail();
       }
     },
     w = b,

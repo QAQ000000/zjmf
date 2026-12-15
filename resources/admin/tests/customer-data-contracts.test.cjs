@@ -425,7 +425,7 @@ test('editing a rejected refund or reopening after cancel creates a new request 
 });
 
 for (const [apiMethod, action, open, amount, dialog] of [
-    ['b', 'addPayInvoice', page => page.showPayModal('余额'), 'addPayAmount', 'payShow'],
+    ['b', 'addPayInvoice', page => page.showPayModal(), 'addPayAmount', 'payShow'],
     ['k', 'deletePay', page => page.refund({id: 0, diff_amount: 10}), 'deletePayAmount', 'refundDelShow'],
 ]) {
     test(`wallet ${action} reuses its request after a lost response`, async () => {
@@ -438,15 +438,15 @@ for (const [apiMethod, action, open, amount, dialog] of [
         page.getBilldSummary = page.getLogListData = page.optionPage = page.balancePage = () => {};
         open(page);
         page[amount] = 2;
-        await page[action]('余额');
+        await page[action]();
         assert.equal(page[dialog], true);
         assert.equal(page[amount], 2);
-        await page[action]('余额');
+        await page[action]();
         assert.deepEqual(sent[1], sent[0]);
         assert.equal(page[dialog], false);
         open(page);
         page[amount] = 2;
-        await page[action]('余额');
+        await page[action]();
         assert.notEqual(sent[2].request_id, sent[1].request_id);
     });
 }

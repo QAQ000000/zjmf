@@ -81,28 +81,6 @@
     ]
   },
   {
-    "original": "css/CreditSetting~f71cff67.5e8887d0.css",
-    "sha256": "89fbe5687c7ad24fdcdf546ecd2cda9c3ee2b79d3ce47f95e8c972f146b344f9",
-    "source": "views/CreditSrtting.vue",
-    "scopes": [
-      "data-v-ce6977ea"
-    ],
-    "owners": [
-      {
-        "id": "08cc",
-        "source": "views/CreditSrtting.vue",
-        "view": 0,
-        "scope": "data-v-ce6977ea"
-      }
-    ],
-    "blocks": [
-      {
-        "mode": "scoped",
-        "scope": "data-v-ce6977ea"
-      }
-    ]
-  },
-  {
     "original": "css/CustomTemplateFields~f71cff67.b05a40cf.css",
     "sha256": "a4c3642a0de46d10838e69f957c241d3173d9fc1587ca9f62dd92a3d49fde588",
     "source": "views/CustomTemplateFields.vue",

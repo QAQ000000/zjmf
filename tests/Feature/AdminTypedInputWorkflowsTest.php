@@ -86,55 +86,20 @@ class AdminTypedInputWorkflowsTest extends TestCase
         $this->assertSame(0, DB::table('credit')->count());
     }
 
-    public function test_credit_limit_save_and_partial_zero_update_preserve_omitted_dates(): void
+    public function test_credit_limit_management_routes_are_retired_without_changing_historical_limits(): void
     {
-        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/credit_limit', [
-            'uid' => '7', 'credit_limit' => '512.50',
-            'bill_generation_date' => '20', 'bill_repayment_period' => '7',
-        ])->assertOk()->assertJsonPath('status', 200);
-        $saved = (array) DB::table('clients')->find(7);
-        $this->assertSame(1, $saved['is_open_credit_limit']);
-        $this->assertSame(512.5, (float) $saved['credit_limit']);
-        $this->assertSame(20, $saved['bill_generation_date']);
-        $this->assertSame(7, $saved['bill_repayment_period']);
-
-        $this->putJson('/admin/credit_limit', ['uid' => '7', 'credit_limit' => '0', 'admin_id' => 999])
-            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('msg', '信用额修改成功');
-
-        $changed = (array) DB::table('clients')->find(7);
-        $this->assertSame(0.0, (float) $changed['credit_limit']);
-        foreach (['bill_generation_date', 'bill_repayment_period', 'repayment_date', 'credit_limit_create_time'] as $field) {
-            $this->assertSame($saved[$field], $changed[$field], $field);
+        $this->withExceptionHandling();
+        $snapshot = (array) DB::table('clients')->find(7);
+        $payload = ['uid' => '7', 'credit_limit' => '512.50', 'bill_generation_date' => '20'];
+        $this->withSession(['ADMIN_ID' => 1]);
+        foreach (['POST', 'PUT', 'DELETE'] as $method) {
+            $this->json($method, '/admin/credit_limit', $payload)->assertStatus(405);
         }
-        $entry = (array) DB::table('credit_limit')->sole();
-        $this->assertSame(7, $entry['uid']);
-        $this->assertSame(1, $entry['handle_id']);
-        $this->assertSame('Change Credit Limit', $entry['type']);
-        $this->assertSame(250.0, (float) DB::table('clients')->where('id', 8)->value('credit_limit'));
-    }
+        $this->postJson('/admin/credit_limit/config', ['shd_credit_limit' => 1])->assertNotFound();
 
-    public function test_credit_limit_rejects_out_of_range_generation_days_without_updating_other_fields(): void
-    {
-        foreach (['POST', 'PUT'] as $method) {
-            foreach ([-1, 32, 'invalid', 1.5, ['1']] as $day) {
-                $this->withSession(['ADMIN_ID' => 1])->json($method, '/admin/credit_limit', [
-                    'uid' => 7, 'credit_limit' => 500, 'bill_generation_date' => $day,
-                ])->assertOk()->assertJsonPath('status', 400);
-            }
-        }
-
-        $client = DB::table('clients')->find(7);
-        $this->assertEquals(250, $client->credit_limit);
-        $this->assertSame(5, (int) $client->bill_generation_date);
-        $this->assertSame(0, DB::table('credit_limit')->count());
-
-        foreach (['01' => 1, '31' => 31, '0' => 0] as $input => $day) {
-            $this->putJson('/admin/credit_limit', ['uid' => 7, 'bill_generation_date' => (string) $input])
-                ->assertOk()->assertJsonPath('status', 200);
-            $updated = DB::table('clients')->find(7);
-            $this->assertSame($day, (int) $updated->bill_generation_date);
-            $this->assertSame($client->bill_repayment_period, $updated->bill_repayment_period);
-        }
+        $this->assertSame($snapshot, (array) DB::table('clients')->find(7));
+        $this->assertDatabaseEmpty('credit_limit');
+        $this->assertDatabaseMissing('configuration', ['setting' => 'shd_credit_limit']);
     }
 
     public function test_customer_remark_save_and_update_parse_flags_and_keep_the_admin_from_session(): void
@@ -165,7 +130,7 @@ class AdminTypedInputWorkflowsTest extends TestCase
 
     public function test_input_identity_does_not_bypass_admin_authentication_for_any_write(): void
     {
-        foreach (['/admin/credit', '/admin/credit/reduce', '/admin/credit_limit', '/admin/user_remark'] as $path) {
+        foreach (['/admin/credit', '/admin/credit/reduce', '/admin/user_remark'] as $path) {
             $this->postJson($path, ['uid' => 7, 'admin_id' => 1, 'ADMIN_ID' => 1, 'amount' => 10])
                 ->assertOk()->assertJsonPath('status', 405);
         }

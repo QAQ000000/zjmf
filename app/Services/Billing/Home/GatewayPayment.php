@@ -80,29 +80,6 @@ final class GatewayPayment
 		}
 		return jsons(["status" => 200, "data" => $returndata]);
 	}
-	/**
-	 * @title 更新支付选择模式
-	 * @param Request $request
-	 * @url /change_paymt
-	 * @method POST
-	 */
-	public function changePaymt(\think\Request $request)
-	{
-		$param = $request->param();
-		$invoiceid = intval($param["invoiceid"] ?? 0);
-		$paymt = $param["paymt"] ?? null;
-		$uid = intval($request->uid);
-		if ($uid <= 0 || $invoiceid <= 0 || !in_array($paymt, [0, 1, "0", "1"], true)) {
-			return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		$invoice = \App\Support\ThinkDbBridge::name("invoices")
-			->where("id", $invoiceid)->where("uid", $uid)->where("delete_time", 0)
-			->whereIn("status", InvoiceBalance::PAYABLE_STATUSES)->where("payment_status", "<>", "Paid");
-		if ($invoice->update(["use_credit_limit" => intval($paymt)]) !== 1 && $invoice->find() === null) {
-			return jsons(["status" => 400, "msg" => "账单未找到或不可修改"]);
-		}
-		return jsons(["status" => 200, "data" => []]);
-	}
 	public function confirmTemplatePayment(\think\Request $request, int $invoiceId, bool $useBalance): array
 	{
 		$uid = (int) $request->uid;

@@ -301,9 +301,6 @@
     cc = function () {
       return requireModule.e("CreditManagement~31ecd969").then(requireModule.bind(null, "f825"));
     },
-    oc = function () {
-      return requireModule.e("CreditSetting~f71cff67").then(requireModule.bind(null, "08cc"));
-    },
     dc = function () {
       return requireModule.e("TaskQueue~31ecd969").then(requireModule.bind(null, "c95f"));
     },

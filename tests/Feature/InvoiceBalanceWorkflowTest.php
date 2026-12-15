@@ -261,133 +261,55 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $this->assertEquals(0.00, DB::table('credit')->sum('amount'));
     }
 
-    public function test_admin_credit_limit_uses_remaining_capacity_once_and_runs_effects_after_commit(): void
+    public function test_retired_credit_limit_write_routes_do_not_change_the_invoice_or_wallet(): void
     {
         DB::table('clients')->where('id', 7)->update(['is_open_credit_limit' => 1, 'credit_limit' => '30.00']);
-        DB::table('invoices')->insert([
-            ['id' => 72, 'uid' => 7, 'subtotal' => 17, 'total' => 17, 'status' => 'Paid', 'type' => 'product', 'use_credit_limit' => 1],
-            ['id' => 73, 'uid' => 7, 'subtotal' => 3, 'total' => 3, 'status' => 'Unpaid', 'type' => 'credit_limit', 'use_credit_limit' => 0],
-            ['id' => 74, 'uid' => 7, 'subtotal' => 1, 'total' => 1, 'status' => 'Unpaid', 'type' => 'product', 'use_credit_limit' => 0],
-        ]);
-        DB::table('invoice_items')->insert(['invoice_id' => 71, 'rel_id' => 501, 'uid' => 7, 'amount' => 10]);
-
-        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/apply_credit_limit', ['id' => 71])
-            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.hostid', [501]);
-        $this->postJson('/admin/invoice/apply_credit_limit', ['id' => 71])
-            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '账单已支付');
-        $this->postJson('/admin/invoice/apply_credit_limit', ['id' => 74])
-            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '当前信用额余额不足,不可使用信用额支付');
-
-        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'use_credit_limit' => 1, 'total' => 10]);
-        $this->assertDatabaseHas('invoices', ['id' => 74, 'status' => 'Unpaid', 'use_credit_limit' => 0]);
-        Queue::assertPushed(InvoicePaidJob::class, 1);
-    }
-
-    public function test_admin_credit_limit_uses_the_invoice_customer_and_rejects_closed_or_repayment_invoices(): void
-    {
-        DB::table('clients')->insert(['id' => 8, 'credit' => 0, 'is_open_credit_limit' => 1, 'credit_limit' => 50]);
-        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/apply_credit_limit', ['id' => 71, 'uid' => 8])
-            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '信用额未开通,不可使用信用额支付');
-
-        DB::table('clients')->where('id', 7)->update(['is_open_credit_limit' => 1, 'credit_limit' => 50]);
-        DB::table('invoices')->where('id', 71)->update(['status' => 'Cancelled']);
-        $this->postJson('/admin/invoice/apply_credit_limit', ['id' => 71])
-            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '账单不可支付');
-        DB::table('invoices')->where('id', 71)->update(['status' => 'Unpaid', 'type' => 'credit_limit']);
-        $this->postJson('/admin/invoice/apply_credit_limit', ['id' => 71])
-            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '信用额账单不可使用信用额支付');
-        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'use_credit_limit' => 0]);
-        Queue::assertNothingPushed();
-    }
-
-    public function test_admin_credit_limit_reports_success_and_recovers_after_a_queue_write_failure(): void
-    {
-        $this->failNextInvoicePublication();
-        DB::table('clients')->where('id', 7)->update(['is_open_credit_limit' => 1, 'credit_limit' => 10]);
-
-        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/apply_credit_limit', ['id' => 71])
-            ->assertOk()->assertJsonPath('status', 200);
-
-        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid']);
-        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'pending']);
-        Queue::assertNothingPushed();
-        $this->travel(61)->seconds();
-        $this->artisan('zjmf:dispatch-paid-invoices', ['invoice' => 71])->assertSuccessful();
-        Queue::assertPushed(InvoicePaidJob::class, 1);
-    }
-
-    public static function creditLimitChannels(): array
-    {
-        return [
-            'home' => ['/apply_credit_limit', ['invoiceid' => 71]],
-            'openapi' => ['/openapi/invoices/71/credit', []],
-        ];
-    }
-
-    #[DataProvider('creditLimitChannels')]
-    public function test_customer_credit_limit_records_fulfillment_after_commit(string $path, array $input): void
-    {
-        $this->enableCreditLimit();
-        $this->authenticateCustomer();
-        DB::table('invoice_items')->insert(['invoice_id' => 71, 'rel_id' => 501, 'uid' => 7, 'amount' => 10]);
-
-        $this->postJson($path, $input)->assertOk()->assertJsonPath('status', 1001)
-            ->assertJsonPath('data.hostid', [501])->assertJsonPath('data.url', '');
-        $this->postJson($path, $input)->assertOk()->assertJsonPath('data.PayStatus', 'Paid');
-
-        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'use_credit_limit' => 1]);
-        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'queued']);
-        Queue::assertPushed(InvoicePaidJob::class, 1);
-    }
-
-    #[DataProvider('creditLimitChannels')]
-    public function test_customer_credit_limit_rolls_back_when_the_dispatch_write_fails(string $path, array $input): void
-    {
-        $this->enableCreditLimit();
-        $this->authenticateCustomer();
-        $this->rejectDatabaseWrite('fail_dispatch', 'INSERT', 'paid_invoice_dispatches', 'synthetic dispatch write failure');
-
-        $this->postJson($path, $input)->assertOk()->assertJsonPath('status', 400);
-
-        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'payment_status' => '', 'use_credit_limit' => 0]);
-        $this->assertDatabaseCount('paid_invoice_dispatches', 0);
-        Queue::assertNothingPushed();
-    }
-
-    #[DataProvider('creditLimitChannels')]
-    public function test_customer_credit_limit_only_finances_the_unpaid_part_after_a_gateway_installment(string $path, array $input): void
-    {
-        $this->enableCreditLimit('7.23');
-        $this->authenticateCustomer();
-        DB::table('accounts')->insert(['invoice_id' => 71, 'amount_in' => '2.77']);
-
-        $this->postJson($path, $input)->assertOk()->assertJsonPath('status', 1001);
-
-        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'use_credit_limit' => 1, 'total' => '7.23']);
-        $this->assertDatabaseCount('accounts', 1);
-        $this->assertDatabaseCount('credit', 0);
-    }
-
-    public function test_home_credit_limit_preserves_a_pending_wallet_selection(): void
-    {
-        $this->enableCreditLimit('7.23');
-        $this->authenticateCustomer();
-        DB::table('invoices')->where('id', 71)->update(['total' => '7.23']);
-
-        $this->postJson('/apply_credit_limit', ['invoiceid' => 71])->assertOk()->assertJsonPath('status', 1001);
-
-        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'credit' => '2.77', 'total' => '7.23']);
-        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '27.23']);
-        $this->assertDatabaseHas('credit', ['relid' => 71, 'uid' => 7, 'amount' => '2.77']);
-    }
-
-    private function enableCreditLimit(string $limit = '10.00'): void
-    {
-        DB::table('clients')->where('id', 7)->update(['is_open_credit_limit' => 1, 'credit_limit' => $limit]);
         DB::table('configuration')->insert([
             ['setting' => 'credit_limit', 'value' => '1'],
             ['setting' => 'shd_credit_limit', 'value' => '1'],
         ]);
+        $this->authenticateCustomer();
+        $this->withSession(['ADMIN_ID' => 1]);
+        foreach ([
+            '/apply_credit_limit',
+            '/openapi/invoices/71/credit',
+            '/admin/invoice/apply_credit_limit',
+            '/change_paymt',
+        ] as $path) {
+            $response = $this->postJson($path, ['id' => 71, 'invoiceid' => 71, 'paymt' => 1]);
+            $this->assertContains($response->getStatusCode(), [404, 405], $path);
+        }
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'use_credit_limit' => 0]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '30.00']);
+        $this->assertDatabaseEmpty('paid_invoice_dispatches');
+        Queue::assertNothingPushed();
+    }
+
+    public function test_retirement_clears_only_pending_credit_selections_without_changing_existing_receipts(): void
+    {
+        $openInvoice = ['uid' => 7, 'subtotal' => '10.00', 'total' => '8.50', 'credit' => '1.50', 'use_credit_limit' => 1];
+        foreach ([
+            72 => ['status' => 'Unpaid'],
+            73 => ['status' => 'Overdue', 'payment_status' => 'Unpaid'],
+            74 => ['status' => 'Collections', 'type' => 'combine'],
+            75 => ['status' => 'Paid', 'paid_time' => 100, 'invoice_id' => 79],
+            76 => ['status' => 'Refunded'],
+            77 => ['status' => 'Unpaid', 'payment_status' => 'Paid'],
+            78 => ['status' => 'Unpaid', 'payment_status' => 'Processing'],
+            79 => ['status' => 'Unpaid', 'type' => 'credit_limit'],
+            80 => ['status' => 'Unpaid', 'paid_time' => 100],
+            81 => ['status' => 'Unpaid', 'is_delete' => 1],
+        ] as $id => $state) {
+            DB::table('invoices')->insert(['id' => $id] + $state + $openInvoice);
+        }
+        DB::table('accounts')->insert(['invoice_id' => 72, 'uid' => 7, 'amount_in' => '1.25']);
+
+        (require database_path('migrations/2026_12_15_000001_clear_retired_credit_limit_payment_selections.php'))->up();
+
+        $this->assertSame([75, 76, 77, 78, 79, 80, 81], DB::table('invoices')->where('use_credit_limit', 1)->orderBy('id')->pluck('id')->all());
+        $this->assertDatabaseHas('invoices', ['id' => 72, 'credit' => '1.50', 'total' => '8.50']);
+        $this->assertDatabaseHas('invoices', ['id' => 75, 'invoice_id' => 79, 'total' => '8.50']);
+        $this->assertDatabaseHas('accounts', ['invoice_id' => 72, 'amount_in' => '1.25']);
     }
 
     public function test_admin_invoice_edit_rejects_another_invoices_items_before_writing(): void
@@ -471,14 +393,6 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $this->assertDatabaseHas('accounts', ['id' => 91]);
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid']);
         $this->assertSame(0, DB::transactionLevel());
-    }
-
-    public function test_payment_choice_can_be_saved_for_an_open_owned_invoice(): void
-    {
-        $this->authenticateCustomer();
-        $this->postJson('/change_paymt', ['invoiceid' => 71, 'paymt' => 1])->assertOk()->assertJsonPath('status', 200);
-        $this->postJson('/change_paymt', ['invoiceid' => 71, 'paymt' => 1])->assertOk()->assertJsonPath('status', 200);
-        $this->assertEquals(1, DB::table('invoices')->where('id', 71)->value('use_credit_limit'));
     }
 
     public function test_account_refund_checks_the_remaining_amount_and_commits_both_entries_and_balance(): void

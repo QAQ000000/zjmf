@@ -35,7 +35,8 @@ const retiredChunks = [
     "applicationDetail~f71cff67",
     "commentList~31ecd969",
     "hotApp~31ecd969",
-    "highlyRecommended~31ecd969"
+    "highlyRecommended~31ecd969",
+    "CreditSetting~f71cff67"
 ];
 const retiredPaths = [
     "/module-plugin",
@@ -53,7 +54,8 @@ const retiredPaths = [
     "/appcheck-list",
     "/comment-list",
     "/hot-app",
-    "/highly-recommended"
+    "/highly-recommended",
+    "/credit-setting"
 ];
 const editorFactories = {
     'vendors~app~8a52df3b': 'e562', 'vendors~app~68d5900d': '7913', 'vendors~app~253ae210': 'ca72',
@@ -197,9 +199,9 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         };
         assert.deepEqual(manifest, checkedInManifest, 'active source provenance matches a fresh restore');
         const restoredIds = new Set(manifest.modules.map(module => module.id));
-        assert.equal(manifest.modules.length, 1567);
-        assert.equal(manifest.styles.length, 156);
-        assert.equal(manifest.routes.length, 213);
+        assert.equal(manifest.modules.length, 1563);
+        assert.equal(manifest.styles.length, 155);
+        assert.equal(manifest.routes.length, 212);
         for (const entry of [...manifest.modules, ...manifest.styles]) {
             assert.ok(sourceFiles[entry.source], 'Manifest source exists ' + entry.source);
         }
@@ -313,6 +315,8 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         // SupplierRenewalOrder copies search parameters with native object spread.
         const supplierRenewalOrder = baselineFactories['035f'][0];
         supplierRenewalOrder.require = supplierRenewalOrder.require.filter(dependency => dependency !== '5530');
+        baselineFactories.cc92[0].require = baselineFactories.cc92[0].require.filter(id => id !== 'c600');
+        baselineFactories['6334'][0].require = baselineFactories['6334'][0].require.filter(id => id !== 'fac6');
         // ProductServer sends partial product updates through the existing admin client.
         baselineFactories['1cb9'][0].require = [...baselineFactories['1cb9'][0].require, 'a27e'].sort();
         const layoutDependencies = baselineFactories['7abe'][0].require;

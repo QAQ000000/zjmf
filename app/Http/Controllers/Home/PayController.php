@@ -72,12 +72,6 @@ class PayController extends CommonController
 		return (new BillingHome\PaymentInvoiceAccess($this->paymentContext()))->creditPageData($invoice, $uid);
 	}
 
-	/** @see BillingHome\PaymentInvoiceAccess::creditLimitPageData() */
-	public function creditLimitPageData(array $invoice, int $uid): array
-	{
-		return (new BillingHome\PaymentInvoiceAccess($this->paymentContext()))->creditLimitPageData($invoice, $uid);
-	}
-
 	/** @see BillingHome\PaymentInvoiceAccess::templatePaymentAmounts() */
 	public function templatePaymentAmounts(array $invoice, string $wallet, bool $useBalance): array
 	{
@@ -94,11 +88,6 @@ class PayController extends CommonController
 	{
 		return (new BillingHome\BalancePayment($this->paymentContext()))->finishBalancePayment($invoice);
 	}
-	/** @see BillingHome\CreditPayment::applyCreditLimit() */
-	public function applyCreditLimit(\think\Request $request, bool $fromTemplate = false)
-	{
-		return (new BillingHome\CreditPayment($this->paymentContext()))->applyCreditLimit($request, $fromTemplate);
-	}
 	/** @see BillingHome\GatewayPayment::startPay() */
 	public function startPay(\think\Request $request)
 	{
@@ -108,11 +97,6 @@ class PayController extends CommonController
 	private function checkInvoice($uid, $invoiceid)
 	{
 		return (new BillingHome\PaymentInvoiceAccess($this->paymentContext()))->checkInvoice($uid, $invoiceid);
-	}
-	/** @see BillingHome\GatewayPayment::changePaymt() */
-	public function changePaymt(\think\Request $request)
-	{
-		return (new BillingHome\GatewayPayment($this->paymentContext()))->changePaymt($request);
 	}
 
 	/** @see BillingHome\GatewayPayment::confirmTemplatePayment() */

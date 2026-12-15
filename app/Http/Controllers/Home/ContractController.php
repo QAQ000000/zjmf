@@ -62,14 +62,24 @@ class ContractController extends CommonController
 	 * @url /contract/base_info
 	 * @method POST
 	 * @param .name:address1 type:int require:1 default:1 other: desc:地址
-	 * @param .name:phonenumber type:int require:1 default:1 other: desc:联系电话
-	 * @param .name:email type:int require:1 default:1 other: desc:电子邮箱
+	 * @param .name:phonenumber type:string require:0 desc:兼容旧请求，仅接受已验证的账户号码
+	 * @param .name:email type:string require:0 desc:兼容旧请求，仅接受当前账户邮箱
 	 */
 	public function contractBaseInfo()
 	{
-		$param = $this->request->param();
-		\App\Support\ThinkDbBridge::name("clients")->where("id", request()->uid)->update(["address1" => trim($param["address1"]), "phonenumber" => trim($param["phonenumber"]), "email" => trim($param["email"])]);
-		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+		$input = $this->request->param();
+		$id = (int) request()->uid;
+		$client = \App\Support\ThinkDbBridge::name('clients')->field('phonenumber,email')->find($id);
+		if (!$client || !is_string($input['address1'] ?? null)) {
+			return jsons(['status' => 400, 'msg' => '请填写合同联系地址']);
+		}
+		foreach (['phonenumber', 'email'] as $field) {
+			if (array_key_exists($field, $input) && (!is_string($input[$field]) || trim($input[$field]) !== $client[$field])) {
+				return jsons(['status' => 400, 'msg' => '请在账户安全中验证并修改手机号或邮箱']);
+			}
+		}
+		\App\Support\ThinkDbBridge::name('clients')->where('id', $id)->update(['address1' => trim($input['address1'])]);
+		return jsons(['status' => 200, 'msg' => lang('SUCCESS MESSAGE')]);
 	}
 	/**
 	 * @title 创建合同

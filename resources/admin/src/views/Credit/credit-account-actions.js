@@ -39,30 +39,4 @@
             entry.create_time = this.formatDate(1e3 * entry.create_time);
           });
           this.limitLogData = data;
-          this.$emit("childClik");
-        },
-        putCreditLimit: async function (action) {
-          this.dialogFormVisible = false;
-          this.dialogTime = false;
-          const params = action === "time" ? {
-            uid: this.$parent.uid,
-            bill_generation_date: this.creditForm.bill_generation_date,
-            bill_repayment_period: this.creditForm.bill_repayment_period
-          } : {
-            uid: this.$parent.uid,
-            credit_limit: this.creditForm.credit_limit
-          };
-          const {data} = await Object(l["f"])(params);
-          const type = data.status === 200 ? "success" : "error";
-          this.$message({message: data.msg, type});
-          this.creditLimitLog(1, 10);
-        },
-        deleteCreditLimit: async function () {
-          const {data} = await Object(l["e"])(this.$parent.uid);
-          if (data.status === 200) {
-            this.$message({message: data.msg, type: "success"});
-          } else {
-            this.$message.error(data.msg);
-          }
-          this.$emit("childClik");
         },

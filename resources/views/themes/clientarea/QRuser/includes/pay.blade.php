@@ -27,11 +27,7 @@
     'paymentStatus' => $Pay['PayStatus'] ?? '',
     'action' => $Action ?? '',
     'gatewayType' => $gatewayType,
-    'showCreditLimit' => (string) ($paymt['is_open_credit_limit'] ?? '') !== ''
-        && (float) ($paymt['credit_limit_balance'] ?? 0) >= (float) ($paymt['subtotal'] ?? 0)
-        && (int) ($paymt['is_open_shd_credit_limit'] ?? 0) > 0,
     'useCredit' => (bool) ($Pay['use_credit'] ?? false),
-    'useCreditLimit' => (bool) ($Pay['use_credit_limit'] ?? false),
     'creditEnough' => (bool) ($Pay['credit_enough'] ?? false),
     'returnUrl' => Theme::url($ReturnUrl ?? null, false),
     'invoiceUrl' => Theme::url($ViewBilling['detail']['url'] ?? null, false),

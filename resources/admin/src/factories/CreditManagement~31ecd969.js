@@ -9,10 +9,6 @@ export default {
     return i;
   }), a.d(t, "a", function () {
     return s;
-  }), a.d(t, "b", function () {
-    return o;
-  }), a.d(t, "e", function () {
-    return c;
   });
   var n = a("a27e");
   function r(e) {
@@ -34,20 +30,6 @@ export default {
       url: "credit_limit/client_list",
       method: "get",
       params: e
-    });
-  }
-  function o(e) {
-    return Object(n["a"])({
-      url: "credit_limit/config",
-      method: "get",
-      params: e
-    });
-  }
-  function c(e) {
-    return Object(n["a"])({
-      url: "credit_limit/config",
-      method: "post",
-      data: e
     });
   }
 },
@@ -146,8 +128,6 @@ export default {
     return _;
   }), a.d(t, "b", function () {
     return g;
-  }), a.d(t, "a", function () {
-    return y;
   }), a.d(t, "k", function () {
     return b;
   }), a.d(t, "t", function () {
@@ -254,13 +234,6 @@ export default {
   function g(e) {
     return Object(n["a"])({
       url: "invoice/add_pay_invoice",
-      method: "post",
-      data: e
-    });
-  }
-  function y(e) {
-    return Object(n["a"])({
-      url: "invoice/apply_credit_limit",
       method: "post",
       data: e
     });

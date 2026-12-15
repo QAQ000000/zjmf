@@ -434,65 +434,6 @@
     }
   },
   {
-    "id": "08cc",
-    "source": "views/CreditSrtting.vue",
-    "original": "js/CreditSetting~f71cff67.1bc7d0a6.js",
-    "registrationIndex": 0,
-    "factorySha256": "ac49baf4ab449b4987e80f42f7d63ea16e78d704e74b39ba0bef47c44b5bfa43",
-    "position": [
-      1,
-      94
-    ],
-    "component": {
-      "views": [
-        {
-          "index": 0,
-          "template": true,
-          "scope": "data-v-ce6977ea",
-          "renderOffset": 135,
-          "assets": {},
-          "requireName": "i"
-        }
-      ]
-    }
-  },
-  {
-    "id": "48e5",
-    "source": "factories/CreditSetting~f71cff67.js",
-    "original": "js/CreditSetting~f71cff67.1bc7d0a6.js",
-    "registrationIndex": 0,
-    "factorySha256": "bd14b1e6d680b15945622a207ecdb149a2c1dfcbd30d097a9bd8ecc06ad1ac5b",
-    "position": [
-      1,
-      6169
-    ],
-    "exportKey": "0:48e5"
-  },
-  {
-    "id": "847a",
-    "source": "factories/CreditSetting~f71cff67.js",
-    "original": "js/CreditSetting~f71cff67.1bc7d0a6.js",
-    "registrationIndex": 0,
-    "factorySha256": "45b79a6b1a0801ce96c6f929d924964ecdba617ad88fbaef77c38fc96d51b22e",
-    "position": [
-      1,
-      6836
-    ],
-    "exportKey": "0:847a"
-  },
-  {
-    "id": "88d1",
-    "source": "factories/CreditSetting~f71cff67.js",
-    "original": "js/CreditSetting~f71cff67.1bc7d0a6.js",
-    "registrationIndex": 0,
-    "factorySha256": "eb888958e51300bc3762e7e93948ee2549f1bade8c321516735db9cc363a936d",
-    "position": [
-      1,
-      6861
-    ],
-    "exportKey": "0:88d1"
-  },
-  {
     "id": "8418",
     "source": "factories/CurrencySettings~31ecd969.js",
     "original": "js/CurrencySettings~31ecd969.4a501589.js",

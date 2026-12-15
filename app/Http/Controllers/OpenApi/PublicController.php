@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Clients\PhoneBindingVerification;
 use App\Services\Security\PasswordResetChallenges;
 use App\Services\Security\RegistrationEmailAllowlist;
 
@@ -107,7 +108,10 @@ class PublicController extends \cmf\controller\HomeBaseController
 		}
 		$captchaRequired = $purpose !== null && $captcha->isRequired($purpose, account: (string) $accountInput);
 		$captchaStep = $continues ? "send_code" : "consume";
-		if ($data["action"] != "bind_phone" && $data["action"] != "bind_email") {
+		if ($data["action"] === "bind_phone") {
+			return $this->sendPhoneBindingCode($data, $type, $purpose, $captchaRequired);
+		}
+		if ($data["action"] != "bind_email") {
 			$clients = \App\Support\ThinkDbBridge::name("clients");
 			$clients->field("id,phone_code,phonenumber,email,password,second_verify,status,username");
 			if ($data["type"] == "phone") {
@@ -255,6 +259,28 @@ class PublicController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => "The requested type parameter values are only mobile and email."]);
 		}
 	}
+	private function sendPhoneBindingCode(array $data, string $type, ?string $purpose, bool $captchaRequired)
+	{
+		$clientId = (int) request()->attributes->get('uid', 0);
+		if ($clientId <= 0 || !\App\Support\ContactPermissions::allows(request(), 'profile') || $type !== 'phone') {
+			return json(['status' => 400, 'msg' => 'An authenticated profile is required to bind a phone']);
+		}
+		$client = \App\Support\ThinkDbBridge::name('clients')->find($clientId);
+		if (!$client || (int) $client['status'] !== 1 || $client['phonenumber'] !== '') {
+			return json(['status' => 400, 'msg' => 'Please use the phone change workflow for a bound account']);
+		}
+		$number = PhoneBindingVerification::number(($data['phone_code'] ?? '') === '' ? '86' : $data['phone_code'], $data['account']);
+		if (!$number || PhoneBindingVerification::targetInUse($clientId, $number)) {
+			return json(['status' => 400, 'msg' => 'Please enter an available phone number']);
+		}
+		if ($captchaRequired && ($error = app(CaptchaManager::class)->openApiError($purpose, $data, (string) $data['account'], 'consume', required: true))) {
+			return json($error);
+		}
+		$result = app(PhoneBindingVerification::class)->send($clientId, 'openapi-bind', $number);
+		return json(['status' => $result['status'], 'msg' => $result['status'] === 200
+			? 'Verification code sent successfully' : 'Failed to send verification code']);
+	}
+
 	/**
 	 * @title 获取图形验证码图片
 	 * @description 接口说明:获取图形验证码图片

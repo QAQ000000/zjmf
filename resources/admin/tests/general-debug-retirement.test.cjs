@@ -15,8 +15,8 @@ const pages = [
         values: {company_name: 'Fixture 品牌', domain: 'https://billing.invalid', system_url: 'https://www.invalid'}},
     {tab: '2', form: 'localForm', fields: ['language', 'allow_user_language'],
         values: {language: 'chinese', allow_user_language: '1'}},
-    {tab: '3', form: 'showForm', fields: ['per_page_limit', 'credit_limit', 'allow_custom_clients_id', 'custom_clients_id_start'],
-        values: {per_page_limit: '50', credit_limit: '1', allow_custom_clients_id: '1', custom_clients_id_start: '1000'}},
+    {tab: '3', form: 'showForm', fields: ['per_page_limit', 'allow_custom_clients_id', 'custom_clients_id_start'],
+        values: {per_page_limit: '50', allow_custom_clients_id: '1', custom_clients_id_start: '1000'}},
     {tab: '4', form: 'baseSafeForm', fields: ['cancellation_time', 'home_ip_check', 'admin_ip_check'],
         values: {cancellation_time: '60', home_ip_check: '1', admin_ip_check: '0'}},
     {tab: '5', form: 'modeForm', fields: ['main_tenance_mode', 'main_tenance_mode_message', 'main_tenance_mode_url'],
@@ -102,7 +102,6 @@ test('general settings creation and reset keep the language options and all supp
     const {page, options, calls, reset} = fixture();
     options.created.call(page);
     await settled();
-    assert.equal(page.license_type, '1');
     assert.deepEqual(calls.map(call => call.url), ['config_general/getConfigOption', 'config_general/getConfig']);
     page.resetForm();
     await settled();

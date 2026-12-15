@@ -78,7 +78,7 @@
                                        onblur="bindPhoneChangeCode1Blur()" placeholder="{{ $Lang['please_enter_code'] ?? '' }}" />
                                 <div class="input-group-append">
                                     <button
-                                            onclick="getCheckCode('bind_phone_code','tel','bind-phone-button1','get',1, 'bindPhoneChangeModal1','captcha_allow_phone_bind_captchacaptchaPhone2')"
+                                            onclick="getCheckCode('bind_phone_code','tel','bind-phone-button1','post',1, 'bindPhoneChangeModal1','captcha_allow_phone_bind_captchacaptchaPhone2')"
                                             class="btn btn-primary bind-phone-button1" type="button">{{ $Lang['get_code'] ?? '' }}</button>
                                 </div>
                             </div>
@@ -124,7 +124,7 @@
                                        placeholder="{{ $Lang['please_enter_code'] ?? '' }}" />
                                 <div class="input-group-append">
                                     <button id="bindPhoneChangeCodeBtn2"
-                                            onclick="getCheckCode('bind_phone_code','tel','bind-phone-button2','get',2, 'bindPhoneChangeModal2','captcha_allow_phone_bind_captchacaptchaPhone3')"
+                                            onclick="getCheckCode('bind_phone_code','tel','bind-phone-button2','post',2, 'bindPhoneChangeModal2','captcha_allow_phone_bind_captchacaptchaPhone3')"
                                             class="btn btn-primary bind-phone-button2" type="button">{{ $Lang['get_code'] ?? '' }}</button>
                                 </div>
                             </div>

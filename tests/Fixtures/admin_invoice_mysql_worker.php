@@ -33,9 +33,6 @@ try {
         'post' => ['POST', '/admin/invoice/addpay'],
         'cancel' => ['POST', '/admin/invoice/cancelled'],
         'delete' => ['DELETE', '/admin/invoice/delete'],
-        'credit-admin' => ['POST', '/admin/invoice/apply_credit_limit'],
-        'credit-home' => ['POST', '/apply_credit_limit'],
-        'credit-openapi' => ['POST', '/openapi/invoices/'.(int) $input['payload']['id'].'/credit'],
     };
     $request = Request::create($route[1], $route[0], $input['payload'], server: ['HTTP_ACCEPT' => 'application/json']);
     $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
@@ -45,7 +42,7 @@ try {
     $kernel->bootstrap();
     config(['database.default' => 'admin_payment_test', 'database.connections.admin_payment_test' => $connection]);
     Queue::fake();
-    if (in_array($input['operation'], ['combine', 'credit-home', 'credit-openapi'], true)) {
+    if ($input['operation'] === 'combine') {
         $jwt = ClientJwt::encode(['userinfo' => ['id' => 7, 'is_api' => 1, 'username' => 'fixture-client']]);
         Cache::put('client_user_login_token_'.$jwt, 7, 60);
         $request->headers->set('Authorization', 'Bearer '.$jwt);

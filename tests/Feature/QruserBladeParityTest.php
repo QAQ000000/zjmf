@@ -104,15 +104,17 @@ final class QruserBladeParityTest extends TestCase
             $this->assertCount(1, $this->htmlXPath($html)->query($selector), $page);
         }
 
-        foreach ([0, 1] as $creditLimit) {
-            $data['Pay']['use_credit_limit'] = $creditLimit;
-            $html = $renderer->renderBlade('themes.clientarea.QRuser.includes.pay', $data, config: ['autoinclude' => false]);
-            $xpath = $this->htmlXPath($html);
-            $this->assertCount(1, $xpath->query('//*[@class="add-html"]/form[@id="fixture-gateway" and @action="/fixture/pay"]/input[@name="order"]'));
-            $this->assertCount(0, $xpath->query('//form//form'));
-            $this->assertCount(1, $xpath->query('//*[@class="add-html"]/script[contains(., "fixturePaymentReady")]'));
-            $this->assertCount(1, $xpath->query('//script[contains(@src, "/qruser-payment.js?v=")]'));
-        }
+        $data['Pay'] += ['credit' => 20, 'use_credit' => 1, 'credit_enough' => 1, 'use_credit_limit' => 1];
+        $html = $renderer->renderBlade('themes.clientarea.QRuser.includes.pay', $data, config: ['autoinclude' => false]);
+        $xpath = $this->htmlXPath($html);
+        $this->assertCount(1, $xpath->query('//*[@class="add-html"]/form[@id="fixture-gateway" and @action="/fixture/pay"]/input[@name="order"]'));
+        $this->assertCount(0, $xpath->query('//form//form'));
+        $this->assertCount(1, $xpath->query('//*[@class="add-html"]/script[contains(., "fixturePaymentReady")]'));
+        $this->assertCount(1, $xpath->query('//script[contains(@src, "/qruser-payment.js?v=")]'));
+        $this->assertCount(1, $xpath->query('//input[@name="use_credit" and @checked]'));
+        $this->assertCount(1, $xpath->query('//button[contains(@class, "pay-now")]'));
+        $this->assertStringNotContainsString('信用额支付', $html);
+        $this->assertStringNotContainsString('useCreditLimit', $html);
     }
 
     public function test_configured_rich_content_and_oauth_render_with_context_specific_safety(): void

@@ -92,12 +92,6 @@ class InvoiceController extends GetUserController
         return (new \App\Services\Billing\Admin\InvoiceWalletApplications($this->billingContext()))->addPayInvoice();
     }
 
-    /** @see \App\Services\Billing\Admin\InvoiceWalletApplications::applyCreditLimit() */
-    public function applyCreditLimit()
-    {
-        return (new \App\Services\Billing\Admin\InvoiceWalletApplications($this->billingContext()))->applyCreditLimit();
-    }
-
     /** @see \App\Services\Billing\Admin\InvoiceWalletApplications::deletePayInvoice() */
     public function deletePayInvoice()
     {

@@ -305,7 +305,8 @@ final class AdminOptionalInputRegressionTest extends TestCase
     public function test_credit_limit_client_list_without_a_status_filter_returns_real_client_amounts(): void
     {
         DB::table('currencies')->insert(['id' => 1, 'prefix' => '¥', 'suffix' => '元']);
-        DB::table('clients')->where('id', 7)->update(['currency' => 1, 'is_open_credit_limit' => 1, 'credit_limit' => 100]);
+        DB::table('clients')->where('id', 7)->update(['currency' => 1, 'credit_limit' => 100]);
+        DB::table('invoices')->insert(['uid' => 7, 'type' => 'credit_limit', 'status' => 'Paid', 'total' => '10.00']);
         $this->getJson('/admin/credit_limit/client_list')->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('total', 1)->assertJsonPath('list.0.id', 7)
             ->assertJsonPath('list.0.credit_limit_balance', '100.00')->assertJsonPath('list.0.credit_limit_used', '0.00');

@@ -266,17 +266,6 @@
     ]
   },
   {
-    "fullPath": "/credit-setting",
-    "name": "CreditSrtting",
-    "moduleId": "08cc",
-    "sources": [
-      "views/CreditSrtting.vue"
-    ],
-    "loadChunk": [
-      "CreditSetting~f71cff67"
-    ]
-  },
-  {
     "fullPath": "/notify_list",
     "name": "notifyList",
     "moduleId": "099b",

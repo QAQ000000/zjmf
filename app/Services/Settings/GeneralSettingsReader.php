@@ -85,11 +85,10 @@ final class GeneralSettingsReader
      * @return custom_login_background_description:登录页描述
      * @return clientarea_default_themes:客户中心模板目录默认
      * @return clientarea_themes:客户中心模板目录
-     * @return credit_limit:是否开启前台信用额,1开启 0否
      */
     public function getGeneral()
     {
-        $config_files = ["company_name", "company_qq", "system_url", "company_email", "domain", "logo_url", "logo_url_home", "invoice_payto", "activity_limit", "per_page_limit", "custom_login_background_img", "custom_login_background_char", "custom_login_background_description", "num_records", "main_tenance_mode", "main_tenance_mode_message", "main_tenance_mode_url", "home_ip_check", "admin_ip_check", "server_clause_url", "privacy_clause_url", "main_phone", "main_address", "record_no", "map", "company_profile", "header", "footer", "www_logo", "seo_keywords", "seo_desc", "sendmsgtimes", "sendmsgphone", "deletelogtime", "cancellation_time", "themes_templates", "login_header_footer", "login_header", "login_footer", "cart_product_description", "web_widgets", "clientarea_default_themes", "credit_limit"];
+        $config_files = ["company_name", "company_qq", "system_url", "company_email", "domain", "logo_url", "logo_url_home", "invoice_payto", "activity_limit", "per_page_limit", "custom_login_background_img", "custom_login_background_char", "custom_login_background_description", "num_records", "main_tenance_mode", "main_tenance_mode_message", "main_tenance_mode_url", "home_ip_check", "admin_ip_check", "server_clause_url", "privacy_clause_url", "main_phone", "main_address", "record_no", "map", "company_profile", "header", "footer", "www_logo", "seo_keywords", "seo_desc", "sendmsgtimes", "sendmsgphone", "deletelogtime", "cancellation_time", "themes_templates", "login_header_footer", "login_header", "login_footer", "cart_product_description", "web_widgets", "clientarea_default_themes"];
         $config_data = \App\Support\ThinkDbBridge::name("configuration")->whereIn("setting", $config_files)->select()->toArray();
         $returndata = [];
         $config_value = [];

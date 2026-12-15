@@ -229,16 +229,10 @@ export default {
   "0:c600": function (t, e, n) {
   "use strict";
 
-  n.d(e, "a", function () {
-    return s;
-  }), n.d(e, "b", function () {
+  n.d(e, "b", function () {
     return a;
   }), n.d(e, "c", function () {
     return r;
-  }), n.d(e, "f", function () {
-    return o;
-  }), n.d(e, "e", function () {
-    return c;
   }), n.d(e, "d", function () {
     return l;
   }), n.d(e, "g", function () {
@@ -247,13 +241,6 @@ export default {
     return d;
   });
   var i = n("a27e");
-  function s(t) {
-    return Object(i["a"])({
-      url: "credit_limit",
-      method: "post",
-      data: t
-    });
-  }
   function a(t) {
     return Object(i["a"])({
       url: "certifi_person_detail/".concat(t)
@@ -262,22 +249,6 @@ export default {
   function r(t) {
     return Object(i["a"])({
       url: "credit_limit",
-      params: {
-        uid: t
-      }
-    });
-  }
-  function o(t) {
-    return Object(i["a"])({
-      url: "credit_limit",
-      method: "put",
-      data: t
-    });
-  }
-  function c(t) {
-    return Object(i["a"])({
-      url: "credit_limit",
-      method: "delete",
       params: {
         uid: t
       }

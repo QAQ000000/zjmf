@@ -54,10 +54,6 @@
         name: "CreditManagement",
         component: cc
       }, {
-        path: "credit-setting",
-        name: "CreditSrtting",
-        component: oc
-      }, {
         path: "notify_list",
         name: "notifyList",
         component: Rn

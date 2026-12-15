@@ -63,7 +63,7 @@ class BrowserRequestForgeryTest extends TestCase
     public static function sessionWritePaths(): iterable
     {
         yield 'admin under the API prefix still uses an admin session' => ['/api/upgrade/checkupdatecopy'];
-        yield 'client write requiring authenticated user' => ['/change_paymt'];
+        yield 'client write requiring authenticated user' => ['/logOut'];
     }
 
     public function test_trusted_tls_proxy_preserves_csrf_and_public_origin(): void

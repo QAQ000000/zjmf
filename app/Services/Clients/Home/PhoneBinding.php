@@ -3,13 +3,20 @@
 namespace App\Services\Clients\Home;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Clients\PhoneBindingVerification;
+use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\Cache;
 
 final class PhoneBinding
 {
+    private readonly PhoneBindingVerification $verification;
+
     public function __construct(
         private readonly \think\Request $request,
         private readonly mixed $lang,
-    ) {}
+    ) {
+        $this->verification = app(PhoneBindingVerification::class);
+    }
 
     public function checkOriginPhone()
     {
@@ -23,279 +30,168 @@ final class PhoneBinding
 
     public function bind_phone_send()
     {
-        return app(CaptchaManager::class)->track("allow_phone_bind_captcha", $this->attemptBindPhoneSend(...), clearOnSuccess: false);
+        return app(CaptchaManager::class)->track('allow_phone_bind_captcha', $this->attemptBindPhoneSend(...), clearOnSuccess: false);
     }
 
     private function attemptBindPhoneSend()
     {
-        $agent = $this->request->header("user-agent");
-        if (strpos($agent, "Mozilla") === false) {
-            return json(["status" => 400, "msg" => "短信发送失败1"]);
+        if (!$this->canSendCode()) {
+            return json(['status' => 400, 'msg' => '短信发送失败']);
         }
-        if ($this->request->isPost()) {
-            $validate = new \think\Validate(["phone" => "require"]);
-            $data = $this->request->param();
-            if (!app(CaptchaManager::class)->verifyIfRequired("allow_phone_bind_captcha")) {
-                return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
-            }
-            if (!$validate->check($data)) {
-                return jsons(["status" => 400, "msg" => $validate->getError()]);
-            }
-            $id = $this->request->uid;
-            $clientsModel = new \app\home\model\ClientsModel();
-            $res = $clientsModel->where("phonenumber", $data["phone"])->find();
-            if (!empty($res)) {
-                if ($res["phonenumber"] == $data["phone"]) {
-                    return jsons(["status" => 400, "msg" => "该手机号已绑定，无需重复操作"]);
-                }
-                if ($res["id"] != $id) {
-                    return jsons(["status" => 400, "msg" => "绑定失败"]);
-                }
-            }
-            $phone_code = trim($data["phone_code"]);
-            $mobile = trim($data["phone"]);
-            $rangeTypeCheck = rangeTypeCheck($phone_code . $mobile);
-            if ($rangeTypeCheck["status"] == 400) {
-                return jsonrule($rangeTypeCheck);
-            }
-            $prefix = "bind_phone";
-            $result = $this->sendPhoneCode($phone_code, $mobile, $prefix, $id);
-            return $result;
+        if (!app(CaptchaManager::class)->verifyIfRequired('allow_phone_bind_captcha')) {
+            return $this->captchaError();
         }
-        return jsons(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+        $id = (int) $this->request->uid;
+        $client = ThinkDbBridge::name('clients')->find($id);
+        if (!$client || $client['phonenumber'] !== '') {
+            return json(['status' => 400, 'msg' => '已绑定手机号，请走换绑流程']);
+        }
+        $data = $this->request->param();
+        $number = PhoneBindingVerification::number($data['phone_code'] ?? null, $data['phone'] ?? null);
+        if (!$number || PhoneBindingVerification::targetInUse($id, $number)) {
+            return $this->invalidTarget($number);
+        }
+
+        return json($this->verification->send($id, 'home-bind', $number));
     }
 
     public function bind_phone_handle()
     {
-        $validate = new \think\Validate(["phone_code" => "require", "phone" => "require", "code" => "require"]);
         $data = $this->request->param();
-        if (!$validate->check($data)) {
-            return jsons(["status" => 400, "msg" => $validate->getError()]);
+        $number = PhoneBindingVerification::number($data['phone_code'] ?? null, $data['phone'] ?? null);
+        $id = (int) $this->request->uid;
+        if (!$number || PhoneBindingVerification::targetInUse($id, $number)) {
+            return $this->invalidTarget($number);
         }
-        $mobile = $data["phone"];
-        $id = $this->request->uid;
-        $clientsModel = new \app\home\model\ClientsModel();
-        $res = $clientsModel->where("phonenumber", $data["phone"])->find();
-        if (!empty($res)) {
-            if ($res["id"] != $id) {
-                return jsons(["status" => 400, "msg" => "该手机号已被他人绑定，请检查"]);
-            }
-            if ($res["phonenumber"] == $data["phone"]) {
-                return jsons(["status" => 400, "msg" => "你已绑定该手机号，无需重复操作"]);
-            }
+        $client = ThinkDbBridge::name('clients')->find($id);
+        if (!$client || $client['phonenumber'] !== '') {
+            return json(['status' => 400, 'msg' => '已绑定手机号，请走换绑流程']);
         }
-        $code = $data["code"];
-        $rel_code = tp_cache("bind_phone" . $mobile);
-        if (!isset($rel_code)) {
-            return json(["status" => 400, "msg" => "过期的验证"]);
+        if (!$this->verification->consume($id, 'home-bind', $number, $data['code'] ?? null)) {
+            return $this->invalidCode();
         }
-        if ($code != $rel_code) {
-            return json(["status" => 400, "msg" => "验证码错误"]);
+        if (!$this->verification->replace($id, $client, $number)) {
+            return json(['status' => 400, 'msg' => '绑定失败，请重新操作']);
         }
-        $User = \app\home\model\ClientsModel::get($id);
-        $where = ["id" => $id];
-        $res = $User->save(["phonenumber" => $mobile, "phone_code" => $data["phone_code"]], $where);
-        if ($res) {
-            \think\facade\Cache::rm("bind_phone" . $mobile);
-            $email_logic = new \app\common\logic\Email();
-            $email_logic->sendEmailBind($res["email"] ?? "", "bind phone");
-            $message_template_type = array_column(config("message_template_type"), "id", "name");
-            $sms = new \app\common\logic\Sms();
-            $client = check_type_is_use($message_template_type[strtolower("email_bond_notice")], $id, $sms);
-            if ($client) {
-                $params = ["username" => $User["username"], "epw_type" => "手机", "epw_account" => $mobile];
-                $ret = sendmsglimit($client["phonenumber"]);
-                if ($ret["status"] == 400) {
-                    return json(["status" => 400, "msg" => lang("SEND FAIL") . ":" . $ret["msg"]]);
-                }
-                $ret = $sms->sendSms($message_template_type[strtolower("email_bond_notice")], $client["phone_code"] . $client["phonenumber"], $params, false, $id);
-                if ($ret["status"] == 200) {
-                    $data = ["ip" => get_client_ip6(), "phone" => $client["phonenumber"], "time" => time()];
-                    \App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-                }
-            }
-            active_logs(sprintf($this->lang["User_home_bind_phone_handle_success"], substr_replace($mobile, "****", 3, 4)), $id);
-            active_logs(sprintf($this->lang["User_home_bind_phone_handle_success"], substr_replace($mobile, "****", 3, 4)), $id, "", 2);
-            return jsons(["status" => 200, "msg" => "绑定成功！"]);
-        }
-        return jsons(["status" => 400, "msg" => "绑定失败"]);
+
+        $this->notify($client, $number['phone'], false);
+        return jsons(['status' => 200, 'msg' => '绑定成功！']);
     }
 
     public function bind_phone_code(\think\Request $request)
     {
-        return app(CaptchaManager::class)->track("allow_phone_bind_captcha", fn () => $this->attemptBindPhoneCode($request), clearOnSuccess: false);
+        return app(CaptchaManager::class)->track('allow_phone_bind_captcha', fn () => $this->attemptBindPhoneCode($request), clearOnSuccess: false);
     }
 
     private function attemptBindPhoneCode(\think\Request $request)
     {
-        $agent = $this->request->header("user-agent");
-        if (strpos($agent, "Mozilla") === false) {
-            return json(["status" => 400, "msg" => "短信发送失败"]);
+        if (!$this->canSendCode()) {
+            return json(['status' => 400, 'msg' => '短信发送失败']);
+        }
+        if (!app(CaptchaManager::class)->verifyIfRequired('allow_phone_bind_captcha')) {
+            return $this->captchaError();
         }
         $data = $this->request->param();
-        if (!app(CaptchaManager::class)->verifyIfRequired("allow_phone_bind_captcha")) {
-            return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
+        $id = (int) $request->uid;
+        $client = ThinkDbBridge::name('clients')->find($id);
+        $original = $this->originalNumber($client);
+        if (!$original) {
+            return json(['status' => 400, 'msg' => '没有绑定手机号']);
         }
-        $id = $request->uid;
-        $client = db("clients")->find($id);
-        if (isset($data["type"]) && $data["type"] == 2) {
-            $validate = new \think\Validate(["tel" => "require|mobile"]);
-            if (!$validate->check($data)) {
-                return json(["status" => 400, "msg" => $validate->getError()]);
-            }
-            $type = 2;
-        } else {
-            $data = ["tel" => $client["phonenumber"], "phone_code" => $client["phone_code"], "code" => $data["code"]];
-            $type = 1;
+        if (!in_array($data['type'] ?? 1, [2, '2'], true)) {
+            return json($this->verification->send($id, 'change-old', $original));
         }
-        $phone_code = $data["phone_code"];
-        $tel = $data["tel"];
-        $rangeTypeCheck = rangeTypeCheck($phone_code . $tel);
-        if ($rangeTypeCheck["status"] == 400) {
-            return jsonrule($rangeTypeCheck);
+        $approval = Cache::get($this->approvalKey($id, $client));
+        if (!is_string($approval)) {
+            return json(['status' => 400, 'msg' => '请先验证原手机号']);
         }
-        if ($type == 1) {
-            if (!isset($client["phonenumber"][0])) {
-                return json(["status" => 400, "msg" => "没有绑定手机号"]);
-            }
-            if ($client["phonenumber"] != $tel) {
-                return json(["status" => 400, "msg" => "原手机号吗错误"]);
-            }
-            $prefix = "ori_phone" . $id . "_";
-            $result = $this->sendPhoneCode($phone_code, $tel, $prefix, $id);
-            return $result;
+        $number = PhoneBindingVerification::number($data['phone_code'] ?? null, $data['tel'] ?? null);
+        if (!$number || $number['phone'] === $original['phone'] || PhoneBindingVerification::targetInUse($id, $number)) {
+            return $this->invalidTarget($number, $original);
         }
-        $status = tp_cache("bind_change" . $id . "_status") ?? 0;
-        if (!$status) {
-            return json(["status" => 400, "msg" => "绑定错误，请重新操作"]);
-        }
-        if ($client["phonenumber"] == $tel) {
-            return json(["status" => 400, "msg" => "手机号没有变化"]);
-        }
-        $tmp = db("clients")->where([["phonenumber", "=", $tel], ["id", "<>", $id]])->find();
-        if (isset($tmp["id"])) {
-            return json(["status" => 400, "msg" => "该手机号已被他人绑定，请检查"]);
-        }
-        $prefix = "new_phone" . $id . "_";
-        $result = $this->sendPhoneCode($phone_code, $tel, $prefix, $id);
-        return $result;
-    }
 
-    private function sendPhoneCode($phone_code, $mobile, $prefix = "", $uid = 0)
-    {
-        if ($phone_code == "+86" || $phone_code == "86" || empty($phone_code)) {
-            $phone = $mobile;
-        } else {
-            if (substr($phone_code, 0, 1) == "+") {
-                $phone = substr($phone_code, 1) . "-" . $mobile;
-            } else {
-                $phone = $phone_code . "-" . $mobile;
-            }
-        }
-        $code = mt_rand(100000, 999999);
-        if (!\think\facade\Cache::get("bindtime" . $mobile)) {
-            $params = ["code" => $code];
-            $sms = new \app\common\logic\Sms();
-            $ret = sendmsglimit($phone);
-            if ($ret["status"] == 400) {
-                return json(["status" => 400, "msg" => lang("SEND FAIL") . ":" . $ret["msg"]]);
-            }
-            $result = $sms->sendSms(8, $phone, $params, false, $uid);
-            if ($result["status"] == "200") {
-                $data = ["ip" => get_client_ip6(), "phone" => $phone, "time" => time()];
-                \App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-                \think\facade\Cache::set("bindtime" . $mobile, 1, 60);
-                tp_cache($prefix . $mobile, $code, 300);
-                trace("new_phone_code:" . $code, "info");
-                return json(["status" => 200, "msg" => "验证码发送成功"]);
-            } else {
-                $msg = lang("CODE_SEND_FAIL");
-                $tmp = config()["public"]["ali_sms_error_code"];
-                if (isset($tmp[$result["data"]["Code"]])) {
-                    $msg = $tmp[$result["data"]["Code"]];
-                }
-                return json(["status" => 400, "msg" => $msg]);
-            }
-        } else {
-            return json(["status" => 400, "msg" => "验证码已发送，请一分钟后再试"]);
-        }
+        return json($this->verification->send($id, 'change-new', $number, $approval));
     }
 
     public function bind_phone_change(\think\Request $request)
     {
+        $id = (int) $request->uid;
+        $client = ThinkDbBridge::name('clients')->find($id);
+        $original = $this->originalNumber($client);
+        if (!$original) {
+            return json(['status' => 400, 'msg' => '没有绑定手机号']);
+        }
         $data = $this->request->param();
-        $id = $request->uid;
-        $client = db("clients")->find($id);
-        if (isset($data["type"]) && $data["type"] == 2) {
-            $validate = new \think\Validate(["tel" => "require|mobile"]);
-            if (!$validate->check($data)) {
-                return json(["status" => 400, "msg" => $validate->getError()]);
+        $approvalKey = $this->approvalKey($id, $client);
+        if (!in_array($data['type'] ?? 1, [2, '2'], true)) {
+            if (!$this->verification->consume($id, 'change-old', $original, $data['code'] ?? null)) {
+                return $this->invalidCode();
             }
-            $type = 2;
-        } else {
-            $data = ["tel" => $client["phonenumber"], "code" => $data["code"]];
-            $type = 1;
+            Cache::put($approvalKey, bin2hex(random_bytes(16)), 600);
+            return json(['status' => 200, 'msg' => 'ok']);
         }
-        $phone_code = $data["phone_code"];
-        $tel = $data["tel"];
-        $code = $data["code"];
-        $data = ["phonenumber" => $tel, "code" => $code, "type" => $type];
-        $rule = ["phonenumber" => "require|max:25", "code" => "integer|length:6", "type" => "integer|length:1"];
-        $validate = \think\Validate::make($rule);
-        if ($validate->check($data) !== true) {
-            return json(["msg" => $validate->getError(), "status" => 400]);
+        $approval = Cache::get($approvalKey);
+        if (!is_string($approval)) {
+            return json(['status' => 400, 'msg' => '请先验证原手机号']);
         }
-        $name = "ori_phone";
-        if ($type == 2) {
-            $name = "new_phone";
+        $number = PhoneBindingVerification::number($data['phone_code'] ?? null, $data['tel'] ?? null);
+        if (!$number || $number['phone'] === $original['phone'] || PhoneBindingVerification::targetInUse($id, $number)) {
+            return $this->invalidTarget($number, $original);
         }
-        $rel_code = tp_cache($name . $id . "_" . $tel);
-        if (!isset($rel_code)) {
-            return json(["status" => 400, "msg" => "过期的验证"]);
+        if (!$this->verification->consume($id, 'change-new', $number, $data['code'] ?? null, $approval)) {
+            return $this->invalidCode();
         }
-        if ($code != $rel_code) {
-            return json(["status" => 400, "msg" => "验证码错误", "code" => $code, "rel_code" => $rel_code]);
+        if (!$this->verification->replace($id, $client, $number)) {
+            return json(['status' => 400, 'msg' => '换绑失败，请重新操作']);
         }
-        if ($type == 2) {
-            $User = \app\home\model\ClientsModel::get($id);
-            if ($User["phonenumber"] == $tel) {
-                return json(["status" => 400, "msg" => "手机号没有变化"]);
-            }
-            $data = ["phonenumber" => $tel, "phone_code" => $phone_code];
-            $where = ["id" => $id];
-            $res = $User->save($data, $where);
-            if ($res) {
-                \think\facade\Cache::rm("bind_change" . $id . "_status");
-                \think\facade\Cache::rm($name . $id . "_" . $tel);
-                active_logs(sprintf($this->lang["User_home_bind_phone_change_success"], substr_replace($tel, "****", 3, 4)), $id);
-                active_logs(sprintf($this->lang["User_home_bind_phone_change_success"], substr_replace($tel, "****", 3, 4)), $id, "", 2);
-                $email_logic = new \app\common\logic\Email();
-                $email_logic->sendEmailBind($User["email"], "bind phone");
-                $message_template_type = array_column(config("message_template_type"), "id", "name");
-                $sms = new \app\common\logic\Sms();
-                $client = check_type_is_use($message_template_type[strtolower("email_bond_notice")], $id, $sms);
-                if ($client) {
-                    $params = ["username" => $User["username"], "epw_type" => "手机", "epw_account" => $tel];
-                    $ret = sendmsglimit($client["phonenumber"]);
-                    if ($ret["status"] == 400) {
-                        return json(["status" => 400, "msg" => lang("SEND FAIL") . ":" . $ret["msg"]]);
-                    }
-                    $ret = $sms->sendSms($message_template_type[strtolower("email_bond_notice")], $client["phone_code"] . $client["phonenumber"], $params, false, $id);
-                    if ($ret["status"] == 200) {
-                        $data = ["ip" => get_client_ip6(), "phone" => $client["phonenumber"], "time" => time()];
-                        \App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-                    }
-                }
-                return json(["status" => 200, "msg" => "更绑成功！"]);
-            }
-            return json(["status" => 400, "msg" => "绑定失败"]);
+        Cache::forget($approvalKey);
+        $this->notify($client, $number['phone'], true);
+
+        return json(['status' => 200, 'msg' => '更绑成功！']);
+    }
+
+    private function canSendCode(): bool
+    {
+        return str_contains((string) $this->request->header('user-agent'), 'Mozilla');
+    }
+
+    private function originalNumber(?array $client): ?array
+    {
+        return PhoneBindingVerification::number(($client['phone_code'] ?? '') ?: '86', $client['phonenumber'] ?? null);
+    }
+
+    private function approvalKey(int $id, array $client): string
+    {
+        return $this->verification->approvalKey($id, $client, session()->getId());
+    }
+
+    private function captchaError()
+    {
+        return json(['status' => 400, 'msg' => '图形验证码有误', 'require_captcha' => true]);
+    }
+
+    private function invalidCode()
+    {
+        return json(['status' => 400, 'msg' => '验证码错误或已过期']);
+    }
+
+    private function invalidTarget(?array $number, ?array $original = null)
+    {
+        $message = '请填写正确的手机号和区号';
+        if ($number) {
+            $message = $number['phone'] === ($original['phone'] ?? null) ? '手机号没有变化' : '该手机号已被他人绑定，请检查';
         }
-        if ($type == 1) {
-            session(["bind_phone_change" => 1]);
-        } else {
-            session()->forget("bind_phone_change");
-        }
-        tp_cache("bind_change" . $id . "_status", true, 600);
-        return json(["status" => 200, "msg" => "ok"]);
+
+        return json(['status' => 400, 'msg' => $message]);
+    }
+
+    private function notify(array $client, string $phone, bool $change): void
+    {
+        $id = (int) $client['id'];
+        $label = $change ? 'User_home_bind_phone_change_success' : 'User_home_bind_phone_handle_success';
+        $description = sprintf($this->lang[$label], substr_replace($phone, '****', 3, 4));
+        active_logs($description, $id);
+        active_logs($description, $id, '', 2);
+        PhoneBindingVerification::notify($client, $phone);
     }
 }
