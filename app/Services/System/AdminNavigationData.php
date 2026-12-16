@@ -25,8 +25,14 @@ final class AdminNavigationData
     private const RETIRED_LINKS = [
         'https://www.doopre.com', 'http://www.doopre.com',
         'https://market.idcsmart.com', 'http://market.idcsmart.com',
+        'https://market.idcsmart.com/shop/#/demand',
+        'https://market.idcsmart.com/shop/#/discussion',
+        'https://market.idcsmart.com/shop/#/bug-list',
     ];
-    private const DROPDOWN_IDENTITIES = ['config', 'settings', 'resources', 'help', 'helpcenter', 'help-center'];
+    private const DROPDOWN_IDENTITIES = [
+        'set', 'config', 'settings', 'resources', 'help', 'helpcenter', 'help-center',
+        'app\\admin\\controller\\reportscontroller',
+    ];
 
     public function ensure(): void
     {
@@ -64,7 +70,7 @@ final class AdminNavigationData
                     $rule['language_map'] = $this->json($labels + $this->decode($rule['language_map'] ?? null));
                 }
                 $metadata = [
-                    'presentation' => $this->presentation($rule, $children[$id] ?? [], $rules),
+                    'presentation' => $this->presentation($rule),
                     'target' => $this->external($rule['url'] ?? '') ? 'external' : 'internal',
                 ];
                 if ($this->identity($rule['name']) === 'app\\admin\\controller\\agentintegrationcontroller::index') {
@@ -170,20 +176,10 @@ final class AdminNavigationData
         return false;
     }
 
-    private function presentation(array $rule, array $children, array $rules): string
+    private function presentation(array $rule): string
     {
-        if ((int) $rule['pid'] !== 0) {
-            return 'sidebar';
-        }
-        if (in_array(strtolower((string) $rule['name']), self::DROPDOWN_IDENTITIES, true)) {
-            return 'dropdown';
-        }
-        foreach ($children as $id) {
-            if (!empty($rules[$id]['is_display']) && empty($rules[$id]['url']) && !empty($rules[$id]['status'])) {
-                return 'dropdown';
-            }
-        }
-        return 'sidebar';
+        return (int) $rule['pid'] === 0 && in_array($this->identity($rule['name']), self::DROPDOWN_IDENTITIES, true)
+            ? 'dropdown' : 'sidebar';
     }
 
     private function hasDestination(int $id, string $url, array $rules, array $children): bool
