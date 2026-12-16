@@ -115,6 +115,7 @@ type="button" style="width: auto; height:38px">{{ $Lang['application'] ?? '' }}<
 </div>
 
 @include('theme::partials.page-script', ['qrScript' => 'qruser-upgrade-wallet'])
+@include('theme::partials.page-script', ['qrScript' => 'qruser-upgrade-promo-shared'])
 @include('theme::partials.page-script', ['qrScript' => 'qruser-upgrade-config-promo', 'qrScriptConfig' => [
     'productType' => (is_scalar($Detail['host_data']['type'] ?? null) ? (string) ($Detail['host_data']['type']) : ''),
     'id' => (is_scalar($themeQuery['id'] ?? null) ? (string) ($themeQuery['id']) : ''),

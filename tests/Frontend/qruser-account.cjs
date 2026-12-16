@@ -30,6 +30,8 @@ function fixture(config = {}, deferReady = false) {
         if (!elements.has(selector) || String(selector).startsWith('<')) {
             elements.set(selector, {
                 length: 0, attributes: {}, properties: {}, handlers: {}, children: [],
+                selector: String(selector),
+                find(suffix) { return $(this.selector + ' ' + suffix); },
                 on(event, selector, handler) { this.handlers[event] = handler ?? selector; return this; },
                 off(event) { delete this.handlers[event]; return this; },
                 addClass() { return this; }, removeClass() { return this; }, css() { return this; },
@@ -118,6 +120,7 @@ function fixture(config = {}, deferReady = false) {
 {
     const f = fixture({id: '23&tail', productType: 'hosting'});
     f.$('#modalUpgradeStepTwo .get-input-focus').val('A&B');
+    load('upgrade-promo-shared', {...f.globals, window: f.globals.window});
     load('upgrade-product-promo', f.globals);
     f.$('#modalUpgradeStepTwo .use_promo_code').handlers.click.call(f.$('button'));
     assert.match(f.requests[0].url, /id=23%26tail&action=upgrade_use_promo_code$/);
