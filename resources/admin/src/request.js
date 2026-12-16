@@ -96,7 +96,7 @@ export default function (module, exports, requireModule) {
     return Promise.reject(e);
   }), client.interceptors.response.use(function (e) {
     var t = e.data.status;
-    if (e.data.rule) localStorage.setItem("menuList", JSON.stringify(e.data.rule));
+    if (Object.prototype.hasOwnProperty.call(e.data, "rule")) requireModule("admin-menu").cacheMenus(e.data.rule, storeModule["a"]);
     if (t && !e.config?.localStatuses?.includes(t)) switch (t) {
       case 200:
         break;

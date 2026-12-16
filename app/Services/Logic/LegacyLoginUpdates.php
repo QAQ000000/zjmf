@@ -111,12 +111,5 @@ final class LegacyLoginUpdates
             updateConfiguration('web_authcode', $authcode);
         }
 
-        $domain = rtrim((string) configuration('domain'), '/');
-        if ($domain !== '') {
-            $url = $domain.'/'.adminAddress().'/plugins';
-            DB::table('auth_rule')->whereIn('id', [2041, 2042])
-                ->where(fn ($query) => $query->whereNull('url')->orWhere('url', '<>', $url))
-                ->update(['url' => $url]);
-        }
     }
 }

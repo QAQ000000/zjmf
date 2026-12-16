@@ -1,67 +1,96 @@
 export default function (module, exports, requireModule) {
-  const language = requireModule('7ded');
   const read = (key, fallback = []) => {
     const value = localStorage.getItem(key);
     if (value === null || value === 'undefined') return fallback;
     try { return JSON.parse(value); } catch { return fallback; }
   };
-  function activeMenus(items) {
-    return (items || []).map(item => Number(item.id) === 1895 ? {...item, name: 'resources', url: '/zjmf-api'} : item)
-      .filter(item => Number(item.id) !== 1903 && item.name !== 'plugins' && item.name !== 'modulePlugin' &&
-        !['appStore', 'appDetail', 'appStoreNew', 'appInner', 'appLeaderboard', 'appList', 'myApp', 'installProgress',
-          'developer', 'customerDeveloperList', 'applicationList', 'applicationDetail', 'appCheckList', 'commentList', 'hotApp', 'highlyRecommended'].includes(item.name) &&
-        !/(?:^|[\/#])(?:app_store|app-store|app-detail|app-inner|app-list|app-leaderboard|my-app|install-progress|customer-developer|application-list|application-detail|appcheck-list|comment-list|hot-app|highly-recommended)(?:[/?#]|$)|(?:^|[\/#])customer-view\/developer(?:[/?#]|$)|^https?:\/\/market\.idcsmart\.com(?:[/?#]|$)/.test(item.url || '') &&
-        !/(?:^|[\/#])(?:plugins|addons|module-plugin)(?:[/?#]|$)/.test(item.url || ''))
-      .map(item => item.list ? {...item, list: activeMenus(item.list)} : {...item});
+  function validMenus(items) {
+    return Array.isArray(items) && items.every(item => item && typeof item === 'object' &&
+      ['sidebar', 'dropdown'].includes(item.navigation?.presentation) &&
+      ['internal', 'external'].includes(item.navigation?.target) &&
+      (item.list === undefined || validMenus(item.list)));
   }
-  function trail(items, path) {
+  function activeMenus(items) {
+    if (!validMenus(items)) return [];
+    return items.map(item => ({...item, navigation: {...item.navigation},
+      ...(item.list === undefined ? {} : {list: activeMenus(item.list)})}));
+  }
+  function findTrail(items, matches) {
     for (const item of items || []) {
-      const children = trail(item.list, path);
+      const children = findTrail(item.list, matches);
       if (children) return [item, ...children];
-      if ((item.url || '').split(',').includes(path)) return [item];
+      if (matches(item)) return [item];
     }
     return null;
   }
-  function sidebar(page, items, visible) {
+  function trail(items, path) {
+    return findTrail(items, item => item.navigation.target === 'internal' && item.url === path);
+  }
+  function currentTrail(items, path, topId, sectionId) {
+    const selected = (nodes, id) => nodes?.find(item => id !== undefined && id !== '' && item.id === id) || nodes?.find(item => item.active);
+    const top = selected(items, topId);
+    if (!top) return null;
+    const section = selected(top.list, sectionId);
+    const scope = section ? [top, section] : [top];
+    const found = trail([scope[scope.length - 1]], path);
+    return found ? [...scope.slice(0, -1), ...found] : null;
+  }
+  function sidebar(store, items, visible) {
     localStorage.setItem('activeNav', JSON.stringify(items));
     localStorage.setItem('showAside', String(visible));
-    page.$store.dispatch('addsubMenu', items);
-    page.$store.dispatch('addshowAside', visible);
+    store?.dispatch('addsubMenu', items);
+    store?.dispatch('addshowAside', visible);
+  }
+  function clearSidebar(store) {
+    localStorage.removeItem('navIndex');
+    sidebar(store, [], false);
+  }
+  function cacheMenus(items, store) {
+    const menu = activeMenus(items);
+    localStorage.setItem('menuList', JSON.stringify(menu));
+    if (!menu.length) clearSidebar(store);
+    return menu;
   }
   exports.activeMenus = activeMenus;
+  exports.cacheMenus = cacheMenus;
   exports.read = read;
+  exports.trail = trail;
   exports.methods = {
     activeMenus,
-    activateMenu(menu, path = this.$route.path) {
-      const found = trail(menu, path);
-      if (!found || found.length < 2) return false;
+    cacheMenus(items) { return cacheMenus(items, this.$store); },
+    clearMenuSelection() {
+      this.createdActive = ''; this.subActiveId = '';
+      this.menuList.forEach(item => this.$set(item, 'active', false));
+      clearSidebar(this.$store);
+    },
+    activateMenu(menu, path = this.$route.path, clicked) {
+      const found = (clicked && findTrail(menu, item => item === clicked || (clicked.id !== undefined && item.id === clicked.id))) ||
+        currentTrail(menu, path, this.createdActive, this.subActiveId) || trail(menu, path);
+      if (!found) return false;
       const [top, section] = found;
       for (const item of menu) {
         this.$set(item, 'active', item === top);
         for (const child of item.list || []) this.$set(child, 'active', item === top && child === section);
       }
-      this.createdActive = top.id; this.subActiveId = section.id;
-      const dropdown = [6, 1897, 1895, 1904].includes(Number(top.id));
-      sidebar(this, dropdown ? section.list || top.list || [] : top.list || [], true);
+      this.createdActive = top.id; this.subActiveId = section?.id || '';
+      const items = top.navigation.presentation === 'dropdown' && section ? section.list || top.list || [] : top.list || [];
+      sidebar(this.$store, items, items.length > 0);
       localStorage.setItem('menuList', JSON.stringify(menu));
       localStorage.setItem('navIndex', path);
       return true;
     },
+    replaceMenus(items) {
+      this.menuList = this.cacheMenus(items);
+      if (!this.menuList.length) { this.createdActive = ''; this.subActiveId = ''; return; }
+      this.setActiveNav();
+    },
     async refreshResourcesMenu() {
       try {
-        const {data: payload} = await language.d({languagesys: this.zjmf_lang_type});
+        const {data: payload} = await requireModule('7ded').d({languagesys: this.zjmf_lang_type});
         if (this._isDestroyed || this._isBeingDestroyed || !payload || Number(payload.status) !== 200 || !Array.isArray(payload.data)) return;
-        this.menuList = activeMenus(payload.data);
-        localStorage.setItem('menuList', JSON.stringify(this.menuList));
-        if (!this.activateMenu(this.menuList)) {
-          this.menuList.forEach(item => this.$set(item, 'active', false));
-          this.createdActive = ''; this.subActiveId = '';
-          localStorage.removeItem('navIndex');
-          sidebar(this, [], false);
-          for (const item of this.menuList) this.setAsideMenu(item, this.$route);
-        }
+        this.replaceMenus(payload.data);
       } catch {
-        // The saved menu remains usable; the next layout creation retries.
+        // Keep the current validated tree; the next layout creation retries.
       }
     }
   };

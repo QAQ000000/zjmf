@@ -2,6 +2,9 @@
 
 namespace App\Services\Admin;
 
+use App\Services\System\AdminNavigationMetadata;
+use Illuminate\Support\Facades\Schema;
+
 final class AdminPermissionRuleDiscovery
 {
 	public function discover(callable $actions): array
@@ -9,6 +12,7 @@ final class AdminPermissionRuleDiscovery
 		$modules = ["admin"];
 		$i = 0;
 		$data = [];
+		$navigation = Schema::hasColumn("auth_rule", "navigation") ? AdminNavigationMetadata::forRule([]) : null;
 		foreach ($modules as $module) {
 			$all_controller = $this->getController($module);
 			foreach (($all_controller ?: []) as $controller) {
@@ -27,6 +31,9 @@ final class AdminPermissionRuleDiscovery
 							$idata["status"] = 1;
 							$idata["app"] = "admin";
 							$idata["type"] = "admin_url";
+							if ($navigation !== null) {
+								$idata["navigation"] = $navigation;
+							}
 							db("auth_rule")->insert($idata);
 						}
 					}

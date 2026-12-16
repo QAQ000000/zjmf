@@ -40,7 +40,8 @@ async function main() {
         window.billDetailVm=()=>{let vm=document.querySelector('.content')?.__vue__;while(vm&&!vm.newPayHandleClick)vm=vm.$parent;return vm;};
         if(sessionStorage.getItem('bill_fixture_seed'))return;
         const user={id:1,user_login:'Fixture administrator',user_nickname:'Fixture administrator'};
-        const menu=[{id:10,title:'Fixture',url:'/annual-statistics',list:[{id:101,title:'Annual',url:'/annual-statistics'}]}];
+        const navigation={presentation:'sidebar',target:'internal'};
+                const menu=[{navigation,id:10,title:'Fixture',url:'/annual-statistics',list:[{navigation,id:101,title:'Annual',url:'/annual-statistics'}]}];
         for(const [key,value]of Object.entries({token:'fixture-token',menuList:JSON.stringify(menu),userInfo:JSON.stringify(user),
             common:JSON.stringify({company_name:'Fixture',admin:user.user_login,config:{},rule:[],sale:[]}),
             showAside:'true',activeNav:JSON.stringify(menu[0].list),zjmf_lang_type:'CN',zjmf_lang_file_name:'zh',zjmf_lang_country_imgUrl:'country/CN.png'}))localStorage.setItem(key,value);

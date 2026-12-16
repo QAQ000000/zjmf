@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const {navigation} = require('./menu-fixture.cjs');
 
 async function submitLogin(page, site, username) {
     await page.goto(site.url + '#/login');
@@ -100,21 +101,20 @@ async function exercise({site, pageFor, frozen}) {
 
     if (!frozen) {
         const recoveryFlow = 'actions-resource-menu-recovery';
-        const resources = {id: 1895, name: 'resources', type: 'resources', title: '资源与商店', url: '/zjmf-api', list: [
-            {id: 1899, name: 'UpperReaches', type: 'UpperReaches', title: '上下游', url: '/zjmf-api', list: [
+        const resources = navigation([{id: 'remapped-resources', navigation: {presentation: 'dropdown'}, name: 'resources', type: 'resources', title: '资源与商店', url: '/zjmf-api', list: [
+            {id: 'remapped-upstream', name: 'UpperReaches', type: 'UpperReaches', title: '上下游', url: '/zjmf-api', list: [
                 {id: 2098, name: 'downstream', title: '下游', url: '/downstream'},
                 {id: 2100, name: 'manual', title: '手动资源', url: '/munual-resource'},
                 {id: 2110, name: 'upstream', title: '上游', url: '/zjmf-api'},
             ]},
-            {id: 1903, name: 'international', type: 'international', title: '国际资源', url: 'https://www.doopre.com/'},
-        ]};
+        ]}])[0];
         const recovery = await pageFor(recoveryFlow, true, {
-            storage: {menuList: JSON.stringify(menu), resourcesMenuVersion: '20261205-resources-1'},
+            storage: {menuList: JSON.stringify([{id: 1895, name: 'app-store', url: '/app-store'}])},
             fixtures: {'GET system/systemAuthRuleLanguage': () => ({status: 200, data: [...menu, resources]})},
         });
         await recovery.goto(site.url + '#/annual-statistics');
         await recovery.getByRole('row').filter({hasText: '2025-01'}).waitFor();
-        await recovery.waitForFunction(() => JSON.parse(localStorage.getItem('menuList')).some(item => item.id === 1895));
+        await recovery.waitForFunction(() => JSON.parse(localStorage.getItem('menuList')).some(item => item.id === 'remapped-resources'));
         await recovery.locator('.top_navs').getByText('资源与商店', {exact: true}).hover();
         const upstream = recovery.locator('.menu-sub-nav').getByRole('link', {name: '上下游', exact: true});
         await upstream.waitFor();
@@ -127,6 +127,30 @@ async function exercise({site, pageFor, frozen}) {
         assert.equal(site.calls.filter(call => call.flow === recoveryFlow &&
             call.endpoint === 'GET system/systemAuthRuleLanguage').length, 2);
         await recovery.close();
+        const sharedMenu = navigation([{id: 'shared-root', name: 'shared', type: 'shared-root', title: 'Shared sections', url: '/annual-statistics',
+            navigation: {presentation: 'dropdown'}, list: [
+                {id: 'shared-first', name: 'first', type: 'shared-first', title: 'First section', url: '/annual-statistics', list: [
+                    {id: 'shared-first-page', title: 'First page', url: '/annual-statistics'},
+                ]},
+                {id: 'shared-second', name: 'second', type: 'shared-second', title: 'Second section', url: '/annual-statistics', list: [
+                    {id: 'shared-second-page', title: 'Second page', url: '/annual-statistics'},
+                ]},
+            ]}]);
+        const shared = await pageFor('shared-menu-identity', true, {
+            fixtures: {'GET system/systemAuthRuleLanguage': () => ({status: 200, data: sharedMenu})},
+        });
+        await shared.goto(site.url + '#/annual-statistics');
+        await shared.locator('.home_aside').getByText('First page', {exact: true}).waitFor();
+        await shared.locator('.top_navs').getByText('Shared sections', {exact: true}).hover();
+        await shared.locator('.menu-sub-nav').getByRole('link', {name: 'Second section', exact: true}).click();
+        await shared.locator('.home_aside').getByText('Second page', {exact: true}).waitFor();
+        assert.equal(await shared.locator('.home_aside').getByText('First page', {exact: true}).count(), 0);
+        await shared.goto(site.url + '#/annual-statistics?section=second');
+        await shared.locator('.home_aside').getByText('Second page', {exact: true}).waitFor();
+        await shared.reload();
+        await shared.locator('.home_aside').getByText('Second page', {exact: true}).waitFor();
+        await shared.waitForFunction(() => JSON.parse(localStorage.getItem('activeNav'))[0]?.id === 'shared-second-page');
+        await shared.close();
     }
 
     return {

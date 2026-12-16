@@ -11,6 +11,8 @@ use Illuminate\Testing\TestResponse;
 
 trait AdminLoginMenuFixture
 {
+    use ProductEditDatabase;
+
     private function login(string $username): TestResponse
     {
         $response = $this->postJson('/admin/login', [
@@ -146,9 +148,7 @@ trait AdminLoginMenuFixture
         Schema::create('certifi_log', function (Blueprint $table): void {
             $table->id();
         });
-        Schema::create('invoices', function (Blueprint $table): void {
-            $table->increments('id');
-        });
+        $this->createProductEditTables(['invoices', 'plugin', 'clients']);
         Schema::create('host', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('productid')->default(0);

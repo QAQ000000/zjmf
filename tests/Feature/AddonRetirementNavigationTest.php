@@ -6,6 +6,7 @@ use app\admin\model\AdminMenuModel;
 use app\admin\model\AdminUserModel;
 use App\Http\LegacyRequest;
 use App\Services\Logic\Menu;
+use App\Services\System\AdminNavigationData;
 use App\Support\SiteDataCache;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -127,7 +128,10 @@ final class AddonRetirementNavigationTest extends TestCase
             DB::table('auth_rule')->insert($row + ['is_display' => 1, 'status' => 1]);
         }
 
+        app(AdminNavigationData::class)->ensure();
+        $beforeRead = DB::table('auth_rule')->orderBy('id')->get()->all();
         $rules = (new AdminUserModel())->get_rule(1);
+        $this->assertEquals($beforeRead, DB::table('auth_rule')->orderBy('id')->get()->all());
         $this->assertSame([10], array_column($rules, 'id'));
         $this->assertSame([11, 12], array_column($rules[0]['list'], 'id'));
         $this->assertSame(['Server modules', 'Payment drivers'], array_column($rules[0]['list'], 'title'));
@@ -148,7 +152,10 @@ final class AddonRetirementNavigationTest extends TestCase
             DB::table('auth_rule')->insert($row + ['is_display' => 1, 'status' => 1, 'url' => '']);
         }
 
+        app(AdminNavigationData::class)->ensure();
+        $beforeRead = DB::table('auth_rule')->orderBy('id')->get()->all();
         $rules = (new AdminUserModel())->get_rule(1);
+        $this->assertEquals($beforeRead, DB::table('auth_rule')->orderBy('id')->get()->all());
         $this->assertSame([10], array_column($rules, 'id'));
         $this->assertSame([11], array_column($rules[0]['list'], 'id'));
         $this->assertDatabaseCount('auth_rule', 6);
@@ -174,7 +181,10 @@ final class AddonRetirementNavigationTest extends TestCase
             DB::table('auth_access')->insert(['role_id' => 2, 'rule_id' => $id, 'type' => 'admin_url']);
         }
 
+        app(AdminNavigationData::class)->ensure();
+        $beforeRead = DB::table('auth_rule')->orderBy('id')->get()->all();
         $rules = (new AdminUserModel())->get_rule(2);
+        $this->assertEquals($beforeRead, DB::table('auth_rule')->orderBy('id')->get()->all());
         $this->assertSame([10], array_column($rules, 'id'));
         $this->assertSame([11], array_column($rules[0]['list'], 'id'));
         $this->assertDatabaseHas('auth_access', ['role_id' => 2, 'rule_id' => 21]);

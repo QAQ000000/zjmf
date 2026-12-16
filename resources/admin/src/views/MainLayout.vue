@@ -57,7 +57,8 @@
   <transition name="fade">
     <div v-show="isPhoneNav &amp;&amp; isShowPhoneNav" class="top_phone_navs">
       <el-menu class="el-menu-vertical-demo" :collapse="isCollapse" :collapse-transition="false" :default-active="$route.path" mode="vertical" unique-opened="" background-color="#fff" text-color="#666" active-text-color="#2f54ea">
-        <el-submenu v-for="(e, a) in menuList" :key="a" :index="a.toString()">
+        <div v-for="(e, a) in menuList" :key="a">
+        <el-submenu v-if="e.list" :index="a.toString()">
           <template v-if="e.list" style="font-size: 14px !important" slot="title">{{ e.title }}</template>
           <div v-if="e.list">
             <div v-for="(e, s) in e.list" :key="s">
@@ -72,7 +73,7 @@
                     <span class="spanMenu">{{ e.title }}</span>
                   </el-menu-item>
                 </router-link>
-                <a v-else-if="1905 === e.id || 1906 === e.id || 1907 === e.id || 2042 === e.id" href="javascript:void(0);" @click="phoneClick(e)">
+                <a v-else-if='e.navigation.target === "external"' :href="e.url">
                   <el-menu-item :index='e.url ? e.url : ""'>
                     <span style="font-size: 26px">·</span>
                     <el-tooltip effect="light" :content="e.title" placement="right">
@@ -100,17 +101,17 @@
                           <span class="spanTitleMenu">{{ e.title }}&#32;</span>
                         </el-tooltip>
                       </template>
-                      <router-link v-for="(e, a) in e.list" :key="a" :to='e.url ? e.url : ""' @click.native="phoneClick(e)">
+                      <component v-for="(e, a) in e.list" :is='e.navigation.target === "external" ? "a" : "router-link"' :key="a" :to='e.url || ""' :href='e.navigation.target === "external" ? e.url : null'>
                         <el-menu-item :key="a" :index='e.url ? e.url : ""'>
                           <span style="font-size: 26px">·</span>
                           <el-tooltip effect="light" :content="e.title" placement="right">
                             <span class="spanMenu">{{ e.title }}</span>
                           </el-tooltip>
                         </el-menu-item>
-                      </router-link>
+                      </component>
                     </el-submenu>
                     <div v-else>
-                      <router-link v-if="1905 !== e.id &amp;&amp; 1906 !== e.id &amp;&amp; 1907 !== e.id &amp;&amp; 2042 !== e.id" :to='e.url ? e.url : ""'>
+                      <router-link v-if='e.navigation.target === "internal"' :to='e.url ? e.url : ""'>
                         <el-menu-item :index='e.url ? e.url : ""'>
                           <span style="font-size: 26px">·</span>
                           <el-tooltip effect="light" :content="e.title" placement="right">
@@ -118,7 +119,7 @@
                           </el-tooltip>
                         </el-menu-item>
                       </router-link>
-                      <a v-else href="javascript:void(0);" @click="phoneClick(e)">
+                      <a v-else :href="e.url">
                         <el-menu-item :index='e.url ? e.url : ""'>
                           <span style="font-size: 26px">·</span>
                           <el-tooltip effect="light" :content="e.title" placement="right">
@@ -133,25 +134,29 @@
             </div>
           </div>
         </el-submenu>
+        <component v-else :is='e.navigation.target === "external" ? "a" : "router-link"' :to='e.url || ""' :href='e.navigation.target === "external" ? e.url : null'>
+          <el-menu-item :index='e.url || ""'>{{ e.title }}</el-menu-item>
+        </component>
+        </div>
       </el-menu>
     </div>
   </transition>
   <div v-show="!isPhoneNav" class="top_navs" :style='"US" == zjmf_lang_type ? "padding-left:0px;" : ""'>
     <ul>
       <li v-for="(e, a) in menuList" :key="a" class="fl " :class='{   "menu-active": e.active,   mr10I: mrNone || "US" == zjmf_lang_type }' @mouseup="navHandleClick(e, $event)">
-        <el-menu v-if="6 === e.id || 1897 === e.id || 1895 === e.id || 1904 === e.id" class="menu-nav" :default-active="activeIndex" mode="horizontal">
+        <el-menu v-if='e.navigation.presentation === "dropdown"' class="menu-nav" :default-active="activeIndex" mode="horizontal">
           <el-submenu :index="e.type" popper-class="menu-sub-nav">
-            <template slot="title">{{ e.title }}&#32;<span v-if="!(6 !== e.id || $store.state.isFirstVersion)" class="first-version-dot"></span></template>
+            <template slot="title">{{ e.title }}&#32;</template>
             <el-menu-item v-for="a in e.list" :key="a.id" :class='a.active ? "sub-active" : ""' :index="a.type">
               <template>
-                <router-link v-if="1905 !== a.id &amp;&amp; 1906 !== a.id &amp;&amp; 1907 !== a.id &amp;&amp; 2041 !== a.id" class="firstlevel" style="color: #333; font-weight: 400; width: 100%" :to='a.url || ""' @click.native="linkClick(a, $event, e)">{{ a.title }}&#32;<span v-if="!(1909 !== a.id || $store.state.isFirstVersion)" class="first-version-dot"></span></router-link>
-                <a v-else class="firstlevel" style="color: #333; font-weight: 400; width: 100%; height: 100%; display: block" href="javascript:void(0);" @click="linkClick(a, $event, e)">{{ a.title }}&#32;<span v-if="!(1909 !== a.id || $store.state.isFirstVersion)" class="first-version-dot"></span></a>
+                <router-link v-if='a.navigation.target === "internal"' class="firstlevel" style="color: #333; font-weight: 400; width: 100%" :to='a.url || ""' @click.native="linkClick(a, $event)">{{ a.title }}&#32;</router-link>
+                <a v-else class="firstlevel" style="color: #333; font-weight: 400; width: 100%; height: 100%; display: block" :href="a.url">{{ a.title }}&#32;</a>
               </template>
             </el-menu-item>
           </el-submenu>
         </el-menu>
         <template v-else>
-          <router-link class="firstlevel" style="color: #fff; width: 100%; height: 100%; display: block" :to='e.url || ""'>{{ e.title }}&#32;</router-link>
+          <component :is='e.navigation.target === "external" ? "a" : "router-link"' class="firstlevel" style="color: #fff; width: 100%; height: 100%; display: block" :to='e.url || ""' :href='e.navigation.target === "external" ? e.url : null'>{{ e.title }}&#32;</component>
         </template>
       </li>
     </ul>
@@ -231,19 +236,19 @@
                 <span class="menu-content">{{ e.title }}</span>
               </el-menu-item>
             </router-link>
-            <router-link v-else :to='e.url ? e.url : ""'>
+            <component v-else :is='e.navigation.target === "external" ? "a" : "router-link"' :to='e.url || ""' :href='e.navigation.target === "external" ? e.url : null'>
               <el-menu-item :index='e.url ? e.url : ""'>
-                <span class="menu-content">{{ e.title }}&#32;<span v-if="!(479 != e.id || $store.state.isFirstVersion)" class="first-version-dot"></span></span>
+                <span class="menu-content">{{ e.title }}&#32;</span>
               </el-menu-item>
-            </router-link>
+            </component>
           </div>
         </div>
       </el-submenu>
-      <router-link v-if="!e.list" :to='e.url ? e.url : ""'>
+      <component v-if="!e.list" :is='e.navigation.target === "external" ? "a" : "router-link"' :to='e.url || ""' :href='e.navigation.target === "external" ? e.url : null'>
         <el-menu-item :index='e.url ? e.url : ""'>
           <span class="menu-content">{{ e.title }}</span>
         </el-menu-item>
-      </router-link>
+      </component>
     </div>
   </el-menu>
   <div class="search_box">

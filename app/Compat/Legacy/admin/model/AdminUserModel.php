@@ -52,97 +52,85 @@ class AdminUserModel extends \think\Model
 	 */
 	public function get_rule($uid)
 	{
-		$resourceGroup = static function (array $rule): array {
-			// Legacy 1895 groups both the store and UpperReaches menus.
-			if ((int) $rule["id"] === 1895 && (int) $rule["pid"] === 0) {
-				$rule["name"] = "resources";
-				$rule["url"] = "";
-			}
-			return $rule;
-		};
-		$visibleRules = array_map($resourceGroup, app(SiteDataCache::class)->remember("admin_rules:visible", static fn () =>
-			ThinkDbBridge::name("auth_rule")->where("is_display", 1)->order("order")->order("id", "ASC")->select()->toArray()));
-		if (!AdminAccess::isSuperAdmin((int) $uid)) {
-			$role = AdminAccess::grants((int) $uid)->where("ar.is_display", 1)
-				->where(static fn ($rules) => $rules->whereNull("ar.url")
-					->orWhere("ar.url", "<>", \App\Services\AgentIntegration\IntegrationMenu::PAGE))
-				->select("ar.*")->orderBy("ar.order")->orderBy("ar.id")->distinct()
-				->get()->map(static fn (object $rule): array => $resourceGroup((array) $rule))->all();
-			$permittedParents = array_fill_keys(array_column($role, "pid"), true);
-			$visibleParents = array_fill_keys(array_column($visibleRules, "pid"), true);
-			$role = array_values(array_filter($role, static fn (array $rule): bool =>
-				isset($permittedParents[$rule["id"]]) || !isset($visibleParents[$rule["id"]])));
-		} else {
-			$role = $visibleRules;
-		}
-		$retired = [];
-		do {
-			$count = count($retired);
-			foreach ([...$visibleRules, ...$role] as $rule) {
-				if ((int) $rule["id"] === 1903 || isset($retired[$rule["pid"]])
-					|| trim((string) ($rule["url"] ?? ""), "/") === "credit-setting"
-					|| preg_match('~(?:(?:ViewPlugins|AppStore|Developer)Controller|(?:^|[\\\\/])(?:plugins?|addons|behavior|module-plugin|app_store)(?:[\\\\/]|$))~i', (string) ($rule["name"] ?? ""))
-					|| preg_match('~/(?:plugins?|addons|behavior|module-plugin|app_store|app-store|app-detail|app-inner|app-leaderboard|app-list|my-app|install-progress|customer-developer|application-list|application-detail|appcheck-list|comment-list|hot-app|highly-recommended|customer-view/developer)(?:[/?#]|$)~i', (string) ($rule["url"] ?? ""))) {
-					$retired[$rule["id"]] = true;
-				}
-			}
-		} while (count($retired) !== $count);
-		$role = array_values(array_filter($role, static fn (array $rule): bool => !isset($retired[$rule["id"]])));
-		if (!isset($role[0])) {
-			return [];
-		}
-		$ret = [];
-		$tmp = array_column($role, "pid", "id");
-		$user_language = AdminRequestRecord::read((int) $uid)["language"] ?? null;
-		$languagesys = \think\facade\Request::param("languagesys");
-		$now_language = $languagesys ?? $user_language;
-		foreach ($role as &$v) {
-			if (trim((string) ($v["url"] ?? ""), "/") === "credit-management") {
-				$v["title"] = match ($now_language) {
-					'english' => 'Credit history',
-					'chinese_tw' => '歷史信用帳單',
-					default => '历史信用账单',
-				};
+		$allRules = app(SiteDataCache::class)->remember("admin_rules:navigation", static fn () =>
+			ThinkDbBridge::name("auth_rule")->order("order")->order("id", "ASC")->select()->toArray());
+		$superAdmin = AdminAccess::isSuperAdmin((int) $uid);
+		$granted = $superAdmin ? null : array_fill_keys(AdminAccess::grants((int) $uid)->distinct()->pluck("ar.id")->all(), true);
+		$language = \think\facade\Request::param("languagesys") ?? (AdminRequestRecord::read((int) $uid)["language"] ?? null);
+		$rules = [];
+		$children = [];
+		foreach ($allRules as $rule) {
+			$metadata = json_decode($rule["navigation"] ?? "", true);
+			$rule["navigation"] = (is_array($metadata) ? $metadata : []) + ["presentation" => "sidebar", "target" => "internal"];
+			if ((int) $rule["is_display"] !== 1 || (int) $rule["status"] !== 1
+				|| (!$superAdmin && ($rule["navigation"]["audience"] ?? "") === "super_admin")) {
 				continue;
 			}
-			$language_map = json_decode($v["language_map"] ?? "", true);
-			if (empty($language_map)) {
-				continue;
-			}
-			if (!$now_language) {
-				continue;
-			}
-			$v["title"] = $language_map[$now_language] ?? $v["title"];
+			$translations = json_decode($rule["language_map"] ?? "", true);
+			$rule["title"] = $translations[$language] ?? $rule["title"];
+			$rules[$rule["id"]] = $rule;
 		}
-		$ret = $this->getTree($role);
-		$ret = self::array_deal(array_values($ret));
-		return $ret;
+		$visible = array_filter($rules, fn (array $rule): bool => $this->hasVisibleAncestors($rule, $rules));
+		$groups = array_fill_keys(array_column($visible, "pid"), true);
+		$permitted = $granted === null ? $visible : array_intersect_key($visible, $granted);
+		foreach ($permitted as $rule) {
+			$parent = isset($permitted[$rule["pid"]]) ? $rule["pid"] : 0;
+			$children[$parent][] = $rule["id"];
+		}
+		return self::array_deal($this->menuBranch(0, $permitted, $children, $groups));
 	}
-	private function getTree($data, $son = "list")
+
+	private function hasVisibleAncestors(array $rule, array $rules): bool
 	{
-		if (empty($data)) {
-			return [];
-		}
-		$_data = array_column($data, null, "id");
-		$result = [];
-		foreach ($_data as $key => $val) {
-			if (isset($_data[$val["pid"]])) {
-				if ((int) $val["pid"] === 1895 && (int) $val["id"] === 1899) {
-					$_data[$val["pid"]]["url"] = $val["url"];
-				}
-				if (!empty($val["url"]) && empty($_data[$val["pid"]]["url"])) {
-					if ($val["url"] == "/dcim-traffic") {
-						$val["url"] = "/product-server";
-					}
-					$_data[$val["pid"]]["url"] = $val["url"];
-				}
-				$_data[$val["pid"]][$son][] =& $_data[$key];
-			} else {
-				$result[] =& $_data[$key];
+		$seen = [];
+		while ((int) $rule["pid"] !== 0) {
+			$parent = $rule["pid"];
+			if (isset($seen[$parent]) || !isset($rules[$parent])) {
+				return false;
 			}
+			$seen[$parent] = true;
+			$rule = $rules[$parent];
+		}
+		return true;
+	}
+
+	private function menuBranch(int $parent, array $rules, array $children, array $groups): array
+	{
+		$result = [];
+		foreach ($children[$parent] ?? [] as $id) {
+			$rule = $rules[$id];
+			$branch = $this->menuBranch((int) $id, $rules, $children, $groups);
+			if (isset($groups[$id]) && !$branch) {
+				continue;
+			}
+			if ($branch) {
+				$rule["list"] = $branch;
+				if (!empty($rule["navigation"]["inherit"]) || trim((string) ($rule["url"] ?? "")) === "") {
+					$destination = $this->firstDestination($branch, (string) ($rule["url"] ?? ""));
+					$rule["url"] = $destination["url"];
+					$rule["navigation"]["target"] = $destination["target"];
+				}
+			}
+			$result[] = $rule;
 		}
 		return $result;
 	}
+
+	private function firstDestination(array $branch, string $preferred): array
+	{
+		foreach ($branch as $rule) {
+			if ($preferred !== "" && ($rule["url"] ?? "") === $preferred) {
+				return ["url" => $rule["url"], "target" => $rule["navigation"]["target"]];
+			}
+		}
+		foreach ($branch as $rule) {
+			if (trim((string) ($rule["url"] ?? "")) !== "") {
+				return ["url" => $rule["url"], "target" => $rule["navigation"]["target"]];
+			}
+		}
+		return ["url" => "", "target" => "internal"];
+	}
+
 	public static function array_deal($arr = null)
 	{
 		foreach ($arr as $k => $v) {

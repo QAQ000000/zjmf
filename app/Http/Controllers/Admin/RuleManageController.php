@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\System\AdminNavigationMetadata;
+
 class RuleManageController extends AdminBaseController
 {
 	public $table = "auth_rule";
@@ -26,6 +28,7 @@ class RuleManageController extends AdminBaseController
 			if (!$data["title"]) {
 				throw new \think\Exception("title不能为空");
 			}
+			$data["navigation"] = AdminNavigationMetadata::forRule($param);
 			return \App\Support\ThinkDbBridge::name($this->table)->insertGetId($data);
 		});
 	}
@@ -37,6 +40,8 @@ class RuleManageController extends AdminBaseController
 			if (!$data["title"]) {
 				throw new \think\Exception("title不能为空");
 			}
+			$stored = \App\Support\ThinkDbBridge::name($this->table)->where("id", $param["id"])->field("navigation,url")->find();
+			$data["navigation"] = AdminNavigationMetadata::forRule($param, $stored["navigation"] ?? null, $stored === null ? null : (string) $stored["url"]);
 			return \App\Support\ThinkDbBridge::name($this->table)->update($data);
 		});
 	}
@@ -45,12 +50,14 @@ class RuleManageController extends AdminBaseController
 		$param = $this->request->param();
 		return $this->tryCatch(function () use($param) {
 			return \App\Support\ThinkDbBridge::transaction(function () use($param) {
-				\App\Support\ThinkDbBridge::name($this->table)->where("id", ">", 0)->delete();
+				$stored = array_column(\App\Support\ThinkDbBridge::name($this->table)->field("id,navigation,url")->select()->toArray(), null, "id");
 				$two_arr = $this->changeTwoArr($param["list"]);
-				foreach ($two_arr as $key => $val) {
-					$data = ["id" => $val["id"], "status" => $val["status"] ?? 1, "app" => $val["app"] ?? "admin", "type" => $val["type"] ?? "admin_url", "param" => $val["param"] ?? "", "title" => $val["title"] ?? "", "condition" => $val["condition"] ?? "", "pid" => $val["pid"] ?? 0, "is_display" => $val["is_display"] ?? 0, "url" => $val["url"] ?? "", "order" => $val["order"]];
-					$two[$key] = $data;
+				foreach ($two_arr as &$rule) {
+					$previous = $stored[$rule["id"]] ?? null;
+					$rule["navigation"] = AdminNavigationMetadata::forRule($rule, $previous["navigation"] ?? null, $previous === null ? null : (string) $previous["url"]);
 				}
+				unset($rule);
+				\App\Support\ThinkDbBridge::name($this->table)->where("id", ">", 0)->delete();
 				return \App\Support\ThinkDbBridge::name($this->table)->insertAll($two_arr);
 			});
 		});

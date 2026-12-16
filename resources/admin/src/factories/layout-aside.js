@@ -1,7 +1,7 @@
 export default function (module, exports, requireModule) {
   requireModule("841c"), requireModule("c7cd");
   const _ = requireModule("dd77");
-  const u = {methods: {activeMenus: requireModule("admin-menu").activeMenus}};
+  const menu = requireModule("admin-menu");
   exports.create = () => ({
       data: function () {
         return {
@@ -120,21 +120,18 @@ export default function (module, exports, requireModule) {
         secondChange: function () {
           this.notClearArr.includes(this.formData.second.name) && (this.formData.third = "");
         },
-        checkMenu: function (t) {
+        checkMenu: function (path) {
           if (!this.menuList.length) { this.activeNav = ''; return; }
-          var e = 0;
-          if (this.menuList.forEach(function (a) {
-            a.list ? a.list.forEach(function (a) {
-              a.url === t && e++;
-            }) : a.url === t && e++;
-          }), e) this.activeNav = t, localStorage.setItem("navIndex", this.activeNav);else {
-            var a = 0;
-            JSON.parse(localStorage.getItem("activeNav")).forEach(function (t) {
-              t.list ? t.list.forEach(function (t) {
-                t.url === localStorage.getItem("navIndex") && a++;
-              }) : t.url === localStorage.getItem("navIndex") && a++;
-            }), this.activeNav = a ? localStorage.getItem("navIndex") : this.menuList[0].list ? this.menuList[0].list[0].url : this.menuList[0].url;
-          }
+          const previous = localStorage.getItem("navIndex");
+          const firstLeaf = items => {
+            for (const item of items) {
+              if (item.list?.length) { const child = firstLeaf(item.list); if (child) return child; }
+              if (item.navigation.target === 'internal' && item.url) return item.url;
+            }
+            return '';
+          };
+          this.activeNav = menu.trail(this.menuList, path) ? path : menu.trail(this.menuList, previous) ? previous : firstLeaf(this.menuList);
+          localStorage.setItem("navIndex", this.activeNav);
         },
         getSearchData: async function () {
           const {data} = await this.$axios.get("tablelist?request_time=".concat(new Date().getTime(), "&languagesys=").concat(localStorage.getItem("zjmf_lang_type")));
@@ -197,8 +194,7 @@ export default function (module, exports, requireModule) {
       },
       computed: {
         menuList: function () {
-          var items = this.$store.state.subMenu.length ? this.$store.state.subMenu : void 0 !== localStorage.getItem("activeNav") && "undefined" !== localStorage.getItem("activeNav") ? JSON.parse(localStorage.getItem("activeNav")) : [];
-          return u.methods.activeMenus.call(u.methods, items);
+          return menu.activeMenus(this.$store.state.subMenu);
         },
         openMenu: function () {
           var t = [];

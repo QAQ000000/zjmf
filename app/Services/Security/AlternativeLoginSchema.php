@@ -53,7 +53,8 @@ final class AlternativeLoginSchema
         }
         $languages = json_decode($rule->language_map ?? '', true) ?: [];
         $changes = ['pid' => $parent->id, 'is_display' => 1, 'url' => '/general-settings/safe',
-            'title' => '安全设置', 'order' => (int) $parent->order + 1];
+            'title' => '安全设置', 'order' => (int) $parent->order + 1]
+            + \App\Services\System\AdminNavigationMetadata::columns($rule->name, '/general-settings/safe');
         if (Schema::hasColumn('auth_rule', 'language_map')) {
             $changes['language_map'] = json_encode(array_replace($languages, ['CN' => '安全设置', 'HK' => '安全設置',
                 'US' => 'Security Settings', 'zh-cn' => '安全设置', 'zh-hk' => '安全設置', 'en-us' => 'Security Settings']), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);

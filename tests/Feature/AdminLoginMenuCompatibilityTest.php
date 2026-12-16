@@ -528,7 +528,7 @@ class AdminLoginMenuCompatibilityTest extends TestCase
             $this->assertSame([85, 30], DB::table('promo_code')->orderBy('id')->pluck('value')->all());
             $this->assertDatabaseHas('configuration', ['setting' => 'updatebates', 'value' => '1']);
             $this->assertDatabaseHas('configuration', ['setting' => 'updatepromobates', 'value' => '1']);
-            $this->assertSame(['https://admin.example.test/admin/plugins', 'https://admin.example.test/admin/plugins'],
+            $this->assertSame(['https://previous.example.test/plugins', 'https://previous.example.test/plugins'],
                 DB::table('auth_rule')->whereIn('id', [2041, 2042])->orderBy('id')->pluck('url')->all());
             $this->assertSame([17, 53], DB::table('menus')->orderBy('id')->pluck('id')->all());
             $this->assertDatabaseHas('menu_active', ['type' => 'client', 'menuid' => 17]);

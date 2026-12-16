@@ -17,7 +17,7 @@ function loadFactory(file, globals, dependencies) {
     requireModule.r = () => {};
     const module = {exports: {}};
     factory(module, module.exports, requireModule);
-    return module.exports.default ?? module.exports.a;
+    return module.exports.default ?? module.exports.a ?? module.exports;
 }
 
 function fixtureLocation(href) {
@@ -33,6 +33,7 @@ function requestFixture() {
     const location = fixtureLocation('https://fixture.example/management/#/login');
     const messages = [];
     const cancelled = [];
+    const menuWrites = [];
     let handlers;
     let configure;
     const client = {defaults: {}, interceptors: {
@@ -49,9 +50,10 @@ function requestFixture() {
         }},
         '5c96': {Message: {error: message => messages.push(message)}},
         '4360': {a: {commit() {}}},
+        'admin-menu': {cacheMenus: (rule, store) => menuWrites.push({rule, store})},
         fa7d: {d: value => value == null},
     });
-    return {location, messages, configure, cancelled, fulfilled: handlers[0], rejected: handlers[1]};
+    return {location, messages, configure, cancelled, menuWrites, fulfilled: handlers[0], rejected: handlers[1]};
 }
 
 test('an uninitialized site gives the CLI setup instruction in place', () => {
@@ -216,4 +218,38 @@ test('the editor loads the mail body and preserves the full document around edit
     assert.equal(html, '<p>Second template</p>');
     component.beforeDestroy.call(page);
     assert.equal(editor.removed, true);
+});
+
+
+test('response menu updates use the shared contract even when the authorized tree is empty', () => {
+    const {fulfilled, menuWrites} = requestFixture();
+    fulfilled({data: {status: 200}});assert.equal(menuWrites.length, 0);
+    const empty = {data: {status: 200, rule: []}};
+    assert.equal(fulfilled(empty), empty);assert.equal(menuWrites.length, 1);
+    assert.equal(menuWrites[0].rule, empty.data.rule);assert.equal(typeof menuWrites[0].store.commit, 'function');
+});
+
+test('login completion persists only a complete menu contract and clears stale empty permissions', async () => {
+    const {navigation} = require('./menu-fixture.cjs');
+    for (const rule of [navigation([{id: 'root', name: 'custom', url: '/custom', list: [{id: 'leaf', url: '/custom'}]}]), [],
+        [{id: 1895, name: 'appStore', url: '/app-store'}]]) {
+        const cache = {activeNav: '[{"url":"/stale"}]', navIndex: '/stale', showAside: 'true'};
+        const localStorage = {getItem: key => cache[key] ?? null, setItem: (key, value) => {cache[key] = String(value);}, removeItem: key => {delete cache[key];}};
+        const menu = loadFactory('factories/admin-menu.js', {localStorage}, {});
+        const component = loadFactory('views/Login.vue', {localStorage, window: {zjmf_cw_lang: {}},
+            __adminRender0() {}, __adminRender1() {}, __adminStaticRenderFns0: [], __adminStaticRenderFns1: []}, {
+            'admin-menu': menu, '2877': {a: value => ({exports: value})},
+        });
+        const dispatches = [];
+        const page = {$message() {}, $store: {dispatch: (...args) => dispatches.push(args)}, $router: {push() {}},
+            async getCommonData() {}, getSystemInfo() {}, prePath: '/custom'};
+        await component.methods.finishLogin.call(page, {msg: 'OK', data: {rule, user: {id: 3}}});
+        const actual = JSON.parse(cache.menuList);
+        if (rule[0]?.navigation) assert.deepEqual(actual, rule);
+        else {
+            assert.deepEqual(actual, []);assert.deepEqual(JSON.parse(cache.activeNav), []);assert.equal(cache.showAside, 'false');
+            assert.deepEqual(JSON.parse(JSON.stringify(dispatches)), [['addsubMenu', []], ['addshowAside', false]]);
+        }
+        assert.equal(cache.token, 'success');
+    }
 });

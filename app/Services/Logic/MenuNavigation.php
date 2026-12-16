@@ -3,7 +3,6 @@
 namespace App\Services\Logic;
 
 use App\Support\SiteDataCache;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 final class MenuNavigation
@@ -24,7 +23,7 @@ final class MenuNavigation
 			$display_nav = $hiddenNavIds();
 			$new_nav_list = [];
 			foreach ($nav_model as $val) {
-				if (in_array($val["id"], $display_nav) || ($this->isCreditPage($val["url"]) && !$this->hasCreditHistory())) {
+				if (in_array($val["id"], $display_nav) || !app(NavigationAvailability::class)->allows($val["availability"] ?? "")) {
 					continue;
 				}
 				$entry = $nav_list[$val["id"]];
@@ -34,16 +33,13 @@ final class MenuNavigation
 					$lang = $this->decodeLanguage($entry["lang"]);
 					$entry["name"] = ($lang[$language] ?? null) ?: ($entry["name"] ?? "");
 				}
-				if ($this->isCreditPage($val["url"])) {
-					$entry["name"] = $this->creditHistoryLabel($language);
-				}
 				if (!$is_admin) {
 					unset($entry["nav_type"], $entry["relid"], $entry["is_display"], $entry["other_name"]);
 				}
 				$new_nav_list[] = $entry;
 			}
 			usort($new_nav_list, static fn ($a, $b) => ($a["order"] ?? 0) <=> ($b["order"] ?? 0));
-			return MenuTree::build($new_nav_list, "child");
+			return MenuTree::build($this->visibleBranches($new_nav_list, $nav_list), "child");
 		} catch (\Throwable $e) {
 			return [];
 		}
@@ -98,42 +94,26 @@ final class MenuNavigation
 	private function navigationRows(array $ids, bool $client): array
 	{
 		$key = ($client ? 'client:' : 'web:url:').hash('sha256', serialize($ids));
-		return app(SiteDataCache::class)->remember('menus:core-rows:'.$key, function () use ($ids, $client): array {
-			$query = DB::table('nav')->select($client ? ['id', 'url', 'lang', 'nav_type'] : ['id', 'url', 'nav_type'])->whereIn('id', $ids)->where('plugin', '');
+		return app(SiteDataCache::class)->remember('menus:metadata-rows:'.$key, function () use ($ids, $client): array {
+			$query = DB::table('nav')->whereIn('id', $ids)->where('plugin', '');
 			if ($client) {
 				$query->where('nav_type', '<>', 3);
 			}
 			return $query->get()->map(static fn ($row): array => (array) $row)->all();
 		});
 	}
-	private function isCreditPage(?string $url): bool
+	private function visibleBranches(array $entries, array $definition): array
 	{
-		return in_array(ltrim($url ?? '', '/'), ['credit', 'creditlimit'], true);
-	}
-	private function hasCreditHistory(): bool
-	{
-		$request = request();
-		$uid = (int) $request->attributes->get('uid');
-		if ($uid < 1) {
-			return false;
-		}
-		$key = 'zjmf.credit-history.'.$uid;
-		if (!$request->attributes->has($key)) {
-			$hasHistory = DB::table('invoices')->where('uid', $uid)->where('is_delete', 0)->where('delete_time', 0)
-				->where(static fn (Builder $query) => $query->where('type', 'credit_limit')
-					->orWhere(static fn (Builder $paid) => $paid->where('use_credit_limit', 1)->whereIn('status', ['Paid', 'Refunded'])))
-				->exists();
-			$request->attributes->set($key, $hasHistory);
-		}
-		return $request->attributes->getBoolean($key);
-	}
-	private function creditHistoryLabel(?string $language): string
-	{
-		return match ($language) {
-			'english' => 'Credit history',
-			'chinese_tw' => '歷史信用帳單',
-			default => '历史信用账单',
+		$allowed = array_fill_keys(array_column($entries, "id"), true);
+		$visible = function ($id, array $seen = []) use (&$visible, $allowed, $definition): bool {
+			if (!isset($allowed[$id]) || isset($seen[$id])) {
+				return false;
+			}
+			$seen[$id] = true;
+			$parent = $definition[$id]["pid"] ?? 0;
+			return !$parent || !isset($definition[$parent]) || $visible($parent, $seen);
 		};
+		return array_values(array_filter($entries, static fn ($entry) => $visible($entry["id"])));
 	}
 	private function decodeLanguage(mixed $value): array
 	{
@@ -229,9 +209,9 @@ final class MenuNavigation
 		$data = DB::table("nav")
 			->whereIn("pid", $pid)->where("menuid", $menuid)->where("plugin", "")
 			->orderBy("order")->orderBy("id")
-			->get(["id", "name", "url", "fa_icon", "pid", "nav_type", "relid", "lang"])
-			->map(static fn ($row): array => (array) $row)
-			->filter(fn (array $row) => !$this->isCreditPage($row["url"]) || $this->hasCreditHistory())
+			->get()
+			->map(static fn ($row): array => \Illuminate\Support\Arr::only((array) $row, ["id", "name", "url", "fa_icon", "pid", "nav_type", "relid", "lang", "availability"]))
+			->filter(fn (array $row) => app(NavigationAvailability::class)->allows($row["availability"] ?? ""))
 			->values()->all();
 		if (!empty($data)) {
 			$pids = array_column($data, "id");
@@ -248,9 +228,6 @@ final class MenuNavigation
 					$data[$k]["name"] = $lang[$language] ?? $v["name"];
 				}
 				unset($data[$k]["lang"]);
-			}
-			if ($this->isCreditPage($v["url"])) {
-				$data[$k]["name"] = $this->creditHistoryLabel($language);
 			}
 			if ($v["nav_type"] == 2) {
 				$v["url"] = "service?menu=" . $v["id"];

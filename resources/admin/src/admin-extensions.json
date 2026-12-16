@@ -1,7 +1,7 @@
 {
   "sources": ["styles/layout-global.css", "styles/layout-top.css", "styles/layout-aside.css", "styles/layout-shell.css"],
   "modules": [
-    {"id": "admin-menu", "chunk": "Home~f71cff67", "source": "factories/admin-menu.js"},
+    {"id": "admin-menu", "chunk": "app~5a11b65b", "source": "factories/admin-menu.js"},
     {"id": "admin-layout-top", "chunk": "Home~f71cff67", "source": "factories/layout-top.js"},
     {"id": "admin-layout-aside", "chunk": "Home~f71cff67", "source": "factories/layout-aside.js"},
     {"id": "bill-detail-queries", "chunk": "BillDetail~31ecd969", "source": "factories/bill-detail-queries.js"},

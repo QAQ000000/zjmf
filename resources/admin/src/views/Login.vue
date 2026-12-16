@@ -416,13 +416,7 @@ export default function (module, exports, requireModule) {
         async finishLogin(response) {
           const {rule, user, user_tastes} = response.data;
           this.$message({message: response.msg, duration: 1000, type: 'success'});
-          for (const menu of rule || []) {
-            if (menu.list?.some(item => item.list ? item.list.some(child => child.url === this.prePath) : item.url === this.prePath)) {
-              menu.active = true;
-              localStorage.setItem('activeNav', JSON.stringify(menu.list));
-            }
-          }
-          localStorage.setItem('menuList', JSON.stringify(rule));
+          requireModule('admin-menu').cacheMenus(rule, this.$store);
           localStorage.setItem('userInfo', JSON.stringify(user));
           localStorage.setItem('token', 'success');
           if (user_tastes) localStorage.setItem('userTastes', user_tastes.ticket_refresh);

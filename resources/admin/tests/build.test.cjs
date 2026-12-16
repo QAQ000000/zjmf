@@ -297,6 +297,10 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         for (const id of ['92cc', '9ed6']) {
             baselineFactories[id][0].require = [...baselineFactories[id][0].require, 'alternative-auth'].sort();
         }
+        // Login and the request interceptor share the initial-chunk menu contract.
+        for (const id of ['9ed6', 'a27e']) {
+            for (const factory of baselineFactories[id]) factory.require = [...factory.require, 'admin-menu'].sort();
+        }
         assert.deepEqual(candidateFactories['alternative-auth'][0].require, []);
         baselineFactories['92cc'][0].require = [...baselineFactories['92cc'][0].require, 'bot-bindings'].sort();
         baselineFactories['45d6'][0].require = [...baselineFactories['45d6'][0].require, 'bot-template-editor'].sort();
@@ -324,6 +328,8 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             if (!baselineFactories[id]) continue;
             for (const factory of baselineFactories[id]) factory.require = factory.require.filter(dependency => dependency !== '51bf');
         }
+        assert.equal(candidateFactories['admin-menu'][0].chunk, 'app~5a11b65b',
+            'Login and response interceptors can load the shared menu contract before the Home chunk');
         const layoutDependencies = baselineFactories['7abe'][0].require;
         assert.deepEqual(candidateFactories['admin-layout-top'][0].require, [
             '019f3', '1276', '159b', '2532', '4160', '466d', '7ded', '99af', 'a27e',

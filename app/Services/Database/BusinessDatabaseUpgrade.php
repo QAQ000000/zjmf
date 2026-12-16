@@ -20,7 +20,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'invoice-wallet-requests-20261213';
+    public const VERSION = 'navigation-metadata-20261217';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
@@ -77,6 +77,8 @@ final class BusinessDatabaseUpgrade
                 $run('agent_management', app(ManagementSchema::class)->ensure(...));
                 $run('article_seo', app(ArticleSeoSchema::class)->ensure(...));
                 $run('legacy_contracts', app(LegacyContractSchema::class)->ensure(...));
+                $run('admin_navigation', app(\App\Services\System\AdminNavigationData::class)->ensure(...));
+                $run('client_navigation', app(\App\Services\System\ClientNavigationData::class)->ensure(...));
                 $permissions = $run('permissions_data', static function (): array {
                     $normalization = app(RuleNormalization::class);
                     return $normalization->apply($normalization->preview()['fingerprint']);

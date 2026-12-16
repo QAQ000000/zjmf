@@ -56,24 +56,15 @@ export default function (module, exports, requireModule) {
           immediate: !0,
           deep: !0
         },
-        $route: function (t) {
-          if (this.activateMenu(this.menuList, t.path)) return;
-          var e = this;
-          (this.menuList || []).forEach(function (a) {
-            "homePage" === t.name && e.$set(a, "active", !1), e.setAsideMenu(a, t);
-          });
-        }
+        $route: function () { this.setActiveNav(); }
       },
       methods: {
         ...menu.methods,
         setAsideMenu: function (t, e) {
           "/customer-list" === t.url && 1 === e.fullPath.indexOf("customer") && "/customer-product" !== e.fullPath && "/customer-custom" !== e.fullPath && "/customer-cancelreq" !== e.fullPath && "/new-customer" !== e.fullPath && "/customer-withdrawal" !== e.fullPath && "/customer-level" !== e.fullPath && "/customer-group" !== e.fullPath && this.navHandleClick(t, "page"), 1 === t.name.indexOf("Support") && 1 === e.fullPath.indexOf("ticket") && this.navHandleClick(t, "page"), "/business-statement" !== t.url || 1 !== e.fullPath.indexOf("business-statement") && 1 !== e.fullPath.indexOf("bill-management") && 1 !== e.fullPath.indexOf("customer-withdrawal") && 1 !== e.fullPath.indexOf("invoice-audit") && 1 !== e.fullPath.indexOf("contracts_audit") || this.navHandleClick(t, "page"), "/support-ticket" === t.url && 1 === e.fullPath.indexOf("support-ticket") && this.navHandleClick(t, "page"), "/general-settings/general" !== t.url || 1 !== e.fullPath.indexOf("sms-log") && 1 !== e.fullPath.indexOf("station-letter-log") && 1 !== e.fullPath.indexOf("api-log") && 1 !== e.fullPath.indexOf("system-log") && 1 !== e.fullPath.indexOf("system-admin-log") && 1 !== e.fullPath.indexOf("automatic-task-log") || this.navHandleClick(t, "page"), "/order-list" !== t.url || 1 !== e.fullPath.indexOf("customer-product") && 1 !== e.fullPath.indexOf("renewal-order") && 1 !== e.fullPath.indexOf("order-list") && 1 !== e.fullPath.indexOf("dcim-traffic-log") && 1 !== e.fullPath.indexOf("customer-cancelreq") || this.navHandleClick(t, "page"), "/timing-results" !== t.url || 1 !== e.fullPath.indexOf("statistics-taskQueue") && 1 !== e.fullPath.indexOf("revenue-ranking") || this.navHandleClick(t, "page"), "/zjmf-api" !== t.url || 1 !== e.fullPath.indexOf("resourcePool-taskQueue") && 1 !== e.fullPath.indexOf("configure-edit") && 1 !== e.fullPath.indexOf("commodity-product") && 1 !== e.fullPath.indexOf("commodity-taskQueue") && 1 !== e.fullPath.indexOf("munual-resource") && 1 !== e.fullPath.indexOf("supplier-order-list") && 1 !== e.fullPath.indexOf("task-queue") || this.navHandleClick(t, "page");
         },
-        phoneClick: function (t) {
-          2041 === t.id ? location.href = t.url + "?languagesys=" + this.zjmf_lang_type : 1905 !== t.id && 1906 !== t.id && 1907 !== t.id || (location.href = t.url);
-        },
-        linkClick: function (t, e, a) {
-          t && t.id ? (this.navHandleClick(t, e, !0, a), t.active = !0) : (this.navHandleClick(e, t, !0, a), e.active = !0);
+        linkClick: function (item, event) {
+          this.navHandleClick(item, event);
         },
         handleSelect: function (t) {
           if (t.searchControls) {
@@ -175,43 +166,22 @@ export default function (module, exports, requireModule) {
           this.isShowPhoneNav = !this.isShowPhoneNav;
         },
         toHome: function () {
-          this.$router.push("/").catch(function (t) {
-            return t;
-          }), (this.menuList || []).forEach(function (t) {
-            t.active = !1;
-          }), localStorage.setItem("menuList", JSON.stringify(this.menuList)), localStorage.setItem("activeNav", JSON.stringify([])), this.$store.dispatch("addsubMenu", []), localStorage.setItem("showAside", !1), this.$store.dispatch("addshowAside", !0), this.$store.dispatch("addshowAside", !1);
+          this.$router.push("/").catch(function () {});
+          this.clearMenuSelection();
+          this.cacheMenus(this.menuList);
         },
         handleClickMask: function () {
           this.isShowPhoneNav = !1;
         },
-        navHandleClick: function (t, e) {
-          var a = arguments.length > 2 && void 0 !== arguments[2] && arguments[2],
-            i = arguments.length > 3 ? arguments[3] : void 0;
-          2041 !== t.id ? 1905 !== t.id && 1906 !== t.id && 1907 !== t.id ? 6 !== t.id && 1897 !== t.id && 1895 !== t.id && 1904 !== t.id && (t.active = !1, (this.menuList || []).forEach(function (e) {
-            a && i.id === e.id ? (e.active = !0, t.active = !0) : e.id === t.id ? e.active = !0 : e.active = !1, 6 !== e.id && 1897 !== e.id && 1895 !== e.id && 1904 !== e.id || e.list.forEach(function (t) {
-              t.active = !1;
-            });
-          }), this.menuList.length && localStorage.setItem("menuList", JSON.stringify(this.menuList)), localStorage.setItem("activeNav", JSON.stringify(t.list)), localStorage.setItem("showAside", !0), "page" === e && (this.$store.dispatch("addsubMenu", t.list), this.$store.dispatch("addshowAside", !0)), e && 0 === e.button && (this.$store.dispatch("addsubMenu", t.list), this.$store.dispatch("addshowAside", !0))) : location.href = t.url : location.href = t.url + "?languagesys=" + this.zjmf_lang_type;
+        navHandleClick: function (item, event) {
+          if (item.navigation.target === "external") return;
+          if (item.navigation.presentation === "dropdown" && event !== "page") return;
+          if (event === "page" || event?.button === 0 || event?.type === "click") this.activateMenu(this.menuList, item.url, event === "page" ? undefined : item);
         },
         setActiveNav: function () {
           if (this.activateMenu(this.menuList)) return;
-          var t = this,
-            e = this.activeMenus(localStorage.getItem("menuList") ? JSON.parse(localStorage.getItem("menuList")) : []);
-          this.mapMenu(e), this.subActiveId = "", this.createdActive = "", e.forEach(function (e) {
-            e.url.includes(t.$route.path) && 6 !== e.id && 1897 !== e.id ? e.list && (localStorage.setItem("activeNav", JSON.stringify(e.list)), t.createdActive = e.id) : e.list && e.list.forEach(function (a) {
-              a.url.includes(t.$route.path) ? e.list && 6 !== e.id && 1897 !== e.id ? (localStorage.setItem("activeNav", JSON.stringify(e.list)), t.createdActive = e.id) : 6 !== e.id && 1897 !== e.id || (localStorage.setItem("activeNav", JSON.stringify(a.list)), t.subActiveId = a.id, t.createdActive = e.id) : a.list && a.list.forEach(function (i) {
-                i.url.includes(t.$route.path) && a.list && (localStorage.setItem("activeNav", JSON.stringify(a.list)), t.subActiveId = a.id, t.createdActive = e.id);
-              });
-            });
-          });
-        },
-        mapMenu: function (t) {
-          var e = this;
-          t.forEach(function (t) {
-            t.list && (t.list.forEach(function (e) {
-              t.url = t.url + "," + e.url;
-            }), e.mapMenu(t.list));
-          });
+          this.clearMenuSelection();
+          for (const item of this.menuList) this.setAsideMenu(item, this.$route);
         },
         countryChange: async function (language) {
           localStorage.setItem("zjmf_lang_country_imgUrl", language.country_imgUrl);
@@ -219,36 +189,17 @@ export default function (module, exports, requireModule) {
           localStorage.setItem("zjmf_lang_file_name", language.file_name);
           const {data} = await Object(l["d"])({languagesys: language.display_flag});
           if (200 == data.status) {
-            const route = this.$route;
-            this.menuList = this.activeMenus(data.data);
-            this.menuList.forEach(function (item) {
-              var previous = (JSON.parse(localStorage.getItem("menuList")) || []).find(function (cached) { return cached.id === item.id; });
-              item.active = previous ? previous.active : false;
-            });
-            localStorage.setItem("menuList", JSON.stringify(this.menuList));
-            this.getActiveNav(this.menuList, route.path, this.menuList);
+            this.replaceMenus(data.data);
             location.reload();
           } else {
             this.$message.error(data.msg);
           }
-        },
-        getActiveNav: function (t, e, a) {
-          var i = this;
-          this.$valIsNull(t) || t.map(function (t) {
-            t.url == e ? i.getFNav(i.menuList, a.url, i.menuList) : i.getActiveNav(t.list, e, t);
-          });
-        },
-        getFNav: function (t, e, a) {
-          var i = this;
-          this.$valIsNull(t) || t.map(function (t) {
-            t.url == e && void 0 === t.active ? localStorage.setItem("activeNav", JSON.stringify(a.list)) : i.getFNav(t.list, e, t);
-          });
         }
       },
       created() {
         this.zjmf_lang_type = localStorage.getItem("zjmf_lang_type");
         this.langList = menu.read("zjmf_cw_lang_obj");
-        this.menuList = this.activeMenus(menu.read("menuList"));
+        this.menuList = this.cacheMenus(menu.read("menuList"));
         this.setActiveNav();
         const flag = localStorage.getItem("zjmf_lang_country_imgUrl");
         if (!this.$valIsNull(flag)) this.showCountryImg = flag;

@@ -16,6 +16,7 @@ final class IntegrationMenu
         if (!Schema::hasTable('auth_rule')) {
             return;
         }
+        app(\App\Services\System\AdminNavigationSchema::class)->ensure();
         $sibling = DB::table('auth_rule')->where('url', '/system-message')->where('is_display', 1)->orderBy('id')->first();
         if (!$sibling) {
             throw new RuntimeException('The system settings menu is missing.');
@@ -23,9 +24,13 @@ final class IntegrationMenu
 
         DB::transaction(static function () use ($sibling): void {
             DB::table('auth_rule')->where('id', $sibling->pid)->lockForUpdate()->first();
+            $metadata = \App\Services\System\AdminNavigationMetadata::forRule([
+                'url' => self::PAGE, 'navigation' => ['audience' => 'super_admin'],
+            ], DB::table('auth_rule')->where('name', self::RULE)->value('navigation'));
             DB::table('auth_rule')->updateOrInsert(['name' => self::RULE], [
                 'app' => 'admin', 'type' => 'admin_url', 'status' => 1, 'pid' => $sibling->pid,
                 'title' => 'Agent 接入', 'url' => self::PAGE, 'is_display' => 1,
+                'navigation' => $metadata,
             ] + (isset($sibling->order) ? ['order' => $sibling->order] : []));
         });
         \think\facade\Cache::clear('admin_menus');

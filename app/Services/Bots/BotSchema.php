@@ -125,11 +125,13 @@ final class BotSchema
             ['BotDeliveriesController', '机器人通知日志', '/bot-deliveries', ['index' => '查看机器人通知日志']]] as [$controller, $title, $url, $actions]) {
             $name = 'app\\admin\\controller\\'.$controller;
             DB::table('auth_rule')->updateOrInsert(['name' => $name], $common + ['pid' => $groupId,
-                'title' => $title, 'url' => $url, 'is_display' => 1] + $optional);
+                'title' => $title, 'url' => $url, 'is_display' => 1] + $optional
+                + \App\Services\System\AdminNavigationMetadata::columns($name, $url));
             $parent = DB::table('auth_rule')->where('name', $name)->value('id');
             foreach ($actions as $action => $label) {
                 DB::table('auth_rule')->updateOrInsert(['name' => $name.'::'.$action], $common + [
-                    'pid' => $parent, 'title' => $label, 'is_display' => 0]);
+                    'pid' => $parent, 'title' => $label, 'is_display' => 0]
+                    + \App\Services\System\AdminNavigationMetadata::columns($name.'::'.$action));
             }
         }
         $menu->apply();

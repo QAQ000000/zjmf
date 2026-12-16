@@ -142,6 +142,8 @@ final class DatabaseUpgradeCheck
         app(ManagementSchema::class)->verify();
         app(ArticleSeoSchema::class)->verify();
         app(LegacyContractSchema::class)->verify();
+        app(\App\Services\System\AdminNavigationData::class)->verify();
+        app(\App\Services\System\ClientNavigationData::class)->verify();
     }
 
     private function configurationRowsHash(): string

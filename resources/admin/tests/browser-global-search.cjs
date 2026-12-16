@@ -61,8 +61,9 @@ async function main() {
     await context.addInitScript(() => {
         if (sessionStorage.getItem('global_search_seeded')) return;
         const user = {id: 1, user_login: 'Fixture administrator', user_nickname: 'Fixture administrator'};
-        const menu = [{id: 10, title: 'Fixture', url: '/annual-statistics', list: [
-            {id: 101, title: 'Fixture annual', url: '/annual-statistics'},
+        const navigation = {presentation: 'sidebar', target: 'internal'};
+        const menu = [{navigation, id: 10, title: 'Fixture', url: '/annual-statistics', list: [
+            {navigation, id: 101, title: 'Fixture annual', url: '/annual-statistics'},
         ]}];
         const common = {company_name: 'Fixture company', admin: user.user_login, config: {}, rule: [], sale: []};
         for (const [key, value] of Object.entries({

@@ -3,6 +3,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
+const {navigation} = require('./menu-fixture.cjs');
 
 const plain = value => JSON.parse(JSON.stringify(value));
 const isEmpty = value => value == null || value.length === 0;
@@ -301,7 +302,8 @@ test('aside initializes search form after the table-list request completes', asy
 function topFixture(api) {
     const localStorage = storage({menuList: '[{"id":1,"active":true}]'});
     const actions = [];
-    const methods = load('factories/layout-top.js', {'7ded': api}, {
+    const menu = load('factories/admin-menu.js', {}, {localStorage});
+    const methods = load('factories/layout-top.js', {'7ded': api, 'admin-menu': menu}, {
         localStorage, location: {reload: () => actions.push(['reload'])},
     }, ['99af', '4160', 'c975', 'd81d', '2532', '466d', '159b', 'caad', 'b0c0', 'ac1f', '1276', '019f3', '7ded', 'a27e', 'admin-menu']).create().methods;
     const page = {
@@ -310,7 +312,8 @@ function topFixture(api) {
         $valIsNull: isEmpty,
         $router: {push: route => { actions.push(['push', plain(route)]); return new Promise(() => {}); }},
         $message: {error: message => actions.push(['error', message])},
-        activeMenus: items => items,
+        $set: (item, key, value) => {item[key] = value;},
+        $store: {dispatch() {}}, menuList: [],
     };
     return {page, values: localStorage.values, actions};
 }
@@ -342,13 +345,14 @@ test('top language change requests after writing language preferences and refres
     assert.deepEqual(f.actions, []);
     f.page.$route = {path: '/new-route'};
     const group = {id: 2, url: '/group', list: [{id: 4, url: '/new-route'}]};
-    const menus = [{id: 1, url: '/root', list: [group]}, {id: 3, url: '/elsewhere'}];
+    const menus = navigation([{id: 1, url: '/root', list: [group]}, {id: 3, url: '/elsewhere'}]);
     request.resolve({data: {status: '200', data: menus}});
     assert.equal(await result, undefined);
-    assert.equal(f.page.menuList, menus);
-    assert.deepEqual(JSON.parse(f.values.activeNav), menus[0].list);
-    assert.deepEqual(JSON.parse(f.values.menuList), menus);
-    assert.deepEqual(menus.map(item => item.active), [true, false]);
+    assert.deepEqual(plain(f.page.menuList[0].navigation), menus[0].navigation);
+    assert.deepEqual(JSON.parse(f.values.activeNav), plain(f.page.menuList[0].list));
+    assert.deepEqual(JSON.parse(f.values.menuList), plain(f.page.menuList));
+    assert.deepEqual(plain(f.page.menuList.map(item => item.active)), [true, false]);
+    assert.equal(menus[0].active, undefined, 'The response payload is not mutated');
     assert.deepEqual(f.actions, [['reload']]);
 });
 

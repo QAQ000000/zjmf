@@ -10,6 +10,7 @@ const patches = require('./browser-patches.cjs');
 const operations = require('./browser-operations.cjs');
 const orderSales = require('./browser-order-sales.cjs');
 const sessions = require('./browser-sessions.cjs');
+const {navigation} = require('./menu-fixture.cjs');
 const csrf = require('./browser-csrf.cjs');
 const htmlBoundaries = require('./browser-html-boundaries.cjs');
 const productBatch = require('./browser-product-batch.cjs');
@@ -21,12 +22,12 @@ const languages = [
     {display_flag: 'HK', display_name: '繁體中文', file_name: 'zh-hk', country_imgUrl: 'country/CN.png'},
 ];
 const user = {id: 1, user_login: 'Fixture administrator', user_nickname: 'Fixture administrator'};
-const menu = [{id: 10, name: 'fixture.reports', url: '/fixture', title: 'Fixture menu', list: [
+const menu = navigation([{id: 10, name: 'fixture.reports', url: '/fixture', title: 'Fixture menu', list: [
     {id: 101, url: '/annual-statistics', title: 'Fixture annual reports'},
     {id: 102, url: '/permissions-edit', title: 'Fixture permissions'},
     {id: 103, url: '/revenue-ranking', title: 'Fixture revenue ranking'},
     {id: 104, url: '/customer-withdrawal', title: 'Fixture withdrawals'},
-]}];
+]}]);
 const common = {
     company_name: 'Fixture company', admin: user.user_login, domain: 'http://fixture.invalid', config: {}, rule: [],
     sale: [], seniorConfig: true, second_verify_admin: 0, second_verify_action_admin: [],
@@ -227,7 +228,7 @@ function normalizeAsset(url) {
     return new URL(url).pathname.replace(/\.[0-9a-f]{8,64}(?=\.(?:js|css)$)/, '');
 }
 
-async function collect(browser, root, frozen = false, htmlOnly = false, addOrderOnly = false, productBatchOnly = false, editorOnly = false) {
+async function collect(browser, root, frozen = false, htmlOnly = false, addOrderOnly = false, productBatchOnly = false, editorOnly = false, sessionsOnly = false) {
     const site = await startSite(root, frozen);
     const contexts = [];
     const errors = [];
@@ -288,6 +289,12 @@ async function collect(browser, root, frozen = false, htmlOnly = false, addOrder
     }
 
     try {
+        if (sessionsOnly) {
+            site.reportSuccess();site.release();
+            await sessions.exercise({site, pageFor, stylesheet, frozen});
+            assert.deepEqual([...site.unmatched, ...site.unexpected, ...errors, ...consoleErrors, ...rejected, ...responseErrors, ...external], [], 'session browser errors');
+            return;
+        }
         if (editorOnly) {
             await operations.createTicket(site, pageFor, stylesheet, frozen);
             if (!frozen) await require('./browser-editor.cjs').verifyEmail(site, pageFor);
@@ -502,12 +509,17 @@ async function collect(browser, root, frozen = false, htmlOnly = false, addOrder
 async function main() {
     const {values} = parseArgs({options: {
         baseline: {type: 'string'}, candidate: {type: 'string'}, 'html-only': {type: 'boolean'}, 'add-order-only': {type: 'boolean'},
-        'product-batch-only': {type: 'boolean'}, 'editor-only': {type: 'boolean'},
+        'product-batch-only': {type: 'boolean'}, 'editor-only': {type: 'boolean'}, 'sessions-only': {type: 'boolean'},
     }});
-    assert.ok(values.candidate && (values.baseline || values['html-only'] || values['add-order-only'] || values['product-batch-only'] || values['editor-only']),
-        'Supply --candidate <directory> and one of --baseline <directory>, --html-only, --add-order-only, --product-batch-only, or --editor-only');
+    assert.ok(values.candidate && (values.baseline || values['html-only'] || values['add-order-only'] || values['product-batch-only'] || values['editor-only'] || values['sessions-only']),
+        'Supply --candidate <directory> and one of --baseline <directory>, --html-only, --add-order-only, --product-batch-only, --editor-only, or --sessions-only');
     const browser = await chromium.launch({executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
     try {
+        if (values['sessions-only']) {
+            await collect(browser, path.resolve(values.candidate), false, false, false, false, false, true);
+            console.log('PASS Playwright admin login, menu identity, permissions, languages and resource refresh');
+            return;
+        }
         if (values['editor-only']) {
             await collect(browser, path.resolve(values.candidate), false, false, false, false, true);
             console.log('PASS Playwright admin ticket and email editors');

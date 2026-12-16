@@ -31,11 +31,11 @@ final class RuntimeStatusMenu
             $order = isset($system->order) ? ['order' => $system->order] : [];
             DB::table('auth_rule')->updateOrInsert(['name' => self::VIEW], $common + $order + [
                 'pid' => $system->pid, 'title' => '缓存与运行状态', 'url' => self::PAGE, 'is_display' => 1,
-            ]);
+            ] + AdminNavigationMetadata::columns(self::VIEW, self::PAGE));
             $page = DB::table('auth_rule')->where('name', self::VIEW)->value('id');
             DB::table('auth_rule')->updateOrInsert(['name' => self::REFRESH], $common + [
                 'pid' => $page, 'title' => '刷新站点缓存', 'url' => '', 'is_display' => 0,
-            ]);
+            ] + AdminNavigationMetadata::columns(self::REFRESH));
         });
 
         Cache::clear('admin_menus');

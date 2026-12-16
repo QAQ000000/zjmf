@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\LegacyRequest;
 use App\Services\Logic\Menu;
+use App\Support\SiteDataCache;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -30,19 +31,24 @@ final class SiteNavigationAndHookCacheTest extends TestCase
         DB::table('configuration')->where('setting', 'credit_limit')->update(['value' => '0']);
         DB::table('nav')->insert([
             ['id' => 11, 'url' => 'overview', 'lang' => '{"english":"Overview","chinese":"概览"}', 'nav_type' => 0, 'plugin' => ''],
-            ['id' => 12, 'url' => 'credit', 'lang' => '{"english":"Credit"}', 'nav_type' => 0, 'plugin' => ''],
+            ['id' => 12, 'url' => 'credit', 'lang' => '{"english":"Credit history","chinese":"历史信用账单"}', 'nav_type' => 0, 'plugin' => ''],
             ['id' => 13, 'url' => 'addon', 'lang' => '', 'nav_type' => 0, 'plugin' => 'FixtureAddon'],
             ['id' => 14, 'url' => 'affiliates', 'lang' => '', 'nav_type' => 0, 'plugin' => ''],
         ]);
+        DB::table('nav')->where('id', 12)->update(['availability' => 'credit-history']);
         $entries = [
             $this->navEntry(11, 'Default overview', 'overview'),
-            $this->navEntry(12, 'Default credit', 'credit'),
+            $this->navEntry(12, '历史信用账单', 'credit'),
             $this->navEntry(13, 'Addon', 'addon'),
             $this->navEntry(14, 'Affiliates', 'affiliates'),
         ];
         DB::table('menus')->insert(['id' => 1, 'nav_list' => json_encode($entries)]);
         DB::table('menu_active')->insert(['type' => 'client', 'menuid' => 1]);
 
+        $oldKey = 'menus:core-rows:client:'.hash('sha256', serialize([11, 12, 13, 14]));
+        app(SiteDataCache::class)->remember($oldKey, static fn () => [
+            ['id' => 12, 'url' => 'credit', 'lang' => '', 'nav_type' => 0],
+        ]);
         DB::enableQueryLog();
         $this->startRequest(1);
         $this->assertSame(['Overview', 'Credit history'], array_column((new Menu())->getNavs(language: 'english'), 'name'));
@@ -292,6 +298,7 @@ final class SiteNavigationAndHookCacheTest extends TestCase
         Schema::create('nav', function (Blueprint $table): void {
             $table->id();
             $table->string('url');
+            $table->string('availability')->default('');
             $table->string('lang');
             $table->string('plugin');
             $table->integer('nav_type');
