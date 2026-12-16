@@ -24,10 +24,6 @@ function zjmfhook($name, $module = "certification", $data = [], $method = "")
 	$lowerName = lower_str_type($name);
 	$pluginsClass = "{$module}\\{$lowerName}\\" . $name . "Plugin";
 	$methods = class_exists($pluginsClass) ? (get_class_methods($pluginsClass) ?: []) : [];
-	$pluginName = $name;
-	if (in_array(lcfirst($pluginName) . "idcsmartauthorize", $methods)) {
-		// 授权检查已禁用：插件白名单校验跳过，直接放行
-	}
 	if (!in_array($method, $methods)) {
 		return false;
 	}

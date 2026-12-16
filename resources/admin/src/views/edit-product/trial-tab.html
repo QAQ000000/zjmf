@@ -90,7 +90,7 @@
             </el-col>
             <el-col :xs="24" :sm="24" :md="24" :lg="24" :xl="24">
               <el-form-item :label="$lang.pre_use_num_calc_rules" prop="">
-                <el-select class="use-rules" style="width: 240px" :disabled='0 === editProductFormData.pay_ontrial_status || "zjmf_api" === zjmfApitypeShow || 0 == zjmf_cw_license_type || "zjmf_api" === savedApiType' size="small" :placeholder="$lang.pre_use_num_calc_rules_tip" v-model="editProductFormData.pay_ontrial_num_rule">
+                <el-select class="use-rules" style="width: 240px" :disabled='0 === editProductFormData.pay_ontrial_status || "zjmf_api" === zjmfApitypeShow || "zjmf_api" === savedApiType' size="small" :placeholder="$lang.pre_use_num_calc_rules_tip" v-model="editProductFormData.pay_ontrial_num_rule">
                   <el-option v-for="(e, t) in productNumCalcRules" :key="t" :label="e.name" :value="e.id"></el-option>
                 </el-select>
               </el-form-item>

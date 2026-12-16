@@ -46,7 +46,7 @@ final class ProductEditFields
             'retired' => (int) !empty($input['retired']),
             'is_featured' => (int) !empty($input['is_featured']),
             'hidden' => (int) !empty($input['hidden']),
-            'cancel_control' => is_profession() ? (int) !empty($input['cancel_control']) : 1,
+            'cancel_control' => (int) !empty($input['cancel_control']),
             'affiliate_pay_type' => ($input['affiliate_pay_type'] ?? 'default') ?: 'default',
             'affiliate_pay_amount' => ($input['affiliate_pay_amount'] ?? 0) ?: 0.0,
             'affiliateonetime' => (int) !empty($input['affiliateonetime']),
@@ -92,13 +92,6 @@ final class ProductEditFields
 
     private static function payType(array $input): array
     {
-        if (!getEdition() && ($input['pay_ontrial_num_rule'] ?? 0) >= 1) {
-            throw new ProductEditException('试用数量计算规则专业版可用，免费版不可修改', 400);
-        }
-        if (!getEdition() && ($input['clientscount_rule'] ?? 0) >= 1) {
-            throw new ProductEditException('商品数量计算规则专业版可用，免费版不可修改', 400);
-        }
-
         return [
             'pay_type' => $input['pay_type'],
             'pay_hour_cycle' => $input['pay_hour_cycle'] ?? 720,
@@ -202,7 +195,7 @@ final class ProductEditFields
                 $description .= self::change($label, $before, $after);
             }
         }
-        if ($fields['cancel_control'] && $fields['cancel_control'] != $old['cancel_control'] && is_profession()) {
+        if ($fields['cancel_control'] && $fields['cancel_control'] != $old['cancel_control']) {
             $description .= self::change('商品取消停用', '显示', '隐藏');
         }
 

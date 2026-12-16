@@ -12,9 +12,6 @@
             200 == e.data.status && (t.addData.templatePage = e.data.data.templatePage, t.addData.orderFucUrl = e.data.data.orderFucUrl);
           });
         },
-        switchChange: function () {
-          0 == this.zjmf_cw_license_type && (this.$message.error("此功能仅专业版可用"), this.addData.orderFuc = 0);
-        },
         dialogClose: function () {
           this.$refs.addForm.resetFields();
         },

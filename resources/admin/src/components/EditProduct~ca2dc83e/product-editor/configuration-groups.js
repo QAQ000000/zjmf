@@ -8,7 +8,6 @@
             this.tableLoading = true;
             const { data } = await fetchConfigurationGroup(groupId, 1);
             if (200 === data.status) {
-              this.edition = data.edition;
               if (data.group.global) {
                 this.globalPid = data.pid;
                 this.globalGroup.push(data.group);

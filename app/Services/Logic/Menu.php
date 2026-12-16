@@ -22,11 +22,6 @@ class Menu
 	 * @var string[]
 	 */
 	protected $displayNav = ["allow_resource_api" => "apimanage", "affiliate_enabled" => ["url" => "affiliates"], "voucher_manager" => ["id" => [20, 21, 22, 23]], "addfunds_enabled" => ["url" => "addfunds"], "certifi_open" => ["url" => "verified"], "contract_open" => "contract"];
-	/**
-	 * 免费版菜单不显示
-	 * @var array
-	 */
-	protected $verisonDisplayNav = [["id" => [20, 21, 22, 23]], ["url" => "contract"]];
 	protected static $order = 0;
 	public $menu_table = "menus";
 	/**
@@ -48,7 +43,7 @@ class Menu
 	}
 	public function getNavs($type = "client", $domain = "", $language = "", $is_admin = false)
 	{
-		return $this->navigation()->getNavs($type, $language, $is_admin, self::$order, fn () => array_merge($this->getDisplayNav(), $this->getVerisonDisplayNav()));
+		return $this->navigation()->getNavs($type, $language, $is_admin, self::$order, fn () => $this->getDisplayNav());
 	}
 	public function getWebNav($type = "www_top", $domain = "", $language = "", $is_admin = false)
 	{
@@ -235,13 +230,6 @@ class Menu
 		unset($val);
 
 		return MenuTree::build($nav);
-	}
-	public function getVerisonDisplayNav()
-	{
-		if (empty($this->verisonDisplayNav) || getEdition()) {
-			return [];
-		}
-		return $this->hiddenNavIds($this->verisonDisplayNav);
 	}
 	private function hiddenNavIds(array $rules): array
 	{

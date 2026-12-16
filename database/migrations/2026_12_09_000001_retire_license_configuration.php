@@ -5,9 +5,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The authorization and license-check subsystem no longer reads these settings:
- * compareLicense() returns false before touching them, and the system page no
- * longer shows license state. Keeping the rows only misleads anyone inspecting
- * the configuration table.
+ * its checks are gone, and the system page no longer shows license state.
+ * Keeping the rows only misleads anyone inspecting the configuration
+ * table.
  *
  * zjmf_authorize stays: ViewBaseController::zjmf_authorize() and
  * OpenApi\UserController::zjmf_authorize() still decode it, and both are covered

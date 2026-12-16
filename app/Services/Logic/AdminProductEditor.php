@@ -51,7 +51,7 @@ final class AdminProductEditor
 							if ($resource) {
 								$restricted = $restricted || match ($field) {
 									"allow_qty" => $product["api_type"] === "zjmf_api",
-									"clientscount_rule" => !getEdition(),
+									"clientscount_rule" => false,
 									default => true,
 								};
 							}

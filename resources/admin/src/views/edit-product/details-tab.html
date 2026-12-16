@@ -106,11 +106,11 @@
             <span class="ml-5">{{ $lang.an }}</span>
           </el-form-item>
           <el-form-item :label="$lang.product_num_calc_rules" prop="">
-            <el-select :style='{   width: "220px" }' :disabled='0 == zjmf_cw_license_type &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType &amp;&amp; "payment" != upstream_auto_setup' size="small" :placeholder="$lang.product_num_calc_rules_tip" v-model="editProductFormData.clientscount_rule">
+            <el-select :style='{   width: "220px" }' :disabled='1 == isResource || "zjmf_api" === savedApiType &amp;&amp; "payment" != upstream_auto_setup' size="small" :placeholder="$lang.product_num_calc_rules_tip" v-model="editProductFormData.clientscount_rule">
               <el-option v-for="(e, t) in productNumCalcRules" :key="t" :label="e.name" :value="e.id"></el-option>
             </el-select>
           </el-form-item>
           <el-form-item :label="$lang.client_apply_stopping" prop="cancel_control">
-            <el-switch :active-value="1" :inactive-value="0" :active-text="$lang.client_apply_stopping_active" :disabled='1 == isResource || "zjmf_api" === savedApiType &amp;&amp; "payment" != upstream_auto_setup' @change="freeChange" v-model="editProductFormData.cancel_control"></el-switch>
+            <el-switch :active-value="1" :inactive-value="0" :active-text="$lang.client_apply_stopping_active" :disabled='1 == isResource || "zjmf_api" === savedApiType &amp;&amp; "payment" != upstream_auto_setup' v-model="editProductFormData.cancel_control"></el-switch>
           </el-form-item>
         </el-tab-pane>

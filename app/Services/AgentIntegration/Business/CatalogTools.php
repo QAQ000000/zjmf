@@ -208,7 +208,7 @@ final class CatalogTools
         if (isset($changes['clientscount_rule'])) {
             $rule = Arr::pull($changes, 'clientscount_rule');
             $payType = json_decode($product['pay_type']);
-            if (!$payType instanceof \stdClass || (!getEdition() && $rule !== 0)) {
+            if (!$payType instanceof \stdClass) {
                 throw ValidationException::withMessages(['clientscount_rule' => '无法修改该商品的购买数量计算规则。']);
             }
             if ((int) ($payType->clientscount_rule ?? 0) !== $rule) {

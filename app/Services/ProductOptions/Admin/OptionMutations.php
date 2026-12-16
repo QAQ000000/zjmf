@@ -23,9 +23,6 @@ final class OptionMutations
 			$option["option_name"] = $param["option_name"];
 			$option["option_type"] = $param["option_type"];
 			$option["notes"] = $param["notes"];
-			if (!getEdition() && $param["qty_stage"] > 1) {
-				return jsonrule(["status" => 400, "msg" => "此功能仅专业版可用"]);
-			}
 			$option["qty_stage"] = isset($param["qty_stage"]) ? intval($param["qty_stage"]) : 0;
 			if (!$validate->scene("add_config_option")->check($option)) {
 				return jsonrule(["status" => 400, "msg" => $validate->getError()]);
@@ -143,9 +140,6 @@ final class OptionMutations
 			if (!$cid) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
-			if ($param["configoptiontype"] == 20 && !getEdition()) {
-				return jsonrule(["status" => 400, "msg" => "该功能仅专业版可用！"]);
-			}
 			$dec = "";
 			$pco = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->find();
 			$option["option_name"] = $param["configoptionname"] ?? "";
@@ -168,9 +162,6 @@ final class OptionMutations
 			$option["qty_minimum"] = min($arr) ? intval(min($arr)) : 0;
 			$option["qty_maximum"] = max($arr) ? intval(max($arr)) : 0;
 			$option["is_discount"] = isset($param["is_discount"]) ? $param["is_discount"] : 0;
-			if (!getEdition() && $param["qty_stage"] > 1) {
-				return jsonrule(["status" => 400, "msg" => "此功能仅专业版可用"]);
-			}
 			$option["qty_stage"] = isset($param["qty_stage"]) ? intval($param["qty_stage"]) : 0;
 			$option["unit"] = isset($param["unit"]) ? $param["unit"] : "";
 			$option["senior"] = isset($param["senior"]) ? intval($param["senior"]) : 0;

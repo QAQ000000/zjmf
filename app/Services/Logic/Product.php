@@ -310,11 +310,10 @@ class Product
 		if ($upstream_host["show"] == 0) {
 			$basedata["host"] = $upstream_product["host"];
 		}
-		$edition = getEdition();
-		if (empty($pay_type["pay_ontrial_status"]) && $edition || !$edition) {
+		if (empty($pay_type["pay_ontrial_status"])) {
 			$basedata["pay_type"] = json_encode($pay_type);
 		}
-		if ($pay_type["pay_ontrial_status"] && $edition) {
+		if ($pay_type["pay_ontrial_status"]) {
 			$pay_type["pay_ontrial_status"] = $pay_type_local["pay_ontrial_status"] ?? 0;
 			$basedata["pay_type"] = json_encode($pay_type);
 		}

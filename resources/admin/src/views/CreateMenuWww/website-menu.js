@@ -14,7 +14,6 @@ export default function (a, t, e) {
         return {
           menu_type: "",
           labelWidth: window.document.body.clientWidth > 768 ? "120px" : null,
-          zjmf_cw_license_type: sessionStorage.getItem("zjmf_cw_license_type"),
           templatePageList: {},
           addData: {
             name: "",

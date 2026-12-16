@@ -105,7 +105,7 @@ final class CartItems
 						$prod[$value["pid"]]["qty"] += $value["qty"];
 					}
 					$pay_type = json_decode($limitProduct["pay_type"], true);
-					$prod[$value["pid"]]["clientscount_rule"] = !getEdition() ? 0 : $pay_type["clientscount_rule"] ?? 0;
+					$prod[$value["pid"]]["clientscount_rule"] = $pay_type["clientscount_rule"] ?? 0;
 				}
 				foreach ($prod as $k => $value) {
 					if ($value["clientscount"] > 0) {

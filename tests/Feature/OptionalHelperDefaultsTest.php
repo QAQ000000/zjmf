@@ -70,8 +70,6 @@ final class OptionalHelperDefaultsTest extends TestCase
         }
         $this->assertSame(0, $this->controller(UserController::class)->zjmf_authorize());
         $this->assertSame(0, $this->controller(ViewBaseController::class)->zjmf_authorize());
-        $this->assertSame(1, is_profession());
-        $this->assertSame(1, getEdition());
     }
 
     public function test_strcode_preserves_valid_legacy_payloads_and_rejects_invalid_or_expired_headers(): void

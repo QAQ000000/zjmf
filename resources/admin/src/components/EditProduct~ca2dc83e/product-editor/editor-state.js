@@ -19,7 +19,6 @@
             id: 1
           }],
           pullingFlag: !1,
-          edition: 0,
           defaultProps: {
             children: "child",
             label: "name"
@@ -378,9 +377,7 @@
             rule1: [],
             rule2: []
           },
-          professionalFunc: ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"],
           zero: "-",
-          zjmf_cw_license_type: 1,
           zjmfApitypeShow: ""
         };
       },

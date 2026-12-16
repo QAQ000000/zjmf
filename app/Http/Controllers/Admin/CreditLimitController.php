@@ -22,9 +22,6 @@ class CreditLimitController extends AdminBaseController
 	 */
 	public function index()
 	{
-		if (!getEdition()) {
-			return jsonrule(["status" => 400, "msg" => "请购买专业版本"]);
-		}
 		$data = $this->request->param();
 		$uid = input("uid");
 		$user = \App\Support\ThinkDbBridge::name("clients")->alias("a")->field("username,phonenumber,email,is_open_credit_limit,credit_limit,repayment_date,bill_generation_date,bill_repayment_period,credit_limit_create_time,b.prefix,b.suffix")->leftJoin("currencies b", "a.currency = b.id")->where("a.id", $uid)->find();
@@ -74,9 +71,6 @@ class CreditLimitController extends AdminBaseController
 	 */
 	public function log()
 	{
-		if (!getEdition()) {
-			return jsonrule(["status" => 400, "msg" => "请购买专业版本"]);
-		}
 		$data = $this->request->param();
 		$order = isset($data["order"][0]) ? trim($data["order"]) : "id";
 		$sort = isset($data["sort"][0]) ? trim($data["sort"]) : "DESC";

@@ -24,7 +24,6 @@ final class ClientDirectory
         $client = \App\Support\ThinkDbBridge::name("clients")->field("id,currency,username,companyname,activation,is_open_credit_limit")->where("id", $uid)->find();
         $developer = \App\Support\ThinkDbBridge::name("developer")->where("uid", $uid)->where("status", "Active")->order("id", "desc")->find();
         $client["developer"] = !empty($developer) ? 1 : 0;
-        $client["edition"] = getEdition();
         $client["uncertifi"] = checkCertify($uid) ? 1 : 0;
         return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $client]);
     }

@@ -15,7 +15,6 @@ final class AdminNavigationTree
 		}
 		$result = [];
 		$displayNav = app(Menu::class)->getDisplayNav();
-		$edition = getEdition();
 		foreach ($model as $val) {
 			if (!isset($data[$val["id"]])) {
 				continue;
@@ -25,9 +24,6 @@ final class AdminNavigationTree
 			if (in_array($val["id"], $displayNav)) {
 				$val["is_display"] = 1;
 				$val["other_name"] = "(该功能已停用)";
-			}
-			if (!$edition && isset($val["orderFuc"])) {
-				$val["orderFuc"] = 0;
 			}
 			$val["nav_type_name"] = $navTypes[$val["nav_type"]] ?? "其他";
 			$val["url"] = htmlspecialchars_decode((string) ($data[$val["id"]]["url"] ?? ""));

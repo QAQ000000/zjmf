@@ -319,19 +319,24 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         baselineFactories['6334'][0].require = baselineFactories['6334'][0].require.filter(id => id !== 'fac6');
         // ProductServer sends partial product updates through the existing admin client.
         baselineFactories['1cb9'][0].require = [...baselineFactories['1cb9'][0].require, 'a27e'].sort();
+        // The common-info endpoint no longer drives edition state, so consumers drop module 51bf.
+        for (const id of ['f0e8']) {
+            if (!baselineFactories[id]) continue;
+            for (const factory of baselineFactories[id]) factory.require = factory.require.filter(dependency => dependency !== '51bf');
+        }
         const layoutDependencies = baselineFactories['7abe'][0].require;
         assert.deepEqual(candidateFactories['admin-layout-top'][0].require, [
             '019f3', '1276', '159b', '2532', '4160', '466d', '7ded', '99af', 'a27e',
             'ac1f', 'admin-menu', 'b0c0', 'b91d', 'c975', 'caad', 'd81d', 'e02a',
         ]);
         assert.deepEqual(candidateFactories['admin-layout-aside'][0].require, [
-            '105c', '386c', '4580', '51bf', '596f', '59e3', '841c', '952b', 'admin-menu', 'c7cd', 'dd77',
+            '105c', '386c', '4580', '596f', '59e3', '841c', '952b', 'admin-menu', 'c7cd', 'dd77',
         ]);
         const layoutParts = ['7abe', 'admin-layout-top', 'admin-layout-aside', 'admin-menu'];
         assert.deepEqual([...new Set(layoutParts.flatMap(id => candidateFactories[id][0].require))]
             .filter(id => !layoutParts.includes(id)).sort(),
-        [...new Set([...layoutDependencies.filter(id => id !== 'f6b0'), 'a27e'])].sort(),
-        'Layout responsibilities preserve external dependencies while removing the unused search helper');
+        [...new Set([...layoutDependencies.filter(id => !['51bf', 'f6b0'].includes(id)), 'a27e'])].sort(),
+        'Layout responsibilities preserve external dependencies while removing the unused search and common-info helpers');
         baselineFactories['7abe'][0].require = ['18a3', '2877', '65e4', '6723', '750b', 'admin-layout-aside', 'admin-layout-top', 'b3ad', 'cd9f', 'fcc5'].sort();
         const billDetail = baselineFactories['9e24'][0];
         const billDetailParts = ['bill-detail-actions', 'bill-detail-queries'];

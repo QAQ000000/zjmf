@@ -56,7 +56,7 @@ final class AdminNavigationEditor
 					$node["orderFuc"] ??= 1;
 					$node["is_custom"] ??= 0;
 					$orderFucUrl = $this->getOrderFucUrl($node["relid"]);
-					$node["orderFucUrl"] = $node["is_custom"] && getEdition()
+					$node["orderFucUrl"] = $node["is_custom"]
 						? (($node["orderFucUrl"] ?? "") ?: $orderFucUrl)
 						: $orderFucUrl;
 				}

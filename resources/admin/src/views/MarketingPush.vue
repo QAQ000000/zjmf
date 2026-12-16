@@ -146,8 +146,7 @@ export default function (e, t, a) {
             api_type: []
           },
           customerFormRules: {},
-          proFormRules: {},
-          professionalFunc: ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"]
+          proFormRules: {}
         };
       },
       methods: {
@@ -241,15 +240,13 @@ export default function (e, t, a) {
           this.customerFormData.send_type = this.activeName;
         },
         writeMessage: function () {
-          if (this.professionalFunc.includes("marketingPush")) {
-            for (var e = [], t = 0; t < this.customerFormData.client_ids.length; t++) {
-              var a = this.customerFormData.client_ids[t];
-              -1 !== a.toString().indexOf("_") ? e.push(a.split("_")[1]) : e.push(a);
-            }
-            this.customerFormData.client_ids = e, this.customerFormData.reg_times = [this.customerFormData.start_time, this.customerFormData.end_time], localStorage.setItem("yxquery", JSON.stringify(this.customerFormData)), this.$router.push({
-              path: "message-write"
-            });
-          } else this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+          for (var e = [], t = 0; t < this.customerFormData.client_ids.length; t++) {
+            var a = this.customerFormData.client_ids[t];
+            -1 !== a.toString().indexOf("_") ? e.push(a.split("_")[1]) : e.push(a);
+          }
+          this.customerFormData.client_ids = e, this.customerFormData.reg_times = [this.customerFormData.start_time, this.customerFormData.end_time], localStorage.setItem("yxquery", JSON.stringify(this.customerFormData)), this.$router.push({
+            path: "message-write"
+          });
         },
         getCommon: async function () {
           const {data} = await Object(i["b"])();

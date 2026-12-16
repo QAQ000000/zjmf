@@ -87,8 +87,8 @@
           <el-table-column prop="qty" :label="$lang.max_pay_number" sortable=""></el-table-column>
           <el-table-column :label="$lang.operate" align="center">
             <template slot-scope="{ row: a }">
-              <el-button class="span-primary" :disabled="0 == zjmf_cw_license_type" size="small" type="text" icon="el-icon-edit" @click="editHandleClick(a)">&#32;{{ $lang.edit }}&#32;</el-button>
-              <el-button class="span-danger" :disabled="0 == zjmf_cw_license_type" size="small" type="text" icon="el-icon-delete" @click="deleteHandleClick(a.id)">{{ $lang.delete }}</el-button>
+              <el-button class="span-primary" size="small" type="text" icon="el-icon-edit" @click="editHandleClick(a)">&#32;{{ $lang.edit }}&#32;</el-button>
+              <el-button class="span-danger" size="small" type="text" icon="el-icon-delete" @click="deleteHandleClick(a.id)">{{ $lang.delete }}</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -324,12 +324,11 @@ export default function (t, e, a) {
               trigger: "blur"
             }]
           },
-          producGrouptList: [],
-          zjmf_cw_license_type: 1
+          producGrouptList: []
         };
       },
       mounted: function () {
-        this.getApiData(), window.addEventListener("resize", this.resize), this.zjmf_cw_license_type = sessionStorage.getItem("zjmf_cw_license_type");
+        this.getApiData(), window.addEventListener("resize", this.resize);
       },
       methods: {
         openApi: function () {
@@ -506,7 +505,7 @@ export default function (t, e, a) {
           this.myChart.setOption(e, !0);
         },
         addExemptionProduct: function () {
-          0 != sessionStorage.getItem("zjmf_cw_license_type") ? (this.type = "add", this.getProductInfo()) : this.$message.warning(this.$lang.free_version_not_use);
+          this.type = "add", this.getProductInfo();
         },
         sortChange: function () {},
         resetForm: function () {

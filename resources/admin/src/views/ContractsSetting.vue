@@ -1,7 +1,7 @@
 <template>
 <div class="contract-set">
   <h2>{{ $lang.contract_setup }}</h2>
-  <el-tabs @tab-click="freeChange" v-model="activeName">
+  <el-tabs v-model="activeName">
     <el-tab-pane :label="$lang.system_setting" name="first">
       <SystemSet v-if='"first" == activeName'></SystemSet>
     </el-tab-pane>
@@ -18,7 +18,7 @@
     <el-form ref="elFormEdit" size="small" :model="formData" :rules="rules" :label-width="labelWidth">
       <el-form-item :label="$lang.enable_promotion_or_not" prop="affiliate_enabled">
         <span slot="label">&#32;{{ $lang.contract_function }}&#32;<el-popover placement="bottom-start" trigger="hover"><el-row><el-col :span="24">{{ $lang.open_contract_hint }}</el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
-        <el-switch active-value="1" inactive-value="0" @change="freeChange" v-model="formData.contract_open"></el-switch>
+        <el-switch active-value="1" inactive-value="0" v-model="formData.contract_open"></el-switch>
       </el-form-item>
       <template v-if='"1" == formData.contract_open'>
         <el-form-item :label="$lang.name_our_company" prop="contract_institutions">
@@ -271,12 +271,9 @@ export default function (t, e, a) {
         };
       },
       mounted: function () {
-        0 != sessionStorage.getItem("zjmf_cw_license_type") ? this.getDetail() : this.formData.contract_open = "0";
+        this.getDetail();
       },
       methods: {
-        freeChange: function (t) {
-          1 == t && 0 == sessionStorage.getItem("zjmf_cw_license_type") && (this.formData.contract_open = "0", this.$message.warning(this.$lang.free_version_this_feature_is_not_available));
-        },
         async getDetail() {
           const response = await Object(l["e"])();
           const {data} = response;
@@ -409,11 +406,6 @@ export default function (t, e, a) {
         return {
           activeName: this.$route.query.active ? this.$route.query.active : "first"
         };
-      },
-      methods: {
-        freeChange: function (t) {
-          if ("second" == t.name && 0 == sessionStorage.getItem("zjmf_cw_license_type")) return this.activeName = "first", void this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
-        }
       }
     },
     k = D,

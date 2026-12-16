@@ -12,10 +12,6 @@ final class ContractDirectory
 			echo json_encode(["status" => 400, "msg" => "合同功能未开启"]);
 			exit;
 		}
-		if (!getEdition()) {
-			echo json_encode(["status" => 400, "msg" => "合同功能仅专业版可用"]);
-			exit;
-		}
 	}
 	public function host()
 	{

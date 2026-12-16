@@ -29,9 +29,9 @@ final class LegacyHelperBootstrapCompatibilityTest extends TestCase
 
     public static function bootstrapModes(): iterable
     {
-        yield 'standalone defaults' => ['default', 317, null];
-        yield 'extension calls helpers and provides optional functions' => ['extension', 317, 'extension'];
-        yield 'existing optional functions survive loading' => ['existing', 315, 'existing'];
+        yield 'standalone defaults' => ['default', 309, null];
+        yield 'extension calls helpers and provides optional functions' => ['extension', 309, 'extension'];
+        yield 'existing optional functions survive loading' => ['existing', 307, 'existing'];
     }
 
     #[DataProvider('bootstrapModes')]

@@ -40,7 +40,6 @@ final class CheckoutLinePricing
         }
 
         $multiplier = $preloaded['multiplier'] ?? CustomerPriceMultiplier::forProduct($product, $uid);
-        $edition = getEdition();
         $rule = $preloaded === null ? getSaleProductUser($product['id'], $uid) : $preloaded['rule'];
         $setup = $recurring = '0.00';
         $scaled = PricePercentageAllocation::apply(array_map(fn (array $part): array => [
@@ -48,7 +47,7 @@ final class CheckoutLinePricing
         ], $parts), is_numeric($multiplier) && $multiplier >= 0 ? $multiplier : 100);
         foreach ($parts as $index => &$part) {
             $part = array_replace($part, $scaled[$index]);
-            $part['is_rebate'] = $part['is_rebate'] || !$edition;
+            $part['is_rebate'] = (bool) $part['is_rebate'];
             $setup = bcadd($setup, $part['setup'], 2);
             $recurring = bcadd($recurring, $part['cycle'], 2);
         }

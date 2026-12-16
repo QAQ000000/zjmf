@@ -46,7 +46,7 @@
                     <el-checkbox :true-label="1" :false-label="0" :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' v-model="scope.row.is_discount"></el-checkbox>
                   </template>
                 </el-table-column>
-                <el-table-column v-if="1 == edition" prop="is_rebate" :label="$lang.customer_group_discount" sortable="">
+                <el-table-column prop="is_rebate" :label="$lang.customer_group_discount" sortable="">
                   <template slot-scope="scope">
                     <el-checkbox :true-label="1" :false-label="0" :disabled='1 == isResource || "zjmf_api" === savedApiType' v-model="scope.row.is_rebate"></el-checkbox>
                   </template>
@@ -100,7 +100,7 @@
                     <el-checkbox :true-label="1" :false-label="0" :disabled='"percent" === editProductFormData.upstream_price_type &amp;&amp; "zjmf_api" === zjmfApitypeShow &amp;&amp; 1 == isResource || "zjmf_api" === savedApiType' v-model="scope.row.is_discount"></el-checkbox>
                   </template>
                 </el-table-column>
-                <el-table-column v-if="1 == edition" prop="is_rebate" :label="$lang.customer_group_discount" sortable="">
+                <el-table-column prop="is_rebate" :label="$lang.customer_group_discount" sortable="">
                   <template slot-scope="scope">
                     <el-checkbox :true-label="1" :false-label="0" :disabled='"zjmf_api" === savedApiType' v-model="scope.row.is_rebate"></el-checkbox>
                   </template>

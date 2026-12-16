@@ -40,9 +40,6 @@ class ProductController extends \cmf\controller\HomeBaseController
 		$request->search = $param["keywords"] ?? "";
 		$nav_list = (new \app\common\logic\Menu())->getOneNavs("client", null);
 		$nav_info = $nav_list[$id] ?? [];
-		if (!getEdition()) {
-			$nav_info["orderFuc"] = 0;
-		}
 		if (ThemeSelection::clientareaTemplateTheme(ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes")), $nav_info["templatePage"] ?? "") === null) {
 			$nav_info["templatePage"] = "service";
 		}

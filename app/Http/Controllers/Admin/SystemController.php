@@ -8,12 +8,6 @@ namespace App\Http\Controllers\Admin;
  */
 class SystemController extends AdminBaseController
 {
-	private $auth_url = "https://license.soft13.idcsmart.com";
-	public function initialize()
-	{
-		parent::initialize();
-		$this->auth_url = config("auth_url");
-	}
 	/**
 	 * @title 获取系统信息
 	 * @description 获取系统信息
@@ -24,8 +18,7 @@ class SystemController extends AdminBaseController
 	 */
 	public function getcommoninfo()
 	{
-		$data["license_type"] = intval(\is_profession());
-		return jsonrule(["status" => 200, "data" => $data]);
+		return jsonrule(["status" => 200, "data" => []]);
 	}
 	/**
 	 * @title 获取版本更新内容
@@ -412,7 +405,7 @@ class SystemController extends AdminBaseController
 	 */
 	public function getDataMigrate()
 	{
-		$down_url = $this->auth_url . "/tool/move.php";
+		$down_url = rtrim((string) config("auth_url"), "/") . "/tool/move.php";
 		\ob_clean();
 		header("Access-Control-Expose-Headers: Content-disposition");
 		return download($down_url, "move.php");

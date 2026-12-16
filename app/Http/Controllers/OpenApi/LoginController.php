@@ -104,34 +104,32 @@ class LoginController extends \cmf\controller\HomeBaseController
 				$dataLogin["sms_country"][0]["link"] = "+86(中国)";
 			}
 		}
-		if (\is_profession()) {
-			$plugins = [];
-			$list = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => "oauth", "status" => 1])->order("order", "asc")->select()->toArray();
-			$oauth = array_map("basename", glob(plugin_root() . "oauth/*", GLOB_ONLYDIR));
-			$oauth2 = array_map("basename", glob(WEB_ROOT . "plugins/oauth/*", GLOB_ONLYDIR));
-			foreach ($list as $plugin) {
-				$class = LoginPlugins::driverClass($plugin["name"]);
-				if (!$plugin["config"] || $class === null) {
-					continue;
-				}
-				$obj = new $class();
-				$meta = $obj->meta();
-				$oauth_img = "";
-				if (in_array($plugin["name"], $oauth)) {
-					$oauth_img = plugin_root() . "oauth/{$plugin["name"]}/{$meta["logo_url"]}";
-				}
-				if (in_array($plugin["name"], $oauth2)) {
-					$oauth_img = WEB_ROOT . "plugins/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
-				}
-				$plugins[] = [
-					"name" => $plugin["title"],
-					"dirName" => $plugin["name"],
-					"url" => request()->domain() . "/oauth/url/" . $plugin["name"],
-					"img" => base64EncodeImage($oauth_img),
-				];
+		$plugins = [];
+		$list = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => "oauth", "status" => 1])->order("order", "asc")->select()->toArray();
+		$oauth = array_map("basename", glob(plugin_root() . "oauth/*", GLOB_ONLYDIR));
+		$oauth2 = array_map("basename", glob(WEB_ROOT . "plugins/oauth/*", GLOB_ONLYDIR));
+		foreach ($list as $plugin) {
+			$class = LoginPlugins::driverClass($plugin["name"]);
+			if (!$plugin["config"] || $class === null) {
+				continue;
 			}
-			$dataLogin["Oauth"] = $plugins;
+			$obj = new $class();
+			$meta = $obj->meta();
+			$oauth_img = "";
+			if (in_array($plugin["name"], $oauth)) {
+				$oauth_img = plugin_root() . "oauth/{$plugin["name"]}/{$meta["logo_url"]}";
+			}
+			if (in_array($plugin["name"], $oauth2)) {
+				$oauth_img = WEB_ROOT . "plugins/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
+			}
+			$plugins[] = [
+				"name" => $plugin["title"],
+				"dirName" => $plugin["name"],
+				"url" => request()->domain() . "/oauth/url/" . $plugin["name"],
+				"img" => base64EncodeImage($oauth_img),
+			];
 		}
+		$dataLogin["Oauth"] = $plugins;
 		return json(["status" => 200, "data" => $dataLogin]);
 	}
 	/**

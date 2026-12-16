@@ -139,7 +139,7 @@
       <el-form-item v-if="1 == addData.senior" :label="$lang.order_function" prop="orderFuc">
         <el-row>
           <el-col :span="3">
-            <el-switch :active-value="1" :inactive-value="0" @change="switchChange" v-model="addData.orderFuc"></el-switch>
+            <el-switch :active-value="1" :inactive-value="0" v-model="addData.orderFuc"></el-switch>
           </el-col>
           <el-col v-if="1 == addData.orderFuc" :span="12">
             <el-input style="width: 100%" size="small" :disabled="0 == addData.is_custom" :placeholder="$lang.order_address" clearable="" v-model="addData.orderFucUrl"></el-input>
@@ -449,7 +449,6 @@ export default function (e, t, a) {
       data: function () {
         return {
           labelWidth: window.document.body.clientWidth > 768 ? "120px" : null,
-          zjmf_cw_license_type: sessionStorage.getItem("zjmf_cw_license_type"),
           templatePageList: {},
           confirmLoading: !1,
           muti: 0,

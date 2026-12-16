@@ -335,7 +335,7 @@ final class ConfigurationUpgrade
 			}
 		}
 		$quote = $calculator->calculateConfiguration(
-			$alloption, $diff_pricing, $old_option_total, $new_option_total, $flag, (bool) getEdition(),
+			$alloption, $diff_pricing, $old_option_total, $new_option_total, $flag,
 			$proration, $oldPromo, $newPromo
 		);
 

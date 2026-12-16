@@ -215,7 +215,7 @@
 <div class="aside">
   <el-menu class="aside__menu" :default-active="activeNav" active-text-color="#3673ff" text-color="#333" background-color="#fff" :default-openeds="openMenu">
     <div v-for="(e, i) in menuList" :key="i + e.url">
-      <el-submenu v-if="e.list &amp;&amp; (0 == license_type &amp;&amp; e.title != $lang.invoice_and_contract || 1 == license_type)" :index="i.toString()" :show-timeout="0" :hide-timeout="0">
+      <el-submenu v-if="e.list" :index="i.toString()" :show-timeout="0" :hide-timeout="0">
         <template slot="title">
           <span class="menu-title">{{ e.title }}</span>
         </template>
@@ -232,7 +232,7 @@
               </el-menu-item>
             </router-link>
             <router-link v-else :to='e.url ? e.url : ""'>
-              <el-menu-item v-if='0 == license_type &amp;&amp; e.title != $lang.invoice_settings &amp;&amp; "/contracts_setting" != e.url &amp;&amp; "/credit-management" != e.url  || 1 == license_type' :index='e.url ? e.url : ""'>
+              <el-menu-item :index='e.url ? e.url : ""'>
                 <span class="menu-content">{{ e.title }}&#32;<span v-if="!(479 != e.id || $store.state.isFirstVersion)" class="first-version-dot"></span></span>
               </el-menu-item>
             </router-link>

@@ -473,9 +473,6 @@ class SaleController extends GetUserController
 				}
 			}
 			if ($spg["cat_ownerless"] != $param["cat_ownerless"]) {
-				if (!getEdition() && $param["cat_ownerless"] == 0) {
-					return jsonrule(["status" => 400, "msg" => "请购买专业版本"]);
-				}
 				if ($spg["cat_ownerless"] == 1) {
 					$desc .= " 可以查看未分配的客户";
 				} else {

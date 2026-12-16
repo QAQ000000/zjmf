@@ -21,7 +21,7 @@ final class HostUpgrade
 
 		try {
 			$currencyId = (int) $this->request->param("currencyid", 0);
-			$data = app(UpgradeConfigCandidates::class)->forHost($hid, $uid, $currencyId, includeLinks: (bool) getEdition());
+			$data = app(UpgradeConfigCandidates::class)->forHost($hid, $uid, $currencyId, includeLinks: true);
 		} catch (\think\Exception|\App\Server\CustomException $e) {
 			return \App\Support\ApiErrorResponse::fromException($e);
 		}

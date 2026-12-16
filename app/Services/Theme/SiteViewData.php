@@ -78,9 +78,6 @@ final class SiteViewData
         $conf = configuration($keys) + array_fill_keys($keys, "");
         $conf["certifi_is_upload"] = $conf["certifi_is_upload"] == 2 ? 0 : 1;
         $conf["certifi_open"] = $conf["certifi_open"] == 2 ? 0 : 1;
-        if (!getEdition()) {
-            $conf["certifi_business_open"] = 0;
-        }
         if (!$conf["certifi_open"]) {
             $conf["certifi_business_open"] = 0;
         }

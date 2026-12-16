@@ -109,24 +109,22 @@ final class Configuration
         $alloption = $config_logic->getConfigInfo($pid);
         $alloption = $config_logic->configShow($alloption, $currencyid, $billingcycle);
         $data = ["currency" => $currency, "product" => $product, "option" => $alloption, "custom_fields" => $fields];
-        if (getEdition()) {
-            $alloption = $linkage($alloption);
-            $alloption = $tree($alloption);
-            $cids = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.id")->leftJoin("product_config_links b", "b.gid = a.gid")->leftJoin("product_config_groups c", "a.gid = c.id")->where("b.pid", $pid)->order("a.order", "asc")->order("a.id", "asc")->column("a.id");
-            $links = \App\Support\ThinkDbBridge::name("product_config_options_links")->whereIN("config_id", $cids)->where("type", "condition")->where("relation_id", 0)->withAttr("sub_id", function ($value) {
-                return json_decode($value, true);
-            })->select()->toArray();
-            if (!empty($links[0])) {
-                foreach ($links as &$link) {
-                    $result = \App\Support\ThinkDbBridge::name("product_config_options_links")->where("relation_id", $link["id"])->withAttr("sub_id", function ($value) {
-                        return json_decode($value, true);
-                    })->select()->toArray();
-                    $link["result"] = $result;
-                }
+        $alloption = $linkage($alloption);
+        $alloption = $tree($alloption);
+        $cids = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.id")->leftJoin("product_config_links b", "b.gid = a.gid")->leftJoin("product_config_groups c", "a.gid = c.id")->where("b.pid", $pid)->order("a.order", "asc")->order("a.id", "asc")->column("a.id");
+        $links = \App\Support\ThinkDbBridge::name("product_config_options_links")->whereIN("config_id", $cids)->where("type", "condition")->where("relation_id", 0)->withAttr("sub_id", function ($value) {
+            return json_decode($value, true);
+        })->select()->toArray();
+        if (!empty($links[0])) {
+            foreach ($links as &$link) {
+                $result = \App\Support\ThinkDbBridge::name("product_config_options_links")->where("relation_id", $link["id"])->withAttr("sub_id", function ($value) {
+                    return json_decode($value, true);
+                })->select()->toArray();
+                $link["result"] = $result;
             }
-            $data["option"] = $alloption;
-            $data["links"] = $links;
         }
+        $data["option"] = $alloption;
+        $data["links"] = $links;
         return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
     }
 
@@ -165,33 +163,31 @@ final class Configuration
         $alloption = $config_logic->getConfigInfo($pid);
         $alloption = $config_logic->configShow($alloption, $currencyid, $billingcycle);
         $data = ["currency" => $currency, "product" => $product, "option" => $alloption, "custom_fields" => $fields, "config_options" => $cart_data["configoptions"], "custom_fields_value" => $cart_data["customfield"], "billingcyle" => $billingcycle, "host" => $cart_data["host"] ?? "", "password" => $cart_data["password"] ?? "", "qty" => $quantity, "hostid" => intval($cart_data["hostid"] ?? 0)];
-        if (getEdition()) {
-            $alloption_ids = $alloption ? array_column($alloption, "id") : [];
-            $cart_data_ids = $cart_data["configoptions"] ? array_keys($cart_data["configoptions"]) : [];
-            if (array_intersect($alloption_ids, $cart_data_ids)) {
-                foreach ($alloption as $key => $val) {
-                    if (!in_array($val["id"], $cart_data_ids)) {
-                        unset($alloption[$key]);
-                    }
+        $alloption_ids = $alloption ? array_column($alloption, "id") : [];
+        $cart_data_ids = $cart_data["configoptions"] ? array_keys($cart_data["configoptions"]) : [];
+        if (array_intersect($alloption_ids, $cart_data_ids)) {
+            foreach ($alloption as $key => $val) {
+                if (!in_array($val["id"], $cart_data_ids)) {
+                    unset($alloption[$key]);
                 }
             }
-            $alloption = $linkage($alloption);
-            $alloption = $tree($alloption);
-            $cids = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.id")->leftJoin("product_config_links b", "b.gid = a.gid")->leftJoin("product_config_groups c", "a.gid = c.id")->where("b.pid", $pid)->order("a.order", "asc")->order("a.id", "asc")->column("a.id");
-            $links = \App\Support\ThinkDbBridge::name("product_config_options_links")->whereIN("config_id", $cids)->where("type", "condition")->where("relation_id", 0)->withAttr("sub_id", function ($value) {
-                return json_decode($value, true);
-            })->select()->toArray();
-            if (!empty($links[0])) {
-                foreach ($links as &$link) {
-                    $result = \App\Support\ThinkDbBridge::name("product_config_options_links")->where("relation_id", $link["id"])->withAttr("sub_id", function ($value) {
-                        return json_decode($value, true);
-                    })->select()->toArray();
-                    $link["result"] = $result;
-                }
-            }
-            $data["option"] = $alloption;
-            $data["links"] = $links;
         }
+        $alloption = $linkage($alloption);
+        $alloption = $tree($alloption);
+        $cids = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.id")->leftJoin("product_config_links b", "b.gid = a.gid")->leftJoin("product_config_groups c", "a.gid = c.id")->where("b.pid", $pid)->order("a.order", "asc")->order("a.id", "asc")->column("a.id");
+        $links = \App\Support\ThinkDbBridge::name("product_config_options_links")->whereIN("config_id", $cids)->where("type", "condition")->where("relation_id", 0)->withAttr("sub_id", function ($value) {
+            return json_decode($value, true);
+        })->select()->toArray();
+        if (!empty($links[0])) {
+            foreach ($links as &$link) {
+                $result = \App\Support\ThinkDbBridge::name("product_config_options_links")->where("relation_id", $link["id"])->withAttr("sub_id", function ($value) {
+                    return json_decode($value, true);
+                })->select()->toArray();
+                $link["result"] = $result;
+            }
+        }
+        $data["option"] = $alloption;
+        $data["links"] = $links;
         return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
     }
 }

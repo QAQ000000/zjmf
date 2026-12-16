@@ -264,7 +264,6 @@ class Cart
         usort($options, static fn ($first, $second) => $first['order'] <=> $second['order']);
         $cyclePriceColumns = config('price_type')[$billingcycle] ?? [];
         $parts = [];
-        $edition = getEdition();
         foreach ($options as $option) {
             if (judgeYesNo($option['option_type'])) {
                 continue;
@@ -282,7 +281,7 @@ class Cart
                 $setupPrice = $minimum > 0 ? $setupPrice : 0;
             }
             $parts[] = ['cycle' => PriceDecimal::normalize($cyclePrice), 'setup' => PriceDecimal::normalize($setupPrice),
-                'eligible' => $option['is_rebate'] || !$edition];
+                'eligible' => (bool) $option['is_rebate']];
         }
 
         return $parts;

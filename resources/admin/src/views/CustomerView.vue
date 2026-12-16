@@ -17,7 +17,7 @@
       <router-link style="display: inline-block" :to='{   path: "/customer-view/transactions",   query: {     id: id   } }'>
         <el-menu-item index="transactions" :route='{   path: "/customer-view/transactions",   query: {     id: id   } }'>{{ $lang.transaction_record }}&#32;</el-menu-item>
       </router-link>
-      <router-link v-if="1 == edition &amp;&amp; 1 == license_type" style="display: inline-block" :to='{   path: "/customer-view/credit",   query: {     id: id   } }'>
+      <router-link style="display: inline-block" :to='{   path: "/customer-view/credit",   query: {     id: id   } }'>
         <el-menu-item index="credit" :route='{   path: "/customer-view/credit",   query: {     id: id   } }'>{{ $lang.credit_bill }}&#32;</el-menu-item>
       </router-link>
       <router-link style="display: inline-block" :to='{   path: "/customer-view/tickets",   query: {     id: id   } }'>
@@ -50,7 +50,7 @@
       <el-tab-pane :label="$lang.product_service" name="productList"></el-tab-pane>
       <el-tab-pane :label="$lang.bill" name="bill"></el-tab-pane>
       <el-tab-pane :label="$lang.transaction_record" name="transactions"></el-tab-pane>
-      <el-tab-pane v-if="1 == edition &amp;&amp; 1 == license_type" :label="$lang.credit_bill" name="credit"></el-tab-pane>
+      <el-tab-pane :label="$lang.credit_bill" name="credit"></el-tab-pane>
       <el-tab-pane :label="$lang.work_order" name="tickets"></el-tab-pane>
       <el-tab-pane :label="$lang.log" name="log"></el-tab-pane>
       <el-tab-pane :label="$lang.API_overview" name="CustomerApiOverview"></el-tab-pane>
@@ -224,9 +224,7 @@ export default function (e, t, n) {
           screenWidth: null,
           screenHeight: null,
           developer: 0,
-          edition: 0,
-          currencyId: 0,
-          license_type: 1
+          currencyId: 0
         };
       },
       mounted: function () {
@@ -286,12 +284,10 @@ export default function (e, t, n) {
           this.customerStr = customerStr;
           const developer = info.developer;
           this.developer = developer;
-          const edition = info.edition;
-          this.edition = edition;
           const currencyId = info.currency;
           this.currencyId = currencyId;
           sessionStorage.setItem("USERINNERID", this.$route.query.id);
-          sessionStorage.setItem("USERINNER", JSON.stringify({showPromanPlan, customerStr, developer, currencyId, edition}));
+          sessionStorage.setItem("USERINNER", JSON.stringify({showPromanPlan, customerStr, developer, currencyId}));
         },
         handleSelect: function (e) {
           this.activeIndex = e, sessionStorage.setItem("navIndex", this.activeIndex);
@@ -308,13 +304,13 @@ export default function (e, t, n) {
         }
       },
       created: function () {
-        this.license_type = sessionStorage.getItem("zjmf_cw_license_type"), this.id = this.$route.query.id || this.$route.query.uid, this.activeIndex = sessionStorage.getItem("navIndex") ? sessionStorage.getItem("navIndex") : "/customer-view/promotion_plan" === this.$route.path ? "promotion_plan" : "abstract";
+        this.id = this.$route.query.id || this.$route.query.uid, this.activeIndex = sessionStorage.getItem("navIndex") ? sessionStorage.getItem("navIndex") : "/customer-view/promotion_plan" === this.$route.path ? "promotion_plan" : "abstract";
         var e = sessionStorage.getItem("USERINNER"),
           t = parseInt(this.$route.query.id),
           n = parseInt(sessionStorage.getItem("USERINNERID"));
         if ("{}" !== e && t === n) {
           var r = JSON.parse(sessionStorage.getItem("USERINNER"));
-          return this.currencyId = r.currencyId, this.customerStr = r.customerStr, this.developer = r.developer, this.edition = r.edition, void (this.showPromanPlan = r.showPromanPlan);
+          return this.currencyId = r.currencyId, this.customerStr = r.customerStr, this.developer = r.developer, void (this.showPromanPlan = r.showPromanPlan);
         }
         this.getCustomerInfo();
       },

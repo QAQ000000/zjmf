@@ -83,7 +83,7 @@ export default function (module, exports, require) {
       // @include ./product-editor/editor-state.js
       computed: {
         disablePayOntrialStatus: function () {
-          return "normal" != this.savedApiType && (1 != this.zjmf_cw_license_type || !this.editProductFormData.upstream_ontrial_status);
+          return "normal" != this.savedApiType && !this.editProductFormData.upstream_ontrial_status;
         }
       },
       filters: {
@@ -136,9 +136,6 @@ export default function (module, exports, require) {
         }
       },
       methods: {
-        freeChange: function (enabled) {
-          enabled || 0 != sessionStorage.getItem("zjmf_cw_license_type") || (this.editProductFormData.cancel_control = 1, this.$message.warning(this.$lang.free_version_this_feature_is_not_available));
-        },
         getCommon: async function () {
           const { data } = await fetchCommonSettings();
           if (200 !== data.status) {
@@ -199,10 +196,7 @@ export default function (module, exports, require) {
         }
       },
       created: function () {
-        const editor = this;
-        this.getId(), this.getData(), this.getProductsList(), this.getEmailList(), this.getCommon(), localStorage.removeItem("localProRatio"), this.zjmf_cw_license_type = sessionStorage.getItem("zjmf_cw_license_type"), 0 == this.zjmf_cw_license_type && this.$nextTick(function () {
-          editor.editProductFormData.clientscount_rule = 0, editor.editProductFormData.pay_ontrial_num_rule = 0;
-        });
+        this.getId(), this.getData(), this.getProductsList(), this.getEmailList(), this.getCommon(), localStorage.removeItem("localProRatio");
       },
       mounted: function () {
         this.setRateNone();

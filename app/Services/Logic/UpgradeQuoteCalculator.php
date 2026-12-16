@@ -28,13 +28,12 @@ final class UpgradeQuoteCalculator
         int|float|string $oldOptionTotal,
         int|float|string $newOptionTotal,
         array|false $customerDiscount,
-        bool $edition,
         ?string $proration,
         ?array $oldPromo,
         ?array $newPromo
     ): array {
         $saleDiscounts = $customerDiscount ? $this->applyConfigurationCustomerDiscount(
-            $options, $customerDiscount, $edition, $oldOptionTotal, $newOptionTotal, $proration
+            $options, $customerDiscount, $oldOptionTotal, $newOptionTotal, $proration
         ) : [];
         $saleProducts = array_sum($saleDiscounts);
         $discountedChangeTotal = bcsub($baseChangeTotal, $saleProducts, 2);
@@ -86,14 +85,13 @@ final class UpgradeQuoteCalculator
     private function applyConfigurationCustomerDiscount(
         array &$options,
         array $customerDiscount,
-        bool $edition,
         int|float|string $oldOptionTotal,
         int|float|string $newOptionTotal,
         ?string $proration
     ): array {
         $adjustments = [];
         foreach ($options as $index => &$option) {
-            if ((!$option['is_rebate'] && $edition) || !$this->configurationOptionChanged($option)) {
+            if (!$option['is_rebate'] || !$this->configurationOptionChanged($option)) {
                 continue;
             }
             $oldPrice = $option['old_sub_pricing'];

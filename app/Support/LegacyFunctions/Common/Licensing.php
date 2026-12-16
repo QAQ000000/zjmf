@@ -1,10 +1,5 @@
 <?php
 
-function is_profession()
-{
-	return 1;
-}
-
 function de_authorize($zjmf_authorize)
 {
 	$_strcode = _strcode($zjmf_authorize, "DECODE", "zjmf_key_strcode");
@@ -37,42 +32,6 @@ function de_systemip($authsystemip)
 		}
 	}
 	return $de_str;
-}
-
-function compareLicense()
-{
-	return false;
-}
-
-function getEdition()
-{
-	return 1;
-}
-
-/**
- * xue
- * 免费版不可用以异常的形式抛出
- */
-function throwEditionError()
-{
-	return;
-}
-
-/**
- * 授权检查已禁用：专业版功能白名单恒为全部功能
- * 原逻辑从授权串的 app 字段读取，授权无效时为空数组导致功能被拦截
- */
-function getProSupportApps()
-{
-	return ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"];
-}
-
-/**
- * 授权检查已禁用：判定某个专业版功能是否可用，恒为 true
- */
-function hasProSupportApp($name)
-{
-	return in_array($name, getProSupportApps(), true);
 }
 
 function pluginIdcsmartauthorize($pluginName)

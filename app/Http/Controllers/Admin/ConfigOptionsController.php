@@ -103,7 +103,6 @@ class ConfigOptionsController extends AdminBaseController
 	 * @return .options.hidden:可选项配置是否显示：0默认显示，1隐藏
 	 * @return .options.upgrade:可选项配置是否可以升降级：1是，0否
 	 * @return .options.is_discount:可选项配置是否可以用于折扣：1是，0否
-	 * @return edition:0免费版，1专业版
 	 */
 	public function editGroups()
 	{

@@ -65,7 +65,7 @@ final class GroupCatalogue
             $pids = \App\Support\ThinkDbBridge::name("product_config_links")->field("pid")->where("gid", $gid)->select();
             $prolink = \App\Support\ThinkDbBridge::name("products")->alias("p")->fieldRaw("pg.name as pg_name,p.name as p_name,p.id as p_id,CONCAT(pg.name,\"：\",p.name) as link,pg.type")->leftJoin("product_groups pg", "p.gid = pg.id")->where($where)->select();
             $options = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->where("linkage_pid", 0)->where("linkage_top_pid", 0)->select();
-            return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "group" => $groupsfilter, "pid" => $pids, "product" => $prolink, "options" => $options, "edition" => getEdition()];
+            return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "group" => $groupsfilter, "pid" => $pids, "product" => $prolink, "options" => $options];
         }
         return ["status" => 400, "msg" => lang("ID_ERROR")];
     }

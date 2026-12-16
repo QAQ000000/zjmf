@@ -323,7 +323,6 @@ class ConfigOptions
             judgeYesNo: static fn (...$arguments) => judgeYesNo(...$arguments),
             judgeOs: static fn (...$arguments) => judgeOs(...$arguments),
             judgeNoc: static fn (...$arguments) => judgeNoc(...$arguments),
-            getEdition: static fn (...$arguments) => getEdition(...$arguments),
             getSaleProductUser: static fn (...$arguments) => getSaleProductUser(...$arguments),
             changeTwoArr: static fn (...$arguments) => changeTwoArr(...$arguments),
             toTree: static fn (...$arguments) => toTree(...$arguments),

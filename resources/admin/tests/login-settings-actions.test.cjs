@@ -40,7 +40,7 @@ function mount(view, modules) {
         message[type] = text => message({type, message: text});
     }
     const page = {
-        $lang: {free_version_this_feature_is_not_available: 'unavailable'},
+        $lang: {},
         $message: message,
         $refs: {},
         $qs: {stringify: JSON.stringify},
@@ -167,10 +167,6 @@ for (const view of ['LoginSetting', 'ThirdLogin']) {
 
         page.getOauth = () => { events.push(['list', page.setItemLoading, page.dialogVisible]); return pending(); };
         page.getOauthConfig = () => { events.push(['config', page.setItemLoading, page.dialogVisible]); return pending(); };
-        page.professionalFunc = [];
-        for (const action of ['setItem', 'submit', 'suspend']) assert.equal(await page[action](plugin), undefined);
-        assert.deepEqual(events.splice(0), Array(3).fill(['warning', 'unavailable']));
-        page.professionalFunc = ['Oauth'];
         const refresh = (type, dialog) => [type, settings ? false : undefined, dialog];
         const params = {dirName: 'provider'};
         const install = ['install', params, settings ? true : undefined];

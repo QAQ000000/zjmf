@@ -132,9 +132,6 @@ final class HostHeader
 			return jsons(["status" => 200, "data" => $data]);
 		};
 		$returndata = [];
-		if (!\is_profession()) {
-			$host_data["cancel_control"] = 1;
-		}
 		$grou = \App\Support\ThinkDbBridge::name("nav_group")->where("id", $host_data["groupid"])->find();
 		$host_data["group"] = $grou;
 		$host = ClientHostDetails::renewalHost($host_id, $uid);

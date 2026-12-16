@@ -1,5 +1,5 @@
 export default function (module, exports, requireModule) {
-  const v = (requireModule("841c"), requireModule("c7cd"), requireModule("51bf"));
+  requireModule("841c"), requireModule("c7cd");
   const _ = requireModule("dd77");
   const u = {methods: {activeMenus: requireModule("admin-menu").activeMenus}};
   exports.create = () => ({
@@ -37,8 +37,7 @@ export default function (module, exports, requireModule) {
             url: requireModule("386c")
           }, {
             url: requireModule("105c")
-          }],
-          license_type: 0
+          }]
         };
       },
       methods: {
@@ -208,10 +207,7 @@ export default function (module, exports, requireModule) {
         }
       },
       created: function () {
-        var t = this;
-        this.getSearchData(), Object(v["c"])().then(function (e) {
-          t.license_type = e.data.data.license_type, sessionStorage.setItem("zjmf_cw_license_type", e.data.data.license_type);
-        }), this.checkMenu(this.$route.path);
+        this.getSearchData(), this.checkMenu(this.$route.path);
       }
   });
 }

@@ -60,9 +60,15 @@ function compileComponent(file, source, component) {
         const template = view.index === 0 ? descriptor.template :
             nested.find(block => block.attrs.index === String(view.index));
         if (!template) throw new Error('Missing recovered template ' + view.index + ' in ' + file);
-        const compiled = compileTemplate(template.content, {
-            assets: view.assets, requireName: view.requireName, slotHashes: view.slotHashes, functional: view.functional,
-        });
+        const options = {assets: view.assets, requireName: view.requireName, functional: view.functional};
+        let compiled;
+        try {
+            compiled = compileTemplate(template.content, {...options, slotHashes: view.slotHashes});
+        } catch (error) {
+            // Intentional template edits can change the conditional scoped-slot count.
+            if (!view.slotHashes || !/Scoped slot hash count differs/.test(error.message)) throw error;
+            compiled = compileTemplate(template.content, options);
+        }
         script = replaceOnce(script, renderPlaceholder + view.index, compiled.render);
         script = replaceOnce(script, staticPlaceholder + view.index, compiled.staticRenderFns);
     }

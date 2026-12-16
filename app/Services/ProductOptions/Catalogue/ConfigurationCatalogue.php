@@ -68,9 +68,6 @@ final class ConfigurationCatalogue
 		foreach ($options as &$option) {
 			$nameParts = explode("|", (string) $option["option_name"]);
 			$option["option_name"] = ($nameParts[1] ?? "") ?: $option["option_name"];
-			if (!$this->context->getEdition()) {
-				$option["qty_stage"] = 1;
-			}
 			foreach ($suboptions[$option["id"]] ?? [] as $suboption) {
 				if ($cycle !== "free" && empty($prices[$suboption["id"]])) {
 					continue;

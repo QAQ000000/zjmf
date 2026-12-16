@@ -49,7 +49,7 @@ final class CertificationPlugins
                 }
             }
             $config = ($this->context->callbacks["getConfInfo"])();
-            $config["certifi_business_is_author"] = getEdition() ? 1 : 0;
+            $config["certifi_business_is_author"] = 1;
             return jsons(["status" => 200, "data" => ["log" => $log, "company" => ($this->context->callbacks["getPluginsInfo"])("enterprises"), "person" => ($this->context->callbacks["getPluginsInfo"])("personal"), "config" => $config]]);
         } catch (\Throwable $e) {
             return jsons(["status" => 400, "msg" => $e->getMessage()]);

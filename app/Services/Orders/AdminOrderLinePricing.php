@@ -142,10 +142,9 @@ final class AdminOrderLinePricing
         $setup = $catalog['setup'];
         $recurring = $catalog['recurring'];
         $parts = ['product' => ['cycle' => $catalog['product']['recurring'], 'setup' => $catalog['product']['setup'], 'eligible' => true]];
-        $edition = getEdition();
         foreach ($catalog['options'] as $index => $option) {
             $parts[$index] = [
-                'cycle' => $option['recurring'], 'setup' => $option['setup'], 'eligible' => !$edition || (bool) $option['is_rebate'],
+                'cycle' => $option['recurring'], 'setup' => $option['setup'], 'eligible' => (bool) $option['is_rebate'],
             ];
         }
         $clientDiscount = '0.00';

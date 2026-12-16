@@ -47,7 +47,7 @@ async function main() {
                 for(const [key,value]of Object.entries({token:'fixture-token',menuList:JSON.stringify(menu),userInfo:JSON.stringify(user),
                     common:JSON.stringify({company_name:'Fixture',admin:user.user_login,config:{},rule:[],sale:[]}),
                     showAside:'true',activeNav:JSON.stringify(menu[0].list),zjmf_lang_type:'CN',zjmf_lang_file_name:'zh',zjmf_lang_country_imgUrl:'country/CN.png'}))localStorage.setItem(key,value);
-                sessionStorage.setItem('USERINNERID','71');sessionStorage.setItem('USERINNER',JSON.stringify({customerStr:'#71-Fixture',currencyId:1,developer:false,edition:1,showPromanPlan:false}));
+                sessionStorage.setItem('USERINNERID','71');sessionStorage.setItem('USERINNER',JSON.stringify({customerStr:'#71-Fixture',currencyId:1,developer:false,showPromanPlan:false}));
                 sessionStorage.setItem('FLAGINFO',JSON.stringify({id:71,username:'Fixture'}));sessionStorage.setItem('selector_seeded','1');
                 window.hostSelectorVm=()=>{let vm=document.querySelector('.admin-host-selector')?.__vue__;while(vm&&vm.$options.name!=='AdminHostSelector')vm=vm.$parent;return vm;};
                 window.selectorLongTasks=[];

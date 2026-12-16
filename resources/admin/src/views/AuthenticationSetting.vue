@@ -28,7 +28,7 @@
           </el-col>
           <el-col v-if='"1" === formData.certifi_open' :span="24">
             <el-form-item :label="$lang.send_message_automatically_after_audit" prop="artificial_auto_send_msg">
-              <el-switch :active-text="$lang.send_message_automatically_after_audit_tip" active-value="1" inactive-value="0" @change='switchChange("artificial_auto_send_msg")' v-model="formData.artificial_auto_send_msg"></el-switch>
+              <el-switch :active-text="$lang.send_message_automatically_after_audit_tip" active-value="1" inactive-value="0" v-model="formData.artificial_auto_send_msg"></el-switch>
             </el-form-item>
           </el-col>
           <el-col v-if='"1" === formData.certifi_open' :span="24">
@@ -48,20 +48,20 @@
           </el-col>
           <el-col v-if='"1" === formData.certifi_open &amp;&amp; "1" === formData.certifi_business_btn' :span="24">
             <el-form-item :label="$lang.enterprise_certification_advanced_settings" prop="certifi_business_open">
-              <el-switch :active-text="$lang.enterprise_certification_advanced_settings_tip" active-value="1" inactive-value="0" @change='switchChange("certifi_business_open")' v-model="formData.certifi_business_open"></el-switch>
+              <el-switch :active-text="$lang.enterprise_certification_advanced_settings_tip" active-value="1" inactive-value="0" v-model="formData.certifi_business_open"></el-switch>
             </el-form-item>
           </el-col>
           <el-col v-if='"1" === formData.certifi_open &amp;&amp; "1" === formData.certifi_business_open &amp;&amp; "1" === formData.certifi_business_btn' :span="24">
             <el-form-item :label="$lang.business_license_upload" prop="certifi_business_is_upload">
-              <el-switch :active-text="$lang.business_license_upload_tip" active-value="1" inactive-value="0" @change='switchChange("certifi_business_is_upload")' v-model="formData.certifi_business_is_upload"></el-switch>
+              <el-switch :active-text="$lang.business_license_upload_tip" active-value="1" inactive-value="0" v-model="formData.certifi_business_is_upload"></el-switch>
             </el-form-item>
           </el-col>
           <el-col v-if='"1" === formData.certifi_open &amp;&amp; "1" === formData.certifi_business_open &amp;&amp; "1" === formData.certifi_business_btn' :span="24">
             <el-form-item :label="$lang.power_of_attorney_upload" prop="certifi_business_is_author">
-              <el-switch :active-text="$lang.power_of_attorney_upload_tip" active-value="1" inactive-value="0" @change='switchChange("certifi_business_is_author")' v-model="formData.certifi_business_is_author"></el-switch>
+              <el-switch :active-text="$lang.power_of_attorney_upload_tip" active-value="1" inactive-value="0" v-model="formData.certifi_business_is_author"></el-switch>
             </el-form-item>
           </el-col>
-          <el-col v-if='"1" === formData.certifi_open &amp;&amp; "1" === formData.certifi_business_open &amp;&amp; 1 == edition &amp;&amp; "1" === formData.certifi_business_btn' :span="24">
+          <el-col v-if='"1" === formData.certifi_open &amp;&amp; "1" === formData.certifi_business_open &amp;&amp; "1" === formData.certifi_business_btn' :span="24">
             <el-form-item v-if="formData.certifi_business_author_path">
               <div class="show-file">
                 <p>{{ uploadFileName }}</p>
@@ -205,7 +205,6 @@ export default function (t, e, a) {
       },
       data: function () {
         return {
-          edition: "",
           uploadFileName: "",
           viewFileUrl: "",
           uploadAction: this.$baseUrl + "/upload_author",
@@ -275,9 +274,6 @@ export default function (t, e, a) {
         };
       },
       methods: {
-        switchChange: function (t) {
-          0 == this.edition && (this.$message.error(this.$lang.free_version_this_feature_is_not_available), this.formData[t] = 0);
-        },
         viewFile: function () {
           open(this.viewFileUrl);
         },
@@ -340,7 +336,6 @@ export default function (t, e, a) {
           this.formData.certifi_business_btn = settings.certifi_business_btn || undefined;
           this.uploadFileName = settings.certifi_business_author_path ? settings.certifi_business_author_path.split("^")[1].toString() : "";
           this.viewFileUrl = settings.certifi_business_author_path_url;
-          this.edition = response.data.edition;
           this.settingsFormData.certifi_alipay_biz_code = settings.certifi_alipay_biz_code || "";
           this.settingsFormData.certifi_alipay_public_key = settings.certifi_alipay_public_key || "";
           this.settingsFormData.certifi_app_id = settings.certifi_app_id || "";

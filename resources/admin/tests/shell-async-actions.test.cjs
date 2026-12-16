@@ -211,7 +211,7 @@ function asideFixture(search) {
     const methods = load('factories/layout-aside.js', {dd77: {a: search}}, {
         localStorage: storage({zjmf_lang_type: 'CN'}),
         Date: class { getTime() { return 1700000000000; } },
-    }, ['841c', 'c7cd', '51bf', 'dd77', 'admin-menu']).create().methods;
+    }, ['841c', 'c7cd', 'dd77', 'admin-menu']).create().methods;
     const page = {
         ...methods,
         formData: {first: '', second: {ab_name: '', type: 1, fixed: 'customfields'}, third: ''},

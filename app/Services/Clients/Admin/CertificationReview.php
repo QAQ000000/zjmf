@@ -119,7 +119,7 @@ final class CertificationReview
     public function passSendSms($param)
     {
         $conf = ($this->context->callbacks["getConfInfo"])();
-        if (!$conf["artificial_auto_send_msg"] || !getEdition()) {
+        if (!$conf["artificial_auto_send_msg"]) {
             return false;
         }
         $message_template_type = array_column(config("message_template_type"), "id", "name");

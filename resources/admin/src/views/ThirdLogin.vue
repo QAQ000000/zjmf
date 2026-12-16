@@ -3,9 +3,6 @@
   <h2>{{ $lang.third_party_login }}</h2>
   <el-row class="topform_wrap" :gutter="15">
     <div class="oauth_msg pl-10">&#32;{{ $lang.select_third_party_login }}&#32;<el-link class="ml-10" type="primary" href="https://www.idcsmart.com/wiki_list/653.html" target="blank">{{ $lang.help_document }}&#32;</el-link></div>
-    <el-alert v-if="0 == license_type" style="margin-bottom: 10px" title="" :closable="false" type="warning">
-      <span>{{ $lang.zyb_tips_pay_text }}<el-link class="ml-10" type="primary" href="https://www.idcsmart.com/finance_business.html" target="blank">{{ $lang.mfcw_zyb }}&#32;</el-link></span>
-    </el-alert>
     <el-table :data="tableData">
       <div slot="empty">
         <span v-if="!tableData.length &amp;&amp; tableLoading"><i class="el-icon-loading"></i>&#32;{{ $lang.loading }} ... </span>
@@ -26,11 +23,11 @@
       </el-table-column>
       <el-table-column :label="$lang.operation" width="200" align="center">
         <template slot-scope="{ row: n }">
-          <el-button v-if="!n.builtin && 3 == n.status" style="color: #3B9113" size="small" type="text" :disabled="0 == license_type" @click="setItem(n)">{{ $lang.install }}</el-button>
-          <el-button v-if="!n.builtin && 0 == n.status" style="color: #2E53E9" size="small" type="text" :disabled="0 == license_type" @click="suspend(n)">{{ $lang.start_using }}</el-button>
-          <el-button v-if="!n.builtin && 1 == n.status" style="color: #D9001B" size="small" type="text" :disabled="0 == license_type" @click="suspend(n)">{{ $lang.forbidden }}</el-button>
-          <el-button v-if="!n.builtin && 3 != n.status" style="color: #F59A23" size="small" type="text" :disabled="0 == license_type" @click="setItem(n)">{{ $lang.uninstall }}</el-button>
-          <el-button v-if="n.builtin || 1 == n.status" style="color: #aaaaaa" size="small" type="text" :disabled="!n.builtin && 0 == license_type" @click="config(n)">{{ $lang.configuration }}</el-button>
+          <el-button v-if="!n.builtin && 3 == n.status" style="color: #3B9113" size="small" type="text" @click="setItem(n)">{{ $lang.install }}</el-button>
+          <el-button v-if="!n.builtin && 0 == n.status" style="color: #2E53E9" size="small" type="text" @click="suspend(n)">{{ $lang.start_using }}</el-button>
+          <el-button v-if="!n.builtin && 1 == n.status" style="color: #D9001B" size="small" type="text" @click="suspend(n)">{{ $lang.forbidden }}</el-button>
+          <el-button v-if="!n.builtin && 3 != n.status" style="color: #F59A23" size="small" type="text" @click="setItem(n)">{{ $lang.uninstall }}</el-button>
+          <el-button v-if="n.builtin || 1 == n.status" style="color: #aaaaaa" size="small" type="text" @click="config(n)">{{ $lang.configuration }}</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -86,25 +83,19 @@ export default function (t, e, a) {
           dialogVisible: !1,
           tableLoading: !1,
           tableData: [],
-          professionalFunc: ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"],
           configForm: {},
           oauthConfigList: [],
           configs: [],
           adminSupported: false,
           adminEnabled: 0,
-          callbackUrl: "",
-          license_type: 1
+          callbackUrl: ""
         };
       },
       mounted: function () {
-        this.getCommon(), this.getOauthConfig(), this.getOauth(), this.license_type = sessionStorage.getItem("zjmf_cw_license_type");
+        this.getCommon(), this.getOauthConfig(), this.getOauth();
       },
       methods: {
         async setItem(plugin) {
-          if (!this.professionalFunc.includes("Oauth")) {
-            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
-            return;
-          }
           const {data} = await Object(i["c"])({dirName: plugin.dirName});
           if (data.status !== 200) {
             this.$message.error(data.msg);
@@ -115,10 +106,6 @@ export default function (t, e, a) {
           this.getOauthConfig();
         },
         async submit() {
-          if (!this.professionalFunc.includes("Oauth")) {
-            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
-            return;
-          }
           const payload = {dirName: this.row.dirName};
           const app = {};
           for (const key in this.configs) {
@@ -163,10 +150,6 @@ export default function (t, e, a) {
           t();
         },
         async suspend(plugin) {
-          if (!this.professionalFunc.includes("Oauth")) {
-            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
-            return;
-          }
           const {data} = await Object(i["e"])({dirName: plugin.dirName});
           if (data.status !== 200) {
             this.$message.error(data.msg);

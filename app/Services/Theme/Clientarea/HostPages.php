@@ -39,9 +39,6 @@ final class HostPages
         $request->search = $param["keywords"] ?? "";
         $nav_list = (new \app\common\logic\Menu())->getOneNavs("client", null);
         $nav_info = $nav_list[$param["groupid"] ?? ""] ?? [];
-        if (!getEdition()) {
-            $nav_info["orderFuc"] = 0;
-        }
         $theme = ThemeSelection::current("clientarea");
         $pageTemplate = $nav_info["templatePage"] ?? "";
         if (ThemeSelection::clientareaTemplateTheme($theme, $pageTemplate) === null) {

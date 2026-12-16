@@ -61,7 +61,7 @@
           <div class="active_wrapper">
             <div v-for="(item, n) in activeList" :key="n" class="wrapper__from__ori active_item" :data-title="item.name">
               <span v-if="!item.builtin" class="ori__switch">
-                <el-switch :active-value="1" :inactive-value="0" :disabled='!professionalFunc.includes("Oauth")' @change="suspend(item)" v-model="item.status"></el-switch>
+                <el-switch :active-value="1" :inactive-value="0" @change="suspend(item)" v-model="item.status"></el-switch>
               </span>
               <span class="product_btnGroup" style="top: 6px">
                 <el-button style="margin-left: 10px" @click="submit(item)">{{ $lang.save }}</el-button>
@@ -182,8 +182,7 @@ export default function (e, t, a) {
           regOptions: [],
           btnLoading: !1,
           settingsLoaded: false,
-          clients_profoptionalOptions: [],
-          professionalFunc: ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"]
+          clients_profoptionalOptions: []
         };
       },
       methods: {
@@ -273,10 +272,6 @@ export default function (e, t, a) {
           this.activeList = data.data;
         },
         async setItem(dirName) {
-          if (!this.professionalFunc.includes("Oauth")) {
-            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
-            return;
-          }
           this.setItemLoading = true;
           const {data} = await Object(_["c"])({dirName});
           if (data.status !== 200) {
@@ -290,10 +285,6 @@ export default function (e, t, a) {
           this.getOauthConfig();
         },
         async submit(plugin) {
-          if (!this.professionalFunc.includes("Oauth")) {
-            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
-            return;
-          }
           const payload = {dirName: plugin.dirName};
           const app = {};
           for (const key in plugin.config) {
@@ -312,10 +303,6 @@ export default function (e, t, a) {
           this.getOauthConfig();
         },
         async suspend(plugin) {
-          if (!this.professionalFunc.includes("Oauth")) {
-            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
-            return;
-          }
           const {data} = await Object(_["e"])({dirName: plugin.dirName});
           if (data.status !== 200) {
             this.$message.error(data.msg);

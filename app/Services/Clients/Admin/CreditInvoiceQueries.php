@@ -8,9 +8,6 @@ final class CreditInvoiceQueries
 {
 	public function list(Request $request, callable $searchFilters)
 	{
-		if (!getEdition()) {
-			return jsonrule(["status" => 400, "msg" => "请购买专业版本"]);
-		}
 		$params = $request->param();
 		$page = input("get.page", 1, "intval");
 		$limit = input("get.limit", 10, "intval");
@@ -88,9 +85,6 @@ final class CreditInvoiceQueries
 
 	public function userInvoice(Request $request, callable $searchFilters)
 	{
-		if (!getEdition()) {
-			return jsonrule(["status" => 400, "msg" => "请购买专业版本"]);
-		}
 		$params = $request->param();
 		$page = input("get.page", 1, "intval");
 		$limit = input("get.limit", 10, "intval");
@@ -178,9 +172,6 @@ final class CreditInvoiceQueries
 
 	public function creditLimitInvoice(Request $request, callable $searchFilters)
 	{
-		if (!getEdition()) {
-			return jsonrule(["status" => 400, "msg" => "请购买专业版本"]);
-		}
 		$params = $request->param();
 		$invoice_id = isset($params["invoice_id"]) ? intval($params["invoice_id"]) : "";
 		if (!$invoice_id) {

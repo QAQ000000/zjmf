@@ -48,7 +48,6 @@ class CommonController extends AdminBaseController
 	 */
 	public function common()
 	{
-		// 授权检查已禁用：不再解析授权串
 		$data = [];
 		$data["company_name"] = configuration("company_name") ?? "顺戴网络";
 		$data["domain"] = configuration("domain");

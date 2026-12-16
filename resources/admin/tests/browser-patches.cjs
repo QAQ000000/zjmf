@@ -181,7 +181,7 @@ async function vnc(page, site) {
         sessionStorage.setItem('USERINNERID', String(record.id));
         sessionStorage.setItem('USERINNER', JSON.stringify({
             customerStr: '#' + record.id + '-' + record.username, currencyId: 1,
-            developer: false, edition: 1, showPromanPlan: false,
+            developer: false, showPromanPlan: false,
         }));
     }, customer);
     await page.goto(site.url + '#/customer-view/product-innerpage?id=71&hid=83');

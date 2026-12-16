@@ -171,7 +171,7 @@ function judgeOntrialNum($pid, $uid, $qty, $admin = false, $cart = false, $edit 
 	$pay_type = $pro["pay_type"];
 	$pay_type = json_decode($pay_type, true);
 	$pay_ontrial_num = $pay_type["pay_ontrial_num"] ?? 1;
-	$pay_ontrial_num_rule = !getEdition() ? 0 : $pay_type["pay_ontrial_num_rule"] ?? 0;
+	$pay_ontrial_num_rule = $pay_type["pay_ontrial_num_rule"] ?? 0;
 	$whereMap = [];
 	if ($pay_ontrial_num_rule) {
 		$whereMap["a.domainstatus"] = "Active";

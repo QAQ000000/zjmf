@@ -20,10 +20,6 @@ class ContractController extends AdminBaseController
 	public function initialize()
 	{
 		parent::initialize();
-		if (!getEdition()) {
-			echo json_encode(["status" => 400, "msg" => "合同功能仅专业版可用"]);
-			exit;
-		}
 		$this->_arg = [["title" => lang("CONTRACT_CLIENT"), "data" => [["name" => lang("CONTRACT_CLIENT_USERNAME"), "arg" => "{\$client_username}"], ["name" => lang("CONTRACT_CLIENT_COMPANY_NAME"), "arg" => "{\$client_company_name}"], ["name" => lang("CONTRACT_CLIENT_TELEPHONE"), "arg" => "{\$client_telephone}"], ["name" => lang("CONTRACT_CLIENT_EMAIL"), "arg" => "{\$client_email}"], ["name" => lang("CONTRACT_CLIENT_ADDRESS"), "arg" => "{\$client_address}"]]], ["title" => lang("CONTRACT_CLIENT_PRODUCT"), "data" => [["name" => lang("CONTRACT_CLIENT_PRODUCT_NAME"), "arg" => "{\$client_product_name}"], ["name" => lang("CONTRACT_CLIENT_PRODUCT_DOMAIN"), "arg" => "{\$client_product_domain}"], ["name" => lang("CONTRACT_CLIENT_PRODUCT_STATUS"), "arg" => "{\$client_product_status}"], ["name" => lang("CONTRACT_CLIENT_PRODUCT_STRART_DATE"), "arg" => "{\$client_product_startdate}"], ["name" => lang("CONTRACT_CLIENT_PRODUCT_END_DATE"), "arg" => "{\$client_product_enddate}"], ["name" => lang("CONTRACT_CLIENT_PRODUCT_BILLING_CYCLE"), "arg" => "{\$client_product_billingcycle}"], ["name" => lang("CONTRACT_CLIENT_PRODUCT_PRICE"), "arg" => "{\$client_product_price}"], ["name" => lang("CONTRACT_CLIENT_PRODUCT_PRICE_WRITE"), "arg" => "{\$client_product_pricewrite}"], ["name" => lang("CONTRACT_CLIENT_PRODUCT_VALID_TIME"), "arg" => "{\$client_product_validtime}"]]]];
 	}
 	/**

@@ -82,9 +82,9 @@ async function startSite(root, frozen) {
         'GET tablelist': () => ({status: 200, name: [], data: {Client: [], Products: [], Tickets: [], Invoice: [], Orders: []}}),
         'GET system/info': async ({flow}) => {
             if (flow.enforceSession) await new Promise(resolve => setTimeout(resolve, 100));
-            return ok({license_type: 1, install_version: '3.5.8'});
+            return ok({install_version: '3.5.8'});
         },
-        'GET system/commoninfo': () => ok({license_type: 1, install_version: '3.5.8'}),
+        'GET system/commoninfo': () => ok({install_version: '3.5.8'}),
         'GET system/lastversion': () => ok({last_version: '3.5.8'}),
         'GET upgrade/version': () => ok({last_version: '3.5.8'}),
         'GET rbac/2': ({flow}) => flow.restricted ? {status: 401, name: 'Fixture roles', msg: 'Fixture permission denied'} : ({status: 200, role: {name: 'Fixture role', remark: '', status: 1},

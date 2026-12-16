@@ -141,7 +141,7 @@ test('invoice audit keeps loading and dialog state in the original order', async
     assert.equal(instance.btnLoading, true);
 });
 
-test('invoice management initializes rate, common settings, then license', async () => {
+test('invoice management initializes rate and common settings', async () => {
     const events = [];
     const rate = Promise.withResolvers();
     const common = Promise.withResolvers();
@@ -158,10 +158,6 @@ test('invoice management initializes rate, common settings, then license', async
             assert.equal(instance.invoiceFormData, form);
             return common.promise;
         }},
-        '51bf': {c() {
-            events.push('license');
-            return {data: {data: {license_type: '0'}}};
-        }},
     });
     const instance = {...component.methods};
     const pending = component.created.call(instance);
@@ -171,9 +167,8 @@ test('invoice management initializes rate, common settings, then license', async
     assert.deepEqual(events, ['rate', 'common']);
     common.resolve({data: {status: 200}});
     assert.equal(await pending, undefined);
-    assert.deepEqual(events.splice(0), ['rate', 'common', 'license']);
-    assert.equal(instance.license_type, '0');
-    assert.equal(form.voucher_manager, 0);
+    assert.deepEqual(events.splice(0), ['rate', 'common']);
+    assert.equal(form.voucher_manager, '1');
     rejectRate = true;
     await assert.rejects(component.created.call(instance), error => error === failure);
     assert.deepEqual(events, ['rate']);
@@ -190,7 +185,6 @@ test('express deletion waits for confirmation and handles request rejection', as
         return deletion.promise;
     }}});
     const instance = {
-        professionalFunc: ['InvoiceContract'],
         $lang: {sure_del: 'delete?', hint: 'hint', confirm: 'yes', cancel: 'no'},
         $confirm(message, title, {confirmButtonText, cancelButtonText, type}) {
             assert.equal(this, instance);

@@ -16,7 +16,6 @@ final readonly class ConfigurationContext
         private Closure $judgeYesNo,
         private Closure $judgeOs,
         private Closure $judgeNoc,
-        private Closure $getEdition,
         private Closure $getSaleProductUser,
         private Closure $changeTwoArr,
         private Closure $toTree,
@@ -51,11 +50,6 @@ final readonly class ConfigurationContext
     public function judgeNoc(...$arguments)
     {
         return ($this->judgeNoc)(...$arguments);
-    }
-
-    public function getEdition(...$arguments)
-    {
-        return ($this->getEdition)(...$arguments);
     }
 
     public function getSaleProductUser(...$arguments)

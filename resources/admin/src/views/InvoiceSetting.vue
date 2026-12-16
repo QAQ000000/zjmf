@@ -4,7 +4,7 @@
     <el-tab-pane :label="$lang.rate_setting" name="rate">
       <el-form ref="invoiceForm" :model="invoiceFormData" label-position="top">
         <el-form-item :label="$lang.invoice_management" prop="custom_invoice_id_start">
-          <el-switch active-value="1" inactive-value="0" :active-text="$lang.invoice_management_active" @change="managerChange" v-model="invoiceFormData.voucher_manager"></el-switch>
+          <el-switch active-value="1" inactive-value="0" :active-text="$lang.invoice_management_active" v-model="invoiceFormData.voucher_manager"></el-switch>
         </el-form-item>
         <el-form-item v-if='"1" === invoiceFormData.voucher_manager' :label="$lang.invoice_rate" prop="rate" :rules='{   required: true,   message: $lang.invoice_rate_error_tips,   trigger: "blur" }'>
           <span slot="label">&#32;{{ $lang.invoice_rate }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ $lang.invoice_rate_tips }}</el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
@@ -62,7 +62,6 @@ export default function (e, t, a) {
   a("caad"), a("b0c0"), a("a9e3"), a("ac1f"), a("2532"), a("841c");
   var s = a("06c70"),
     o = a("7ded"),
-    c = a("51bf"),
     u = {
       metaInfo: function () {
         return {
@@ -103,17 +102,12 @@ export default function (e, t, a) {
               message: this.$lang.please_enter_price,
               trigger: "blur"
             }]
-          },
-          professionalFunc: ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"],
-          license_type: 1
+          }
         };
       },
       async created() {
         await this.getRate();
         await this.getCommon();
-        const { data } = await Object(c["c"])();
-        this.license_type = data.data.license_type;
-        if (data.data.license_type == 0) this.invoiceFormData.voucher_manager = 0;
       },
       mounted: function () {},
       methods: {
@@ -126,10 +120,6 @@ export default function (e, t, a) {
           }
         },
         setRateSubmit: function () {
-          if (!this.professionalFunc.includes("InvoiceContract")) {
-            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
-            return;
-          }
           this.$refs.invoiceForm.validate(async (valid) => {
             if (!valid) return false;
             this.btnLoading = true;
@@ -164,13 +154,9 @@ export default function (e, t, a) {
           "rate" === e.name && this.getRate(), "express" === e.name && this.getData();
         },
         editHandleClick: function (e) {
-          this.professionalFunc.includes("InvoiceContract") ? (this.formData.id = e.id, this.dialogFormVisible = !0) : this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
+          this.formData.id = e.id, this.dialogFormVisible = !0;
         },
         deleteHandleClick(row) {
-          if (!this.professionalFunc.includes("InvoiceContract")) {
-            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
-            return;
-          }
           this.$confirm(this.$lang.sure_del, this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
@@ -198,10 +184,6 @@ export default function (e, t, a) {
           this.$refs.elForm.resetFields(), this.formData.id = void 0, this.formData.name = "", this.formData.price = void 0;
         },
         submitForm: function () {
-          if (!this.professionalFunc.includes("InvoiceContract")) {
-            this.$message.warning(this.$lang.free_version_this_feature_is_not_available);
-            return;
-          }
           this.$refs.elForm.validate(async (valid) => {
             if (!valid) return false;
             this.btnLoading = true;
@@ -219,9 +201,6 @@ export default function (e, t, a) {
         async getCommon() {
           const { data } = await Object(o["b"])();
           if (data.status !== 200) this.$message.error(data.msg);
-        },
-        managerChange: function () {
-          1 == this.invoiceFormData.voucher_manager && 0 == this.license_type && (this.$message.warning(this.$lang.free_version_this_feature_is_not_available), this.invoiceFormData.voucher_manager = 0);
         }
       },
       computed: {},
