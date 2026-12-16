@@ -32,8 +32,10 @@ function fixture(config = {}, deferReady = false) {
                 length: 0, attributes: {}, properties: {}, handlers: {}, children: [],
                 selector: String(selector),
                 find(suffix) { return $(this.selector + ' ' + suffix); },
-                on(event, selector, handler) { this.handlers[event] = handler ?? selector; return this; },
-                off(event) { delete this.handlers[event]; return this; },
+                on(event, selector, handler) {
+                    this.handlers[handler ? event + ' ' + selector : event] = handler ?? selector; return this;
+                },
+                off(event, selector) { delete this.handlers[selector ? event + ' ' + selector : event]; return this; },
                 addClass() { return this; }, removeClass() { return this; }, css() { return this; },
                 hide() { return this; }, show() { return this; }, empty() { return this; },
                 modal() { return this; }, remove() { return this; }, blur() { return this; },
@@ -119,15 +121,16 @@ function fixture(config = {}, deferReady = false) {
 
 {
     const f = fixture({id: '23&tail', productType: 'hosting'});
-    f.$('#modalUpgradeStepTwo .get-input-focus').val('A&B');
+    const modal = '#modalUpgradeStepTwoDiv #modalUpgradeStepTwo';
+    f.$(modal + ' .get-input-focus').val('A&B');
     load('upgrade-promo-shared', {...f.globals, window: f.globals.window});
     load('upgrade-product-promo', f.globals);
-    f.$('#modalUpgradeStepTwo .use_promo_code').handlers.click.call(f.$('button'));
+    f.$('#modalUpgradeStepTwoDiv').handlers['click.qrUpgradePromo .use_promo_code'].call(f.$('button'));
     assert.match(f.requests[0].url, /id=23%26tail&action=upgrade_use_promo_code$/);
     assert.equal(f.requests[0].data, 'pormo_code=A%26B');
     assert.equal(f.requests[1].data.pormo_code, 'A&B');
     f.requests[1].success({status: 400, msg: payload});
-    assert.equal(f.$('#modalUpgradeStepTwo .error-text').textValue, payload);
+    assert.equal(f.$(modal + ' .error-text').textValue, payload);
     f.$('#modalUpgradeStepTwo .submit').handlers.click();
     assert.equal(f.requests[2].url, '/upgrade/checkout_upgrade_product');
 }
@@ -146,7 +149,7 @@ function fixture(config = {}, deferReady = false) {
     f.globals.oldPwdBlur();
     assert.deepEqual([...classes], ['is-valid']);
     const output = {value: ''};
-    f.$(f.document).handlers['show.bs.modal'].call({querySelector: () => output});
+    f.$(f.document).handlers['show.bs.modal #getapiModal'].call({querySelector: () => output});
     assert.equal(output.value, payload);
 }
 
