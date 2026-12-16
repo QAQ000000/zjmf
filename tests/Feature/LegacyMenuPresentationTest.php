@@ -52,7 +52,7 @@ final class LegacyMenuPresentationTest extends TestCase
         return [
             'legacy settings with reimported ID' => ['set', '/set', 811, ['/set', '/System', '/ProductController', '/zw']],
             'reports with reimported ID' => ['app\admin\controller\ReportsController', '/timing-results', 1008, ['/annual-statistics', '/timing-results']],
-            'escaped reports identity' => ['app\\admin\\controller\\ReportsController', '/timing-results', 1407, ['/annual-statistics', '/timing-results']],
+            'escaped reports identity' => ['app\\\\admin\\\\controller\\\\ReportsController', '/timing-results', 1407, ['/annual-statistics', '/timing-results']],
             'resource semantic group' => ['resources', '', 1713, ['/zjmf-api', '/supplier-management']],
         ];
     }
@@ -144,7 +144,7 @@ final class LegacyMenuPresentationTest extends TestCase
         $this->rule(1904, 0, 'custom-feedback', '/custom-feedback');
         $urls = [
             'https://market.idcsmart.com/shop/#/demand-custom',
-            'https://market.idcsmart.com/shop/#/discussion/archive',
+            'https://market.idcsmart.com/shop/#/discussion/sub',
             'https://market.idcsmart.com/shop/#/bug-list-custom',
             'https://market.idcsmart.com/other/#/demand',
             'https://custom.example.test/shop/#/demand',
@@ -161,6 +161,46 @@ final class LegacyMenuPresentationTest extends TestCase
             $this->assertSame('external', $entry['navigation']['target']);
         }
         $this->assertSame(0, DB::table('auth_rule')->where('is_display', 0)->count());
+    }
+
+    public function test_repair_hides_converted_feedback_and_updates_only_reviewed_layouts(): void
+    {
+        app(AdminNavigationSchema::class)->ensure();
+        $nav = ['navigation' => json_encode(['presentation' => 'dropdown', 'target' => 'internal', 'audit' => 'keep'])];
+        $this->rule(1, 0, 'client', '/customer-list', $nav);
+        $this->rule(2, 1, 'group', '');
+        $this->rule(3, 0, 'custom', '/custom', $nav);
+        $this->rule(4, 3, 'page', '/page');
+        $this->rule(5, 0, 'feedback', 'https://market.idcsmart.com/shop/#/bug-list?tab=1', [
+            'navigation' => json_encode(['presentation' => 'sidebar', 'target' => 'external']),
+        ]);
+        $this->rule(6, 5, 'child', '/child', $nav);
+        $migration = require database_path('migrations/2026_12_17_000004_reconcile_retired_feedback_links.php');
+        $migration->up();
+        $this->assertSame(0, (int) DB::table('auth_rule')->whereIn('id', [5, 6])->sum('is_display'));
+        $this->artisan('zjmf:repair-menu-layout')->assertSuccessful();
+        $this->artisan('zjmf:repair-menu-layout --apply')->assertExitCode(2);
+        $this->artisan('zjmf:repair-menu-layout --apply --id=1 --id=99')->assertExitCode(2);
+        $this->assertDatabaseHas('auth_rule', ['id' => 1] + $nav);
+        $this->artisan('zjmf:repair-menu-layout --apply --id=1')->assertSuccessful();
+        $migration->up();
+        $this->assertSame([3], array_column(app(AdminNavigationData::class)->layoutReview(), 'id'));
+        $this->assertDatabaseHas('auth_rule', ['id' => 3] + $nav);
+        $this->assertSame(['presentation' => 'sidebar', 'target' => 'internal', 'audit' => 'keep'],
+            json_decode(DB::table('auth_rule')->where('id', 1)->value('navigation'), true));
+    }
+
+    public function test_confirming_an_unknown_root_preserves_its_destination_and_clears_review(): void
+    {
+        $this->rule(401, 0, 'my-root', '');
+        $this->rule(402, 401, 'my-page', '/page');
+        $navigation = app(AdminNavigationData::class);
+        $this->assertSame([401], array_column($navigation->layoutReview(), 'id'));
+        $navigation->ensure();
+        $this->assertSame([401], array_column($navigation->layoutReview(), 'id'));
+        $this->artisan('zjmf:repair-menu-layout --apply --id=401')->assertSuccessful();
+        $this->assertSame([], $navigation->layoutReview());
+        $this->assertSame('/page', (new AdminUserModel())->get_rule(1)[0]['url']);
     }
 
     private function rule(int $id, int $pid, string $name, string $url, array $attributes = []): void

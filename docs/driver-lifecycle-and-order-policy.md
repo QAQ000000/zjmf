@@ -1,6 +1,6 @@
 # 驱动生命周期与未付款订单策略升级
 
-本轮业务升级版本为 `driver-lifecycle-and-order-policy-20261217`。安装迁移与现有业务库升级调用相同实现；已有业务库使用[带备份的升级入口](database-upgrade-script.md)，不要重新导入安装 SQL。
+本轮业务升级版本为 `navigation-migration-review-20261217`。安装迁移与现有业务库升级调用相同实现；已有业务库使用[带备份的升级入口](database-upgrade-script.md)，不要重新导入安装 SQL。
 
 ## 驱动生命周期
 
@@ -12,17 +12,18 @@
 
 ## 未付款订单策略
 
-按本次确认的要求，首次应用策略将新装和现有库统一设置为：
+新安装默认开启一天后取消。已有站点升级及执行迁移时保留当前设置，包括已关闭的开关、等待天数和处理动作。旧版本已经应用过的策略不会自动回退。
 
-| 配置 | 值 |
-| --- | --- |
-| `cron_order_unpaid_time_high` | `1`（启用） |
-| `cron_order_unpaid_time` | `1`（天） |
-| `cron_order_unpaid_action` | `Cancelled`（取消） |
+需要主动启用时，先指定正整数天数预览。以下示例设置为七天后取消。
 
-`--check` 的 `configuration_updates` 会列出待应用值；已应用时为空。`configuration_policy_history` 保存策略版本、变更前配置行、应用值与时间，配置与审计标记在同一事务写入。重复运行升级不覆盖管理员之后的调整。升级核验只允许预检记录的这三项策略差量，其他配置及受保护的业务数据仍需通过原有指纹校验。
+```bash
+"$APP_PHP" artisan zjmf:apply-unpaid-order-cancellation --days=7
+"$APP_PHP" artisan zjmf:apply-unpaid-order-cancellation --days=7 --apply
+```
 
-应用后，下一次正常业务 Cron 将按一天阈值处理符合条件的未付款订单；上线验收不要为验证配置手动触发生产 Cron。回滚使用升级前的完整数据库快照，不能删除审计标记后重跑来覆盖管理员设置。
+仅 `--apply` 写入开关 `cron_order_unpaid_time_high=1`、天数 `cron_order_unpaid_time` 和动作 `cron_order_unpaid_action=Cancelled`。`configuration_policy_history` 在同一事务记录旧值、应用值和时间。沿用旧版策略标记，已应用时即使传入不同天数也不会覆盖管理员设置。后续调整请通过后台定时任务设置完成。
+
+下一次正常业务 Cron 会处理达到阈值的存量未付款订单。不要为验收手动触发生产 Cron。
 
 ## 其他审查结论
 

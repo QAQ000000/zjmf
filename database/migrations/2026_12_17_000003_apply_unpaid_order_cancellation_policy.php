@@ -7,7 +7,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        app(UnpaidOrderCancellationPolicy::class)->apply();
+        app(UnpaidOrderCancellationPolicy::class)->ensureHistory();
     }
 
     public function down(): void

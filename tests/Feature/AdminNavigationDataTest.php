@@ -143,16 +143,16 @@ final class AdminNavigationDataTest extends TestCase
         $this->rule(104, 0, ['name' => 'custom-group', 'title' => 'Custom group', 'url' => '/custom', 'navigation' => $navigation]);
         $this->rule(1903, 104, [
             'name' => 'app\\admin\\controller\\AppStoreController::index', 'url' => '/app-store',
-            'title' => 'Explicitly configured entry', 'navigation' => $navigation,
+            'title' => 'Explicit entry', 'navigation' => $navigation,
         ]);
         app(AdminNavigationData::class)->ensure();
-        $this->assertDatabaseHas('auth_rule', ['id' => 1903, 'is_display' => 1, 'title' => 'Explicitly configured entry']);
+        $this->assertDatabaseHas('auth_rule', ['id' => 1903, 'is_display' => 1, 'title' => 'Explicit entry']);
 
         $tree = $this->readWithoutWrites(1);
 
         $this->assertSame([104], array_column($tree, 'id'));
         $this->assertSame([1903], array_column($tree[0]['list'], 'id'));
-        $this->assertSame('Explicitly configured entry', $tree[0]['list'][0]['title']);
+        $this->assertSame('Explicit entry', $tree[0]['list'][0]['title']);
         $this->assertSame('dropdown', $tree[0]['navigation']['presentation']);
     }
 
@@ -198,12 +198,12 @@ final class AdminNavigationDataTest extends TestCase
         $navigation = json_encode(['presentation' => 'sidebar', 'target' => 'internal']);
         $this->rule(120, 0, ['name' => 'finance', 'navigation' => $navigation]);
         $this->rule(121, 120, [
-            'url' => '/credit-management', 'title' => 'Custom historical statements',
+            'url' => '/credit-management', 'title' => 'Custom statements',
             'language_map' => json_encode(['english' => 'Custom English history']), 'navigation' => $navigation,
         ]);
         app(AdminNavigationData::class)->ensure();
 
-        $this->assertDatabaseHas('auth_rule', ['id' => 121, 'title' => 'Custom historical statements']);
+        $this->assertDatabaseHas('auth_rule', ['id' => 121, 'title' => 'Custom statements']);
         $this->assertSame(['english' => 'Custom English history'], json_decode(DB::table('auth_rule')->where('id', 121)->value('language_map'), true));
     }
 

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Services\Database\BusinessDatabaseUpgrade;
 use App\Services\Database\DatabaseUpgradeCheck;
 use App\Services\Settings\ConfigurationStore;
-use App\Services\Settings\UnpaidOrderCancellationPolicy;
 use App\Services\System\RuntimeStatusMenu;
 use App\Support\AdminAccess;
 use App\Support\InvoiceRefundRequestSchema;
@@ -67,7 +66,8 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertSame(DB::connection()->getDatabaseName(), $preview['database']);
         $this->assertSame('shd_', $preview['prefix']);
         $this->assertSame(1, $preview['configuration_duplicate_keys']);
-        $this->assertSame(UnpaidOrderCancellationPolicy::VALUES, $preview['configuration_updates']);
+        $this->assertArrayNotHasKey('configuration_updates', $preview);
+        $this->assertIsArray($preview['navigation_layout_review']);
         $this->assertSame(1, $preview['permission_rules_to_merge']);
         $this->assertFalse($preview['completed']);
         $this->artisan('zjmf:upgrade-database')->assertSuccessful();
@@ -267,27 +267,17 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertGreaterThanOrEqual($history->started_at, $history->completed_at);
     }
 
-    public function test_order_policy_migrates_existing_settings_once_and_preserves_later_admin_changes(): void
+    public function test_upgrade_preserves_existing_order_settings_and_creates_no_policy_record(): void
     {
-        app(ConfigurationStore::class)->save(['cron_order_unpaid_time_high' => '0',
-            'cron_order_unpaid_time' => '7', 'cron_order_unpaid_action' => 'Delete']);
+        $values = ['cron_order_unpaid_time_high' => '0', 'cron_order_unpaid_time' => '7', 'cron_order_unpaid_action' => 'Delete'];
+        app(ConfigurationStore::class)->save($values);
         $this->assertSame('completed', $this->apply()['status']);
-        $this->assertEquals(UnpaidOrderCancellationPolicy::VALUES, configuration(array_keys(UnpaidOrderCancellationPolicy::VALUES)));
-        $record = DB::table('configuration_policy_history')->sole();
-        $previous = collect(json_decode($record->previous_values))->pluck('value', 'setting')->all();
-        $this->assertSame('0', $previous['cron_order_unpaid_time_high']);
-        $this->assertSame('7', $previous['cron_order_unpaid_time']);
-        DB::table('database_upgrade_history')->update(['version' => 'navigation-metadata-20261217']);
-        $adminValues = ['cron_order_unpaid_time_high' => '0', 'cron_order_unpaid_time' => '14', 'cron_order_unpaid_action' => 'Delete'];
-        app(ConfigurationStore::class)->save($adminValues);
-        $this->assertSame([], app(BusinessDatabaseUpgrade::class)->preview()['configuration_updates']);
-        $this->assertSame('completed', $this->apply()['status']);
-        $this->assertEquals($adminValues, configuration(array_keys($adminValues)));
-        $this->assertEquals($record, DB::table('configuration_policy_history')->sole());
+        $this->assertEquals($values, configuration(array_keys($values)));
+        $this->assertFalse(Schema::hasTable('configuration_policy_history'));
         $this->assertSame('already_current', $this->apply()['status']);
     }
 
-    public function test_approved_order_policy_does_not_allow_unrelated_configuration_changes(): void
+    public function test_upgrade_rejects_unexpected_configuration_changes(): void
     {
         $injected = false;
         DB::connection()->beforeExecuting(static function (string $sql, array $bindings) use (&$injected): void {
@@ -299,7 +289,7 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         });
         try {
             $this->apply();
-            $this->fail('The approved policy must not permit unrelated configuration changes.');
+            $this->fail('Upgrade must preserve configuration.');
         } catch (RuntimeException $error) {
             $this->assertStringContainsString('verification', $error->getMessage());
             $this->assertStringContainsString('Effective configuration changed', $error->getPrevious()->getMessage());

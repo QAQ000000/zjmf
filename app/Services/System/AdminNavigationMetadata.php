@@ -13,6 +13,9 @@ final class AdminNavigationMetadata
     {
         $submitted = self::decode($rule['navigation'] ?? null);
         $metadata = array_replace(self::decode($stored), $submitted);
+        if (array_key_exists('presentation', $submitted)) {
+            unset($metadata['legacy_layout_review']);
+        }
         if ($storedUrl !== null && trim((string) ($rule['url'] ?? '')) !== trim($storedUrl)
             && !array_key_exists('inherit', $submitted)) {
             unset($metadata['inherit']);

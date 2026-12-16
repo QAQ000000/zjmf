@@ -10,29 +10,49 @@ use RuntimeException;
 /** Converts the legacy menu catalog once; request-time navigation only reads its metadata. */
 final class AdminNavigationData
 {
-    private const RETIRED_CONTROLLERS = ['appstorecontroller', 'developercontroller', 'viewpluginscontroller'];
-    private const RETIRED_IDENTITIES = [
-        'plugins', 'moduleplugin', 'app-store', 'appstore', 'appdetail', 'appstorenew', 'appinner',
-        'appleaderboard', 'applist', 'myapp', 'installprogress', 'developer', 'customerdeveloperlist',
-        'applicationlist', 'applicationdetail', 'appchecklist', 'commentlist', 'hotapp', 'highlyrecommended',
-    ];
-    private const RETIRED_PATHS = [
-        'plugins', 'addons', 'behavior', 'module-plugin', 'app_store', 'app-store', 'app-store/app-list',
-        'app-detail', 'app-inner', 'app-leaderboard', 'app-list', 'my-app', 'install-progress',
-        'customer-developer', 'application-list', 'application-detail', 'appcheck-list', 'comment-list',
-        'hot-app', 'highly-recommended', 'customer-view/developer', 'credit-setting',
-    ];
-    private const RETIRED_LINKS = [
-        'https://www.doopre.com', 'http://www.doopre.com',
-        'https://market.idcsmart.com', 'http://market.idcsmart.com',
-        'https://market.idcsmart.com/shop/#/demand',
-        'https://market.idcsmart.com/shop/#/discussion',
-        'https://market.idcsmart.com/shop/#/bug-list',
-    ];
-    private const DROPDOWN_IDENTITIES = [
-        'set', 'config', 'settings', 'resources', 'help', 'helpcenter', 'help-center',
-        'app\\admin\\controller\\reportscontroller',
-    ];
+    private array $catalog;
+
+    public function __construct()
+    {
+        $this->catalog = require database_path('legacy/admin-navigation-v1.php');
+    }
+
+    public function layoutReview(bool $lock = false): array
+    {
+        if (!Schema::hasTable('auth_rule')) {
+            return [];
+        }
+        $rules = DB::table('auth_rule')->when($lock, fn ($query) => $query->lockForUpdate())
+            ->where('app', 'admin')->where('is_display', 1)->where('status', 1)
+            ->orderBy('id')->get()->mapWithKeys(static fn ($rule) => [$rule->id => (array) $rule])->all();
+        $children = $this->children($rules);
+        $review = [];
+        foreach ($rules as $id => $rule) {
+            $metadata = $this->decode($rule['navigation'] ?? null);
+            if ((int) $rule['pid'] !== 0 || !isset($children[$id]) || $this->retired($rule)) {
+                continue;
+            }
+            $current = $metadata['presentation'] ?? null;
+            $expected = $this->presentation($rule);
+            if (($current !== null && $current !== $expected) || ($metadata['legacy_layout_review'] ?? false)
+                || ($metadata === [] && $this->unknownRoot($rule))) {
+                $review[] = ['id' => $id, 'name' => $rule['name'], 'url' => $rule['url'],
+                    'current' => $current, 'suggested' => $expected];
+            }
+        }
+        return $review;
+    }
+
+    private function unknownRoot(array $rule): bool
+    {
+        return (int) $rule['pid'] === 0 && !isset($this->catalog['presentation'][$this->identity($rule['name'])]);
+    }
+
+    private function presentation(array $rule): string
+    {
+        return (int) $rule['pid'] === 0
+            ? ($this->catalog['presentation'][$this->identity($rule['name'])] ?? 'sidebar') : 'sidebar';
+    }
 
     public function ensure(): void
     {
@@ -56,15 +76,22 @@ final class AdminNavigationData
                     $rules[$id]['url'] = '';
                 }
             }
+            // The first conversion left the retired market feedback links visible.
+            $feedback = array_filter($rules, fn (array $rule): bool => $rule['app'] === 'admin'
+                && in_array(LegacyNavigationUrl::externalDestination($rule['url'] ?? ''), $this->catalog['feedback_links'], true));
+            $hidden = $this->retiredIds($feedback, $children);
             $retired = $this->retiredIds(array_intersect_key($rules, $legacy), $children);
             foreach ($rules as $id => &$rule) {
+                if (isset($hidden[$id]) && $rule['app'] === 'admin') {
+                    $rule['is_display'] = 0;
+                }
                 if (!isset($legacy[$id])) {
                     continue;
                 }
                 if (isset($retired[$id])) {
                     $rule['is_display'] = 0;
                 }
-                if (!$this->external($rule['url'] ?? '') && $this->path($rule['url'] ?? '') === 'credit-management') {
+                if (!$this->external($rule['url'] ?? '') && LegacyNavigationUrl::internalPath($rule['url'] ?? '') === $this->catalog['credit_history_path']) {
                     $labels = NavigationLabels::creditHistory();
                     $rule['title'] = $labels['chinese'];
                     $rule['language_map'] = $this->json($labels + $this->decode($rule['language_map'] ?? null));
@@ -73,8 +100,12 @@ final class AdminNavigationData
                     'presentation' => $this->presentation($rule),
                     'target' => $this->external($rule['url'] ?? '') ? 'external' : 'internal',
                 ];
-                if ($this->identity($rule['name']) === 'app\\admin\\controller\\agentintegrationcontroller::index') {
-                    $metadata['audience'] = 'super_admin';
+                if (isset($children[$id]) && !isset($retired[$id]) && $this->unknownRoot($rule)) {
+                    $metadata['legacy_layout_review'] = true;
+                }
+                $audience = $this->catalog['audiences'][$this->identity($rule['name'])] ?? null;
+                if ($audience !== null) {
+                    $metadata['audience'] = $audience;
                 }
                 if (!empty($children[$id]) && (trim((string) ($rule['url'] ?? '')) === ''
                     || $this->hasDestination($id, (string) $rule['url'], $rules, $children))) {
@@ -147,16 +178,16 @@ final class AdminNavigationData
         $name = $this->identity($rule['name']);
         $parts = explode('\\', explode('::', $name, 2)[0]);
         $controller = array_pop($parts);
-        if ($parts === ['app', 'admin', 'controller'] && in_array($controller, self::RETIRED_CONTROLLERS, true)) {
+        if ($parts === ['app', 'admin', 'controller'] && in_array($controller, $this->catalog['retired_controllers'], true)) {
             return true;
         }
-        if (array_intersect($parts, ['addons', 'behavior']) || in_array($name, self::RETIRED_IDENTITIES, true)) {
+        if (array_intersect($parts, ['addons', 'behavior']) || in_array($name, $this->catalog['retired_identities'], true)) {
             return true;
         }
         $url = trim((string) ($rule['url'] ?? ''));
         return $this->external($url)
-            ? in_array(strtolower(rtrim($url, '/')), self::RETIRED_LINKS, true)
-            : in_array($this->path($url), self::RETIRED_PATHS, true);
+            ? in_array(LegacyNavigationUrl::externalDestination($url), [...$this->catalog['retired_links'], ...$this->catalog['feedback_links']], true)
+            : in_array(strtolower(LegacyNavigationUrl::internalPath($url) ?? ''), $this->catalog['retired_paths'], true);
     }
 
     private function hasResource(int $id, array $rules, array $children, array $seen = []): bool
@@ -168,18 +199,12 @@ final class AdminNavigationData
         foreach ($children[$id] ?? [] as $child) {
             $name = strtolower(str_replace('\\\\', '\\', (string) $rules[$child]['name']));
             if (!empty($rules[$child]['status']) && !empty($rules[$child]['is_display'])
-                && (explode('::', $name, 2)[0] === 'app\\admin\\controller\\upperreachescontroller'
+                && (explode('::', $name, 2)[0] === $this->catalog['resource_controller']
                     || $this->hasResource($child, $rules, $children, $seen))) {
                 return true;
             }
         }
         return false;
-    }
-
-    private function presentation(array $rule): string
-    {
-        return (int) $rule['pid'] === 0 && in_array($this->identity($rule['name']), self::DROPDOWN_IDENTITIES, true)
-            ? 'dropdown' : 'sidebar';
     }
 
     private function hasDestination(int $id, string $url, array $rules, array $children): bool
@@ -191,11 +216,6 @@ final class AdminNavigationData
             }
         }
         return false;
-    }
-
-    private function path(string $url): string
-    {
-        return trim((string) parse_url($url, PHP_URL_PATH), '/');
     }
 
     private function external(string $url): bool

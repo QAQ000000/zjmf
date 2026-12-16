@@ -2,7 +2,16 @@
 
 入口是 `scripts/upgrade-database.php`。它读取站点当前 Laravel 数据库连接，保留数据库名、表前缀、业务 ID 和业务数据，直接执行本轮数据库重构升级。不会调用 `artisan migrate`、创建迁移记录或导入初始化 SQL。
 
-本轮新增的驱动生命周期与一次性“一天后取消未付款订单”策略见[专项说明](driver-lifecycle-and-order-policy.md)。预检中的 `configuration_updates` 明确列出待应用配置值，其他配置继续保留并核验。
+升级保留现有未付款订单配置。驱动生命周期和独立的订单策略命令见[专项说明](driver-lifecycle-and-order-policy.md)。
+
+升级会隐藏旧市场反馈链接及其子菜单，保留权限分配。`navigation_layout_review` 列出需要复核的根菜单。早期转换生成的布局与手工设置没有来源标记，升级保留已有布局。升级后可运行以下命令，先预览，再把示例 ID 换成确认需要修复的菜单 ID。
+
+```bash
+"$APP_PHP" artisan zjmf:repair-menu-layout
+"$APP_PHP" artisan zjmf:repair-menu-layout --id=6 --id=731 --apply
+```
+
+命令只修正选中根菜单的布局并清除复核标记。若任一 ID 不在当前复核列表中，整批不写入。
 
 ## 预检
 
