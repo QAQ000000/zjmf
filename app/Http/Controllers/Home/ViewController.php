@@ -55,7 +55,7 @@ class ViewController extends ViewBaseController
 			abort_if(in_array($request->html, ["news", "help"], true) && $request->html3, 404);
 			$viewFile = $locate($request->html);
 			if (empty($viewFile)) {
-				abort_unless(request()->path() === "/", 404);
+				abort_unless(request()->routeIs('web.home'), 404);
 				return redirect($this->ViewModel->domain . "/clientarea");
 			}
 			if ($request->html2 && !is_numeric($request->html2) || $request->html3 && !is_numeric($request->html3)) {

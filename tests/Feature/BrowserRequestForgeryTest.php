@@ -7,6 +7,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -64,6 +66,58 @@ class BrowserRequestForgeryTest extends TestCase
     {
         yield 'admin under the API prefix still uses an admin session' => ['/api/upgrade/checkupdatecopy'];
         yield 'client write requiring authenticated user' => ['/logOut'];
+    }
+
+    public static function requestEnvironments(): array
+    {
+        return ['testing' => ['testing'], 'normal HTTP' => ['local']];
+    }
+
+    #[DataProvider('requestEnvironments')]
+    public function test_project_origin_guard_has_the_same_policy_in_all_environments(string $environment): void
+    {
+        $this->app->instance('env', $environment);
+        foreach ([
+            ['Origin' => 'https://other.example.test'],
+            ['Origin' => 'null'],
+            ['Referer' => 'https://other.example.test/form'],
+            ['Sec-Fetch-Site' => 'cross-site'],
+            ['Sec-Fetch-Site' => 'same-site'],
+        ] as $headers) {
+            $this->postJson('/api/upgrade/checkupdatecopy', [], $headers + ['X-CSRF-TOKEN' => self::TOKEN])->assertStatus(419);
+        }
+        $this->postJson('/api/upgrade/checkupdatecopy', [], [
+            'Origin' => url('/'), 'Referer' => url('/').'/admin/',
+            'Sec-Fetch-Site' => 'same-origin', 'X-CSRF-TOKEN' => self::TOKEN,
+        ])->assertOk()->assertJsonPath('status', 501);
+        $this->getJson('/admin/login_page', ['Origin' => 'https://other.example.test'])->assertOk();
+    }
+
+    public function test_supplier_header_exemption_stays_stateless_and_the_auth_middleware_still_verifies_the_token(): void
+    {
+        Schema::create('clients', static function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedTinyInteger('status');
+        });
+        DB::table('clients')->insert(['id' => 7, 'status' => 1]);
+        Route::post('/__csrf/peer', static fn (Request $request) => response()->json(['uid' => $request->attributes->get('uid')]))
+            ->middleware(['web', 'zjmf.check']);
+        Route::post('/__csrf/browser', static fn () => response()->json(['status' => 200]))->middleware('web');
+        $token = ClientJwt::encode([
+            'userinfo' => ['id' => 7, 'username' => 'Supplier fixture'],
+            'nbf' => time() - 1, 'exp' => time() + 300, 'ip' => '127.0.0.1',
+        ]);
+        Cache::put('client_user_login_token_'.$token, 7);
+
+        foreach (['Bearer', 'JWT'] as $scheme) {
+            $this->postJson('/__csrf/peer', [], ['Authorization' => $scheme.' '.$token])->assertOk()->assertJsonPath('uid', 7);
+        }
+        $this->postJson('/__csrf/peer', [], ['Authorization' => 'Bearer invalid'])->assertOk()->assertJsonPath('status', 405);
+        $this->postJson('/__csrf/peer', [], ['Authorization' => $token])->assertStatus(419);
+        $this->postJson('/__csrf/peer', [], ['Authorization' => 'Bearer '.$token, 'Cookie' => 'browser=1'])->assertStatus(419);
+        $this->postJson('/__csrf/peer', [], ['Authorization' => 'Bearer '.$token, 'Origin' => 'https://other.example.test'])->assertStatus(419);
+        $this->postJson('/__csrf/browser', [], ['Authorization' => 'Bearer '.$token])->assertStatus(419);
+        $this->withCredentials()->withCookie('browser', '1')->postJson('/__csrf/peer', [], ['Authorization' => 'Bearer '.$token])->assertStatus(419);
     }
 
     public function test_trusted_tls_proxy_preserves_csrf_and_public_origin(): void

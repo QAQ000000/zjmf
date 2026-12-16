@@ -9,6 +9,12 @@ use Tests\TestCase;
 
 final class AdminOAuthDriverTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
+    }
+
     public function test_weixin_returns_the_provider_id_without_fetching_profiles(): void
     {
         Http::preventStrayRequests()->fake([

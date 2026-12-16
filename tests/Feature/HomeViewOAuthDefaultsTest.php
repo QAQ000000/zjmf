@@ -85,6 +85,7 @@ final class HomeViewOAuthDefaultsTest extends TestCase
                 $table->integer('parent_id')->default(0);
             });
         }
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     protected function tearDown(): void

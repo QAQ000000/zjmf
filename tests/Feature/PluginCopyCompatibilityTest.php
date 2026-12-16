@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\PluginController;
+use App\Services\System\DriverLifecycle;
+use App\Services\System\DriverLifecycleData;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Request;
@@ -55,6 +57,7 @@ class PluginCopyCompatibilityTest extends TestCase
         $this->controller = (new \ReflectionClass(PluginController::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(\think\Controller::class, 'request'))
             ->setValue($this->controller, new ThinkRequest());
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     protected function tearDown(): void
@@ -94,6 +97,15 @@ class PluginCopyCompatibilityTest extends TestCase
         $this->assertSame(self::PLUGIN_SOURCE, file_get_contents($this->templateDirectory().'/UserCustomPlugin.php'));
         $this->assertSame($original, (array) DB::table('plugin')->find(1));
         $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_a_retired_source_driver_cannot_be_copied_into_a_new_active_identity(): void
+    {
+        app(DriverLifecycleData::class)->ensure();
+        DriverLifecycle::retire('gateways', 'UserCustom');
+
+        $this->assertSame(400, $this->copyPlugin()['status']);
+        $this->assertOnlyTheTemplateRemains();
     }
 
     public function test_an_unwritable_gateway_directory_does_not_insert_a_plugin(): void

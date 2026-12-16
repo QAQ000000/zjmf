@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Services\Theme\BladeRenderer;
 use App\Services\Theme\BladeTagData;
 use App\Services\Theme\ThemeSelection;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
@@ -382,7 +383,9 @@ final class WebBladeThemeTest extends TestCase
         $this->withExceptionHandling();
         Schema::table('news_type', static fn ($table) => $table->string('alias')->default(''));
         DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'clientareaonly']);
-        $this->get('/')->assertOk()->assertSee('0;url=/clientarea', false);
+        foreach (['/', '/index.html'] as $path) {
+            $this->get($path)->assertOk()->assertSee('0;url=/clientarea', false);
+        }
         $this->get('/not-a-web-page')->assertNotFound()->assertSee('页面未找到')
             ->assertSee('href="/catalog"', false);
         DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'zjmf']);
@@ -397,6 +400,40 @@ final class WebBladeThemeTest extends TestCase
         $this->get('/newscontent/999999.html')->assertNotFound();
         DB::table('configuration')->where('setting', 'is_themes')->update(['value' => '0']);
         $this->get('/')->assertRedirect('http://localhost/clientarea');
+    }
+
+    public function test_missing_index_falls_back_only_for_the_declared_home_route(): void
+    {
+        $this->withExceptionHandling();
+        $this->write('without-index/other', 'Available page');
+        DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'without-index']);
+
+        $this->get('/')->assertRedirect('http://localhost/clientarea');
+        $this->get('/other.html')->assertOk()->assertSee('Available page');
+        foreach (['/index.html', '/missing', '/missing/nested', '/missing/nested/page',
+            '/missing?route=web.home', '/missing?html=index'] as $path) {
+            $this->get($path)->assertNotFound();
+        }
+    }
+
+    public function test_missing_index_home_fallback_follows_the_route_when_mounted_at_another_path(): void
+    {
+        $this->withExceptionHandling();
+        $this->write('without-index/other', 'Available page');
+        DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'without-index']);
+        $router = $this->app['router'];
+        $home = $router->getRoutes()->getByName('web.home');
+        $this->assertNotNull($home);
+        $home->setUri('mounted-site');
+        $routes = new RouteCollection();
+        foreach ($router->getRoutes() as $route) {
+            $routes->add($route);
+        }
+        $router->setRoutes($routes);
+
+        $this->get('/mounted-site?from=campaign')->assertRedirect('http://localhost/clientarea');
+        $this->get('/mounted-site/unknown')->assertNotFound();
+        $this->get('/unknown?route=web.home')->assertNotFound();
     }
 
     public function test_page_requires_a_renderable_template(): void

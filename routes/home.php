@@ -104,7 +104,7 @@ Route::middleware(['user.check'])->group(function () {
     Route::get("getLinkAgeList", [App\Http\Controllers\Home\ViewCartController::class, 'getLinkAgeList']);
     Route::get("link_list", [App\Http\Controllers\Home\CartController::class, 'getLinkAgeListJson']);
 });
-Route::get("", [App\Http\Controllers\Home\ViewController::class, 'index']);
+Route::get("", [App\Http\Controllers\Home\ViewController::class, 'index'])->name('web.home');
 Route::get("demo/{pid?}", [App\Http\Controllers\Home\DemoController::class, 'demo']);
 // Route::get("del_cwxt_home_login", [App\Http\Controllers\Home\IndexController::class, 'del_cwxt_home_login']);
 Route::middleware(['zjmf.check'])->group(function () {

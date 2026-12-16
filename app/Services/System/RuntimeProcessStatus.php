@@ -4,7 +4,7 @@ namespace App\Services\System;
 
 use Illuminate\Support\Facades\File;
 
-final class RuntimeProcessStatus
+class RuntimeProcessStatus
 {
     private const MAX_AGE = 1800;
 

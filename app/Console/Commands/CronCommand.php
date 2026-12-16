@@ -23,7 +23,7 @@ class CronCommand extends Command
             $this->warn('Skipped zjmf:cron: configuration table not found.');
             return $retry === null ? self::SUCCESS : self::FAILURE;
         }
-        if ($retry === null && !$this->laravel->runningUnitTests()) {
+        if ($retry === null) {
             try {
                 $processes->capture();
             } catch (Throwable $error) {

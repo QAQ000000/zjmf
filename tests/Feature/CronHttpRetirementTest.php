@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\System\RuntimeProcessStatus;
 use app\admin\command\Cron;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -11,6 +12,7 @@ use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\Support\ProductEditDatabase;
+use Tests\Support\FakeRuntimeProcessStatus;
 use Tests\TestCase;
 
 #[RunTestsInSeparateProcesses]
@@ -24,6 +26,7 @@ final class CronHttpRetirementTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->app->instance(RuntimeProcessStatus::class, new FakeRuntimeProcessStatus());
         $this->assertSame('1', getenv('ZJMF_TEST_MYSQL'));
         $this->assertIsolatedTestDatabase();
         $this->createProductEditTables(['configuration', 'option', 'user', 'user_token', 'user_tastes',

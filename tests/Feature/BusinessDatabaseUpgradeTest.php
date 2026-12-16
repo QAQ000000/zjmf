@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Services\Database\BusinessDatabaseUpgrade;
 use App\Services\Database\DatabaseUpgradeCheck;
+use App\Services\Settings\ConfigurationStore;
+use App\Services\Settings\UnpaidOrderCancellationPolicy;
 use App\Services\System\RuntimeStatusMenu;
 use App\Support\AdminAccess;
 use App\Support\InvoiceRefundRequestSchema;
@@ -65,6 +67,7 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertSame(DB::connection()->getDatabaseName(), $preview['database']);
         $this->assertSame('shd_', $preview['prefix']);
         $this->assertSame(1, $preview['configuration_duplicate_keys']);
+        $this->assertSame(UnpaidOrderCancellationPolicy::VALUES, $preview['configuration_updates']);
         $this->assertSame(1, $preview['permission_rules_to_merge']);
         $this->assertFalse($preview['completed']);
         $this->artisan('zjmf:upgrade-database')->assertSuccessful();
@@ -75,6 +78,7 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertFalse($this->maintenance->active());
         $this->assertDirectoryDoesNotExist($this->backupRoot);
         $this->assertFalse(Schema::hasTable('database_upgrade_history'));
+        $this->assertFalse(Schema::hasTable('configuration_policy_history'));
         $this->assertFalse(Schema::hasTable('migrations'));
     }
 
@@ -261,6 +265,48 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertSame('completed', $history->phase);
         $this->assertSame($manifest, $history->backup_manifest);
         $this->assertGreaterThanOrEqual($history->started_at, $history->completed_at);
+    }
+
+    public function test_order_policy_migrates_existing_settings_once_and_preserves_later_admin_changes(): void
+    {
+        app(ConfigurationStore::class)->save(['cron_order_unpaid_time_high' => '0',
+            'cron_order_unpaid_time' => '7', 'cron_order_unpaid_action' => 'Delete']);
+        $this->assertSame('completed', $this->apply()['status']);
+        $this->assertEquals(UnpaidOrderCancellationPolicy::VALUES, configuration(array_keys(UnpaidOrderCancellationPolicy::VALUES)));
+        $record = DB::table('configuration_policy_history')->sole();
+        $previous = collect(json_decode($record->previous_values))->pluck('value', 'setting')->all();
+        $this->assertSame('0', $previous['cron_order_unpaid_time_high']);
+        $this->assertSame('7', $previous['cron_order_unpaid_time']);
+        DB::table('database_upgrade_history')->update(['version' => 'navigation-metadata-20261217']);
+        $adminValues = ['cron_order_unpaid_time_high' => '0', 'cron_order_unpaid_time' => '14', 'cron_order_unpaid_action' => 'Delete'];
+        app(ConfigurationStore::class)->save($adminValues);
+        $this->assertSame([], app(BusinessDatabaseUpgrade::class)->preview()['configuration_updates']);
+        $this->assertSame('completed', $this->apply()['status']);
+        $this->assertEquals($adminValues, configuration(array_keys($adminValues)));
+        $this->assertEquals($record, DB::table('configuration_policy_history')->sole());
+        $this->assertSame('already_current', $this->apply()['status']);
+    }
+
+    public function test_approved_order_policy_does_not_allow_unrelated_configuration_changes(): void
+    {
+        $injected = false;
+        DB::connection()->beforeExecuting(static function (string $sql, array $bindings) use (&$injected): void {
+            if (!$injected && preg_match('/^\s*update\s+`shd_database_upgrade_history`/i', $sql)
+                && in_array('verification', $bindings, true)) {
+                $injected = true;
+                DB::table('configuration')->where('setting', 'site')->update(['value' => 'unexpected']);
+            }
+        });
+        try {
+            $this->apply();
+            $this->fail('The approved policy must not permit unrelated configuration changes.');
+        } catch (RuntimeException $error) {
+            $this->assertStringContainsString('verification', $error->getMessage());
+            $this->assertStringContainsString('Effective configuration changed', $error->getPrevious()->getMessage());
+        }
+        $this->assertTrue($injected);
+        $this->assertTrue($this->maintenance->active());
+        $this->assertSame('failed', DB::table('database_upgrade_history')->sole()->status);
     }
 
     public function test_repeating_a_completed_upgrade_skips_backup_and_preserves_an_existing_migrations_table(): void

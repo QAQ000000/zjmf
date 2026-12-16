@@ -54,6 +54,7 @@ final class DatabaseUpgradeCheck
             'missing_legacy_tables' => app(LegacyContractSchema::class)->missingTables(),
             'server_version' => DB::selectOne('SELECT VERSION() AS version')->version,
             'configuration_duplicate_keys' => $configuration['duplicate_keys'],
+            'configuration_updates' => app(\App\Services\Settings\UnpaidOrderCancellationPolicy::class)->pendingValues(),
             'permission_rules_to_merge' => $rules['merged_rules'], 'version' => BusinessDatabaseUpgrade::VERSION];
     }
 
@@ -74,7 +75,10 @@ final class DatabaseUpgradeCheck
         $configuration = getConfig($keys);
         ksort($configuration, SORT_STRING);
 
-        return ['tables' => $tables, 'configuration_hash' => hash('sha256', serialize($configuration)),
+        $expectedConfiguration = array_replace($configuration, app(\App\Services\Settings\UnpaidOrderCancellationPolicy::class)->pendingValues());
+        ksort($expectedConfiguration, SORT_STRING);
+
+        return ['tables' => $tables, 'configuration_hash' => hash('sha256', serialize($expectedConfiguration)),
             'configuration_rows_hash' => $this->configurationRowsHash()];
     }
 
@@ -144,6 +148,8 @@ final class DatabaseUpgradeCheck
         app(LegacyContractSchema::class)->verify();
         app(\App\Services\System\AdminNavigationData::class)->verify();
         app(\App\Services\System\ClientNavigationData::class)->verify();
+        app(\App\Services\System\DriverLifecycleData::class)->verify();
+        app(\App\Services\Settings\UnpaidOrderCancellationPolicy::class)->verify();
     }
 
     private function configurationRowsHash(): string

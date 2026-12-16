@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\System\RuntimeProcessStatus;
 use app\admin\command\Cron;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Email;
@@ -18,6 +19,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use RuntimeException;
+use Tests\Support\FakeRuntimeProcessStatus;
 use Tests\TestCase;
 
 final class UpstreamExpiryMonitorTest extends TestCase
@@ -31,6 +33,7 @@ final class UpstreamExpiryMonitorTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->app->instance(RuntimeProcessStatus::class, new FakeRuntimeProcessStatus());
         $this->assertSame('1', getenv('ZJMF_TEST_MYSQL'));
         $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));

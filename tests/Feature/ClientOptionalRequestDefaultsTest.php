@@ -26,6 +26,7 @@ final class ClientOptionalRequestDefaultsTest extends TestCase
         DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'prefix' => '¥', 'suffix' => '元', 'default' => 1]);
         DB::table('clients')->insert(['id' => 7, 'username' => 'Fixture client', 'status' => 1, 'currency' => 1, 'credit' => '30.50']);
         $this->withoutExceptionHandling();
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     public static function paymentPaths(): array

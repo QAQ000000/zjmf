@@ -59,6 +59,7 @@ class EpayCallbackCompatibilityTest extends TestCase
             'config' => json_encode(self::CONFIG),
         ]);
         config(['return_url' => '/clientarea']);
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     protected function tearDown(): void

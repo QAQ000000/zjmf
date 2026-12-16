@@ -18,6 +18,7 @@ final class SiteDataCache
     private const TABLE_GROUPS = [
         'configuration' => ['configuration', 'configuration_schema'],
         'plugin' => ['menus', 'gateways'],
+        'driver_lifecycles' => ['gateways'],
         'menu_active' => ['menus'],
         'menus' => ['menus'],
         'nav' => ['menus'],

@@ -25,7 +25,7 @@ class PreventBrowserRequestForgery extends PreventRequestForgery
 
     public function handle($request, Closure $next)
     {
-        if (!$this->isReading($request) && !$this->runningUnitTests() && !$this->inExceptArray($request)) {
+        if (!$this->isReading($request) && !$this->inExceptArray($request)) {
             $origin = $request->header('Origin');
             $referer = $request->header('Referer');
             $fetchSite = $request->header('Sec-Fetch-Site');

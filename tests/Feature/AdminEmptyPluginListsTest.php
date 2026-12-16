@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\ConfigMessageController;
 use App\Http\Controllers\Admin\OauthController;
 use App\Services\Security\AlternativeLoginPolicy;
 use App\Services\Security\LoginPlugins;
+use App\Services\System\DriverLifecycleData;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +53,7 @@ class AdminEmptyPluginListsTest extends TestCase
             $this->app->instance($class, $controller);
         }
         $this->withoutExceptionHandling();
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     protected function tearDown(): void
@@ -246,6 +248,9 @@ class AdminEmptyPluginListsTest extends TestCase
                 'config' => '{"client_id":"fixture","client_secret":"fixture","_admin_login_enabled":1}',
             ]);
         }
+
+        app(DriverLifecycleData::class)->ensure();
+        DB::table('plugin')->whereIn('name', ['qq', 'weibo'])->update(['status' => 1]);
 
         $this->withSession(['ADMIN_ID' => 1]);
         foreach (['/admin/oauth', '/admin/oauth/config'] as $url) {

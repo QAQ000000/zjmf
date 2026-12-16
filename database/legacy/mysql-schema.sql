@@ -5595,7 +5595,7 @@ CREATE TABLE `shd_userdownloads` (
 INSERT INTO `shd_nav`(`name`,`url`,`pid`,`order`,`fa_icon`,`nav_type`,`relid`,`menuid`,`lang`,`plugin`,`menu_type`) VALUES('API管理','apimanage',3,0,'',0,1,1,'','',1);
 ALTER TABLE `shd_servers` ADD COLUMN `type` VARCHAR(100) NOT NULL DEFAULT '' COMMENT '服务器模块类型';
 
-INSERT INTO `shd_configuration`(`setting`, `value`, `create_time`, `update_time`) VALUES ('cron_order_unpaid_time_high','1',UNIX_TIMESTAMP(NOW()),0);
+INSERT INTO `shd_configuration`(`setting`, `value`, `create_time`, `update_time`) VALUES ('cron_order_unpaid_time_high','0',UNIX_TIMESTAMP(NOW()),0);
 ALTER TABLE `shd_products` ADD COLUMN `cancel_control` TINYINT(1) NOT NULL DEFAULT '0' COMMENT '取消控制(1:启用)默认0';
 ALTER TABLE `shd_credit` ADD COLUMN `balance` DECIMAL(10,2) NOT NULL DEFAULT '0.00';
 ALTER TABLE `shd_certifi_log` ADD COLUMN `custom_fields_log` VARCHAR(255) DEFAULT '' COMMENT '自定义字段json';

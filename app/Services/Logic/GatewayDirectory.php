@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\System\DriverLifecycle;
 use App\Support\SiteDataCache;
 use Illuminate\Support\Facades\DB;
 
@@ -9,7 +10,7 @@ final class GatewayDirectory
 {
     public static function isRetired(mixed $name): bool
     {
-        return is_string($name) && strcasecmp($name, 'paypal') === 0;
+        return DriverLifecycle::isRetired('gateways', $name);
     }
 
     public function listWithIcons(mixed $status = 1): array

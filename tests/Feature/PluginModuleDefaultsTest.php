@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\PluginController;
+use App\Services\System\DriverLifecycleData;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -47,6 +48,7 @@ class PluginModuleDefaultsTest extends TestCase
         ];
         $this->app->instance(PluginController::class, $controller);
         $this->withoutExceptionHandling();
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     protected function tearDown(): void
@@ -59,6 +61,7 @@ class PluginModuleDefaultsTest extends TestCase
     {
         $this->seedPlugin('gateways', 'Paypal', 10);
         DB::table('plugin')->where('id', 10)->update(['status' => 0]);
+        app(DriverLifecycleData::class)->ensure();
 
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/pl_toggle', ['id' => 10, 'enable' => 1])
             ->assertOk()->assertJsonPath('status', 400);

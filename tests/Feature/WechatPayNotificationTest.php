@@ -16,6 +16,7 @@ final class WechatPayNotificationTest extends TestCase
     {
         parent::setUp();
         $this->assertIsolatedTestDatabase();
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
         Schema::create('configuration', function (Blueprint $table): void {
             $table->string('setting');
             $table->text('value');

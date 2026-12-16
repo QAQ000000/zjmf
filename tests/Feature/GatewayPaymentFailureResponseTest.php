@@ -34,6 +34,7 @@ final class GatewayPaymentFailureResponseTest extends TestCase
         ResponseFixturePlugin::$calls = [];
         $this->withoutExceptionHandling();
         $this->withHeaders(['Authorization' => 'JWT '.createJwt(['id' => 7, 'username' => 'Fixture client'])]);
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     public static function paymentPaths(): array

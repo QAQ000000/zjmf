@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Services\System\DriverLifecycleData;
+
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -41,6 +43,7 @@ class GatewayDirectoryCompatibilityTest extends TestCase
 
         $this->pluginRoot = sys_get_temp_dir().'/zjmf-gateway-directory-'.bin2hex(random_bytes(8));
         config(['zjmf.paths.plugins' => $this->pluginRoot]);
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     protected function tearDown(): void
@@ -152,6 +155,10 @@ class GatewayDirectoryCompatibilityTest extends TestCase
     {
         DB::table('plugin')->insert(['id' => 60, 'name' => 'PayPal', 'title' => 'PayPal',
             'status' => 1, 'module' => 'gateways', 'order' => 0]);
+
+        app(DriverLifecycleData::class)->ensure();
+        // Imported legacy status cannot override the persistent lifecycle.
+        DB::table('plugin')->where('id', 60)->update(['status' => 1]);
 
         foreach (['gateway_list', 'gateway_list1', 'gateway_list_openapi'] as $list) {
             $this->assertNotContains('PayPal', array_column($list(), 'name'));

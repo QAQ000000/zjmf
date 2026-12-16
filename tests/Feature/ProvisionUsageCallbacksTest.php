@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\System\RuntimeProcessStatus;
 use app\admin\command\Cron;
 use App\Services\Logic\Provision;
 use Illuminate\Database\Schema\Blueprint;
@@ -14,6 +15,7 @@ use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use Tests\Support\FakeRuntimeProcessStatus;
 use Tests\TestCase;
 
 class ProvisionUsageCallbacksTest extends TestCase
@@ -23,6 +25,7 @@ class ProvisionUsageCallbacksTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->app->instance(RuntimeProcessStatus::class, new FakeRuntimeProcessStatus());
         $this->assertSame('sqlite', config('database.default'));
         $this->assertSame(':memory:', DB::connection()->getDatabaseName());
         $this->assertSame('array', config('cache.default'));

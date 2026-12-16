@@ -39,6 +39,7 @@ final class AdminOAuthTest extends TestCase
                 'access_token' => 'synthetic-access-token', 'openid' => 'synthetic-openid',
             ]),
         ]);
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     public function test_binding_requires_password_and_is_scoped_to_the_authenticated_admin(): void

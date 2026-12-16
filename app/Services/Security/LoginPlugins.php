@@ -2,6 +2,7 @@
 
 namespace App\Services\Security;
 
+use App\Services\System\DriverLifecycle;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -17,7 +18,7 @@ final class LoginPlugins
     public static function driverClass(mixed $provider): ?string
     {
         if (!is_string($provider) || !preg_match('/\A[A-Za-z][A-Za-z0-9_]*\z/', $provider)
-            || in_array(strtolower($provider), ['qq', 'weibo'], true)) {
+            || DriverLifecycle::isRetired('oauth', $provider)) {
             return null;
         }
 

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\System\DriverLifecycle;
+
 /**
  * @title 插件管理
  */
@@ -100,7 +102,7 @@ class PluginController extends AdminBaseController
 		$pl = \App\Support\ThinkDbBridge::name("plugin")->where("name", "UserCustom")->where("module", "gateways")->find();
 		$gateways = rtrim(config("zjmf.paths.plugins", public_path("plugins")), "/\\") . "/gateways";
 		$src = $gateways . "/user_custom";
-		if (empty($pl) || !is_file($src . "/UserCustomPlugin.php")) {
+		if (empty($pl) || DriverLifecycle::isRetired("gateways", $pl["name"]) || !is_file($src . "/UserCustomPlugin.php")) {
 			return jsonrule(["status" => 400, "msg" => lang("DUPLICATE FAIL")]);
 		}
 		if (!is_writable($gateways)) {
@@ -163,6 +165,9 @@ class PluginController extends AdminBaseController
 		$pluginName = $this->request->param("name", "", "trim");
 		$type_dir = $module = $this->request->param("module", "", "trim");
 		$this->requireDriverModule($type_dir);
+		if (DriverLifecycle::isRetired($type_dir, $pluginName)) {
+			return jsonrule(["msg" => "接口已下架", "status" => 400]);
+		}
 		$class = cmf_get_plugin_class_shd($pluginName, $type_dir);
 		if (!class_exists($class)) {
 			return jsonrule(["msg" => "插件不存在", "status" => 400]);
@@ -344,8 +349,8 @@ class PluginController extends AdminBaseController
 			$status = 0;
 			$successMessage = "禁用成功！";
 		}
-		if ($status === 1 && $pluginModel->module === 'gateways' && \App\Services\Logic\GatewayDirectory::isRetired($pluginModel->name)) {
-			return jsonrule(["msg" => "支付接口已下架", "status" => 400]);
+		if ($status === 1 && DriverLifecycle::isRetired($pluginModel->module, $pluginModel->name)) {
+			return jsonrule(["msg" => "接口已下架", "status" => 400]);
 		}
 		$pluginModel->startTrans();
 		try {

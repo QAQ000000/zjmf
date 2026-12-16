@@ -100,6 +100,7 @@ class GatewayCallbackRoutingTest extends TestCase
         // Register the fixture root after configuring it, exactly as at bootstrap.
         (new \ReflectionMethod(ZjmfServiceProvider::class, 'registerPluginAutoloader'))
             ->invoke($this->app->getProvider(ZjmfServiceProvider::class));
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     protected function tearDown(): void

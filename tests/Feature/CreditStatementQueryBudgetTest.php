@@ -48,6 +48,7 @@ final class CreditStatementQueryBudgetTest extends TestCase
             }
         });
         $this->withoutExceptionHandling();
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     public static function sizes(): array
@@ -73,7 +74,9 @@ final class CreditStatementQueryBudgetTest extends TestCase
         $this->assertSame("Override\nField=Value ".$size, $items[0]['description']);
         $this->assertSame('0.17', $items[0]['amount']);
         $this->assertSame(9, $items[0]['groupid']);
-        $this->assertCount(14, $queries);
+        // Cold driver discovery adds one schema check and one shared lifecycle read at every size.
+        $this->assertCount(16, $queries);
+        $this->assertCount(1, $this->reads($queries, 'driver_lifecycles'));
         foreach (['host', 'customfields', 'customfieldsvalues', 'invoice_items', 'accounts', 'credit'] as $table) {
             $this->assertCount(1, $this->reads($queries, $table), $table);
         }
@@ -100,13 +103,16 @@ final class CreditStatementQueryBudgetTest extends TestCase
             $this->assertSame('Bank', $invoice['accounts'][0]['gateway']);
             $this->assertSame('-0.25', $invoice['accounts'][1]['amount_in']);
         }
-        $this->assertCount(13, $queries);
+        // The same two driver metadata reads are shared across all statement children.
+        $this->assertCount(15, $queries);
+        $this->assertCount(1, $this->reads($queries, 'driver_lifecycles'));
         foreach (['invoice_items', 'accounts', 'credit'] as $table) {
             $this->assertCount(1, $this->reads($queries, $table), $table);
         }
         [$page, $pageQueries] = $this->measure('/credit_limit/user_invoice_detail?id=201&limit=1&page='.$size.'&sort=asc');
         $this->assertSame([1000 + $size], array_column($page['invoices'], 'id'));
         $this->assertSame($size, $page['count']);
+        $this->assertCount(1, $this->reads($pageQueries, 'driver_lifecycles'));
         foreach (['invoice_items', 'accounts', 'credit'] as $table) {
             $sql = $this->reads($pageQueries, $table)[0]['query'];
             $this->assertStringContainsString('in ('.(1000 + $size).')', $sql);

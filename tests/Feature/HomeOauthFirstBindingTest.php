@@ -57,6 +57,7 @@ final class HomeOauthFirstBindingTest extends TestCase
         if (!class_exists('oauth\\first_binding_fixture\\FirstBindingFixture', false)) {
             class_alias(FirstBindingOauthProvider::class, 'oauth\\first_binding_fixture\\FirstBindingFixture');
         }
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     protected function tearDown(): void

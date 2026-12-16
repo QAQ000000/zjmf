@@ -59,6 +59,7 @@ final class ClientInvoiceDetailsQueryBudgetTest extends TestCase
             ['id' => 18, 'nav_type' => 2, 'url' => 'service?groupid=18', 'plugin' => ''],
         ]);
         $this->withoutExceptionHandling();
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     public static function sizes(): iterable
@@ -103,7 +104,9 @@ final class ClientInvoiceDetailsQueryBudgetTest extends TestCase
         $this->assertSame(range($size, 1), array_column($rows, 'hid'));
         $this->assertSame(array_fill(0, $size, 19), array_column($rows, 'groupid'));
         $this->assertSame('Product -node-'.$size.'(192.0.2.1)(period)' . "\nField=Value ".$size, $rows[0]['description']);
-        $this->assertCount(18, $cold, implode("\n", array_column($cold, 'query')));
+        // Cold driver discovery reads schema readiness and the shared lifecycle registry once.
+        $this->assertCount(20, $cold, implode("\n", array_column($cold, 'query')));
+        $this->assertCount(1, $this->reads($cold, 'driver_lifecycles'));
         foreach (['host', 'nav', 'customfields', 'customfieldsvalues'] as $table) {
             $this->assertCount(1, $this->reads($cold, $table), $table);
         }
@@ -113,6 +116,7 @@ final class ClientInvoiceDetailsQueryBudgetTest extends TestCase
         [$hotResponse, $hot] = $this->measure(false);
         $this->assertSame($response, $hotResponse);
         $this->assertCount(0, $this->reads($hot, 'nav'));
+        $this->assertCount(0, $this->reads($hot, 'driver_lifecycles'));
         $this->assertCount(12, $hot, implode("\n", array_column($hot, 'query')));
         if ($size <= 20) {
             $this->assertLegacyResponseMatches($response);
@@ -298,7 +302,7 @@ final class ClientInvoiceDetailsQueryBudgetTest extends TestCase
     private function reads(array $queries, string $table): array
     {
         return array_values(array_filter($queries, static fn (array $query): bool =>
-            preg_match('/^select\b.*?\bfrom\s+[`"]shd_'.preg_quote($table, '/').'[`"] /is', $query['query']) === 1));
+            preg_match('/^select\b.*?\bfrom\s+[`"]shd_'.preg_quote($table, '/').'[`"](?:\s|$)/is', $query['query']) === 1));
     }
 }
 

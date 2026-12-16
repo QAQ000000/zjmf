@@ -31,6 +31,7 @@ final class ApiOptionalDefaultsTest extends TestCase
         DB::table('clients')->insert(['id' => 7, 'username' => 'optional-defaults-client', 'status' => 1, 'currency' => 1]);
         DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'default' => 1]);
         $this->withoutExceptionHandling();
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
     }
 
     public function test_retired_proxy_package_download_returns_gone(): void

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\System\RuntimeProcessStatus;
 use App\Services\Cron\DailyCronStepState;
 use app\admin\command\Cron;
 use app\admin\lib\Backup;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
+use Tests\Support\FakeRuntimeProcessStatus;
 use Tests\TestCase;
 
 class CronScheduleRecoveryTest extends TestCase
@@ -22,6 +24,7 @@ class CronScheduleRecoveryTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->app->instance(RuntimeProcessStatus::class, new FakeRuntimeProcessStatus());
         if (getenv('ZJMF_TEST_MYSQL') === '1') {
             $this->assertIsolatedTestDatabase();
         } else {

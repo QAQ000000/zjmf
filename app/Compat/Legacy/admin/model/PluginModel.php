@@ -2,6 +2,8 @@
 
 namespace app\admin\model;
 
+use App\Services\System\DriverLifecycle;
+
 class PluginModel extends \think\Model
 {
 	public const DRIVER_MODULES = ["gateways", "certification", "oauth", "sms", "mail"];
@@ -46,11 +48,17 @@ class PluginModel extends \think\Model
 		}
 		$list = $this->where($where)->order("order", "asc")->order("id", "asc")->select();
 		foreach ($list as $plugin) {
+			if (DriverLifecycle::isRetired($type, $plugin["name"])) {
+				continue;
+			}
 			$plugins[$plugin["name"]] = $plugin;
 		}
 		$type_dir = config("plugins_dir")[$type];
 		foreach ($dirs as $k => $dir) {
 			$pluginDir = cmf_parse_name($dir, 1);
+			if (DriverLifecycle::isRetired($type, $pluginDir)) {
+				continue;
+			}
 			if (!isset($plugins[$pluginDir])) {
 				$class = cmf_get_plugin_class_shd($pluginDir, $type_dir);
 				if (!class_exists($class)) {

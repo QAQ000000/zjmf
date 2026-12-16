@@ -20,7 +20,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'navigation-metadata-20261217';
+    public const VERSION = 'driver-lifecycle-and-order-policy-20261217';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
@@ -63,6 +63,7 @@ final class BusinessDatabaseUpgrade
                 $schema = app(RefactorUpgradeSchema::class);
                 $run('configuration_data', static fn () => app(ConfigurationNormalization::class)->apply());
                 $run('configuration_structure', $schema->configuration(...));
+                $run('unpaid_order_cancellation', app(\App\Services\Settings\UnpaidOrderCancellationPolicy::class)->apply(...));
                 $run('permissions_structure', $schema->permissions(...));
                 $run('credit_structure', $schema->credit(...));
                 $run('invoice_refund_requests', InvoiceRefundRequestSchema::ensure(...));
@@ -79,6 +80,7 @@ final class BusinessDatabaseUpgrade
                 $run('legacy_contracts', app(LegacyContractSchema::class)->ensure(...));
                 $run('admin_navigation', app(\App\Services\System\AdminNavigationData::class)->ensure(...));
                 $run('client_navigation', app(\App\Services\System\ClientNavigationData::class)->ensure(...));
+                $run('driver_lifecycle', app(\App\Services\System\DriverLifecycleData::class)->ensure(...));
                 $permissions = $run('permissions_data', static function (): array {
                     $normalization = app(RuleNormalization::class);
                     return $normalization->apply($normalization->preview()['fingerprint']);
