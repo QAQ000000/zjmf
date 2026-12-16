@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\System\DriverLifecycle;
 use App\Support\ThinkDbBridge;
 
 final class CertificationMethod
@@ -12,7 +13,7 @@ final class CertificationMethod
             return null;
         }
 
-        if (!is_string($name) || $name === '') {
+        if (!is_string($name) || $name === '' || DriverLifecycle::isRetired('certification', $name)) {
             return ['status' => 400, 'msg' => $invalidMessage];
         }
 

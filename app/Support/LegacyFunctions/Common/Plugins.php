@@ -1,5 +1,7 @@
 <?php
 
+use App\Services\System\DriverLifecycle;
+
 function cmf_get_plugin_class_shd($name, $type_dir)
 {
 	$name = ucwords($name);
@@ -17,6 +19,12 @@ function cmf_get_oauthPlugin_class_shd($name, $type_dir)
 
 function zjmfhook($name, $module = "certification", $data = [], $method = "")
 {
+	if ($name === '' && in_array($module, ['mail', 'sms'], true)) {
+		return false;
+	}
+	if (in_array($module, ['mail', 'sms', 'certification'], true) && DriverLifecycle::isRetired($module, $name)) {
+		return ['status' => $module === 'certification' ? 400 : 'error', 'msg' => '接口已下架'];
+	}
 	$tmp = \App\Support\ThinkDbBridge::name("plugin")->where("name", $name)->where("module", $module)->where("status", 1)->find();
 	if (empty($tmp) && $module == "certification") {
 		return ["status" => 400, "msg" => "无效的认证方式"];
@@ -47,6 +55,9 @@ function getPluginsList($module = "certification", $action = null)
 	$plugins = \App\Support\ThinkDbBridge::name("plugin")->field("id,name,title,config")->where($where)->order("order", "asc")->order("id", "asc")->select()->toArray();
 	$plugins_filter = [];
 	foreach ($plugins as $key => $plugin) {
+		if (DriverLifecycle::isRetired($module, $plugin['name'])) {
+			continue;
+		}
 		$class = cmf_get_plugin_class_shd($plugin["name"], $module);
 		if (!class_exists($class)) {
 			continue;

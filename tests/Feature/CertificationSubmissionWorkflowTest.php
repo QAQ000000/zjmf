@@ -24,6 +24,7 @@ class CertificationSubmissionWorkflowTest extends TestCase
             'clients', 'configuration', 'plugin', 'certifi_person', 'certifi_company', 'certifi_log',
             'invoices', 'invoice_items', 'activity_log', 'user',
         ]);
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
         $migration = require database_path('migrations/2026_11_28_000010_link_certification_attempts_to_invoices.php');
         $migration->up();
         DB::table('clients')->insert(['id' => 7, 'status' => 1, 'defaultgateway' => 'fixture_gateway']);
@@ -91,7 +92,7 @@ class CertificationSubmissionWorkflowTest extends TestCase
     public function test_paid_certification_rolls_back_materials_and_log_if_invoice_item_write_fails(string $route, string $table, int $type): void
     {
         $this->registerPaidProvider();
-        DB::unprepared("CREATE TRIGGER reject_fixture_item BEFORE INSERT ON invoice_items BEGIN SELECT RAISE(ABORT, 'fixture insert failure'); END");
+        $this->rejectDatabaseWrite("reject_fixture_item", "INSERT", "invoice_items", "fixture insert failure");
 
         $this->postJson($route, $this->submission())->assertOk()->assertJsonPath('status', 400);
         $this->assertNoCertificationWrites();

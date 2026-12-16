@@ -167,6 +167,7 @@ final class AdminOptionalInputRegressionTest extends TestCase
 
     public function test_send_email_can_save_template_and_deliver_it_via_the_existing_job(): void
     {
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
         $this->createProductEditTables(['plugin']);
         updateConfiguration('shd_allow_email_send_queue', '1');
         updateConfiguration('email_operator', 'Smtp');

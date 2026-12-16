@@ -215,6 +215,22 @@ final class DriverLifecycleRetirementTest extends TestCase
         $this->assertFalse(DriverLifecycle::isRetired('gateways', 'UnknownCustom'));
     }
 
+    public function test_retirement_stops_direct_dispatch_even_with_enabled_plugin_rows(): void
+    {
+        app(DriverLifecycleData::class)->ensure();
+        foreach (['mail', 'sms', 'certification'] as $index => $module) {
+            $this->plugin(300 + $index, $module, 'Probe');
+            class_alias(LifecycleDispatchFixture::class, $module.'\\probe\\ProbePlugin');
+            $this->assertSame('called', zjmfhook('Probe', $module, [], 'personal'));
+            DriverLifecycle::retire($module, 'Probe');
+            $result = zjmfhook('Probe', $module, [], 'personal');
+            $this->assertSame($module === 'certification' ? 400 : 'error', $result['status']);
+        }
+        $this->assertSame([], getCertificationCustomFields('probe'));
+        $this->assertSame([], getPluginsList('certification', 'personal'));
+        $this->assertSame(400, \App\Services\Logic\CertificationMethod::failure('Probe', 'personal', 'invalid')['status']);
+    }
+
     private function plugin(int $id, string $module, string $name): void
     {
         DB::table('plugin')->insert([
@@ -247,4 +263,10 @@ final class LifecycleOauthFixture {}
 final class LifecycleCallbackFixture
 {
     public function notify_handle(): string { return 'must not execute'; }
+}
+
+final class LifecycleDispatchFixture
+{
+    public function collectionInfo(): array { throw new \LogicException('Unexpected retired driver call'); }
+    public function personal(array $data): string { return 'called'; }
 }

@@ -567,6 +567,7 @@ class LegacyNotificationQueueContractTest extends TestCase
                 $table->string($column);
             }
         });
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
         Schema::create('plugin', function (Blueprint $table): void {
             $table->string('name');
             $table->string('module');

@@ -86,6 +86,7 @@ final class PluginBladeThemeTest extends TestCase
         $this->assertStringNotContainsString('<script>unexpected()', $error);
 
         $this->createProductEditTables(['configuration']);
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
         DB::table('configuration')->insert(['setting' => 'company_name', 'value' => $payload]);
         $this->get('/gateway/wx_pay/index/jsapipay')->assertOk()
             ->assertSee('no orderid')->assertSee($payload)->assertDontSee('<script>unexpected()', false);

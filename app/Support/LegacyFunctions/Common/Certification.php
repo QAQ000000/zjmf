@@ -61,7 +61,7 @@ function getCertificationCustomFields($cname, $module = "certification")
 {
 	$cname = cmf_parse_name($cname, 1);
 	$class = cmf_get_plugin_class_shd($cname, $module);
-	if (!method_exists($class, "collectionInfo")) {
+	if (!method_exists($class, "collectionInfo") || \App\Services\System\DriverLifecycle::isRetired($module, $cname)) {
 		return [];
 	}
 	$customfields = (new $class())->collectionInfo();
