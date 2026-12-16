@@ -23,7 +23,7 @@
               <i class="fas fa-dice create_random_pass{{ ($zjmfDcim ?? false) ? ' pointer' : '' }}" onclick="create_random_pass()"></i>
             </div>
           </div>
-          <label id="password-error-tip" class="control-label error-tip" for="password"></label>
+          <label id="dcim-password-error-tip" class="control-label error-tip" for="password"></label>
           <div class="form-group row mb-4">
             <label for="horizontal-firstname-input"
               class="col-md-3 col-form-label d-flex justify-content-end">{{ $Lang['crack_other'] ?? '' }}</label>

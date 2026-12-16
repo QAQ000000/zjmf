@@ -1663,6 +1663,7 @@ function moduleDcimCloudRescue (_this) {
     let result = checkingPwd1($("#moduleDcimCloudRescue input[name='temp_pass']").val(), passwordRules.num, passwordRules.upper, passwordRules.lower, passwordRules.special)
     
     if (result.flag) {
+      $("#moduleDcimCloudRescue #cloud-rescue-password-error-tip").css('display', 'none');
       if (!_this.data('submit')) {
         var text = _this.html();
         _this.data('submit', 1)
@@ -1701,6 +1702,8 @@ function moduleDcimCloudRescue (_this) {
           tmpFunc()
         }
       }
+    } else {
+      $("#moduleDcimCloudRescue #cloud-rescue-password-error-tip").text(result.msg).css('display', 'block');
     }
   } else {
     if (!_this.data('submit')) {

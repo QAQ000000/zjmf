@@ -15,12 +15,12 @@ function veriPassword() {
     );
 
     if (result.flag) {
-        $('#password-error-tip').css('display', 'none');
+        $('#module-reset-password-error-tip').css('display', 'none');
         $('.getPassword').removeClass('is-invalid');
     } else {
-        $('#password-error-tip').text(result.msg);
+        $('#module-reset-password-error-tip').text(result.msg);
         $('.getPassword').addClass('is-invalid');
-        $('#password-error-tip').css('display', 'block');
+        $('#module-reset-password-error-tip').css('display', 'block');
     }
 }
 $(function () {

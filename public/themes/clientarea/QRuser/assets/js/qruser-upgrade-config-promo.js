@@ -70,6 +70,7 @@ $('#modalUpgradeConfigStepSure .submit').on('click', function () {
 $('#modalUpgradeConfigStepTwo .use_promo_code').on('click', function () {
     if (!$(this).data('submit')) {
         $(this).data('submit', 1);
+        const modal = '#modalUpgradeConfigStepTwo ';
         /* $(this).prepend('<i class="bx bx-loader bx-spin font-size-16 align-middle mr-2"></i>'); */
         let _this = $(this);
         $.ajax({
@@ -101,16 +102,16 @@ $('#modalUpgradeConfigStepTwo .use_promo_code').on('click', function () {
             type: 'POST',
             data: {
                 hid: getUrlParam('id'),
-                pormo_code: $('.get-input-focus').val(),
+                pormo_code: $(modal + '.get-input-focus').val(),
                 upgrade_type: 'configoptions',
             },
             success: function (res) {
                 if (res.status != 200) {
-                    $('.get-input-focus').css({ border: '1px solid #FF0000', color: '#999999' }).blur();
-                    $('.use_promo_code').addClass('focus-button').attr('disabled', 'disabled');
-                    $('.tips-text').css({ color: '#FF0000' });
-                    $('.change-height').css({ height: '60px' });
-                    $('.error-text').text(res.msg).show();
+                    $(modal + '.get-input-focus').css({ border: '1px solid #FF0000', color: '#999999' }).blur();
+                    $(modal + '.use_promo_code').addClass('focus-button').attr('disabled', 'disabled');
+                    $(modal + '.tips-text').css({ color: '#FF0000' });
+                    $(modal + '.change-height').css({ height: '60px' });
+                    $(modal + '.error-text').text(res.msg).show();
                 }
             },
         });

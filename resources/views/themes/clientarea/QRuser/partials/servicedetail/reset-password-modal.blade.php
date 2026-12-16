@@ -19,7 +19,7 @@
                         <div class="col-md-1 fs-18 d-flex align-items-center">
                             <i class="fas fa-dice create_random_pass pointer" onclick="create_random_pass()"></i>
                         </div>
-                        <label id="password-error-tip" class="control-label error-tip" for="password"></label>
+                        <label id="module-reset-password-error-tip" class="control-label error-tip" for="password"></label>
                     </div>
                     <x-qruser.alert variant="danger">
                         {{ $Lang['reset_pwd_tip_one'] ?? '' }}<br>

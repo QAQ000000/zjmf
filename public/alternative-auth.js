@@ -31,8 +31,8 @@
     const node = (tag, text, className) => {
       const n = document.createElement(tag); if (text) n.textContent = text; if (className) n.className = className; return n;
     };
-    const error = node('p', '', 'text-danger'); error.setAttribute('role', 'alert');
-    const body = node('div'); if (mode === 'manage') body.style.maxWidth = '640px'; root.append(body, error);
+    const error = node('p', '', 'text-danger'); error.setAttribute('role', 'alert'); error.style.margin = '8px 0';
+    const body = node('div'); if (mode === 'manage') body.style.maxWidth = '640px'; root.append(error, body);
     const supported = () => !!window.PublicKeyCredential && window.isSecureContext;
     const input = (label, type = 'text') => {
       const container = node('label', label); container.style.cssText = 'display:block;margin:8px 0';

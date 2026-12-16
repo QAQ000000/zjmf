@@ -205,7 +205,7 @@ test('shell validation and legacy reset, reinstall, remark and power submissions
     f.load('', true);
     f.get('.getPassword').val('Short');
     f.fire('document', 'blur', '.getPassword');
-    assert.match(f.get('#password-error-tip').text(), /密码最短/);
+    assert.match(f.get('#module-reset-password-error-tip').text(), /密码最短/);
     assert.ok(f.get('.getPassword').classes.includes('is-invalid'));
 
     f.get('.getPassword').val('Fixture123');

@@ -29,7 +29,7 @@
                         <div class="col-md-1 fs-18 d-flex align-items-center">
                             <i class="fas fa-dice create_random_pass pointer" onclick="create_random_pass()"></i>
                         </div>
-                        <label id="password-error-tip" class="control-label error-tip" for="temp_pass"></label>
+                        <label id="cloud-rescue-password-error-tip" class="control-label error-tip" for="temp_pass"></label>
                     </div>
                     <div class="alert alert-danger" role="alert">
                         请妥善保存当前密码，该密码不会二次使用

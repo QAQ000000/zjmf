@@ -12,12 +12,12 @@ function veriCrackPsd() {
         passwordRules.special,
     );
     if (result.flag) {
-        $('#password-error-tip').css('display', 'none');
+        $('#dcim-password-error-tip').css('display', 'none');
         $('.getCrackPsd').removeClass('is-invalid');
     } else {
-        $('#password-error-tip').text(result.msg);
+        $('#dcim-password-error-tip').text(result.msg);
         $('.getCrackPsd').addClass('is-invalid');
-        $('#password-error-tip').css('display', 'block');
+        $('#dcim-password-error-tip').css('display', 'block');
     }
 }
 //重装系统

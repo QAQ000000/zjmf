@@ -1,15 +1,17 @@
 $('.get-input-focus').focus(function () {
-    $('.use_promo_code').removeAttr('disabled').removeClass('focus-button');
-    $('.tips-text,.clear-icon').show();
-    $('.tips-text').css({ color: '#999' });
+    const row = $(this).closest('.change-height');
+    row.find('.use_promo_code').removeAttr('disabled').removeClass('focus-button');
+    row.find('.tips-text,.clear-icon').show();
+    row.find('.tips-text').css({ color: '#999' });
     $(this).css({ border: '1px solid #6064FF', color: '#6064FF' });
-    $('.error-text').hide();
-    $('.change-height').css({ height: '37px' });
+    row.find('.error-text').hide();
+    row.css({ height: '37px' });
 });
 $('.get-input-focus').blur(function () {
-    if ($('.get-input-focus').val().trim() == '') {
-        $('.use_promo_code').addClass('focus-button').attr('disabled', 'disabled');
-        $('.tips-text,.clear-icon').hide();
+    if ($(this).val().trim() == '') {
+        const row = $(this).closest('.change-height');
+        row.find('.use_promo_code').addClass('focus-button').attr('disabled', 'disabled');
+        row.find('.tips-text,.clear-icon').hide();
         $(this).css({ border: '1px solid #ced4da', color: '#6064FF' });
     }
 });

@@ -117,14 +117,14 @@ function fixture(config = {}, deferReady = false) {
 
 {
     const f = fixture({id: '23&tail', productType: 'hosting'});
-    f.$('.get-input-focus').val('A&B');
+    f.$('#modalUpgradeStepTwo .get-input-focus').val('A&B');
     load('upgrade-product-promo', f.globals);
     f.$('#modalUpgradeStepTwo .use_promo_code').handlers.click.call(f.$('button'));
     assert.match(f.requests[0].url, /id=23%26tail&action=upgrade_use_promo_code$/);
     assert.equal(f.requests[0].data, 'pormo_code=A%26B');
     assert.equal(f.requests[1].data.pormo_code, 'A&B');
     f.requests[1].success({status: 400, msg: payload});
-    assert.equal(f.$('.error-text').textValue, payload);
+    assert.equal(f.$('#modalUpgradeStepTwo .error-text').textValue, payload);
     f.$('#modalUpgradeStepTwo .submit').handlers.click();
     assert.equal(f.requests[2].url, '/upgrade/checkout_upgrade_product');
 }
