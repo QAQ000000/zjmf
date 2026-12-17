@@ -35,7 +35,8 @@ async function main() {
     // The front-end sweep walks every public and client-area page in both session states.
     if (phase3) stages.push({name: 'home-sweep', required: true, status: 'Not Run'});
     // Four front-end interaction loops (cart, host lifecycle, billing, ticket/auth).
-    if (phase3) stages.push(...['cart-loop', 'host-lifecycle', 'billing-loop', 'ticket-loop', 'client-write', 'admin-write', 'openapi-sweep'].map(name => ({name, required: true, status: 'Not Run'})));
+    if (phase3) stages.push(...['cart-loop', 'host-lifecycle', 'billing-loop', 'ticket-loop', 'client-write', 'admin-write', 'openapi-sweep',
+        'admin-write-probe', 'client-write-probe', 'openapi-write-probe'].map(name => ({name, required: true, status: 'Not Run'})));
     if (!phase3) stages.push({name: 'legacy-checkout-browser', required: false, status: 'Not Run', reason: 'Retired SQLite runner; use --phase 3 for the real MySQL replacement.'});
     stages.push({name: 'all-project-php', required: false, status: 'Not Run', reason: 'Selected MySQL suites only; no SQLite execution.'});
     async function stage(name, command, args, check = () => {}) {
@@ -93,6 +94,11 @@ async function main() {
             await stage('client-write', process.execPath, ['tests/E2E/client-write.cjs', '--candidate', candidate, '--output', path.join(output, 'client-write')]);
             await stage('admin-write', process.execPath, ['tests/E2E/admin-write.cjs', '--candidate', candidate, '--output', path.join(output, 'admin-write')]);
             await stage('openapi-sweep', process.execPath, ['tests/E2E/openapi-sweep.cjs', '--candidate', candidate, '--output', path.join(output, 'openapi')]);
+            // Minimal-payload probes: an omitted required field must be a business
+            // refusal, never an unhandled PHP error surfaced as a 500.
+            await stage('admin-write-probe', process.execPath, ['tests/E2E/admin-write-probe.cjs', '--candidate', candidate, '--output', path.join(output, 'admin-write-probe')]);
+            await stage('client-write-probe', process.execPath, ['tests/E2E/client-write-probe.cjs', '--candidate', candidate, '--output', path.join(output, 'client-write-probe')]);
+            await stage('openapi-write-probe', process.execPath, ['tests/E2E/openapi-write-probe.cjs', '--candidate', candidate, '--output', path.join(output, 'openapi-write-probe')]);
         }
     } finally {
         fs.rmSync(scratch, {recursive: true, force: true});
