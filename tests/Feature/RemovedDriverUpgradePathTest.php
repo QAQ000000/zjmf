@@ -21,7 +21,7 @@ final class RemovedDriverUpgradePathTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createProductEditTables(['plugin']);
+        $this->createProductEditTables(['plugin', 'clients']);
         foreach ([['AliPay', 801], ['EpayAlipay', 802], ['UserCustom', 803], ['HpjAlipayPay', 804]] as [$name, $id]) {
             DB::table('plugin')->insert(['id' => $id, 'name' => $name, 'module' => 'gateways', 'title' => $name, 'status' => 1, 'config' => '{}']);
         }
@@ -42,6 +42,27 @@ final class RemovedDriverUpgradePathTest extends TestCase
             $this->assertDatabaseHas('plugin', ['id' => $id, 'status' => 0]);
         }
         $this->assertDatabaseHas('plugin', ['id' => 804, 'status' => 1]);
+    }
+
+    public function test_a_client_default_pointing_at_a_removed_gateway_is_cleared(): void
+    {
+        DB::table('clients')->insert([
+            ['id' => 1, 'defaultgateway' => 'AliPay'],
+            ['id' => 2, 'defaultgateway' => 'usercustom'],
+            ['id' => 3, 'defaultgateway' => 'HpjAlipayPay'],
+            ['id' => 4, 'defaultgateway' => '801'],
+        ]);
+
+        // The conversion needs the registry table, exactly as an upgraded site has it.
+        app(DriverLifecycleData::class)->ensure();
+        app(DriverLifecycleData::class)->retireRemovedPackage();
+
+        // A removed channel leaves the client without a default; a live one is kept,
+        // and the check is case-insensitive like the plugin rows.
+        $this->assertDatabaseHas('clients', ['id' => 1, 'defaultgateway' => '']);
+        $this->assertDatabaseHas('clients', ['id' => 2, 'defaultgateway' => '']);
+        $this->assertDatabaseHas('clients', ['id' => 3, 'defaultgateway' => 'HpjAlipayPay']);
+        $this->assertDatabaseHas('clients', ['id' => 4, 'defaultgateway' => '']);
     }
 
     public function test_the_conversion_is_idempotent_and_leaves_an_administrator_choice_alone(): void

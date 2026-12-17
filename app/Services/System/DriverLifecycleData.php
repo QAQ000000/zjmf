@@ -63,6 +63,20 @@ final class DriverLifecycleData
             if ($ids) {
                 DB::table('plugin')->whereIn('id', $ids)->where('status', '<>', 0)->update(['status' => 0]);
             }
+            // A client pointing at a channel that no longer exists would be rejected on
+            // the next profile save and silently re-routed at checkout, so clear the
+            // selection the same way the PayPal retirement did.
+            if (Schema::hasTable('clients')) {
+                $removed = array_map(static fn (string $name): string => strtolower($name), self::REMOVED_FROM_PACKAGE);
+                $ids = array_map('strval', $ids);
+                $placeholders = implode(',', array_fill(0, count($removed), '?'));
+                DB::table('clients')->where(static function ($query) use ($placeholders, $removed, $ids): void {
+                    $query->whereRaw('LOWER(defaultgateway) IN ('.$placeholders.')', $removed);
+                    if ($ids !== []) {
+                        $query->orWhereIn('defaultgateway', $ids);
+                    }
+                })->update(['defaultgateway' => '']);
+            }
         });
         $this->verify();
         app(SiteDataCache::class)->clear();
@@ -106,14 +120,27 @@ final class DriverLifecycleData
                     ['state' => 'retired'],
                 );
             }
-            if (!Schema::hasTable('plugin')) {
-                return;
+            $ids = [];
+            if (Schema::hasTable('plugin')) {
+                $ids = DB::table('plugin')->where('module', 'gateways')->get(['id', 'name'])
+                    ->filter(static fn ($row): bool => in_array(DriverLifecycle::identity(strtolower($row->name)), self::REMOVED_FROM_PACKAGE, true))
+                    ->pluck('id')->all();
+                if ($ids) {
+                    DB::table('plugin')->whereIn('id', $ids)->where('status', '<>', 0)->update(['status' => 0]);
+                }
             }
-            $ids = DB::table('plugin')->where('module', 'gateways')->get(['id', 'name'])
-                ->filter(static fn ($row): bool => in_array(DriverLifecycle::identity(strtolower($row->name)), self::REMOVED_FROM_PACKAGE, true))
-                ->pluck('id')->all();
-            if ($ids) {
-                DB::table('plugin')->whereIn('id', $ids)->where('status', '<>', 0)->update(['status' => 0]);
+            // A client pointing at a channel that no longer exists would be rejected on
+            // the next profile save and silently re-routed at checkout, so clear the
+            // selection the same way the PayPal retirement did.
+            if (Schema::hasTable('clients')) {
+                $removed = self::REMOVED_FROM_PACKAGE;
+                $placeholders = implode(',', array_fill(0, count($removed), '?'));
+                DB::table('clients')->where(static function ($query) use ($placeholders, $removed, $ids): void {
+                    $query->whereRaw('LOWER(defaultgateway) IN ('.$placeholders.')', $removed);
+                    if ($ids !== []) {
+                        $query->orWhereIn('defaultgateway', array_map('strval', $ids));
+                    }
+                })->update(['defaultgateway' => '']);
             }
         });
         app(SiteDataCache::class)->clear();
