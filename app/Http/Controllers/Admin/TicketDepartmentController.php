@@ -220,7 +220,7 @@ class TicketDepartmentController extends AdminBaseController
 		} else {
 			\App\Support\ThinkDbBridge::name("ticket_department_upstream")->where("dptid", $id)->delete();
 		}
-		$data["description"] = $params["description"];
+		$data["description"] = $params["description"] ?? "";
 		if (isset($params["description"]) && $data["description"] != $info["description"]) {
 			$des .= "描述由“" . $info["description"] . " 改为:" . $data["description"] . "”，";
 		}
@@ -301,7 +301,7 @@ class TicketDepartmentController extends AdminBaseController
 		}
 		$data["is_certifi"] = !empty($params["is_certifi"]) ? 1 : 0;
 		$r = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $id)->update($data);
-		if (is_array($params["customfieldname"]) && !empty($params["customfieldname"])) {
+		if (!empty($params["customfieldname"]) && is_array($params["customfieldname"])) {
 			$customfields = model("Customfields")->getCustomfields($id, "ticket", "id");
 			$old_id = array_column($customfields, "id");
 			foreach ($params["customfieldname"] as $k => $v) {
@@ -334,7 +334,7 @@ class TicketDepartmentController extends AdminBaseController
 			}
 		}
 		if (!empty($params["addfieldname"])) {
-			$add_field = ["type" => "ticket", "relid" => $id, "fieldname" => $params["addfieldname"], "fieldtype" => $params["addfieldtype"] ?: "text", "description" => $params["addcfdesc"] ?: "", "fieldoptions" => $params["addfieldoptions"] ?: "", "regexpr" => $params["addregexpr"] ?: "", "adminonly" => $params["addadminonly"] ?: "", "required" => $params["addrequired"] ?: "", "sortorder" => $params["addsortorder"] ?: 0, "create_time" => time()];
+			$add_field = ["type" => "ticket", "relid" => $id, "fieldname" => $params["addfieldname"], "fieldtype" => ($params["addfieldtype"] ?? "") ?: "text", "description" => ($params["addcfdesc"] ?? "") ?: "", "fieldoptions" => ($params["addfieldoptions"] ?? "") ?: "", "regexpr" => ($params["addregexpr"] ?? "") ?: "", "adminonly" => ($params["addadminonly"] ?? "") ?: "", "required" => ($params["addrequired"] ?? "") ?: "", "sortorder" => ($params["addsortorder"] ?? 0) ?: 0, "create_time" => time()];
 			\App\Support\ThinkDbBridge::name("customfields")->insert($add_field);
 		}
 		if (empty($desc)) {

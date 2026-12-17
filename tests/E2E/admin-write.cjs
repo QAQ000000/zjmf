@@ -32,7 +32,7 @@ function resources() {
             create: ['POST', '/admin/add_ticket_department', department],
             list: ['GET', '/admin/list_ticket_department'], rows: json => json.data,
             read: id => ['GET', `/admin/list_ticket_department/${id}`], readRow: json => json.data,
-            update: id => ['POST', '/admin/save_ticket_department', {...department, id, name: department.name + ' Renamed', customfieldname: []}],
+            update: id => ['POST', '/admin/save_ticket_department', {id, name: department.name + ' Renamed', email: department.email}],
             remove: id => ['POST', '/admin/delete_ticket_department', {id}],
             created: {name: department.name}, updated: {name: department.name + ' Renamed'}},
         {name: 'client_care', markerKey: 'name', idKey: 'care_id',
@@ -85,7 +85,7 @@ function resources() {
             list: ['GET', '/admin/list_promo_code?type=all'], rows: json => json.data,
             // The per-id detail route is explicitly unimplemented; use the actual edit form contract.
             read: id => ['GET', `/admin/save_promo_code/page?id=${id}`], readRow: json => json.promo_code,
-            update: id => ['POST', '/admin/save_promo_code', {...promo, id, code: 'SWEEPCRUD2', value: '6.34'}],
+            update: id => ['POST', '/admin/save_promo_code', {id, code: 'SWEEPCRUD2', type: promo.type, value: '6.34', appliesto: [9001], start_time: promo.start_time, expiration_time: promo.expiration_time}],
             remove: id => ['POST', '/admin/delete_promo_code', {id}],
             created: {code: promo.code, value: 5}, updated: {code: 'SWEEPCRUD2', value: 6.34}},
         {name: 'menu', markerKey: 'name', create: ['POST', '/admin/menu/create', {name: 'Sweep CRUD Menu', type: 'client'}],
