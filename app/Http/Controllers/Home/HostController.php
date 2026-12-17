@@ -246,6 +246,7 @@ class HostController extends CommonController
 	{
 		$uid = $request->uid;
 		$params = input("post.");
+		$params["id"] ??= 0;
 		$host = \App\Support\ThinkDbBridge::name("host")->where("id", $params["id"])->where("uid", $uid)->find();
 		if (empty($host)) {
 			$result["status"] = 406;

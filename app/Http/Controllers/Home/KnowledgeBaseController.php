@@ -70,7 +70,7 @@ class KnowledgeBaseController extends CommonController
 	public function searchArticle()
 	{
 		if ($this->request->isPost()) {
-			$keyword = trim($this->request->param("keyword"));
+			$keyword = trim((string) $this->request->param("keyword"));
 			$result = \App\Support\ThinkDbBridge::name("knowledge_base")->field("id,title,article,views,useful,public_by,public_time")->where("title|article", "like", "%{$keyword}%")->where("hidden", 0)->where(function (\think\db\Query $query) {
 				$uid = request()->uid;
 				if (!$uid) {

@@ -26,7 +26,7 @@ final class SecondaryVerification
     public function toggleSecondVerify()
     {
         $param = $this->request->param();
-        $second_verify = intval($param["second_verify"]);
+        $second_verify = intval($param["second_verify"] ?? -1);
         if (!in_array($second_verify, [0, 1])) {
             return jsons(["status" => 400, "msg" => "参数错误"]);
         }

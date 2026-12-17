@@ -14,6 +14,10 @@ class ViewBaseController extends CommonController
 {
 	public $data = [];
 	public $ViewModel;
+	protected function templateDirectory(): string
+	{
+		return defined("VIEW_TEMPLATE_DIRECTORY") ? VIEW_TEMPLATE_DIRECTORY : "";
+	}
 	public function __construct()
 	{
 		sessionInit();
@@ -35,7 +39,8 @@ class ViewBaseController extends CommonController
 			}
 			exit;
 		}
-		if (VIEW_TEMPLATE_DIRECTORY === "clientarea" || VIEW_TEMPLATE_DIRECTORY === "cart") {
+		$templateDirectory = $this->templateDirectory();
+		if ($templateDirectory === "clientarea" || $templateDirectory === "cart") {
 			$action = request()->action();
 			// Checkout records its completed destination and allows failed attempts to be retried.
 			$checkout = $this instanceof ViewCartController && $action === "cart"
@@ -74,7 +79,7 @@ class ViewBaseController extends CommonController
 				exit;
 			}
 		}
-		if (VIEW_TEMPLATE_DIRECTORY === "clientarea") {
+		if ($templateDirectory === "clientarea") {
 			$theme = request()->param("theme");
 			$path_arr = ThemeSelection::installed("clientarea");
 			if ($theme && in_array($theme, $path_arr) || think_cookie("clientarea_theme") && in_array(think_cookie("clientarea_theme"), $path_arr)) {
@@ -138,7 +143,7 @@ class ViewBaseController extends CommonController
 	{
 		$data += ["ErrorMsg" => "", "SuccessMsg" => ""];
 		$setting["Setting"] = $this->ViewModel->setting();
-			$theme_name = VIEW_TEMPLATE_DIRECTORY === "clientarea"
+			$theme_name = $this->templateDirectory() === "clientarea"
 				? ThemeSelection::current("clientarea")
 				: ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes"));
 			$native = $theme_name === 'QRuser';
@@ -168,11 +173,11 @@ class ViewBaseController extends CommonController
 		$language = load_lang($lang);
 		$custom_language = $language;
 		include CMF_ROOT . "public/language/" . $language . ".php";
-		$theme_name = VIEW_TEMPLATE_DIRECTORY === "clientarea"
+		$theme_name = $this->templateDirectory() === "clientarea"
 			? ThemeSelection::current("clientarea")
 			: ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes"));
 		$languageAreas = ["clientarea" => ThemeSelection::clientareaThemes($theme_name)];
-		if (VIEW_TEMPLATE_DIRECTORY === "cart") {
+		if ($this->templateDirectory() === "cart") {
 			$languageAreas["cart"] = ThemeSelection::themes("cart", ThemeSelection::current("cart"));
 		}
 		foreach ($languageAreas as $languageArea => $languageThemes) {
@@ -206,7 +211,7 @@ class ViewBaseController extends CommonController
 		unset($post["token"]);
 		$data["Post"] = $post;
 		$data["Nav"] = (new \app\common\logic\Menu())->getNavs("client", $setting["Setting"]["web_url"], $language);
-		$themes_templates = ThemeSelection::resolve("cart", defined("VIEW_TEMPLATE_DIRECTORY") && VIEW_TEMPLATE_DIRECTORY === "cart" ? ThemeSelection::current("cart") : configuration("order_page_style"));
+		$themes_templates = ThemeSelection::resolve("cart", $this->templateDirectory() === "cart" ? ThemeSelection::current("cart") : configuration("order_page_style"));
 		$yaml = ThemeSelection::configuration("cart", $themes_templates);
 		$site = request()->query("site");
 		if ($site) {

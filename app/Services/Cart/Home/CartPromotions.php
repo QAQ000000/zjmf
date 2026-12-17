@@ -82,7 +82,7 @@ final class CartPromotions
 			if ($res["status"] != "success") {
 				return json(["status" => 406, "msg" => $res["msg"]]);
 			}
-			$currency = $request->param["currency"];
+			$currency = $request->param["currency"] ?? "";
 			$param = $request->param();
 			$pos = [];
 			if (isset($param["pos"]) && is_array($param["pos"]) && !empty($param["pos"])) {
@@ -90,8 +90,8 @@ final class CartPromotions
 			}
 			$pagedata = $shop->getShopPageData($currency, $pos);
 			$returndata = [];
-			$returndata["total_price"] = $pagedata["total_price"];
-			$returndata["total_desc"] = $pagedata["total_desc"];
+			$returndata["total_price"] = $pagedata["total_price"] ?? 0;
+			$returndata["total_desc"] = $pagedata["total_desc"] ?? "";
 			return json(["status" => 200, "msg" => lang("CART_ADD_PROMO_TO_SHOP_REMOVE"), "data" => $returndata]);
 		}
 	}

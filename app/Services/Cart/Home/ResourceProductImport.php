@@ -58,11 +58,12 @@ final class ResourceProductImport
 	public function postProductGroups()
 	{
 		$resource = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
-		$resource_id = $resource["id"];
+		$resource_id = $resource["id"] ?? 0;
 		$first_groups = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id,name")->where("hidden", 0)->where("is_upstream", 1)->where("zjmf_api_id", $resource_id)->order("order", "asc")->order("id", "asc")->select()->toArray();
 		$product_groups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,gid,name")->where("hidden", 0)->where("is_upstream", 1)->where("zjfm_api_id", $resource_id)->order("order", "asc")->order("id", "asc")->select()->toArray();
 		$groups = [];
 		$_product_groups = [];
+		$second = [];
 		foreach ($product_groups as $second_key => $second) {
 			$_product_groups[$second["gid"]][$second_key]["id"] = $second["id"];
 			$_product_groups[$second["gid"]][$second_key]["name"] = $second["name"];

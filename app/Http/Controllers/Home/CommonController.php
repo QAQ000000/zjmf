@@ -58,6 +58,7 @@ class CommonController extends \cmf\controller\HomeBaseController
 		$uid = $this->request->uid;
 		updateUgp($uid);
 		$param = $this->request->param();
+		$param["id"] ??= 0;
 		$ngr = \App\Support\ThinkDbBridge::name("nav_group_user")->where("uid", $uid)->where("is_show", 0)->where("groupid", $param["id"])->find();
 		if (empty($ngr)) {
 			return jsonrule(["status" => 400, "msg" => lang("COMMON_DIR_IS_ADD")]);
@@ -84,6 +85,7 @@ class CommonController extends \cmf\controller\HomeBaseController
 	{
 		$uid = $this->request->uid;
 		$param = $this->request->param();
+		$param["id"] ??= 0;
 		$ngr = \App\Support\ThinkDbBridge::name("nav_group_user")->where("uid", $uid)->where("groupid", $param["id"])->find();
 		if (empty($ngr)) {
 			return jsonrule(["status" => 400, "msg" => lang("COMMON_PARAM_ERROR")]);

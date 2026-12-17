@@ -263,7 +263,10 @@ final class HostRenewal
 	public function postRenew()
 	{
 		$params = $this->request->param();
-		$hid = $params["hostid"];
+		$hid = $params["hostid"] ?? "";
+		if (empty($hid)) {
+			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+		}
 		$billingcycle = isset($params["billingcycles"]) ? $params["billingcycles"] : "";
 		$renew = new \app\common\logic\Renew();
 		$res = $renew->renew($hid, $billingcycle);
@@ -391,11 +394,11 @@ final class HostRenewal
 	{
 		$uid = $request->uid;
 		$param = $request->param();
-		$host_id = intval($param["host_id"]);
+		$host_id = intval($param["host_id"] ?? 0);
 		$currency = getUserCurrency($uid);
 		$prefix = $currency["prefix"];
 		$suffix = $currency["suffix"];
-		$settlement = $param["settlement"];
+		$settlement = $param["settlement"] ?? 0;
 		if (empty($host_id)) {
 			return json(["status" => 406, "msg" => "产品未找到"]);
 		}

@@ -324,8 +324,8 @@ final class HostList
 	{
 		$uid = $request->uid;
 		$param = $request->param();
-		$host_id = $param["host_id"];
-		$cate_id = $param["cate_id"];
+		$host_id = $param["host_id"] ?? 0;
+		$cate_id = $param["cate_id"] ?? 0;
 		if (empty($host_id) || empty($cate_id)) {
 			return json(["status" => 406, "msg" => lang("DATA_ERROR")]);
 		}

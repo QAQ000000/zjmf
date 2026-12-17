@@ -56,6 +56,7 @@ final class VoucherProfiles
             }
         }
         $validate = new \app\home\validate\VoucherValidate();
+        $param["issue_type"] = $param["issue_type"] ?? "";
         if ($param["issue_type"] == "person") {
             if (!$validate->scene("voucher_info_person")->check($param)) {
                 return jsons(["status" => 400, "msg" => $validate->getError()]);

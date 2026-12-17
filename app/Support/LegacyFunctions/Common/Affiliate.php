@@ -265,6 +265,9 @@ function getLadder($uid, $uids)
 function getids($uid)
 {
 	$data = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $uid)->find();
+	if (empty($data)) {
+		return "";
+	}
 	$au = \App\Support\ThinkDbBridge::name("affiliates_user")->field("uid")->where("affid", $data["id"])->select()->toArray();
 	$uids = "";
 	foreach ($au as $key => $value) {

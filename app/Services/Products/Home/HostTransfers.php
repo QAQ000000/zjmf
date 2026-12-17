@@ -18,6 +18,7 @@ final class HostTransfers
 	{
 		$uid = $request->uid;
 		$tranfer_name = $request->tranfer_name;
+		$tranfer_info = null;
 		if (\think\facade\Validate::isEmail($tranfer_name)) {
 			$tranfer_info = \App\Support\ThinkDbBridge::name("clients")->field("id,username")->where("email", $tranfer_name)->find();
 		} else {
