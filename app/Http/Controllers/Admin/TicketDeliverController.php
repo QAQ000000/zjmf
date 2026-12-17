@@ -42,7 +42,9 @@ class TicketDeliverController extends AdminBaseController
 	public function add()
 	{
 		$params = input("post.");
-		if (count($params["departments"]) > 0 && is_array($params["departments"])) {
+		$params["departments"] ??= [];
+		$params["products"] ??= [];
+		if (is_array($params["departments"]) && count($params["departments"]) > 0) {
 			$departments = \App\Support\ThinkDbBridge::name("ticket_department")->field("id")->where("is_related_upstream", 1)->whereIn("id", $params["departments"])->select()->toArray();
 			if (count($params["departments"]) != count($departments)) {
 				return jsonrule(["status" => 406, "msg" => "部门选择错误"]);
@@ -50,7 +52,7 @@ class TicketDeliverController extends AdminBaseController
 		} else {
 			return jsonrule(["status" => 406, "msg" => "未选择部门"]);
 		}
-		if (count($params["products"]) > 0 && is_array($params["products"])) {
+		if (is_array($params["products"]) && count($params["products"]) > 0) {
 			$products = \App\Support\ThinkDbBridge::name("products")->field("id")->where("api_type", "zjmf_api")->whereIn("id", $params["products"])->select()->toArray();
 			if (count($params["products"]) != count($products)) {
 				return jsonrule(["status" => 406, "msg" => "产品选择错误"]);
@@ -100,7 +102,9 @@ class TicketDeliverController extends AdminBaseController
 	public function save()
 	{
 		$params = $this->request->param();
-		if (count($params["departments"]) > 0 && is_array($params["departments"])) {
+		$params["departments"] ??= [];
+		$params["products"] ??= [];
+		if (is_array($params["departments"]) && count($params["departments"]) > 0) {
 			$departments = \App\Support\ThinkDbBridge::name("ticket_department")->field("id")->where("is_related_upstream", 1)->whereIn("id", $params["departments"])->select()->toArray();
 			if (count($params["departments"]) != count($departments)) {
 				return jsonrule(["status" => 406, "msg" => "部门选择错误"]);
@@ -108,7 +112,7 @@ class TicketDeliverController extends AdminBaseController
 		} else {
 			return jsonrule(["status" => 406, "msg" => "未选择部门"]);
 		}
-		if (count($params["products"]) > 0 && is_array($params["products"])) {
+		if (is_array($params["products"]) && count($params["products"]) > 0) {
 			$products = \App\Support\ThinkDbBridge::name("products")->field("id")->where("api_type", "zjmf_api")->whereIn("id", $params["products"])->select()->toArray();
 			if (count($params["products"]) != count($products)) {
 				return jsonrule(["status" => 406, "msg" => "产品选择错误"]);
@@ -125,7 +129,7 @@ class TicketDeliverController extends AdminBaseController
 			return jsonrule($result);
 		}
 		\App\Support\ThinkDbBridge::name("ticket_deliver_department")->where("tdid", $id)->delete();
-		$admins = \App\Support\ThinkDbBridge::name("user")->field("id")->whereIn("id", $params["admins"])->select()->toArray();
+		$admins = \App\Support\ThinkDbBridge::name("user")->field("id")->whereIn("id", $params["admins"] ?? [])->select()->toArray();
 		$insert = [];
 		foreach ($departments as $k => $v) {
 			$insert[] = ["tdid" => $id, "dptid" => $v["id"]];

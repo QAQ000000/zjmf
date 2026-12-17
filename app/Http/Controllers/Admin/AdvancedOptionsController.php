@@ -318,7 +318,7 @@ class AdvancedOptionsController extends AdminBaseController
 	public function deleteCondition()
 	{
 		$params = $this->request->param();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			\App\Support\ThinkDbBridge::name("product_config_options_links")->where("id", $id)->whereOr("relation_id", $id)->delete();
@@ -340,7 +340,7 @@ class AdvancedOptionsController extends AdminBaseController
 	public function deleteResult()
 	{
 		$params = $this->request->param();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			\App\Support\ThinkDbBridge::name("product_config_options_links")->where("id", $id)->where("type", "result")->delete();
@@ -369,16 +369,16 @@ class AdvancedOptionsController extends AdminBaseController
 	public function addCondition()
 	{
 		$params = $this->request->param();
-		$config_id = intval($params["config_id"]);
+		$config_id = intval($params["config_id"] ?? 0);
 		$tmp2 = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $config_id)->find();
 		if (empty($tmp2)) {
 			return jsonrule(["status" => 400, "msg" => "配置项不存在"]);
 		}
 		$relation = $this->relation;
-		if (!in_array($params["relation"], $relation)) {
+		if (!in_array($params["relation"] ?? "", $relation)) {
 			return jsonrule(["status" => 400, "msg" => "条件只能为等于或者不等于"]);
 		}
-		if (!is_array($params["sub_id"]) || empty($params["sub_id"])) {
+		if (!is_array($params["sub_id"] ?? null) || empty($params["sub_id"])) {
 			return jsonrule(["status" => 400, "msg" => "参数错误"]);
 		}
 		$sub_id = $params["sub_id"];
@@ -396,7 +396,7 @@ class AdvancedOptionsController extends AdminBaseController
 				}
 			}
 		}
-		if (!is_array($params["result"]) || empty($params["result"])) {
+		if (!is_array($params["result"] ?? null) || empty($params["result"])) {
 			return jsonrule(["status" => 400, "msg" => "参数错误"]);
 		}
 		$result = $params["result"];
@@ -459,12 +459,12 @@ class AdvancedOptionsController extends AdminBaseController
 	public function addResult()
 	{
 		$params = $this->request->param();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		$tmp = \App\Support\ThinkDbBridge::name("product_config_options_links")->where("id", $id)->find();
 		if (empty($tmp)) {
 			return jsonrule(["status" => 400, "msg" => "条件不存在"]);
 		}
-		$config_id = intval($params["config_id"]);
+		$config_id = intval($params["config_id"] ?? 0);
 		if ($tmp["config_id"] == $config_id) {
 			return jsonrule(["status" => 400, "msg" => "结果配置项不能与条件配置项相同"]);
 		}
@@ -473,10 +473,10 @@ class AdvancedOptionsController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => "配置项不存在"]);
 		}
 		$relation = $this->relation;
-		if (!in_array($params["relation"], $relation)) {
+		if (!in_array($params["relation"] ?? "", $relation)) {
 			return jsonrule(["status" => 400, "msg" => "条件只能为等于或者不等于"]);
 		}
-		$sub_id = $params["sub_id"];
+		$sub_id = $params["sub_id"] ?? null;
 		if (!is_array($sub_id) || empty($sub_id)) {
 			return jsonrule(["status" => 400, "msg" => "参数错误"]);
 		}

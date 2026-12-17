@@ -24,7 +24,7 @@ final class ClientInvoiceCreation
     public function addUserInvoice(Request $request)
     {
         $params = AdminRequestInput::all($request);
-        $uid = $params["uid"];
+        $uid = $params["uid"] ?? 0;
         if (!$uid) {
             return jsonrule(["status" => 400, "msg" => \lang("ID_ERROR")]);
         }
@@ -62,11 +62,11 @@ final class ClientInvoiceCreation
     public function addRechargeInvoice(Request $request)
     {
         $params = AdminRequestInput::all($request);
-        $uid = intval($params["uid"]);
+        $uid = intval($params["uid"] ?? 0);
         if (!$uid) {
             return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
         }
-        $amount = floatval($params["amount"]);
+        $amount = floatval($params["amount"] ?? 0);
         if ($amount <= 0) {
             return jsonrule(["status" => 400, "msg" => lang("充值金额大于0")]);
         }

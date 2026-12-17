@@ -75,7 +75,7 @@ final class ClientCrm
     public function addRecordLog(Request $request)
     {
         $param = AdminRequestInput::all($request);
-        $uid = intval($param["uid"]);
+        $uid = intval($param["uid"] ?? 0);
         $client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
         if (empty($client)) {
             return jsonrule(["status" => 400, "msg" => "客户不存在"]);
@@ -107,7 +107,7 @@ final class ClientCrm
     public function addRemarkLog(Request $request)
     {
         $param = AdminRequestInput::all($request);
-        $id = intval($param["id"]);
+        $id = intval($param["id"] ?? 0);
         $tmp = \App\Support\ThinkDbBridge::name("clients_track_record")->where("id", $id)->find();
         if (empty($tmp)) {
             return jsonrule(["status" => 400, "msg" => "记录不存在"]);
