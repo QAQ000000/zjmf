@@ -238,10 +238,35 @@ final class DriverLifecycleRetirementTest extends TestCase
 
     private function plugin(int $id, string $module, string $name): void
     {
+
         DB::table('plugin')->insert([
             'id' => $id, 'module' => $module, 'name' => $name, 'title' => $name,
             'status' => 1, 'config' => '{"synthetic":"preserved"}',
         ]);
+    }
+
+    public function test_removed_gateway_migration_retires_leftover_rows_and_keeps_installed_ones(): void
+    {
+        // An upgraded site still holds rows for gateways the package no longer ships.
+        $this->plugin(801, 'gateways', 'AliPay');
+        $this->plugin(802, 'gateways', 'EpayAlipay');
+        $this->plugin(803, 'gateways', 'UserCustom');
+        $this->plugin(804, 'gateways', 'HpjAlipayPay');
+        app(DriverLifecycleData::class)->ensure();
+        // Simulate the pre-existing "active" state this conversion has to correct.
+        DB::table(DriverLifecycle::TABLE)->where('module', 'gateways')
+            ->whereIn('name', ['alipay', 'epayalipay', 'usercustom'])->update(['state' => 'active']);
+
+        (require database_path('migrations/2026_12_18_000001_retire_removed_gateways.php'))->up();
+
+        foreach ([801, 802, 803] as $id) {
+            $this->assertDatabaseHas('plugin', ['id' => $id, 'status' => 0]);
+        }
+        $this->assertDatabaseHas('plugin', ['id' => 804, 'status' => 1]);
+        foreach (['alipay', 'epayalipay', 'usercustom'] as $name) {
+            $this->assertDatabaseHas(DriverLifecycle::TABLE, ['module' => 'gateways', 'name' => $name, 'state' => 'retired']);
+        }
+        $this->assertFalse(DriverLifecycle::isRetired('gateways', 'HpjAlipayPay'));
     }
 
     private function pluginAction(string $action, array $input): array
