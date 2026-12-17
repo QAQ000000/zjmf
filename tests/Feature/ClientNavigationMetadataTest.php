@@ -79,6 +79,7 @@ final class ClientNavigationMetadataTest extends TestCase
 
     public function test_visibility_follows_metadata_after_route_change_and_never_accepts_input_uid(): void
     {
+
         Schema::table('nav', static fn (Blueprint $table) => $table->string('availability')->default(''));
         DB::table('nav')->insert([
             ['id' => 73, 'pid' => 0, 'name' => 'Archive', 'url' => 'renamed-history', 'availability' => 'credit-history', 'nav_type' => 0, 'menuid' => 1],
@@ -103,5 +104,29 @@ final class ClientNavigationMetadataTest extends TestCase
         $this->assertSame(['Archive', 'Custom'], array_column($menu->getNav(1), 'name'));
         $request->attributes->set('uid', 8);
         $this->assertSame(['Custom'], array_column($menu->getNavs(), 'name'));
+    }
+
+    public function test_credit_pages_are_recognised_through_their_normalised_path(): void
+    {
+        foreach ([
+            ['id' => 501, 'name' => 'Credit with query', 'url' => 'credit?from=menu'],
+            ['id' => 502, 'name' => 'Trailing slash', 'url' => '/creditlimit/'],
+            ['id' => 503, 'name' => 'Nested is not the same page', 'url' => 'credit/detail'],
+            ['id' => 504, 'name' => 'External is not internal', 'url' => 'https://example.test/credit'],
+        ] as $row) {
+            DB::table('nav')->insert($row + ['menu_type' => 1, 'nav_type' => 0, 'plugin' => '', 'menuid' => 1]);
+        }
+
+        $migration = new ClientNavigationData();
+        $migration->ensure();
+        $migration->verify();
+
+        // The path is normalised before comparison, so a query string or a trailing
+        // slash still identifies the credit page; a deeper route and an external URL do not.
+        $this->assertDatabaseHas('nav', ['id' => 501, 'availability' => 'credit-history']);
+        $this->assertDatabaseHas('nav', ['id' => 502, 'availability' => 'credit-history']);
+        foreach ([503, 504] as $id) {
+            $this->assertDatabaseHas('nav', ['id' => $id, 'availability' => '']);
+        }
     }
 }

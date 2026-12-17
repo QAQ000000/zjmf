@@ -26,9 +26,7 @@ final class ClientNavigationData
         }
         DB::transaction(function (): void {
             $converted = [];
-            foreach (DB::table('nav')->where('plugin', '')->where('nav_type', 0)
-                ->where('menu_type', 1)->where('availability', '')->whereIn('url', ['credit', '/credit', 'creditlimit', '/creditlimit'])
-                ->get() as $row) {
+            foreach ($this->pendingCreditEntries(lock: true) as $row) {
                 $row = (array) $row;
                 $converted[$row['id']] = $row;
                 $canonical = in_array($row['name'], self::LEGACY_LABELS, true);
@@ -60,12 +58,20 @@ final class ClientNavigationData
         if (!Schema::hasTable('nav')) {
             return;
         }
-        if (!Schema::hasColumn('nav', 'availability') || DB::table('nav')
-            ->where('plugin', '')->where('nav_type', 0)->where('menu_type', 1)
-            ->whereIn('url', ['credit', '/credit', 'creditlimit', '/creditlimit'])
-            ->where('availability', '')->exists()) {
+        if (!Schema::hasColumn('nav', 'availability') || $this->pendingCreditEntries()->isNotEmpty()) {
             throw new RuntimeException('Client navigation metadata is incomplete.');
         }
+    }
+
+    private function pendingCreditEntries(bool $lock = false): \Illuminate\Support\Collection
+    {
+        $query = DB::table('nav')->where('plugin', '')->where('nav_type', 0)
+            ->where('menu_type', 1)->where('availability', '')->orderBy('id');
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+        return $query->get()->filter(static fn ($row): bool => in_array(
+            LegacyNavigationUrl::internalPath($row->url), ['credit', 'creditlimit'], true));
     }
 
     private function convertTree(array $tree, array $converted): array
