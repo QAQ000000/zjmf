@@ -13,14 +13,17 @@ final class DriverLifecycleData
 {
     public const LEGACY_RETIRED = [
         ['gateways', 'paypal'],
-        // Gateways whose plugin directories were removed from the package.
-        // Stored in the normalised form DriverLifecycle::identity() produces, so repeated
-        // conversions stay byte-identical.
-        ['gateways', 'alipay'], ['gateways', 'wxpay'],
-        ['gateways', 'epayalipay'], ['gateways', 'epaybank'],
-        ['gateways', 'epayqqpay'], ['gateways', 'epaywxpay'],
-        ['gateways', 'usercustom'], ['gateways', 'usercustom16'],
         ['oauth', 'qq'], ['oauth', 'weibo'],
+    ];
+
+    /**
+     * Gateways whose plugin directories are no longer shipped. Stored in the
+     * normalised form DriverLifecycle::identity() produces, so repeated conversions
+     * stay byte-identical.
+     */
+    public const REMOVED_FROM_PACKAGE = [
+        'alipay', 'wxpay', 'epayalipay', 'epaybank', 'epayqqpay', 'epaywxpay',
+        'usercustom', 'usercustom16',
     ];
 
     public function ensure(): void
@@ -77,6 +80,40 @@ final class DriverLifecycleData
                 DB::table(DriverLifecycle::TABLE)->where('id', $first->id)->update($values);
             }
         }
+    }
+
+    /**
+     * Retire the drivers whose plugin directories were removed from the package.
+     *
+     * ensure() intentionally keeps an existing "active" row so an administrator's
+     * explicit state survives every upgrade. A removed package cannot be opted into,
+     * though, so this conversion promotes exactly those identities to retired and
+     * disables their leftover plugin rows. It is idempotent and safe to call from
+     * both the install migration and the explicit database upgrade.
+     */
+    public function retireRemovedPackage(): void
+    {
+        if (!Schema::hasTable(DriverLifecycle::TABLE)) {
+            return;
+        }
+        DB::transaction(function (): void {
+            foreach (self::REMOVED_FROM_PACKAGE as $name) {
+                DB::table(DriverLifecycle::TABLE)->updateOrInsert(
+                    ['module' => 'gateways', 'name' => $name],
+                    ['state' => 'retired'],
+                );
+            }
+            if (!Schema::hasTable('plugin')) {
+                return;
+            }
+            $ids = DB::table('plugin')->where('module', 'gateways')->get(['id', 'name'])
+                ->filter(static fn ($row): bool => in_array(DriverLifecycle::identity(strtolower($row->name)), self::REMOVED_FROM_PACKAGE, true))
+                ->pluck('id')->all();
+            if ($ids) {
+                DB::table('plugin')->whereIn('id', $ids)->where('status', '<>', 0)->update(['status' => 0]);
+            }
+        });
+        app(SiteDataCache::class)->clear();
     }
 
     public function verify(): void

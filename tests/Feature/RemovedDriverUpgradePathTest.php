@@ -1,0 +1,66 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\Database\BusinessDatabaseUpgrade;
+use App\Services\System\DriverLifecycle;
+use App\Services\System\DriverLifecycleData;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\ProductEditDatabase;
+use Tests\TestCase;
+
+/**
+ * An upgraded site may run only the explicit database upgrade (scripts/upgrade-database.php),
+ * never `artisan migrate`. A driver removed from the package must be retired on both paths,
+ * otherwise the client area keeps offering a payment channel whose class no longer exists.
+ */
+final class RemovedDriverUpgradePathTest extends TestCase
+{
+    use ProductEditDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->createProductEditTables(['plugin']);
+        foreach ([['AliPay', 801], ['EpayAlipay', 802], ['UserCustom', 803], ['HpjAlipayPay', 804]] as [$name, $id]) {
+            DB::table('plugin')->insert(['id' => $id, 'name' => $name, 'module' => 'gateways', 'title' => $name, 'status' => 1, 'config' => '{}']);
+        }
+        app(DriverLifecycleData::class)->ensure();
+        // The state an already-upgraded database carries: every row is still active.
+        DB::table(DriverLifecycle::TABLE)->where('module', 'gateways')->update(['state' => 'active']);
+    }
+
+    public function test_the_explicit_upgrade_retires_drivers_removed_from_the_package(): void
+    {
+        app(DriverLifecycleData::class)->retireRemovedPackage();
+
+        foreach (['alipay', 'epayalipay', 'usercustom'] as $name) {
+            $this->assertDatabaseHas(DriverLifecycle::TABLE, ['module' => 'gateways', 'name' => $name, 'state' => 'retired']);
+        }
+        $this->assertFalse(DriverLifecycle::isRetired('gateways', 'HpjAlipayPay'));
+        foreach ([801, 802, 803] as $id) {
+            $this->assertDatabaseHas('plugin', ['id' => $id, 'status' => 0]);
+        }
+        $this->assertDatabaseHas('plugin', ['id' => 804, 'status' => 1]);
+    }
+
+    public function test_the_conversion_is_idempotent_and_leaves_an_administrator_choice_alone(): void
+    {
+        $data = app(DriverLifecycleData::class);
+        $data->retireRemovedPackage();
+        $first = DB::table(DriverLifecycle::TABLE)->orderBy('id')->get()->toArray();
+
+        $data->retireRemovedPackage();
+
+        $this->assertEquals($first, DB::table(DriverLifecycle::TABLE)->orderBy('id')->get()->toArray());
+        // A channel the administrator disabled on purpose keeps that state.
+        DB::table(DriverLifecycle::TABLE)->where('module', 'gateways')->where('name', 'hpjalipaypay')->update(['state' => 'active']);
+        $data->retireRemovedPackage();
+        $this->assertFalse(DriverLifecycle::isRetired('gateways', 'HpjAlipayPay'));
+    }
+
+    public function test_the_upgrade_version_moved_so_a_finished_site_runs_the_new_step(): void
+    {
+        $this->assertSame('removed-driver-retirement-20261218', BusinessDatabaseUpgrade::VERSION);
+    }
+}

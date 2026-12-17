@@ -20,7 +20,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'navigation-migration-review-20261217';
+    public const VERSION = 'removed-driver-retirement-20261218';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
@@ -80,6 +80,7 @@ final class BusinessDatabaseUpgrade
                 $run('admin_navigation', app(\App\Services\System\AdminNavigationData::class)->ensure(...));
                 $run('client_navigation', app(\App\Services\System\ClientNavigationData::class)->ensure(...));
                 $run('driver_lifecycle', app(\App\Services\System\DriverLifecycleData::class)->ensure(...));
+                $run('removed_drivers', app(\App\Services\System\DriverLifecycleData::class)->retireRemovedPackage(...));
                 $permissions = $run('permissions_data', static function (): array {
                     $normalization = app(RuleNormalization::class);
                     return $normalization->apply($normalization->preview()['fingerprint']);
