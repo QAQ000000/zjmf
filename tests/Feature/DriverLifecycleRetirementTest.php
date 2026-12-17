@@ -42,12 +42,17 @@ final class DriverLifecycleRetirementTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_a_missing_registry_cannot_load_an_old_retired_provider_class(): void
+    public function test_a_missing_registry_uses_legacy_retirement_fallback(): void
     {
         class_alias(LifecycleOauthFixture::class, 'oauth\\qq\\qq');
-        $this->expectExceptionMessage('Driver lifecycle metadata is missing');
+        $this->assertNull(LoginPlugins::driverClass('qq'));
+        $this->assertFalse(DriverLifecycle::isRetired('gateways', 'CustomGateway'));
+        $this->assertTrue(GatewayDirectory::isRetired('PayPal'));
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable(DriverLifecycle::TABLE));
 
-        LoginPlugins::driverClass('qq');
+        app(DriverLifecycleData::class)->ensure();
+        DriverLifecycle::retire('gateways', 'CustomGateway');
+        $this->assertTrue(DriverLifecycle::isRetired('gateways', 'CustomGateway'));
     }
 
     public function test_historical_conversion_is_scoped_by_module_and_preserves_configuration(): void

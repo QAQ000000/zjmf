@@ -11,7 +11,7 @@ use RuntimeException;
 /** Converts retired historical driver identities into persistent lifecycle data. */
 final class DriverLifecycleData
 {
-    private const RETIRED = [['gateways', 'paypal'], ['oauth', 'qq'], ['oauth', 'weibo']];
+    public const LEGACY_RETIRED = [['gateways', 'paypal'], ['oauth', 'qq'], ['oauth', 'weibo']];
 
     public function ensure(): void
     {
@@ -26,7 +26,7 @@ final class DriverLifecycleData
         }
         DB::transaction(function (): void {
             $this->normalizeIdentities();
-            foreach (self::RETIRED as [$module, $name]) {
+            foreach (self::LEGACY_RETIRED as [$module, $name]) {
                 DB::table(DriverLifecycle::TABLE)->insertOrIgnore(['module' => $module, 'name' => $name, 'state' => 'retired']);
             }
             if (!Schema::hasTable('plugin')) {
@@ -76,7 +76,7 @@ final class DriverLifecycleData
             || DB::table(DriverLifecycle::TABLE)->whereNotIn('state', ['active', 'retired'])->exists()) {
             throw new RuntimeException('Driver lifecycle metadata is incomplete.');
         }
-        foreach (self::RETIRED as [$module, $name]) {
+        foreach (self::LEGACY_RETIRED as [$module, $name]) {
             if (!DB::table(DriverLifecycle::TABLE)->where('module', $module)->where('name', $name)->exists()) {
                 throw new RuntimeException('Historical driver lifecycle metadata is incomplete.');
             }

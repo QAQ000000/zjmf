@@ -5,7 +5,6 @@ namespace App\Services\System;
 use App\Support\SiteDataCache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use RuntimeException;
 
 /** Driver availability survives plugin uninstall, rediscovery and legacy imports. */
 final class DriverLifecycle
@@ -19,7 +18,11 @@ final class DriverLifecycle
         }
         $states = app(SiteDataCache::class)->remember('gateways:driver-lifecycles', static function (): array {
             if (!Schema::hasTable(self::TABLE)) {
-                throw new RuntimeException('Driver lifecycle metadata is missing; run the database upgrade before using drivers.');
+                $states = [];
+                foreach (DriverLifecycleData::LEGACY_RETIRED as [$module, $name]) {
+                    $states[self::key($module, $name)] = 'retired';
+                }
+                return $states;
             }
             $states = [];
             foreach (DB::table(self::TABLE)->get(['module', 'name', 'state']) as $row) {
