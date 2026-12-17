@@ -9,18 +9,8 @@ use Illuminate\Session\TokenMismatchException;
 class PreventBrowserRequestForgery extends PreventRequestForgery
 {
     protected $except = [
-        'gateway/ali_pay/index/notifyHandle',
-        'gateway/epay_alipay/index/notifyHandle',
-        'gateway/epay_alipay/index/returnHandle',
-        'gateway/epay_bank/index/notifyHandle',
-        'gateway/epay_bank/index/returnHandle',
-        'gateway/epay_qqpay/index/notifyHandle',
-        'gateway/epay_qqpay/index/returnHandle',
-        'gateway/epay_wxpay/index/notifyHandle',
-        'gateway/epay_wxpay/index/returnHandle',
         'gateway/hpj_alipay_pay/index/notifyHandle',
         'gateway/hpj_wechat_pay/index/notifyHandle',
-        'gateway/wx_pay/index/notifyHandle',
     ];
 
     public function handle($request, Closure $next)

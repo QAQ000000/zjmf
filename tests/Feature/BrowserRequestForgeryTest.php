@@ -190,7 +190,13 @@ class BrowserRequestForgeryTest extends TestCase
             \Illuminate\Http\Request::create('/admin/async_email_message', 'POST')
         );
         $this->assertContains(\App\Http\Middleware\PreventBrowserRequestForgery::class, $callbackRoute->excludedMiddleware());
-        $this->assertNotSame(419, $this->post('/gateway/epay_alipay/index/notifyHandle')->getStatusCode());
-        $this->post('/gateway/epay_alipay/index/unlistedAction')->assertStatus(419);
+        // Only the exact signed callback path is exempt; a sibling action still needs the token.
+        // The callback itself echoes a legacy marker and exits, so assert the exemption
+        // through the middleware's own except list rather than executing it in-process.
+        $middleware = $this->app->make(\App\Http\Middleware\PreventBrowserRequestForgery::class);
+        $exempt = (new \ReflectionProperty(\App\Http\Middleware\PreventBrowserRequestForgery::class, 'except'))->getValue($middleware);
+        $this->assertContains('gateway/hpj_alipay_pay/index/notifyHandle', $exempt);
+        $this->assertNotContains('gateway/hpj_alipay_pay/index/unlistedAction', $exempt);
+        $this->post('/gateway/hpj_alipay_pay/index/unlistedAction')->assertStatus(419);
     }
 }

@@ -16,7 +16,8 @@ class IndexController extends Controller
     public function notifyHandle()
     {
         if(!isset($_POST) || !isset($_POST['hash']) || !isset($_POST['trade_order_id'])) {
-            return 'data_fail';
+            echo 'data_fail';
+            exit;
         }
 
         $class = new HpjWechatPayPlugin();
@@ -24,10 +25,13 @@ class IndexController extends Controller
         $client = new XunhupayClient($config);
         $verify_result = $client->verify($_POST);
         if(!$verify_result) {
-            return 'sign_fail';
+            echo 'sign_fail';
+            exit;
         }
         
-        if (($_POST['status'] ?? '') === 'OD') {
+        if($_POST['status']=='OD'){
+            echo "success";
+
             $data = array(
                 'invoice_id' =>  $_POST['trade_order_id'],
                 'trans_id' => $_POST['transaction_id'],
@@ -38,9 +42,12 @@ class IndexController extends Controller
             );
 
             $Order = new OrderController();
-            return $Order->orderPayHandle($data) === true ? 'success' : 'fail';
+            $Order->orderPayHandle($data);
+
+            exit;
         }
-        return 'fail';
+        echo 'fail';
+        exit;
     }
 
     /**

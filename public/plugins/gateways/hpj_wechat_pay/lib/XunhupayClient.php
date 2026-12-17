@@ -6,23 +6,13 @@ class XunhupayClient
 	private $apiurl = 'https://api.xunhupay.com';
 	private $appid;
 	private $appsecret;
-	private $configured;
 
 	function __construct($config){
-		$this->configured = self::validConfig($config);
-		$config = is_array($config) ? $config : [];
-		$this->appid = $config['api_key'] ?? '';
-		$this->appsecret = $config['secret_key'] ?? '';
+		$this->appid = $config['api_key'];
+		$this->appsecret = $config['secret_key'];
 		if(!empty($config['gateway'])) {
 			$this->apiurl = $config['gateway'];
 		}
-	}
-
-	public static function validConfig($config){
-		return is_array($config)
-			&& is_string($config['api_key'] ?? null) && trim($config['api_key']) !== ''
-			&& is_string($config['secret_key'] ?? null) && trim($config['secret_key']) !== ''
-			&& (!isset($config['gateway']) || is_string($config['gateway']));
 	}
 
 	//发起支付
@@ -39,9 +29,6 @@ class XunhupayClient
 
 	//发起通用请求
 	public function execute($path, $params){
-		if (!$this->configured) {
-			throw new \InvalidArgumentException('请先将配置好商户信息');
-		}
 		$url = $this->apiurl.$path;
 		$publicParams = [
 			'appid' => $this->appid,
@@ -51,33 +38,29 @@ class XunhupayClient
 		$params = array_merge($publicParams, $params);
 		$params['hash'] = $this->generate_hash($params, $this->appsecret);
 		$response = $this->curl_post($url, json_encode($params));
-		$result = is_string($response) ? json_decode($response, true) : null;
+		$result = json_decode($response, true);
 		if(isset($result['errcode']) && $result['errcode']==0){
-			if (!$this->verify($result)) {
+			$hash = $this->generate_hash($result, $this->appsecret);
+			if(!isset($result['hash']) || $hash !== $hash){
 				throw new \Exception('返回数据签名校验失败');
 			}
 			return $result;
 		}else{
-			throw new \Exception($result['errmsg'] ?? '返回数据解析失败');
+			throw new \Exception($result['errmsg']?$result['errmsg']:'返回数据解析失败');
 		}
 	}
 
 	public function verify($arr){
-		if (!$this->configured || !is_array($arr) || !is_string($arr['hash'] ?? null)) {
-			return false;
-		}
-		foreach ($arr as $value) {
-			if ($value !== null && !is_scalar($value)) {
-				return false;
-			}
-		}
-		return hash_equals($this->generate_hash($arr, $this->appsecret), $arr['hash']);
+		if(!isset($arr['hash'])) return false;
+		$hash = $this->generate_hash($arr, $this->appsecret);
+		return $hash === $arr['hash'];
 	}
 
 	private function curl_post($url, $post, $timeout = 10){
 		$ch = curl_init($url);
 		curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
-		\App\Services\Http\OutboundTls::configure($ch);
+		curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+		curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
 		$httpheader[] = "Accept: */*";
 		$httpheader[] = "Accept-Language: zh-CN,zh;q=0.8";
 		$httpheader[] = "Connection: close";

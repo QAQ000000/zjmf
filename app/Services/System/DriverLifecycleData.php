@@ -11,7 +11,17 @@ use RuntimeException;
 /** Converts retired historical driver identities into persistent lifecycle data. */
 final class DriverLifecycleData
 {
-    public const LEGACY_RETIRED = [['gateways', 'paypal'], ['oauth', 'qq'], ['oauth', 'weibo']];
+    public const LEGACY_RETIRED = [
+        ['gateways', 'paypal'],
+        // Gateways whose plugin directories were removed from the package.
+        // Stored in the normalised form DriverLifecycle::identity() produces, so repeated
+        // conversions stay byte-identical.
+        ['gateways', 'alipay'], ['gateways', 'wxpay'],
+        ['gateways', 'epayalipay'], ['gateways', 'epaybank'],
+        ['gateways', 'epayqqpay'], ['gateways', 'epaywxpay'],
+        ['gateways', 'usercustom'], ['gateways', 'usercustom16'],
+        ['oauth', 'qq'], ['oauth', 'weibo'],
+    ];
 
     public function ensure(): void
     {

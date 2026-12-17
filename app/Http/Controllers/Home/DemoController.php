@@ -6,15 +6,9 @@ class DemoController extends CommonController
 {
 	public function pay(\think\Request $request, $id)
 	{
-		if ($id == 1) {
-			$gatewaysDIR = "gateways\\wx_pay\\WxPayPlugin";
-			$payName = "wxpay_handle";
-		} elseif ($id == 2) {
+		if ($id == 2) {
 			$payName = "global_wxpay_handle";
 			$gatewaysDIR = "gateways\\global_wxpay\\globalWxPayPlugin";
-		} elseif ($id == 3) {
-			$payName = "alipay_handle";
-			$gatewaysDIR = "gateways\\ali_pay\\aliPayPlugin";
 		} else {
 			$payName = "alipay_handle";
 			$gatewaysDIR = "gateways\\global_alipay\\globalAliPayPlugin";

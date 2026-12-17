@@ -69,15 +69,15 @@ final class QruserBladeParityTest extends TestCase
     {
         $this->seedTemplateLookups();
         $this->bindRequest('addfunds');
-        $encoded = base64_encode(file_get_contents(public_path('plugins/gateways/wx_pay/WxPay.png')));
+        $encoded = base64_encode(file_get_contents(public_path('plugins/gateways/hpj_alipay_pay/HpjAlipayPay.png')));
         $icon = 'data:image/png;base64,'.chunk_split($encoded);
         $this->assertStringContainsString("\r\n", $icon);
         $data = $this->qruserData();
         $data['Addfunds']['addfunds']['gateways'] = [
-            ['name' => 'wx_pay', 'title' => 'WeChat Pay', 'author_url' => $icon],
+            ['name' => 'hpj_alipay_pay', 'title' => 'Alipay', 'author_url' => $icon],
         ];
         $html = $this->renderAccountTemplate('addfunds', $data, autoinclude: true);
-        $image = $this->htmlXPath($html)->query('//*[@data-payment="wx_pay"]/img')->item(0);
+        $image = $this->htmlXPath($html)->query('//*[@data-payment="hpj_alipay_pay"]/img')->item(0);
         $this->assertNotNull($image);
         $this->assertSame('data:image/png;base64,'.$encoded, $image->getAttribute('src'));
     }

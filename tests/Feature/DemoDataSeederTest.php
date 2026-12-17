@@ -96,7 +96,6 @@ final class DemoDataSeederTest extends TestCase
         $this->assertRelationshipsAndMoney();
         $gateway = DB::table('plugin')->where('module', 'gateways')->where('name', 'UserCustom16')->sole();
         $this->assertSame('UserCustom16', $gateway->name);
-        $this->assertFileExists(public_path('plugins/gateways/user_custom16/UserCustom16Plugin.php'));
         $this->assertSame(1, (int) $gateway->status);
         foreach (['jobs', 'laravel_jobs', 'failed_jobs', 'paid_invoice_dispatches', 'bot_deliveries'] as $table) {
             $this->assertSame(0, DB::table($table)->count(), $table);

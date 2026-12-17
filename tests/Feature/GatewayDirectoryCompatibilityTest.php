@@ -34,9 +34,9 @@ class GatewayDirectoryCompatibilityTest extends TestCase
             $table->text('config')->default('{"setting":"fixture"}');
         });
         DB::table('plugin')->insert([
-            ['id' => 10, 'name' => 'AliPay', 'title' => 'Primary', 'status' => 1, 'module' => 'gateways', 'order' => 8],
-            ['id' => 30, 'name' => 'EpayAlipay', 'title' => 'Fallback', 'status' => 1, 'module' => 'gateways', 'order' => 3],
-            ['id' => 20, 'name' => 'HpjAlipayPay', 'title' => 'Invalid primary icon', 'status' => 0, 'module' => 'gateways', 'order' => 3],
+            ['id' => 10, 'name' => 'HpjAlipayPay', 'title' => 'Primary', 'status' => 1, 'module' => 'gateways', 'order' => 8],
+            ['id' => 30, 'name' => 'HpjWechatPay', 'title' => 'Fallback', 'status' => 1, 'module' => 'gateways', 'order' => 3],
+            ['id' => 20, 'name' => 'HpjWechatPayDisabled', 'title' => 'Invalid primary icon', 'status' => 0, 'module' => 'gateways', 'order' => 3],
             ['id' => 40, 'name' => 'CodexMissingGatewayIcon', 'title' => 'No icon', 'status' => 2, 'module' => 'gateways', 'order' => 11],
             ['id' => 50, 'name' => 'CodexOtherModule', 'title' => 'Mail plugin', 'status' => 1, 'module' => 'mail', 'order' => 0],
         ]);
@@ -57,24 +57,27 @@ class GatewayDirectoryCompatibilityTest extends TestCase
 
     public function test_each_list_preserves_its_fields_and_order(): void
     {
+        $this->writeIcon('hpj_alipay_pay/HpjAlipayPay.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=', true));
+        $this->writeIcon('hpj_wechat_pay/HpjWechatPay.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=', true));
+        $icon = $this->imageDataUri(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=', true));
         $fullRows = [
             [
                 'id' => 30,
-                'name' => 'EpayAlipay',
+                'name' => 'HpjWechatPay',
                 'title' => 'Fallback',
                 'status' => 1,
                 'module' => 'gateways',
-                'url' => 'upload/pay/EpayAlipay.png',
-                'author_url' => $this->imageDataUri(File::get(base_path('public/plugins/gateways/epay_alipay/EpayAlipay.png'))),
+                'url' => 'upload/pay/HpjWechatPay.png',
+                'author_url' => $icon,
             ],
             [
                 'id' => 10,
-                'name' => 'AliPay',
+                'name' => 'HpjAlipayPay',
                 'title' => 'Primary',
                 'status' => 1,
                 'module' => 'gateways',
-                'url' => 'upload/pay/AliPay.png',
-                'author_url' => $this->imageDataUri(File::get(base_path('public/plugins/gateways/ali_pay/AliPay.png'))),
+                'url' => 'upload/pay/HpjAlipayPay.png',
+                'author_url' => $icon,
             ],
         ];
 
@@ -117,14 +120,13 @@ class GatewayDirectoryCompatibilityTest extends TestCase
     public function test_icon_lists_prefer_the_configured_root_and_only_fall_back_when_the_icon_is_missing(): void
     {
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=', true);
-        $this->writeIcon('ali_pay/AliPay.png', $png);
+        $this->writeIcon('hpj_wechat_pay/HpjWechatPay.png', $png);
         $this->writeIcon('hpj_alipay_pay/HpjAlipayPay.png', 'this is not an image');
-        $this->assertFileExists(base_path('public/plugins/gateways/hpj_alipay_pay/HpjAlipayPay.png'));
 
         $expectedIcons = [
+            'HpjWechatPayDisabled' => '',
+            'HpjWechatPay' => $this->imageDataUri($png),
             'HpjAlipayPay' => '',
-            'EpayAlipay' => $this->imageDataUri(File::get(base_path('public/plugins/gateways/epay_alipay/EpayAlipay.png'))),
-            'AliPay' => $this->imageDataUri($png),
             'CodexMissingGatewayIcon' => '',
         ];
 
@@ -132,8 +134,9 @@ class GatewayDirectoryCompatibilityTest extends TestCase
             $rows = $list('gateways', 0);
             $this->assertSame($expectedIcons, array_column($rows, 'author_url', 'name'), $list);
             $this->assertSame([
-                'upload/pay/HpjAlipayPay.png', 'upload/pay/EpayAlipay.png',
-                'upload/pay/AliPay.png', 'upload/pay/CodexMissingGatewayIcon.png',
+                'upload/pay/HpjWechatPayDisabled.png', 'upload/pay/HpjWechatPay.png',
+                'upload/pay/HpjAlipayPay.png',
+                'upload/pay/CodexMissingGatewayIcon.png',
             ], array_column($rows, 'url'), $list);
         }
     }
@@ -175,7 +178,7 @@ class GatewayDirectoryCompatibilityTest extends TestCase
         });
         DB::table('plugin')->insert(['id' => 60, 'name' => 'PayPal', 'title' => 'PayPal',
             'status' => 1, 'module' => 'gateways', 'order' => 0]);
-        foreach (['paypal', '60', 'AliPay', '10'] as $gateway) {
+        foreach (['paypal', '60', 'HpjAlipayPay', '10'] as $gateway) {
             DB::table('clients')->insert(['defaultgateway' => $gateway]);
         }
 
@@ -183,8 +186,8 @@ class GatewayDirectoryCompatibilityTest extends TestCase
         $migration->up();
 
         $this->assertDatabaseHas('plugin', ['id' => 60, 'name' => 'PayPal', 'status' => 0]);
-        $this->assertDatabaseHas('plugin', ['id' => 10, 'name' => 'AliPay', 'status' => 1]);
-        $this->assertSame(['', '', 'AliPay', '10'], DB::table('clients')->orderBy('id')->pluck('defaultgateway')->all());
+        $this->assertDatabaseHas('plugin', ['id' => 10, 'name' => 'HpjAlipayPay', 'status' => 1]);
+        $this->assertSame(['', '', 'HpjAlipayPay', '10'], DB::table('clients')->orderBy('id')->pluck('defaultgateway')->all());
     }
 
     private function writeIcon(string $name, string $contents): void

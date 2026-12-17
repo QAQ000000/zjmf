@@ -84,7 +84,7 @@ final class AddonRetirementTest extends TestCase
         }
         $this->assertFalse(class_exists('addons\\demo_style\\DemoStylePlugin'));
         $this->assertFalse(class_exists('behavior\\test\\TestPlugin'));
-        $this->assertTrue(class_exists('gateways\\wx_pay\\WxPayPlugin'));
+        $this->assertTrue(class_exists('gateways\\hpj_alipay_pay\\HpjAlipayPayPlugin'));
         $this->assertTrue(class_exists('mail\\smtp\\SmtpPlugin'));
     }
 

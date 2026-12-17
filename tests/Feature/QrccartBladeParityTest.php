@@ -200,7 +200,7 @@ final class QrccartBladeParityTest extends TestCase
     {
         $this->selectTheme('qrccart');
         $data = $this->cartData();
-        $encoded = base64_encode(file_get_contents(public_path('plugins/gateways/wx_pay/WxPay.png')));
+        $encoded = base64_encode(file_get_contents(public_path('plugins/gateways/hpj_alipay_pay/HpjAlipayPay.png')));
         $icon = 'data:image/png;base64,'.chunk_split($encoded);
         $this->assertStringContainsString("\r\n", $icon);
         $data['ShopData']['gateway_list'][0]['author_url'] = $icon;

@@ -23,7 +23,6 @@ return static function (array $input): array {
         }
         $root = (string) getenv('ZJMF_E2E_ROOT');
         mkdir($root.'/public/plugins/gateways', 0755, true);
-        symlink(dirname(__DIR__, 3).'/public/plugins/gateways/user_custom16', $root.'/public/plugins/gateways/user_custom16');
         copy($root.'/public/themes/clientarea/QRuser/favicon.ico', $root.'/public/favicon.ico');
         $ticket = DB::table('ticket')->where('id', $result['data']['tickets']['open'])->first();
         $result['labels'] = ['ticket_title' => $ticket->title, 'ticket_number' => $ticket->tid,
