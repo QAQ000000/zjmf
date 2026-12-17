@@ -187,18 +187,18 @@ final class PromotionCodeWriter
         }
         if (isset($params["appliesto"])) {
             $data["appliesto"] = implode(",", $params["appliesto"]);
-            $product = ThinkDbBridge::name("products")->field("name")->where("id", $code_info["appliesto"])->find();
-            $product1 = ThinkDbBridge::name("products")->field("name")->where("id", $data["appliesto"])->find();
             if ($data["appliesto"] != $code_info["appliesto"]) {
-                $dec .= "适用的产品由“" . $product["name"] . "”改为“" . $product1["name"] . "”，";
+                $oldProducts = $this->productNames((string) $code_info["appliesto"]);
+                $newProducts = $this->productNames($data["appliesto"]);
+                $dec .= "适用的产品由“" . $oldProducts . "”改为“" . $newProducts . "”，";
             }
         }
         if (isset($params["requires"])) {
             $data["requires"] = implode(",", $params["requires"]);
-            $product = ThinkDbBridge::name("products")->field("name")->where("id", $code_info["requires"])->find();
-            $product1 = ThinkDbBridge::name("products")->field("name")->where("id", $data["requires"])->find();
             if ($data["requires"] != $code_info["requires"]) {
-                $dec .= "需要的产品由“" . $product["name"] . "”改为“" . $product1["name"] . "”，";
+                $oldProducts = $this->productNames((string) $code_info["requires"]);
+                $newProducts = $this->productNames($data["requires"]);
+                $dec .= "需要的产品由“" . $oldProducts . "”改为“" . $newProducts . "”，";
             }
         }
         if (isset($params["requires_exist"])) {
@@ -223,22 +223,11 @@ final class PromotionCodeWriter
                 $dec .= "管理员备注由“" . $code_info["notes"] . "”改为“" . $data["notes"] . "”，";
             }
         }
-        if (isset($params["cycles"])) {
-            if ($params["cycles"] != $code_info["cycles"]) {
-                $cycle1 = explode(",", $code_info["cycles"]);
-                $cou = config("coupon_cycle_promo");
-                $arr = [];
-                $arr1 = [];
-                foreach ($params["cycles"] as $key => $value) {
-                    $arr[] = $cou[$value];
-                }
-                foreach ($cycle1 as $key => $value) {
-                    $arr1[] = $cou[$value];
-                }
-                $arr = implode(",", $arr);
-                $arr1 = implode(",", $arr1);
-                $dec .= "结算周期由“" . $arr1 . "”改为“" . $arr . "”，";
-            }
+        if (isset($params["cycles"]) && $data["cycles"] !== $code_info["cycles"]) {
+            $labels = config("coupon_cycle_promo");
+            $oldCycles = array_intersect_key($labels, array_flip(explode(",", (string) $code_info["cycles"])));
+            $newCycles = array_intersect_key($labels, array_flip(explode(",", $data["cycles"])));
+            $dec .= "结算周期由“" . implode(",", $oldCycles) . "”改为“" . implode(",", $newCycles) . "”，";
         }
         if (isset($params["lifelong"])) {
             $data["lifelong"] = !empty($params["lifelong"]) ? 1 : 0;
@@ -383,5 +372,15 @@ final class PromotionCodeWriter
         $result["status"] = 200;
         $result["msg"] = lang("UPDATE SUCCESS");
         return jsonrule($result);
+    }
+
+    private function productNames(string $ids): string
+    {
+        $ids = array_filter(explode(",", $ids), static fn ($id) => ctype_digit($id) && (int) $id > 0);
+        if (!$ids) {
+            return "";
+        }
+
+        return implode(",", ThinkDbBridge::name("products")->whereIn("id", $ids)->order("id")->column("name"));
     }
 }
