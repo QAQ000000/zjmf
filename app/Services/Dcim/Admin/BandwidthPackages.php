@@ -291,7 +291,7 @@ final class BandwidthPackages
 	public function editFlowPacket($messages)
 	{
 		$params = input("post.");
-		$id = $params["id"];
+		$id = $params["id"] ?? 0;
 		$exist = \App\Support\ThinkDbBridge::name("dcim_flow_packet")->where("id", $id)->find();
 		if (empty($exist)) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);

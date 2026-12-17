@@ -45,8 +45,8 @@ final class NavigationSettings
             updateConfiguration("nav_group_init", 1);
         }
         $param = $this->context->request->param();
-        $id = intval($param["id"]);
-        $suf_id = intval($param["suf_id"]);
+        $id = intval($param["id"] ?? 0);
+        $suf_id = intval($param["suf_id"] ?? 0);
         if ($suf_id) {
             $suf_order = \App\Support\ThinkDbBridge::name("nav_group")->where("id", $suf_id)->value("order");
             \App\Support\ThinkDbBridge::name("nav_group")->where("order", ">=", $suf_order)->setInc("order");
@@ -97,7 +97,7 @@ final class NavigationSettings
             $id = isset($params["id"]) && !empty($params["id"]) ? intval($params["id"]) : 0;
             $toid = isset($params["toid"]) && !empty($params["toid"]) ? intval($params["toid"]) : 0;
             $type = isset($params["type"]) && !empty($params["type"]) ? intval($params["type"]) : 0;
-            $data = $params["data"];
+            $data = $params["data"] ?? [];
             if ($type == 1) {
                 if (empty($id)) {
                     return jsonrule(["status" => 400, "msg" => "参数错误"]);
@@ -108,6 +108,9 @@ final class NavigationSettings
                     active_log_final(sprintf($this->context->language["ConfigGen_admin_delpg"], $id));
                 }
             } else {
+                if (!is_array($data)) {
+                    return jsonrule(["status" => 400, "msg" => "参数错误"]);
+                }
                 foreach ($data as $key => $val) {
                     if ($val["id"] == 0) {
                         $data1 = ["groupname" => htmlspecialchars_decode($val["groupname"]), "fa_icon" => $val["fa_icon"]];

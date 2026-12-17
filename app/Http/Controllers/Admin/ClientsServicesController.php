@@ -277,7 +277,10 @@ class ClientsServicesController extends GetUserController
 	public function deleteHost(\think\Request $request)
 	{
 		$param = $request->param();
-		$hids = $param["hostid"];
+		$hids = $param["hostid"] ?? [];
+		if (empty($hids)) {
+			return jsonrule(["status" => 400, "msg" => "主机id不能为空"]);
+		}
 		if (!is_array($hids)) {
 			$hostids = [$hids];
 		} else {
@@ -503,7 +506,7 @@ class ClientsServicesController extends GetUserController
 	public function postSearchClient(\think\Request $request)
 	{
 		$param = $request->param();
-		$client_id = $param["client_id"] ? intval($param["client_id"]) : "";
+		$client_id = !empty($param["client_id"]) ? intval($param["client_id"]) : "";
 		if (!$this->check($client_id)) {
 			return jsonrule(["status" => 400, "msg" => \lang("NOT_USER_ID")]);
 		}

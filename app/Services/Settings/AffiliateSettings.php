@@ -77,6 +77,9 @@ final class AffiliateSettings
     {
         if ($this->context->request->isPost()) {
             $param = $this->context->request->param();
+            if (!array_key_exists("affiliate_enabled", $param)) {
+                return jsonrule(["status" => 400, "msg" => "必填字段不能为空"]);
+            }
             if (!$this->context->validation->scene("support")->check($param)) {
                 return jsonrule(["status" => 400, "msg" => $this->context->validation->getError()]);
             }
@@ -96,6 +99,14 @@ final class AffiliateSettings
             $trim = array_map("trim", $param);
             $param = array_map("htmlspecialchars", $trim);
             $desc = "";
+            $param += [
+                "affiliate_bonusde_posit" => null, "affiliate_bates" => null, "affiliate_type" => null,
+                "affiliate_cookie" => null, "affiliate_withdraw" => null, "affiliate_is_authentication" => null,
+                "affiliate_delay_commission" => null, "affiliate_is_reorder" => null, "affiliate_reorder" => null,
+                "affiliate_reorder_type" => null, "affiliate_is_renew" => null, "affiliate_renew" => null,
+                "affiliate_renew_type" => null, "affiliate_invited" => null, "affiliate_invited_money" => null,
+                "affiliate_invited_type" => null,
+            ];
             if ($param["affiliate_enabled"] == 1) {
                 if ($param["affiliate_enabled"] != null) {
                     if (configuration("affiliate_enabled") != $param["affiliate_enabled"]) {

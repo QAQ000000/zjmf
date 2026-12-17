@@ -138,6 +138,27 @@ class PublicController extends BaseController
 		return json(["status" => $success ? 200 : 400, "data" => $responses]);
 	}
 	/**
+	 * Reads the signed async callback payload. A callback without the sign/token
+	 * pair never reaches business handling; it ends with the legacy "fail" body.
+	 *
+	 * @return array{0: array, 1: string, 2: string}
+	 */
+	private function asyncPayload(string $input): array
+	{
+		$data = json_decode($input, true);
+		if (!is_array($data)) {
+			exit("fail");
+		}
+		$sign = $data["sign"] ?? null;
+		$token = $data["token"] ?? null;
+		if (!is_string($token) || $token === "" || !is_string($sign)) {
+			exit("fail");
+		}
+		unset($data["sign"], $data["token"]);
+		ksort($data);
+		return [$data, $sign, $token];
+	}
+	/**
 	 * @title 短信推送
 	 * @description 接口说明:异步短信推送
 	 * @author wyh
@@ -149,12 +170,7 @@ class PublicController extends BaseController
 	public function asyncSmsMessage()
 	{
 		$input = request()->getContent();
-		$data = json_decode($input, true);
-		$sign = $data["sign"];
-		unset($data["sign"]);
-		$token = $data["token"];
-		unset($data["token"]);
-		ksort($data);
+		[$data, $sign, $token] = $this->asyncPayload($input);
 		$cache_token = \think\facade\Cache::get(md5(json_encode($data)));
 		if ($cache_token != $token || empty($token) || empty($cache_token)) {
 			exit("fail");
@@ -210,12 +226,7 @@ class PublicController extends BaseController
 	public function asyncEmailMessage()
 	{
 		$input = request()->getContent();
-		$data = json_decode($input, true);
-		$sign = $data["sign"];
-		unset($data["sign"]);
-		$token = $data["token"];
-		unset($data["token"]);
-		ksort($data);
+		[$data, $sign, $token] = $this->asyncPayload($input);
 		$cache_token = \think\facade\Cache::get(md5(json_encode($data)));
 		if ($cache_token != $token || empty($token) || empty($cache_token)) {
 			exit("fail");
@@ -308,12 +319,7 @@ class PublicController extends BaseController
 	public function asyncSystemMessage()
 	{
 		$input = file_get_contents("php://input");
-		$data = json_decode($input, true);
-		$sign = $data["sign"];
-		unset($data["sign"]);
-		$token = $data["token"];
-		unset($data["token"]);
-		ksort($data);
+		[$data, $sign, $token] = $this->asyncPayload($input);
 		$cache_token = \think\facade\Cache::get(md5(json_encode($data)));
 		if ($cache_token != $token || empty($token) || empty($cache_token)) {
 			exit("fail");
@@ -375,12 +381,7 @@ class PublicController extends BaseController
 	public function asyncCreateAccount()
 	{
 		$input = file_get_contents("php://input");
-		$data = json_decode($input, true);
-		$sign = $data["sign"];
-		unset($data["sign"]);
-		$token = $data["token"];
-		unset($data["token"]);
-		ksort($data);
+		[$data, $sign, $token] = $this->asyncPayload($input);
 		$cache_token = \think\facade\Cache::get(md5(json_encode($data)));
 		if ($cache_token != $token || empty($token) || empty($cache_token)) {
 			exit("fail");
@@ -438,12 +439,7 @@ class PublicController extends BaseController
 	public function asyncSms()
 	{
 		$input = file_get_contents("php://input");
-		$data = json_decode($input, true);
-		$sign = $data["sign"];
-		unset($data["sign"]);
-		$token = $data["token"];
-		unset($data["token"]);
-		ksort($data);
+		[$data, $sign, $token] = $this->asyncPayload($input);
 		$cache_token = \think\facade\Cache::get(md5(json_encode($data)));
 		if ($cache_token != $token || empty($token) || empty($cache_token)) {
 			exit("fail");
@@ -480,12 +476,7 @@ class PublicController extends BaseController
 	public function asyncEmail()
 	{
 		$input = file_get_contents("php://input");
-		$data = json_decode($input, true);
-		$sign = $data["sign"];
-		unset($data["sign"]);
-		$token = $data["token"];
-		unset($data["token"]);
-		ksort($data);
+		[$data, $sign, $token] = $this->asyncPayload($input);
 		$cache_token = \think\facade\Cache::get(md5(json_encode($data)));
 		if ($cache_token != $token || empty($token) || empty($cache_token)) {
 			exit("fail");

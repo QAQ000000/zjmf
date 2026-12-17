@@ -192,6 +192,11 @@ final class LocalSupportSettings
     {
         if ($this->context->request->isPost()) {
             $param = $this->context->request->param();
+            foreach (["nologin_send_ticket", "evaluate_ticket", "ticket_reply_order", "dl_incl_product"] as $key) {
+                if (!array_key_exists($key, $param)) {
+                    return jsonrule(["status" => 400, "msg" => "参数错误"]);
+                }
+            }
             if (!$this->context->validation->scene("support")->check($param)) {
                 return jsonrule(["status" => 400, "msg" => $this->context->validation->getError()]);
             }

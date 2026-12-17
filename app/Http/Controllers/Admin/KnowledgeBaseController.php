@@ -125,7 +125,7 @@ class KnowledgeBaseController extends AdminBaseController
 	public function tagsList()
 	{
 		$params = $this->request->param();
-		$tag = trim($params["tag"]);
+		$tag = trim($params["tag"] ?? "");
 		$article = \App\Support\ThinkDbBridge::name("knowledge_base_tags")->alias("kbt")->field("kb.id,title,article,views,useful,kb.hidden,login_view,host_view,order,public_by,public_time")->leftJoin("knowledge_base kb", "kb.id = kbt.article_id")->where("tag", $tag)->select();
 		foreach ($article as $key => $value) {
 			$value["tag"] = $this->getTagString($value["id"]);

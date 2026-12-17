@@ -132,6 +132,9 @@ final class InvoiceStatusTransitions
 	public function duplicate()
 	{
 		$params = $this->context->request()->param();
+		if (!array_key_exists("ids", $params)) {
+			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		}
 		$ids = $params["ids"];
 		if (!is_array($ids)) {
 			$ids = [$ids];

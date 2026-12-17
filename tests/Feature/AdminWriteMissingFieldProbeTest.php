@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Process\Process;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 
@@ -20,6 +22,8 @@ final class AdminWriteMissingFieldProbeTest extends TestCase
             'ticket_department', 'ticket_deliver', 'ticket_deliver_department', 'ticket_deliver_products',
             'products', 'product_config_options', 'product_config_options_sub', 'product_config_options_links',
             'admin_log', 'activity_log',
+            'host', 'nav_group', 'knowledge_base', 'knowledge_base_tags', 'servers', 'dcim_servers',
+            'dcim_flow_packet', 'email_templates', 'client_groups', 'cancel_reason',
         ]);
         DB::table('user')->insert(['id' => 1, 'user_login' => 'fixture-admin', 'user_status' => 1, 'last_login_time' => time(), 'last_act_time' => time()]);
         DB::table('role')->insert(['id' => 1, 'name' => 'Super admin', 'status' => 1]);
@@ -41,6 +45,46 @@ final class AdminWriteMissingFieldProbeTest extends TestCase
         // Deleting a nonexistent row is a successful no-op in the legacy contract; only 500 is wrong.
         yield 'delete condition without id' => ['DELETE', '/admin/advanced_options/deletecondition', [], [200]];
         yield 'delete result without id' => ['DELETE', '/admin/advanced_options/deleteresult', [], [200]];
+        // Probe-classified A routes: a missing request key is a guarded read or an explicit rejection.
+        yield 'edit affiliate ladder without id' => ['POST', '/admin/aff/edit_affladder', [], [400]];
+        yield 'product affiliate save without product' => ['POST', '/admin/aff/productaffi_post', [], [400]];
+        yield 'user affiliate save without uid' => ['POST', '/admin/aff/useraffi_post', [], [400]];
+        yield 'alipay certification without certifi_select' => ['PUT', '/admin/certifi_alipay', [], [400]];
+        yield 'create client group without name' => ['POST', '/admin/client_group', [], [406]];
+        yield 'delete hosts without hostid' => ['DELETE', '/admin/clients_services/host', [], [400]];
+        yield 'host save without hostid' => ['POST', '/admin/clients_services/info', [], [406]];
+        yield 'search client without keyword' => ['POST', '/admin/clients_services/searchclient', [], [200]];
+        yield 'certification setting without certifi_select' => ['POST', '/admin/config_certifi/setting', [], [400]];
+        yield 'affiliate setting without affiliate_enabled' => ['POST', '/admin/config_general/affiliate', [], [400]];
+        yield 'post affiliate setting without affiliate_enabled' => ['POST', '/admin/config_general/postaffiliate', [], [400]];
+        yield 'api setting without allow_resource_api' => ['POST', '/admin/config_general/apiconfig', [], [400]];
+        yield 'buy product setting without order_page_style' => ['POST', '/admin/config_general/buy_product', [], [400]];
+        yield 'buy product alias setting without order_page_style' => ['POST', '/admin/config_general/buyproduct', [], [400]];
+        yield 'navigation order without id' => ['POST', '/admin/config_general/navgrouporder', [], [200]];
+        yield 'product group save without data' => ['POST', '/admin/config_general/productgroup', [], [200]];
+        yield 'send email test without email' => ['POST', '/admin/config_general/send_email', [], [400]];
+        yield 'support setting without switches' => ['POST', '/admin/config_general/support', [], [400]];
+        yield 'sms test without phone' => ['POST', '/admin/config_message/send_sms', [], [400]];
+        yield 'message template test without id' => ['POST', '/admin/config_message/test_message_template', [], [400]];
+        yield 'contract setting without contract_number' => ['POST', '/admin/contract/setting', [], [400]];
+        yield 'edit flow packet without id' => ['PUT', '/admin/dcim/flowpacket', [], [400]];
+        yield 'edit cloud server without id' => ['PUT', '/admin/dcimcloud/server', [], [400]];
+        yield 'delete download file without id' => ['DELETE', '/admin/downloads/file', [], [406]];
+        yield 'upload user file without uid' => ['POST', '/admin/downloads/uploaduserfile', [], [400]];
+        yield 'delete user file without id' => ['DELETE', '/admin/downloads/userfile', [], [406]];
+        yield 'edit server without type' => ['POST', '/admin/edit_servers_post', [], [400]];
+        yield 'edit stock without id' => ['POST', '/admin/edit_stock', [], [400]];
+        yield 'create email template without type' => ['POST', '/admin/email_template/create_template_post', [], [400]];
+        yield 'disable email language without language' => ['POST', '/admin/email_template/disabled', [], [400]];
+        yield 'toggle email template without id' => ['POST', '/admin/email_template/disabled_template', [], [400]];
+        yield 'add email language without language' => ['POST', '/admin/email_template/manage_language_post', [], [400]];
+        yield 'switch mail operator without operator' => ['POST', '/admin/email_template/operator_switch', [], [400]];
+        yield 'server module groups without modules' => ['POST', '/admin/get_modules_group', [], [400]];
+        yield 'duplicate invoice without ids' => ['POST', '/admin/invoice/duplicate', [], [400]];
+        yield 'knowledge base tags without tag' => ['POST', '/admin/knowledge_base/tags_list', [], [200]];
+        // Probe-classified B routes: a missing row is a business rejection before reading columns.
+        yield 'delete missing client group' => ['DELETE', '/admin/client_group/1', [], [406]];
+        yield 'delete missing cancellation reason' => ['DELETE', '/admin/del_reason', [], [400]];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('missingFieldWrites')]
@@ -52,5 +96,63 @@ final class AdminWriteMissingFieldProbeTest extends TestCase
         $body = json_decode($response->getContent(), true);
         $this->assertIsArray($body);
         $this->assertContains((int) ($body['status'] ?? 0), $business, $method.' '.$url.' must not answer 500');
+    }
+
+    public static function settingsMissingFieldWrites(): iterable
+    {
+        yield 'affiliate settings' => ['POST', '/admin/config_general/affiliate', ['affiliate_enabled' => '1'], [400]];
+        yield 'post affiliate settings' => ['POST', '/admin/config_general/postaffiliate', ['affiliate_enabled' => '1'], [400]];
+        yield 'api settings' => ['POST', '/admin/config_general/apiconfig', ['allow_resource_api' => '1'], [400]];
+        yield 'buy product settings' => ['POST', '/admin/config_general/buy_product', ['order_page_style' => 'area'], [400]];
+        yield 'buy product alias settings' => ['POST', '/admin/config_general/buyproduct', ['order_page_style' => 'area'], [400]];
+        yield 'support settings' => ['POST', '/admin/config_general/support', [
+            'nologin_send_ticket' => '1', 'evaluate_ticket' => '1', 'ticket_reply_order' => 'desc', 'dl_incl_product' => '1',
+        ], [400]];
+        yield 'contract settings' => ['POST', '/admin/contract/setting', ['contract_number' => '12'], [400]];
+        yield 'mail operator setting' => ['POST', '/admin/email_template/operator_switch', ['email_operator' => 'smtp'], [400]];
+        yield 'certification settings' => ['POST', '/admin/config_certifi/setting', ['certifi_select' => 'artificial'], [400]];
+        yield 'alipay certification settings' => ['PUT', '/admin/certifi_alipay', ['certifi_select' => 'artificial'], [400]];
+    }
+
+    #[DataProvider('settingsMissingFieldWrites')]
+    public function test_settings_save_without_required_keys_keeps_the_current_configuration(string $method, string $url, array $seed, array $business): void
+    {
+        foreach ($seed as $setting => $value) {
+            DB::table('configuration')->insert(['setting' => $setting, 'value' => $value]);
+        }
+        $before = DB::table('configuration')->pluck('value', 'setting')->all();
+
+        $response = $this->json($method, $url, []);
+
+        $this->assertNotSame(500, $response->status(), $method.' '.$url.' must not answer 500');
+        $body = json_decode($response->getContent(), true);
+        $this->assertIsArray($body);
+        $this->assertContains((int) ($body['status'] ?? 0), $business, $method.' '.$url.' must reject the incomplete form');
+        $this->assertSame($before, DB::table('configuration')->pluck('value', 'setting')->all(),
+            $method.' '.$url.' must not replace existing configuration with defaults');
+    }
+
+    public static function asyncEndpoints(): array
+    {
+        return array_map(static fn (string $endpoint) => [$endpoint], [
+            'async', 'async_create', 'async_email_message', 'async_sms', 'async_sms_message', 'async_system_message',
+        ]);
+    }
+
+    #[DataProvider('asyncEndpoints')]
+    public function test_async_callback_without_signature_exits_before_business_handling(string $endpoint): void
+    {
+        $process = new Process([
+            PHP_BINARY, dirname(__DIR__).'/Fixtures/admin_write_missing_async.php', $endpoint,
+        ], dirname(__DIR__, 2), [
+            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
+            'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array',
+        ]);
+        $process->setTimeout(20);
+        $process->run();
+
+        $this->assertTrue($process->isSuccessful(), $process->getErrorOutput().$process->getOutput());
+        $this->assertSame('fail', $process->getOutput());
+        $this->assertSame('', $process->getErrorOutput());
     }
 }

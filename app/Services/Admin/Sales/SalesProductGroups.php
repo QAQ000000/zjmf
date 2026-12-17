@@ -45,7 +45,9 @@ final class SalesProductGroups
     {
         unset($param["request_time"]);
         unset($param["languagesys"]);
-        $sale = array_map("trim", $param);
+        $sale = array_map(function ($v) {
+            return is_array($v) ? $v : trim((string) $v);
+        }, $param);
         if (!$validate->scene("add_salegroup")->check($sale)) {
             return json(["status" => 400, "msg" => $validate->getError()]);
         }
@@ -81,7 +83,9 @@ final class SalesProductGroups
 
     public function update(array $param, \app\admin\validate\SaleValidate $validate, $messages)
     {
-        $sale = array_map("trim", $param);
+        $sale = array_map(function ($v) {
+            return is_array($v) ? $v : trim((string) $v);
+        }, $param);
         if (empty($param["id"])) {
             return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
         }

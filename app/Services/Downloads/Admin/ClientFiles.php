@@ -38,7 +38,7 @@ final class ClientFiles
     public function deleteUserFile(\think\Request $request, $lang)
     {
         $param = $request->param();
-        $id = $param["id"];
+        $id = $param["id"] ?? "";
         if (empty($id)) {
             return jsonrule(["status" => 406, "msg" => "文件id错误"]);
         }

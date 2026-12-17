@@ -102,11 +102,18 @@ final class AffiliateLadderSettings
     {
         if ($this->context->request->isPost()) {
             $param = $this->context->request->param();
+            $id = intval($param["id"] ?? 0);
+            if (empty($id)) {
+                return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+            }
             $data["turnover"] = isset($param["turnover"]) ? floatval($param["turnover"]) : 0;
             $data["bates"] = isset($param["bates"]) ? floatval($param["bates"]) : 0;
             $data["is_flag"] = isset($param["is_flag"]) ? intval($param["is_flag"]) : 0;
             $desc = "";
-            $spg = \App\Support\ThinkDbBridge::name("affiliate_ladder")->where("id", $param["id"])->find();
+            $spg = \App\Support\ThinkDbBridge::name("affiliate_ladder")->where("id", $id)->find();
+            if (empty($spg)) {
+                return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+            }
             if ($spg["turnover"] != $param["turnover"]) {
                 $desc .= " 营业额" . $spg["turnover"] . "改为" . $param["turnover"];
             }
@@ -120,8 +127,8 @@ final class AffiliateLadderSettings
                     $desc .= " 不开启";
                 }
             }
-            \App\Support\ThinkDbBridge::name("affiliate_ladder")->where("id", $param["id"])->update($data);
-            active_log_final(sprintf($this->context->language["Aff_admin_editSaleladder"], $param["id"], $desc));
+            \App\Support\ThinkDbBridge::name("affiliate_ladder")->where("id", $id)->update($data);
+            active_log_final(sprintf($this->context->language["Aff_admin_editSaleladder"], $id, $desc));
             return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
         }
         return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);

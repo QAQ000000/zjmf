@@ -115,6 +115,9 @@ class EmailTemplateController extends AdminBaseController
 	public function emailOperatorSwitch()
 	{
 		$param = $this->request->param();
+		if (!array_key_exists("email_operator", $param)) {
+			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		}
 		updateConfiguration("email_operator", $param["email_operator"] ? strtolower($param["email_operator"]) : "");
 		return jsonrule(["status" => 200, "msg" => "修改成功"]);
 	}
@@ -146,8 +149,8 @@ class EmailTemplateController extends AdminBaseController
 	{
 		if ($this->request->isPost()) {
 			$params = $this->request->param();
-			$type = htmlspecialchars(trim(strtolower($params["type"])));
-			$name = htmlspecialchars(trim($params["name"]));
+			$type = htmlspecialchars(trim(strtolower($params["type"] ?? "")));
+			$name = htmlspecialchars(trim($params["name"] ?? ""));
 			if (!$this->validate->scene("email")->check($params)) {
 				return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
 			}
@@ -221,7 +224,7 @@ class EmailTemplateController extends AdminBaseController
 	{
 		if ($this->request->isPost()) {
 			$params = $this->request->param();
-			$language = trim($params["language"]);
+			$language = trim($params["language"] ?? "");
 			if (!in_array($language, $this->emailTemplateAllowedLang())) {
 				return jsonrule(["status" => 400, "msg" => lang("EMAIL_TEMPLATE_LANG_NOT_ALLOW")]);
 			}
@@ -259,7 +262,7 @@ class EmailTemplateController extends AdminBaseController
 	{
 		if ($this->request->isPost()) {
 			$params = $this->request->param();
-			$language = $params["language"];
+			$language = $params["language"] ?? "";
 			if (!in_array($language, $this->emailTemplateAllowedLang())) {
 				return jsonrule(["status" => 400, "msg" => lang("EMAIL_TEMPLATE_LANG_NOT_ALLOW")]);
 			}
@@ -562,12 +565,12 @@ class EmailTemplateController extends AdminBaseController
 	{
 		if ($this->request->isPost()) {
 			$params = $this->request->param();
-			$id = intval($params["id"]);
+			$id = intval($params["id"] ?? 0);
 			$tmp = \App\Support\ThinkDbBridge::name("email_templates")->where("id", $id)->find();
 			if (empty($tmp)) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
-			if (!in_array($params["disabled"], [0, 1])) {
+			if (!array_key_exists("disabled", $params) || !in_array($params["disabled"], [0, 1])) {
 				$params["disabled"] = 0;
 			}
 			\App\Support\ThinkDbBridge::name("email_templates")->where("id", $id)->update(["disabled" => intval($params["disabled"]), "update_time" => time()]);

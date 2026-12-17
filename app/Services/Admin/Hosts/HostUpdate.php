@@ -17,7 +17,7 @@ final class HostUpdate
 			"promoid" => 0, "dedicatedip" => "", "assignedips" => "", "overideautosuspend" => 0,
 			"overidesuspenduntil" => 0, "auto_terminate_reason" => "", "notes" => "", "custom" => [],
 		];
-		$hostid = $param["hostid"];
+		$hostid = $param["hostid"] ?? 0;
 		$hostid = intval($hostid);
 		$host_data = ThinkDbBridge::name("host")->where("id", $hostid)->find();
 		if (empty($host_data)) {

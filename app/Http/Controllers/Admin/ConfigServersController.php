@@ -102,6 +102,9 @@ class ConfigServersController extends AdminBaseController
 	public function getModulesGroup()
 	{
 		$params = $this->request->only(["modules"]);
+		if (!isset($params["modules"])) {
+			return jsonrule(["status" => 400, "msg" => "请选择模块"]);
+		}
 		$gid = \App\Support\ThinkDbBridge::name("servers")->where("server_type", "normal")->where("type", $params["modules"])->column("gid");
 		$groups = \App\Support\ThinkDbBridge::name("server_groups")->where("system_type", "normal")->select()->toArray();
 		$modules = array_filter($groups, function ($v) use($gid) {
@@ -237,7 +240,10 @@ class ConfigServersController extends AdminBaseController
 		if ($this->request->isPost()) {
 			$dec = "";
 			$params = $this->request->only(["id", "name", "ip_address", "assigned_ips", "hostname", "gid", "noc", "status_address", "username", "password", "accesshash", "secure", "port", "disabled", "type", "max_accounts"]);
-			$module = $params["type"];
+			$module = $params["type"] ?? "";
+			if ($module === "") {
+				return jsonrule(["status" => 400, "msg" => "请选择模块"]);
+			}
 			if (file_exists(WEB_ROOT . "plugins/servers/" . $module . "/" . $module . ".php")) {
 				require_once WEB_ROOT . "plugins/servers/" . $module . "/" . $module . ".php";
 			}

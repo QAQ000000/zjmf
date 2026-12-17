@@ -77,19 +77,22 @@ class ConfigCertifiController extends AdminBaseController
 	{
 		$arr = ["certifi_is_upload", "certifi_is_stop", "certifi_stop_day", "certifi_open", "certifi_select", "certifi_realname", "certifi_isbindphone", "artificial_auto_send_msg", "certifi_business_btn", "certifi_business_open", "certifi_business_is_upload", "certifi_business_is_author", "certifi_business_author_path"];
 		$param = $this->request->only($arr);
+		if (!is_array($param["certifi_select"] ?? null)) {
+			return jsonrule(["status" => 400, "msg" => "请选择认证方式"]);
+		}
 		$param["certifi_select"] = implode(",", $param["certifi_select"]);
 		$tmp = configuration($arr);
-		if ($param["certifi_business_open"] && $param["certifi_business_is_author"] && empty($param["certifi_business_author_path"])) {
+		if (!empty($param["certifi_business_open"]) && !empty($param["certifi_business_is_author"]) && empty($param["certifi_business_author_path"])) {
 			return jsonrule(["status" => 400, "msg" => "请上传授权书模板"]);
 		}
 		$dec = "";
 		foreach ($param as $k => $v) {
-			if ($k == "certifi_is_stop") {
-				if ($v == $tmp[$k]) {
+			if ($k == "certifi_is_stop" && array_key_exists($k, $tmp)) {
+				if ($v == ($tmp[$k] ?? null)) {
 					continue;
 				}
 				$tmp["setting"] = "未实名暂停产品";
-				if ($tmp[$k] == 1) {
+				if (($tmp[$k] ?? 0) == 1) {
 					$dec .= $tmp["setting"] . "由“开启”改为“关闭”，";
 				} else {
 					$dec .= $tmp["setting"] . "由“关闭”改为“开启”，";
@@ -284,6 +287,9 @@ class ConfigCertifiController extends AdminBaseController
 	public function update()
 	{
 		$param = $this->request->only(["certifi_alipay_biz_code", "certifi_alipay_public_key", "certifi_app_id", "certifi_merchant_private_key", "certifi_type", "certifi_is_upload", "certifi_is_stop", "certifi_stop_day", "certifi_open", "certifi_appcode", "certifi_three_type", "certifi_select", "certifi_realname", "certifi_isbindphone", "certifi_isrealname", "name", "certifi_phonethree_appcode"]);
+		if (!is_array($param["certifi_select"] ?? null)) {
+			return jsonrule(["status" => 400, "msg" => "请选择认证方式"]);
+		}
 		$param["certifi_select"] = implode(",", $param["certifi_select"]);
 		\App\Support\ThinkDbBridge::startTrans();
 		try {

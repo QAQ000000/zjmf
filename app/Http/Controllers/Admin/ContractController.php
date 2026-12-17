@@ -84,7 +84,7 @@ class ContractController extends AdminBaseController
 	public function settingPost()
 	{
 		$param = $this->request->param();
-		if (intval($param["contract_number"]) < 8 || intval($param["contract_number"]) > 25) {
+		if (intval($param["contract_number"] ?? 0) < 8 || intval($param["contract_number"] ?? 0) > 25) {
 			return jsonrule(["status" => 400, "msg" => "合同编号长度至少8位,至多25位"]);
 		}
 		$data = array_intersect_key($param, $this->_config);

@@ -54,6 +54,12 @@ class ClientGroupController extends AdminBaseController
 	public function save(\think\Request $request)
 	{
 		$param = $request->only(["group_name", "group_colour", "discount_percent", "susptermexempt", "separateinvoices"]);
+		$rule = ["group_name" => "require", "discount_percent" => "require|number", "susptermexempt" => "require|in:0,1"];
+		$msg = ["group_name.require" => "客户组名称不能为空", "discount_percent.require" => "折扣百分比不能为空", "susptermexempt.require" => "暂停/删除豁免权不能为空"];
+		$validate = new \think\Validate($rule, $msg);
+		if (!$validate->check($param)) {
+			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
+		}
 		$res = db("client_groups")->insert($param);
 		active_log(sprintf($this->lang["ClientGroup_admin_add"], $param["group_name"], $res));
 		if ($res) {
@@ -148,6 +154,9 @@ class ClientGroupController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => lang("此用户组存在用户,不可删除")]);
 		}
 		$cg = db("client_groups")->where("id", $id)->find();
+		if (empty($cg)) {
+			return jsonrule(["status" => 406, "msg" => lang("ID_ERROR")]);
+		}
 		db("client_groups")->delete($id);
 		active_log(sprintf($this->lang["ClientGroup_admin_delete"], $cg["group_name"], $id));
 		return jsonrule(["msg" => lang("DELETE SUCCESS"), "status" => 200]);

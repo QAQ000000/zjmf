@@ -7,7 +7,7 @@ final class AdminMessageDelivery
 	public function testMessageTemplate(array $param)
 	{
 		$id = isset($param["id"]) ? intval($param["id"]) : "";
-		$phone = $param["code"] . $param["phone"];
+		$phone = ($param["code"] ?? "") . ($param["phone"] ?? "");
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
@@ -53,7 +53,7 @@ final class AdminMessageDelivery
 
 	public function sendSmsTest(array $param)
 	{
-		$phone = $param["code"] . $param["phone"];
+		$phone = ($param["code"] ?? "") . ($param["phone"] ?? "");
 		$Sms = new \app\common\logic\Sms();
 		$rangeType = $Sms->rangeType($phone);
 		if ($rangeType == 0) {

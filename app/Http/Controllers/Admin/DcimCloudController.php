@@ -92,7 +92,7 @@ class DcimCloudController extends AdminBaseController
 	public function editServer()
 	{
 		$params = input("post.");
-		$id = $params["id"];
+		$id = $params["id"] ?? 0;
 		$server_info = \App\Support\ThinkDbBridge::name("servers")->alias("a")->field("a.id,a.gid,a.name,a.hostname,a.username,a.password,a.port,a.secure,a.disabled,a.accesshash,b.reinstall_times,b.buy_times,b.reinstall_price,b.auth,b.bill_type,b.area,b.id dcim_server_id")->leftJoin("dcim_servers b", "a.id=b.serverid")->where("a.server_type", "dcimcloud")->where("a.id", $id)->find();
 		if (empty($server_info)) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);

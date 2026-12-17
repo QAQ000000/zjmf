@@ -1,4 +1,4 @@
-// Six backend CRUD contracts plus thirteen read-only checks against real PHP,
+// Thirteen backend CRUD contracts plus thirteen read-only checks against real PHP,
 // isolated MySQL 5.7 and an administrator session obtained through /admin/login.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -18,6 +18,16 @@ function resources() {
     const promo = {code: 'SWEEPCRUD1', type: 'fixed', value: '5.00', max_times: 10,
         start_time: Math.floor(Date.now() / 1000) - 3600,
         expiration_time: Math.floor(Date.now() / 1000) + 86400};
+    const ticketStatus = {title: 'Sweep CRUD Ticket Status', color: '#123456', order: 7, show_active: 1, show_await: 0, auto_close: 1};
+    const prereplyCategory = {name: 'Sweep CRUD Prereply Category'};
+    const newsCategory = {title: 'Sweep CRUD News Cat', parent_id: 0, status: 1, hidden: 0, sort: 5};
+    const newsArticle = {parent_id: 990, title: 'Sweep CRUD News Post', content: '<p>sweep news body</p>',
+        keywords: 'sweep', description: 'sweep news description', hidden: 0, sort: 3};
+    const ladder = {turnover: 5000, bates: 12.5, is_flag: 1};
+    const saleGroup = {group_name: 'Sweep CRUD Sale Group', bates: '5.00', renew_bates: '2.00',
+        upgrade_bates: '3.00', is_renew: 1, updategrade: 1, pids: [9001]};
+    const serverGroup = {group_name: 'Sweep CRUD Server Group', mode: 1, sid: []};
+    let prereplyCategoryId;
     let sentinelId;
     return [
         {name: 'client_group', markerKey: 'group_name',
@@ -88,6 +98,75 @@ function resources() {
             update: id => ['POST', '/admin/save_promo_code', {id, code: 'SWEEPCRUD2', type: promo.type, value: '6.34', appliesto: [9001], start_time: promo.start_time, expiration_time: promo.expiration_time}],
             remove: id => ['POST', '/admin/delete_promo_code', {id}],
             created: {code: promo.code, value: 5}, updated: {code: 'SWEEPCRUD2', value: 6.34}},
+        {name: 'ticket_status', markerKey: 'title',
+            create: ['POST', '/admin/add_ticket_status', ticketStatus],
+            list: ['GET', '/admin/list_ticket_status'], rows: json => json.data,
+            read: id => ['GET', `/admin/list_ticket_status/${id}`], readRow: json => json.data,
+            update: id => ['POST', '/admin/save_ticket_status', {...ticketStatus, id, title: ticketStatus.title + ' Renamed',
+                color: '#654321', order: 9, show_active: 0, show_await: 1, auto_close: 0}],
+            remove: id => ['POST', '/admin/delete_ticket_status', {id}],
+            created: {title: ticketStatus.title, color: ticketStatus.color, order: 7, show_active: 1, show_await: 0, auto_close: 1},
+            updated: {title: ticketStatus.title + ' Renamed', color: '#654321', order: 9, show_active: 0, show_await: 1, auto_close: 0}},
+        {name: 'ticket_prereply_category', markerKey: 'name',
+            create: ['POST', '/admin/add_ticket_prereply_category', prereplyCategory],
+            list: ['GET', '/admin/ticket_prereply_list'], rows: json => json.prereply,
+            read: id => ['GET', `/admin/add_ticket_prereply_category/page?id=${id}`], readRow: json => json.category,
+            update: id => ['POST', '/admin/save_ticket_prereply_category', {id, name: prereplyCategory.name + ' Renamed'}],
+            remove: id => ['DELETE', `/admin/delete_ticket_prereply_category/${id}`],
+            created: {name: prereplyCategory.name}, updated: {name: prereplyCategory.name + ' Renamed'}},
+        {name: 'news_category', markerKey: 'title',
+            create: ['POST', '/admin/news/editcat', newsCategory],
+            list: ['GET', '/admin/news/catspage?limit=100'], rows: json => json.data.list,
+            read: id => ['GET', `/admin/news/catdata?id=${id}`], readRow: json => json.data,
+            update: id => ['POST', '/admin/news/editcat', {...newsCategory, id, title: newsCategory.title + ' 2',
+                status: 0, hidden: 1, sort: 9}],
+            remove: id => ['DELETE', `/admin/news/cat?id=${id}`],
+            created: {title: newsCategory.title, parent_id: 0, status: 1, hidden: 0},
+            updated: {title: newsCategory.title + ' 2', status: 0, hidden: 1}},
+        {name: 'news_article', markerKey: 'title',
+            create: ['POST', '/admin/news/editcontent', newsArticle],
+            list: ['GET', '/admin/news/list?limit=100'], rows: json => json.data.list,
+            read: id => ['GET', `/admin/news/content?id=${id}`], readRow: json => json.data,
+            update: id => ['POST', '/admin/news/editcontent', {...newsArticle, id, title: newsArticle.title + ' 2',
+                content: '<p>sweep news body updated</p>', keywords: 'sweep2', description: 'sweep news description 2',
+                hidden: 1, sort: 4}],
+            remove: id => ['DELETE', `/admin/news/content?id=${id}`],
+            created: {title: newsArticle.title, keywords: 'sweep', hidden: 0},
+            updated: {title: newsArticle.title + ' 2', keywords: 'sweep2', hidden: 1},
+            verifyRead: (json, step) => {
+                assert.equal(json.data.content, step === 'read' ? '<p>sweep news body</p>' : '<p>sweep news body updated</p>');
+            }},
+        {name: 'sale_ladder', markerKey: 'turnover',
+            create: ['POST', '/admin/sale/add_saleladder', ladder],
+            list: ['GET', '/admin/saleladder?limit=100'], rows: json => json.list,
+            read: id => ['GET', `/admin/sale/edit_saleladderpage?id=${id}`], readRow: json => json.data.ladder,
+            update: id => ['POST', '/admin/sale/edit_saleladder', {...ladder, id, turnover: 6000, bates: 15.5, is_flag: 0}],
+            remove: id => ['DELETE', '/admin/sale/del_saleladder', {id}],
+            created: {turnover: 5000, bates: 12, is_flag: 1}, updated: {turnover: 6000, bates: 15.5, is_flag: 0}},
+        {name: 'sale_group', markerKey: 'group_name',
+            create: ['POST', '/admin/sale/add_salegroup', saleGroup],
+            list: ['GET', '/admin/salegroup?limit=100'], rows: json => json.list,
+            read: id => ['GET', `/admin/sale/edit_salegrouppage?id=${id}`], readRow: json => json.data.spg,
+            update: id => ['POST', '/admin/sale/edit_salegroup', {...saleGroup, id,
+                group_name: saleGroup.group_name + ' Renamed', bates: '4.00', renew_bates: '1.50',
+                upgrade_bates: '2.50', is_renew: 0, updategrade: 0, pids: [9002]}],
+            remove: id => ['DELETE', '/admin/sale/del_salegroup', {id}],
+            created: {group_name: saleGroup.group_name, bates: 5, is_renew: 1, updategrade: 1},
+            updated: {group_name: saleGroup.group_name + ' Renamed', bates: 4, is_renew: 0, updategrade: 0},
+            verifyRead: (json, step) => {
+                assert.deepEqual(json.data.spg.pids.map(Number), step === 'read' ? [9001] : [9002]);
+            }},
+        {name: 'server_group', markerKey: 'name',
+            create: ['POST', '/admin/create_groups_post', serverGroup],
+            list: ['GET', '/admin/groups_list?page=1&limit=50'], rows: json => json.data,
+            read: id => ['GET', `/admin/edit_server_groups/${id}`], readRow: json => json.data.server_group,
+            update: id => ['POST', '/admin/edit_server_groups_post', {id, group_name: serverGroup.group_name + ' Renamed', mode: 2, sid: []}],
+            remove: id => ['DELETE', `/admin/delete_server_groups/${id}`],
+            created: {name: serverGroup.group_name}, updated: {name: serverGroup.group_name + ' Renamed'},
+            // groups_list renders mode as a label while the detail row keeps the stored value.
+            verifyRead: (json, step) => {
+                assert.equal(Number(json.data.server_group.mode), step === 'read' ? 1 : 2);
+            }},
         {name: 'menu', markerKey: 'name', create: ['POST', '/admin/menu/create', {name: 'Sweep CRUD Menu', type: 'client'}],
             list: ['GET', '/admin/menu/position_page'], rows: json => json.data.client_menu_item,
             read: id => ['GET', `/admin/menu/setting_page?menuid=${id}`],

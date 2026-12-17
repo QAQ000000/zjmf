@@ -125,8 +125,8 @@ final class ServerGroups
 					$result1 = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $id)->find();
 					$dec = "";
 					$datafilter["name"] = $data["group_name"];
-					if (!empty($data["group_name"]) && $result1["group_name"] != $data["group_name"]) {
-						$dec .= "服务器组名由“" . $result1["group_name"] . "”改为“" . $data["group_name"] . "”，";
+					if (!empty($data["group_name"]) && ($result1["name"] ?? "") != $data["group_name"]) {
+						$dec .= "服务器组名由“" . ($result1["name"] ?? "") . "”改为“" . $data["group_name"] . "”，";
 					}
 					$datafilter["mode"] = $data["mode"];
 					if (!empty($data["mode"]) && $result1["mode"] != $data["mode"]) {

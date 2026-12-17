@@ -177,7 +177,7 @@ final class MailSettings
     public function sendEmailTest()
     {
         $params = $this->context->request->param();
-        $email = $params["email"];
+        $email = $params["email"] ?? "";
         if (!configuration("shd_allow_email_send")) {
             return jsonrule(["status" => 400, "msg" => "未开启邮件发送功能"]);
         }

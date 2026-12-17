@@ -50,7 +50,7 @@ final class ProductLifecycle
 
     public function editStock(array $param): array
     {
-        $id = intval($param["id"]);
+        $id = intval($param["id"] ?? 0);
         $product = self::row(DB::table("products")->select("api_type", "upstream_pid")->where("id", $id));
         if (empty($product)) {
             return ["status" => 400, "msg" => "产品不存在"];

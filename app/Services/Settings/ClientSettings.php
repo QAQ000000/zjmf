@@ -136,6 +136,9 @@ final class ClientSettings
     public function postBuyProduct()
     {
         $params = $this->context->request->param();
+        if (!array_key_exists("order_page_style", $params)) {
+            return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+        }
         updateConfiguration("buy_product_must_bind_phone", $params["buy_product_must_bind_phone"] ?? 0);
         updateConfiguration("certifi_isrealname", $params["certifi_isrealname"] ?? 0);
         updateConfiguration("order_page_style", $params["order_page_style"] ?: "default");
@@ -167,10 +170,13 @@ final class ClientSettings
     public function postApiConfig()
     {
         $params = $this->context->request->param();
+        if (!array_key_exists("allow_resource_api", $params)) {
+            return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+        }
         $allow_resource_api = intval($params["allow_resource_api"]);
         updateConfiguration("allow_resource_api", $allow_resource_api);
-        updateConfiguration("allow_resource_api_realname", intval($params["allow_resource_api_realname"]));
-        updateConfiguration("allow_resource_api_phone", intval($params["allow_resource_api_phone"]));
+        updateConfiguration("allow_resource_api_realname", intval($params["allow_resource_api_realname"] ?? 0));
+        updateConfiguration("allow_resource_api_phone", intval($params["allow_resource_api_phone"] ?? 0));
         return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
     }
 

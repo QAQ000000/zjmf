@@ -47,7 +47,10 @@ final class FileUploads
             $rule = ["uploadfile" => "file"];
             $msg = [];
             $param = $request->param();
-            $uid = $param["uid"];
+            $uid = $param["uid"] ?? 0;
+            if (empty($uid)) {
+                return jsonrule(["status" => 400, "msg" => \lang("ID_ERROR")]);
+            }
             $validate = new \think\Validate($rule, $msg);
             $result = $validate->check($param);
             if (!$result) {

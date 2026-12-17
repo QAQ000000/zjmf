@@ -135,7 +135,10 @@ final class ClientCancellation
         $params = $data = AdminRequestInput::all($request);
         $id = $params["id"] ?? "";
         $cancel = \App\Support\ThinkDbBridge::name("cancel_reason")->where("id", $id)->find();
-        active_log(sprintf($this->context->lang["Usermanage_del_reason"], $id, $cancel["reason"]));
+        if (empty($cancel)) {
+            return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+        }
+        active_log(sprintf($this->context->lang["Usermanage_del_reason"], $id, $cancel["reason"] ?? ""));
         \App\Support\ThinkDbBridge::name("cancel_reason")->where("id", $id)->delete();
         return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
     }
