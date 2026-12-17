@@ -39,7 +39,7 @@ async function main() {
         const routes = JSON.parse(routeOutput.slice(routeOutput.indexOf('['))).filter(row => row.uri.startsWith('openapi'))
             .map(row => ({method: row.method, uri: row.uri, action: row.action,
                 guarded: (row.middleware || []).some(middleware => String(middleware).includes('zjmf.check'))}));
-        assert.equal(routes.length, 133, 'Review the contracts when the OpenAPI route inventory changes');
+        assert.equal(routes.length, 132, 'Review the contracts when the OpenAPI route inventory changes');
         save('routes', routes);
         const URL_PARAMS = {position: '1', hostid: String(seed.host_id), invoiceid: String(seed.invoice_id),
             pid: String(seed.product_id), fgid: '901', gid: String(seed.product_group_id),

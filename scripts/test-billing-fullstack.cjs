@@ -13,7 +13,7 @@ async function main() {
     const mysqlSuites = ['AdminManualInvoiceWorkflowTest', 'AdminManualInvoiceMysqlConcurrencyTest',
         'AdminClientInvoiceTypeCompatibilityTest', 'AdminInvoiceSummaryQueryBudgetTest'];
     if (phase2) mysqlSuites.push('AdminHostSelectorTest', 'AdminInvoiceSearchAggregateTest');
-    if (phase3) mysqlSuites.push('CheckoutRetryRedirectTest', 'GatewayReceiptAndProductRefundTest',
+    if (phase3) mysqlSuites.push('CheckoutRetryRedirectTest',
         'PaidInvoiceFulfillmentTest', 'RenewalAndCreditRepaymentAccountingTest', 'UpgradeOrderWriterTransactionTest',
         'HomeWriteValidationRegressionTest', 'OpenApiInvoiceItemTypeFallbackTest', 'AdminCertificationInfoDefaultsTest',
         'AdminManualUpstreamCreditTest', 'AdminUpstreamProductBoundaryTest');

@@ -11,13 +11,17 @@ final class DriverLifecycle
 {
     public const TABLE = 'driver_lifecycles';
 
+    /** Schema existence is process-stable; remembering it here keeps information_schema
+     *  out of the per-plugin loop even when the shared/request cache is being cleared. */
+    private static ?bool $tableExists = null;
+
     public static function isRetired(string $module, mixed $name): bool
     {
         if (!is_string($name)) {
             return false;
         }
         $states = app(SiteDataCache::class)->remember('gateways:driver-lifecycles', static function (): array {
-            if (!Schema::hasTable(self::TABLE)) {
+            if (!self::tableExists()) {
                 $states = [];
                 foreach (DriverLifecycleData::LEGACY_RETIRED as [$module, $name]) {
                     $states[self::key($module, $name)] = 'retired';
@@ -46,6 +50,16 @@ final class DriverLifecycle
     public static function identity(string $name): string
     {
         return strtolower(cmf_parse_name($name, 1));
+    }
+
+    public static function forgetSchemaState(): void
+    {
+        self::$tableExists = null;
+    }
+
+    private static function tableExists(): bool
+    {
+        return self::$tableExists ??= Schema::hasTable(self::TABLE);
     }
 
     private static function key(string $module, string $name): string

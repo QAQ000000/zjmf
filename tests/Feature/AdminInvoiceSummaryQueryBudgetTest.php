@@ -82,7 +82,12 @@ final class AdminInvoiceSummaryQueryBudgetTest extends TestCase
         $queries = DB::getQueryLog();
         DB::disableQueryLog();
 
-        $this->assertLessThanOrEqual(19, count($queries), json_encode(array_column($queries, 'query')));
+        // The first gateway lookup in a process probes driver_lifecycles once; the
+        // lookups after it reuse the memoised result, so the budget stays flat.
+        $this->assertLessThanOrEqual(20, count($queries), json_encode(array_column($queries, 'query')));
+        $schemaProbes = count(array_filter($queries, static fn (array $query): bool =>
+            str_contains($query['query'], 'information_schema.tables') && str_contains($query['query'], 'driver_lifecycles')));
+        $this->assertLessThanOrEqual(1, $schemaProbes, 'the lifecycle schema probe is memoised per process, not repeated per plugin');
         foreach (['host' => 1, 'customfields' => 1, 'customfieldsvalues' => 1, 'accounts' => 4, 'credit' => 3] as $table => $count) {
             $tableQueries = array_filter($queries, static fn (array $query): bool => preg_match('/\\bfrom `'.$table.'`/i', $query['query']) === 1);
             $this->assertCount($count, $tableQueries, $table);

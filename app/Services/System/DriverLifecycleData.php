@@ -36,6 +36,9 @@ final class DriverLifecycleData
                 $table->string('state', 16)->default('active');
                 $table->unique(['module', 'name'], 'driver_lifecycle_identity');
             });
+            // The table did not exist a moment ago; drop the memoised schema answer so
+            // the next lookup reads the real table instead of the legacy fallback.
+            DriverLifecycle::forgetSchemaState();
         }
         DB::transaction(function (): void {
             $this->normalizeIdentities();
