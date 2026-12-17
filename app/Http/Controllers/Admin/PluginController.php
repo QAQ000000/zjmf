@@ -549,13 +549,13 @@ class PluginController extends AdminBaseController
 				return jsonrule(["status" => 400, "msg" => $validate->getError()]);
 			}
 			$pluginModel = new \app\admin\model\PluginModel();
-			if ($config["module_name"]) {
+			if (!empty($config["module_name"])) {
 				$pluginModel->save(["title" => $config["module_name"]], ["id" => $id]);
 			}
-			if ($config["return_url"]) {
+			if (!empty($config["return_url"])) {
 				unset($config["return_url"]);
 			}
-			if ($config["notify_url"]) {
+			if (!empty($config["notify_url"])) {
 				unset($config["notify_url"]);
 			}
 			\App\Support\ThinkDbBridge::name("plugin")->where("id", $id)->update(["config" => json_encode($config)]);
