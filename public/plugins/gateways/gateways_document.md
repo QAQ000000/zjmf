@@ -51,7 +51,6 @@ $param['total_fee'] # 金额
 <?php
 namespace gateways\demo;//Demo插件英文名，改成你的插件英文就行了
 use app\admin\lib\Plugin;
-use gateways\wx_pay\validate\WxPayValidate;
 
 //Demo插件英文名，改成你的插件英文就行了
 class DemoPlugin extends Plugin
@@ -229,7 +228,7 @@ return [
                      'tip'   => '',
                  ],
     // 如果需要展示回调地址,才配置此值！
-    'notify_url'  => [ //此回调地址只会展示在后台配置中(只有显示作用),并不会保存至数据库,请将同步、异步回调地址配置在config/config.php中,有问题请参考ali_pay配置
+    'notify_url'  => [ //此回调地址只会展示在后台配置中(只有显示作用),并不会保存至数据库,请将同步、异步回调地址配置在config/config.php中,有问题请参考hpj_alipay_pay配置
             'title'     => '回调地址',
             'type'      => 'text',
             'value'     => $domain . '/gateway/payssion/index/notifyHandle',
@@ -243,7 +242,7 @@ return [
 #### 异步回调
 异步回调统一放在网关根目录下的`controller/IndexController.php`由 `notifyHandle` 方法处理
 当然你也可以在controller中自定义回调方法, 回调地址为:完整域名/gateway/payssion/index/notifyHandle
-回调地址范例：域名/gateway/ali_pay/index/notify_handle
+回调地址范例：域名/gateway/hpj_alipay_pay/index/notifyHandle
 方法中你可以处理相关验证，然后调用系统函数 `check_pay` 传入数组参数:
 ```
 $data['invoice_id'] // 订单id
@@ -258,7 +257,7 @@ check_pay($data)    // 保存已验签的支付流水，提交成功后返回 tr
 例：`IndexController.php`
 ```php
 <?php
-namespace gateways\wx_pay\controller;
+namespace gateways\demo\controller;
 use think\Controller;
 
 class IndexController extends Controller
@@ -294,13 +293,13 @@ return $Order->orderPayHandle($data) === true ? 'success' : 'fail';
 系统先读取方式一,若方式一图片不存在,则读取方式二;若都没有,会显示系统默认图标
 一、放在public/upload/pay/下：
 图片格式：支付插件名称.png;
-例：AliPay.png;
+例：HpjAlipayPay.png;
 二、直接放在插件根目录下：
 图片格式:支付插件名称.png;
-例：paypal/Paypal.png
+例：hpj_wechat_pay/HpjWechatPay.png
 
 #### 注意 异步/同步地址配置
-异步、同步回调地址读取config/config.php的notify_url、return_url的值,请将同步、异步回调地址配置在config/config.php中,比如ali_pay的配置
+异步、同步回调地址读取config/config.php的notify_url、return_url的值,请将同步、异步回调地址配置在config/config.php中,比如hpj_alipay_pay的配置
 ```
 <?php
 $domain = configuration('domain');
@@ -310,9 +309,9 @@ return array (
 		//商户私钥
 		'merchant_private_key' => '',
         //异步通知地址
-		'notify_url' => "{$domain}/gateway/ali_pay/index/notify_handle",
+		'notify_url' => "{$domain}/gateway/hpj_alipay_pay/index/notifyHandle",
 		//同步跳转
-		'return_url' => "{$domain}/gateway/ali_pay/index/return_handle",
+		'return_url' => "{$domain}/gateway/hpj_alipay_pay/index/returnHandle",
 		//编码格式
 		'charset' => "UTF-8",
 		//签名方式

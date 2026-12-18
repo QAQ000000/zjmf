@@ -8,6 +8,6 @@
 
 13 个原 TPL 文件按原路径冻结在 `tests/Fixtures/legacy-themes/admin/`，其中 `default/.tpl` 对应 `admin.compatibility`，上层 `index.tpl` 原为说明标记。生产后台页面只从 Blade 目录读取模板。原后台主题目录仍用于加载 CSS、JS 和图片，资产 URL 随后台路径配置解析。后台 Vue 入口仍为 `public/admin/index.html`。
 
-插件过渡期继续使用已有 Think View。已核对 `PluginBaseController` 通过插件的 `getThemeRoot()` 定位正文，`PluginAdminBaseController` 前置 `/admin`，并从原静态路径加载箭头 SVG。`demo_style` 的后台正文位于自身的 `template/admin/`，其中没有对已迁出页头、页尾或菜单 TPL 的显式引用。`user_custom` 与 `user_custom16` 的 `/admin_index` 是插件内相对名称，两者当前均未附带对应模板，主站主题目录原来也没有该文件。`__ADMIN_TMPL__` 资产路径与插件原调用链继续有效。现有后台插件测试夹具用独立存储目录并模拟应用市场响应，验证真实鉴权、插件目录读取和后台前缀。
+插件过渡期继续使用已有 Think View。已核对 `PluginBaseController` 通过插件的 `getThemeRoot()` 定位正文，`PluginAdminBaseController` 前置 `/admin`，并从原静态路径加载箭头 SVG。`demo_style` 的后台正文位于自身的 `template/admin/`，其中没有对已迁出页头、页尾或菜单 TPL 的显式引用。`user_custom` 与 `user_custom16` 的 `/admin_index` 是插件内相对名称；两者已随支付网关清理从包中移除，原先也未附带对应模板，主站主题目录原来就没有该文件。`__ADMIN_TMPL__` 资产路径与插件原调用链继续有效。现有后台插件测试夹具用独立存储目录并模拟应用市场响应，验证真实鉴权、插件目录读取和后台前缀。
 
 Think View 中只删除原后台 `plugins.tpl` 分页专用的裸 HTML 规则。第三方插件与旧 Hook 继续由现有兼容层处理。

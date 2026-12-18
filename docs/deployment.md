@@ -47,6 +47,19 @@ JWT 签发、验签和 OAuth 密码指纹共用 `ClientJwt` 选钥：保留自�
 
 启用后台资源池前，在 `.env` 设置 `ZJMF_RESOURCE_POOL_URL` 为供应商正式 HTTPS 地址，再保存资源池账号并执行连接测试。旧账号也需重新保存，使数据库端点与当前配置一致。
 
+
+### 2.1 生产环境的错误信息与日志
+
+生产站点保持 `APP_DEBUG=false`，并在 PHP-FPM 的 `php.ini` 中设置 `display_errors=Off`。`APP_DEBUG` 打开时，除 500 外的异常（404/405/419 等）会输出堆栈、源码路径和请求头；`display_errors=On` 会单独泄露绝对路径。`.env`、备份与日志文件应仅 Web 用户可读（`chmod 600`）；日志使用 `LOG_CHANNEL=daily` 与 `LOG_DAILY_DAYS`，避免单个日志文件无限增长。
+
+站点 Nginx 配置应在 `include enable-php-XX.conf;` 之前拒绝直接访问插件目录下的 PHP 文件（插件库只经 Laravel 路由加载）：
+
+```nginx
+location ~* ^/plugins/.*\.php$ {
+    deny all;
+}
+```
+
 ## 3. Nginx 配置
 
 站点根目录必须指向 `public/`，并配置 Laravel 伪静态规则（否则 `/login`、`/admin/*`、`/openapi/*` 会返回 Nginx 404）：

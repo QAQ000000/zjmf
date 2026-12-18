@@ -38,6 +38,7 @@
 ### 2.3 其他注意事项
 
 - **旧支付网关**：PayPal 驱动已下架，升级会停用旧登记并清除关联的默认支付选项。旧账单及交易记录保留，未付账单可另选已启用的网关。旧 PayPal 回调停止接收，升级前需核对尚未完成的 PayPal 交易。
+- **已移除的内置支付通道**：本地支付宝/微信（`ali_pay`、`wx_pay`）、四个易支付变体（`epay_*`）与两个线下模板（`user_custom`、`user_custom16`）已从仓库移除。升级及 `migrate --force` 会把对应 `driver_lifecycles` 标为退役、停用残留 `plugin` 行并清空指向它们的 `clients.defaultgateway`；现有账单与交易记录保留。
 - **旧代理下载**：移除 `mf_finance` 和 `mf_finance_dcim` 下载包，原 `/api/product/{id}/resource` 返回 410。若在旧目录上覆盖部署，需要从 Web 根目录移除这两个旧 ZIP 文件。现有 DCIM、DCIMCloud 的供应商协议继续使用。
 - **遗留插件分类**：移除未接入驱动的 `firewall` 和 `automatic` 分类。
 - **第三方登录**：旧版 QQ 和微博登录已退役，内置驱动保留微信和支付宝。升级后保留旧配置与账号绑定，残留的 QQ 和微博插件文件也不会被加载。原来使用这两种方式的客户和管理员需改用其他已启用的登录方式。
