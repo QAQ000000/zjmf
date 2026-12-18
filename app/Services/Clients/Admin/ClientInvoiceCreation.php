@@ -11,6 +11,20 @@ final class ClientInvoiceCreation
 {
     public function __construct(private readonly ClientManagementContext $context) {}
 
+    private function invoiceClient(mixed $id): array
+    {
+        $uid = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!$uid) {
+            return ['status' => 400, 'msg' => lang('ID_ERROR')];
+        }
+        if (!($this->context->callbacks['check1'])($uid)) {
+            return ['status' => 409, 'msg' => lang('NOT_USER_ID')];
+        }
+
+        return ThinkDbBridge::name('clients')->field('id,defaultgateway')->where('id', $uid)->find()
+            ?? ['status' => 400, 'msg' => lang('USER_NOT')];
+    }
+
     /**
      * @title  添加账单
      * @description 接口说明: 添加当前客户的账单，状态为‘已草稿’
@@ -24,26 +38,23 @@ final class ClientInvoiceCreation
     public function addUserInvoice(Request $request)
     {
         $params = AdminRequestInput::all($request);
-        $uid = $params["uid"] ?? 0;
-        if (!$uid) {
-            return jsonrule(["status" => 400, "msg" => \lang("ID_ERROR")]);
+        $client = $this->invoiceClient($params['uid'] ?? null);
+        if (isset($client['status'])) {
+            return jsonrule($client);
         }
-        if (!($this->context->callbacks["check1"])($uid)) {
-            return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
-        }
-        $defaultgateway = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway");
+        $uid = $client['id'];
         foreach (gateway_list() as $v) {
-            if ($v["id"] == $defaultgateway) {
+            if ($v["id"] == $client['defaultgateway']) {
                 $gateway = $v["name"];
             }
         }
         $invoice_data = ["uid" => $uid, "status" => "Unpaid", "payment" => $gateway ?? gateway_list()[0]["name"], "create_time" => time(), "due_time" => strtotime("+1 month")];
-        $r = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoice_data);
+        $r = ThinkDbBridge::name("invoices")->insertGetId($invoice_data);
         if ($r) {
-            active_log(sprintf($this->context->lang["UserManage_user_addUserInvoice_success"], $params["uid"], $r), $params["uid"]);
+            active_log(sprintf($this->context->lang["UserManage_user_addUserInvoice_success"], $uid, $r), $uid);
             return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS"), "invoice_id" => $r]);
         } else {
-            active_log(sprintf($this->context->lang["UserManage_user_addUserInvoice_fail"], $params["uid"], lang("ADD FAIL")), $params["uid"]);
+            active_log(sprintf($this->context->lang["UserManage_user_addUserInvoice_fail"], $uid, lang("ADD FAIL")), $uid);
             return jsonrule(["status" => 400, "msg" => lang("ADD FAIL")]);
         }
     }
@@ -62,17 +73,11 @@ final class ClientInvoiceCreation
     public function addRechargeInvoice(Request $request)
     {
         $params = AdminRequestInput::all($request);
-        $uid = intval($params["uid"] ?? 0);
-        if (!$uid) {
-            return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+        $client = $this->invoiceClient($params['uid'] ?? null);
+        if (isset($client['status'])) {
+            return jsonrule($client);
         }
-        if (!($this->context->callbacks["check1"])($uid)) {
-            return jsonrule(["status" => 409, "msg" => lang("NOT_USER_ID")]);
-        }
-        $client = ThinkDbBridge::name("clients")->field("id,defaultgateway")->where("id", $uid)->find();
-        if (!$client) {
-            return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
-        }
+        $uid = $client['id'];
         $amount = floatval($params["amount"] ?? 0);
         if ($amount <= 0) {
             return jsonrule(["status" => 400, "msg" => lang("充值金额大于0")]);

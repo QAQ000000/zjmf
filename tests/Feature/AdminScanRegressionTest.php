@@ -18,7 +18,7 @@ final class AdminScanRegressionTest extends TestCase
             'knowledge_base', 'knowledge_base_cats', 'knowledge_base_links', 'knowledge_base_tags',
             'downloadcats', 'clients', 'currencies', 'invoices', 'invoice_items', 'plugin', 'promo_code',
             'credit', 'email_templates', 'message_log', 'customfields', 'product_config_options', 'product_config_options_sub',
-            'ticket_department',
+            'ticket_department', 'servers', 'server_groups',
         ]);
         DB::table('user')->insert([
             'id' => 1, 'user_login' => 'scan-admin', 'user_status' => 1,
@@ -71,6 +71,46 @@ final class AdminScanRegressionTest extends TestCase
         $this->assertDatabaseHas('downloadcats', [
             'id' => $childId, 'parentid' => 20, 'name' => 'Child updated', 'description' => '',
         ]);
+    }
+
+    public function test_invoice_creation_requires_an_existing_client(): void
+    {
+        DB::table('plugin')->insert(['module' => 'gateways', 'name' => 'FixturePay', 'status' => 1]);
+        $this->postJson('/admin/add_user_invoice', ['uid' => 999999])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', lang('USER_NOT'));
+        $this->postJson('/admin/add_recharge_invoice/999999', ['amount' => 10])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', lang('USER_NOT'));
+        $this->assertDatabaseCount('invoices', 0);
+        $this->assertDatabaseCount('invoice_items', 0);
+
+        DB::table('clients')->insert(['id' => 9, 'username' => 'Client', 'currency' => 1]);
+        $this->postJson('/admin/add_user_invoice', ['uid' => '9'])->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['uid' => 9, 'payment' => 'FixturePay']);
+    }
+
+    public function test_missing_server_group_cannot_reassign_servers(): void
+    {
+        DB::table('servers')->insert(['id' => 7, 'gid' => 3, 'type' => 'fixture']);
+        $this->postJson('/admin/edit_server_groups_post', [
+            'id' => 999999, 'group_name' => 'Missing', 'mode' => 1, 'sid' => [7],
+        ])->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', lang('ID_ERROR'));
+        $this->assertDatabaseHas('servers', ['id' => 7, 'gid' => 3]);
+    }
+
+    public function test_currency_format_defaults_on_create_and_preserves_legacy_empty_values(): void
+    {
+        $add = '/admin/currency/add_currency';
+        $edit = '/admin/currency/edit_currency_post';
+        $this->postJson($add, ['code' => 'USD', 'rate' => 7, 'format' => 5])->assertJsonPath('status', 400);
+        $this->postJson($add, ['code' => 'USD', 'rate' => 7])->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('currencies', ['code' => 'USD', 'format' => '1']);
+        $this->postJson($edit, ['id' => 1, 'rate' => 2, 'format' => ''])->assertJsonPath('status', 200);
+        $this->postJson($edit, ['id' => 1, 'rate' => 3, 'format' => 'bad'])->assertJsonPath('status', 400);
+        $this->assertDatabaseHas('currencies', ['id' => 1, 'format' => '', 'rate' => 2]);
+        $this->postJson($edit, ['id' => 1, 'format' => '4'])->assertJsonPath('status', 200);
+        $this->postJson($edit, ['id' => 1, 'format' => ''])->assertJsonPath('status', 400);
+        $this->postJson($edit, ['id' => 1, 'rate' => 4])->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('currencies', ['id' => 1, 'format' => '4', 'rate' => 4]);
     }
 
     public function test_recharge_invoice_accepts_omitted_notes(): void

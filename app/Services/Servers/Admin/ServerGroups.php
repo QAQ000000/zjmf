@@ -115,8 +115,9 @@ final class ServerGroups
 			try {
 				return \App\Support\ThinkDbBridge::transaction(function () use ($request, $messages) {
 					$data = $request->param();
-					$id = intval($data["id"]);
-					if (!$id) {
+					$id = filter_var($data["id"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+					$group = $id ? \App\Support\ThinkDbBridge::name("server_groups")->where("id", $id)->lock()->find() : null;
+					if (!$group) {
 						return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 					}
 					$data = array_map(function ($v) {
@@ -125,15 +126,14 @@ final class ServerGroups
 					if (\App\Support\ThinkDbBridge::name("server_groups")->where("system_type", "normal")->where("name", $data["group_name"])->where("id", "<>", $id)->find()) {
 						return jsonrule(["status" => 400, "msg" => lang("该接口组已存在!")]);
 					}
-					$result1 = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $id)->find();
 					$dec = "";
 					$datafilter["name"] = $data["group_name"];
-					if (!empty($data["group_name"]) && ($result1["name"] ?? "") != $data["group_name"]) {
-						$dec .= "服务器组名由“" . ($result1["name"] ?? "") . "”改为“" . $data["group_name"] . "”，";
+					if (!empty($data["group_name"]) && $group["name"] != $data["group_name"]) {
+						$dec .= "服务器组名由“" . $group["name"] . "”改为“" . $data["group_name"] . "”，";
 					}
 					$datafilter["mode"] = $data["mode"];
-					if (!empty($data["mode"]) && $result1["mode"] != $data["mode"]) {
-						$dec .= "分配方式由“" . self::MODE[$result1["mode"]]["name"] . "”改为“" . self::MODE[$data["mode"]]["name"] . "”，";
+					if (!empty($data["mode"]) && $group["mode"] != $data["mode"]) {
+						$dec .= "分配方式由“" . self::MODE[$group["mode"]]["name"] . "”改为“" . self::MODE[$data["mode"]]["name"] . "”，";
 					}
 					if (isset($data["sid"])) {
 						\App\Support\ThinkDbBridge::name("servers")->whereIn("gid", $id)->update(["gid" => 0]);

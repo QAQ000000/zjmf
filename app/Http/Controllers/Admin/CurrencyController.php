@@ -10,6 +10,8 @@ use App\Support\ThinkDbBridge;
  */
 class CurrencyController extends AdminBaseController
 {
+	private const FORMATS = [1, 2, 3, 4, "1", "2", "3", "4", "1234.56", "1,234.56", "1.234,56", "1,234"];
+
 	private $getUrlMethod = "json";
 	private $validate;
 	public function initialize()
@@ -57,7 +59,7 @@ class CurrencyController extends AdminBaseController
 	 * @param .name:code type:string require:1 default:1 other: desc:币种
 	 * @param .name:prefix type:string require:1 default:1 other: desc:
 	 * @param .name:suffix type:string require:1 default:1 other: desc:
-	 * @param .name:format type:string require:1 default:1 other: desc:货币格式(下拉框)：1：1234.56；2：1,234.56 ;3:1.234,56; 4:1,234
+	 * @param .name:format type:string require:0 default:1 other: desc:货币格式(下拉框)：1：1234.56；2：1,234.56 ;3:1.234,56; 4:1,234
 	 * @param .name:rate type:float require:1 default:1 other: desc:税率
 	 */
 	public function addCurrency()
@@ -65,8 +67,11 @@ class CurrencyController extends AdminBaseController
 		if ($this->request->isPost()) {
 			$param = $this->request->param();
 			$param = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $param);
-			$currency = ["code" => $param["code"] ?? "", "prefix" => $param["prefix"] ?? "", "suffix" => $param["suffix"] ?? "", "format" => $param["format"] ?? "", "rate" => $param["rate"] ?? ""];
-			unset($currency["request_time"]);
+			$param += ["format" => "1"];
+			if (!in_array($param["format"], self::FORMATS, true)) {
+				return jsonrule(["status" => 400, "msg" => lang("CURRENCY_FORMAT_IN")]);
+			}
+			$currency = ["code" => $param["code"] ?? "", "prefix" => $param["prefix"] ?? "", "suffix" => $param["suffix"] ?? "", "format" => $param["format"], "rate" => $param["rate"] ?? ""];
 			if (!$this->validate->scene("add_currency")->check($currency)) {
 				return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
 			}
@@ -118,7 +123,7 @@ class CurrencyController extends AdminBaseController
 	 * @param .name:code type:string require:1 default:1 other: desc:币种
 	 * @param .name:prefix type:string require:1 default:1 other: desc:
 	 * @param .name:suffix type:string require:1 default:1 other: desc:
-	 * @param .name:format type:tinyint require:1 default:1 other: desc: 货币格式(下拉框)：1：1234.56；2：1,234.56 ;3:1.234,56; 4:1,234
+	 * @param .name:format type:string require:0 default:原值 other: desc: 货币格式(下拉框)：1：1234.56；2：1,234.56 ;3:1.234,56; 4:1,234
 	 * @param .name:rate type:number require:1 default:1 other: desc:税率
 	 * @param .name:updatepricing type:string require:0 default:1 other: desc:是否更新价格信息：是(on) , 否(不传此值)
 	 */
@@ -139,6 +144,9 @@ class CurrencyController extends AdminBaseController
 					}
 					$fields = ["code" => "货币代码", "prefix" => "前缀", "suffix" => "后缀", "format" => "格式", "rate" => "汇率"];
 					$currency = array_intersect_key($param + $current, $fields);
+					if ($currency["format"] !== $current["format"] && !in_array($currency["format"], self::FORMATS, true)) {
+						return jsonrule(["status" => 400, "msg" => lang("CURRENCY_FORMAT_IN")]);
+					}
 					if (!$this->validate->scene("add_currency")->check($currency)) {
 						return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
 					}
