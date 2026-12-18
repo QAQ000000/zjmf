@@ -129,7 +129,14 @@ class CurrencyController extends AdminBaseController
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
 			$param = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $param);
-			$currency = ["code" => $param["code"] ?? "", "prefix" => $param["prefix"] ?? "", "suffix" => $param["suffix"] ?? "", "format" => $param["format"] ?? "", "rate" => $param["rate"] ?? ""];
+			$exist = \App\Support\ThinkDbBridge::name("currencies")->where("id", $id)->find();
+			if (!$exist) {
+				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+			}
+			$currency = [];
+			foreach (["code", "prefix", "suffix", "format", "rate"] as $field) {
+				$currency[$field] = array_key_exists($field, $param) ? $param[$field] : $exist[$field];
+			}
 			if (!$this->validate->scene("add_currency")->check($currency)) {
 				return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
 			}
@@ -137,7 +144,6 @@ class CurrencyController extends AdminBaseController
 			if ($exist) {
 				return jsonrule(["status" => 400, "msg" => lang("CURRENCY_EXIST")]);
 			}
-			$exist = \App\Support\ThinkDbBridge::name("currencies")->where("id", $id)->find();
 			if (isset($param["updatepricing"]) && $param["updatepricing"] == "on") {
 				$result = $this->currencyUpdatePricing($id);
 				if (!$result) {
@@ -146,20 +152,20 @@ class CurrencyController extends AdminBaseController
 				unset($currency["updatepricing"]);
 			}
 			$dev = "";
-			if ($exist["code"] != $param["code"]) {
-				$dev .= "货币代码由“" . $exist["code"] . "”改为“" . $param["code"] . "”，";
+			if ($exist["code"] != $currency["code"]) {
+				$dev .= "货币代码由“" . $exist["code"] . "”改为“" . $currency["code"] . "”，";
 			}
-			if ($exist["prefix"] != $param["prefix"]) {
-				$dev .= "前缀由“" . $exist["prefix"] . "”改为“" . $param["prefix"] . "”，";
+			if ($exist["prefix"] != $currency["prefix"]) {
+				$dev .= "前缀由“" . $exist["prefix"] . "”改为“" . $currency["prefix"] . "”，";
 			}
-			if ($exist["suffix"] != $param["suffix"]) {
-				$dev .= "后缀由“" . $exist["suffix"] . "”改为“" . $param["suffix"] . "”，";
+			if ($exist["suffix"] != $currency["suffix"]) {
+				$dev .= "后缀由“" . $exist["suffix"] . "”改为“" . $currency["suffix"] . "”，";
 			}
-			if ($exist["format"] != $param["format"]) {
-				$dev .= "格式由“" . $exist["format"] . "”改为“" . $param["format"] . "”，";
+			if ($exist["format"] != $currency["format"]) {
+				$dev .= "格式由“" . $exist["format"] . "”改为“" . $currency["format"] . "”，";
 			}
-			if ($exist["rate"] != $param["rate"]) {
-				$dev .= "汇率由“" . $exist["rate"] . "”改为“" . $param["rate"] . "”，";
+			if ($exist["rate"] != $currency["rate"]) {
+				$dev .= "汇率由“" . $exist["rate"] . "”改为“" . $currency["rate"] . "”，";
 			}
 			$res = \App\Support\ThinkDbBridge::name("currencies")->where("id", $id)->update($currency);
 			if (empty($dev)) {

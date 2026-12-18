@@ -70,6 +70,9 @@ final class ManualPayments
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
+		if (!\App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->find()) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$surplus = getSurplus($id);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "id" => $id, "surplus" => $surplus]);
 	}

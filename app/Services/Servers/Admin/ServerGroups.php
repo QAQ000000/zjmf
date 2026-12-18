@@ -86,6 +86,9 @@ final class ServerGroups
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$servergroup = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $id)->find();
+		if (!$servergroup) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$servergroup = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 		}, $servergroup);

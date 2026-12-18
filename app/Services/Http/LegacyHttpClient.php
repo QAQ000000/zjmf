@@ -164,7 +164,7 @@ class LegacyHttpClient
             $ch = curl_init();
             curl_setopt($ch, CURLOPT_URL, $v["url"]);
             OutboundTls::configure($ch, ResourcePoolEndpoint::protects($v['url']));
-            curl_setopt($ch, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"]);
+            curl_setopt($ch, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"] ?? "ZJMF Admin");
             curl_setopt($ch, CURLOPT_HEADER, 0);
             curl_setopt($ch, CURLOPT_POST, true);
             curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($v["data"]));
@@ -215,7 +215,7 @@ class LegacyHttpClient
             $ch = curl_init();
             curl_setopt($ch, CURLOPT_URL, $v["url"]);
             OutboundTls::configure($ch, ResourcePoolEndpoint::protects($v['url']));
-            curl_setopt($ch, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"]);
+            curl_setopt($ch, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"] ?? "ZJMF Admin");
             curl_setopt($ch, CURLOPT_HEADER, 0);
             curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);

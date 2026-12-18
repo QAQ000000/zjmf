@@ -206,8 +206,11 @@ class ConfigServersController extends AdminBaseController
 	{
 		$provision = new \app\common\logic\Provision();
 		$params = $this->request->param();
-		$serverid = intval($params["id"]);
+		$serverid = intval($params["id"] ?? 0);
 		$server = \App\Support\ThinkDbBridge::name("servers")->where("id", $serverid)->find();
+		if (!$server) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$server["password"] = aesPasswordDecode($server["password"]);
 		$server["noc"] = isset($server["noc"][0]) ? base64EncodeImage(config("servers") . $server["noc"]) : "";
 		$server = array_map(function ($v) {

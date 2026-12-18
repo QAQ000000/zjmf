@@ -69,6 +69,10 @@ final class ClientInvoiceCreation
         if (!($this->context->callbacks["check1"])($uid)) {
             return jsonrule(["status" => 409, "msg" => lang("NOT_USER_ID")]);
         }
+        $client = ThinkDbBridge::name("clients")->field("id,defaultgateway")->where("id", $uid)->find();
+        if (!$client) {
+            return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+        }
         $amount = floatval($params["amount"] ?? 0);
         if ($amount <= 0) {
             return jsonrule(["status" => 400, "msg" => lang("充值金额大于0")]);
@@ -83,8 +87,7 @@ final class ClientInvoiceCreation
         if ($userMaxRecharge < $amount) {
             return jsons(["msg" => "最大充值金额:{$userMaxRecharge}", "status" => 400]);
         }
-        $clients = \App\Support\ThinkDbBridge::name("clients")->field("defaultgateway")->where("id", $uid)->find();
-        $data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "subtotal" => $amount, "total" => $amount, "status" => "Unpaid", "payment" => $clients["defaultgateway"], "type" => "recharge", "notes" => trim((string) ($params["notes"] ?? ""))];
+        $data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "subtotal" => $amount, "total" => $amount, "status" => "Unpaid", "payment" => $client["defaultgateway"], "type" => "recharge", "notes" => trim((string) ($params["notes"] ?? ""))];
         $data2 = ["uid" => $uid, "type" => "recharge", "description" => "用户充值", "amount" => $amount, "due_time" => strtotime("+365 day")];
         try {
             $id = $this->context->clients->createRechargeInvoice($data, $data2);
