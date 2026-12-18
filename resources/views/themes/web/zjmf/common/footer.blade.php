@@ -1,79 +1,93 @@
-<section class="foot">
-	<div class="container">
-		<div class="foot-item">
-			<div class="foot-info">
-				<div class="foot-text">即刻加入我们</div>
-        <div class="foot-text-two">一起进入智能化世界，开启云服务之旅，让您的业务飞速拓展</div>
-				<a href="/register" class="btn btn-default">立即注册</a>
-			</div>
-		</div>
-	</div>
+@php
+    $bottomGroups = (array) ($www_bottom ?? []);
+    $brandLogo = $setting['web_logo_home'] ?? null;
+    if (empty($brandLogo)) {
+        $brandLogo = $setting['web_logo'] ?? null;
+    }
+@endphp
+<section class="zj-cta">
+  <div class="zj-wrap zj-cta__inner">
+    <div>
+      <h2 class="zj-cta__title">{{ $Lang['joinus'] ?? '即刻加入我们' }}</h2>
+      <p class="zj-cta__text">{{ $Lang['joinussub'] ?? '一起进入智能化世界，开启云服务之旅，让您的业务飞速拓展' }}</p>
+    </div>
+    <a class="zj-btn zj-btn--primary zj-btn--lg" href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/register">{{ $Lang['registernow'] ?? '立即注册' }}</a>
+  </div>
 </section>
-<div class="footer">
-  <div class="container">
-    <div class="row">
-      <div class="col-md-3">
-        <div class="address-holder">
-          <a href="/index.html">
-            <div class="phone" id="company-logo-wrapper">
-              <img id="company-logo" src="{{ \App\Services\Theme\ThemeOutput::url($setting['web_logo'] ?? null, true) }}" />
-            </div>
-          </a>
-          <p class="mt-4 text-foot">{{ $setting['company_profile'] ?? null }}</p>       
-         
-        </div>
+<footer class="zj-footer">
+  <div class="zj-wrap">
+    <div class="zj-footer__rule" aria-hidden="true"></div>
+    <div class="zj-footer__cols">
+      <div class="zj-footer__brand">
+        <a class="zj-footer__logo" href="/">
+@if(!empty($brandLogo))
+          <img src="{{ \App\Services\Theme\ThemeOutput::url($brandLogo, true) }}" alt="{{ $setting['company_name'] ?? '' }}">
+@else
+          <span>{{ $setting['company_name'] ?? '' }}</span>
+@endif
+        </a>
+        <p class="zj-footer__tagline">{{ $setting['company_profile'] ?? '' }}</p>
       </div>
-      @foreach(($www_bottom ?? []) as $key => $val)
-        <div class="col-md-2">
-          <div class="footer-menu-holder">
-            <h4>{{ $val['name'] ?? null }}</h4>
-            @if((isset($val['son'])))
-              <ul class="footer-menu">
-                @foreach((($val['son'] ?? null) ?? []) as $k => $v)
-                  <li><a href="{{ \App\Services\Theme\ThemeOutput::url($v['url'] ?? null, false) }}" @if((isset($v['tag']))) {!! \App\Services\Theme\ThemeOutput::linkAttributes($v['tag'] ?? '') !!} @endif()>{{ $v['name'] ?? null }}</a></li>
-                @endforeach()
-              </ul>
-            @endif()
-
-          </div>
-        </div>
-      @endforeach()
-      
-            <div class="col-md-3">
-        <div class="footer-menu-holder">
-          <h4>联系我们</h4>
-       <div class="phone footer-contact-list"><i class="fas fa-phone"></i><span>{{ $setting['company_phone'] ?? null }}</span></div>
-          <div class="email footer-contact-list"><i class="fas fa-envelope"></i><span>{{ $setting['company_email'] ?? null }}</span></div>
-          <div class="address footer-contact-list">
-            <i class="fas fa-map-marker"></i>
-            <span>{{ $setting['company_address'] ?? null }}</span>
-          </div>
-          <!-- <div class="icp footer-contact-list">
-            <i class="fas fa-map-marker"></i>
-            <span>{{ $setting['company_record'] ?? null }}</span>
-          </div> -->
-          </div>
-    </div>
-    
-    </div>
-    <div class="friendlyLink row">
-      <div class="friendlyLink-title col-md-2 col-sm-12">友情链接</div>
-      <div class="friendlyLinkDiv col-md-10 col-sm-12">
-        @foreach(($f_links ?? []) as $k => $v)
-          <span><a href="{{ \App\Services\Theme\ThemeOutput::url($v['domain'] ?? null, false) }}" {!! \App\Services\Theme\ThemeOutput::linkAttributes($v['link_tag'] ?? '') !!}>{{ $v['name'] ?? null }}</a></span>
-        @endforeach()
+@if(!empty($bottomGroups))
+@foreach($bottomGroups as $bottomGroup)
+      <div class="zj-footer__col">
+        <h4>{{ $bottomGroup['name'] ?? '' }}</h4>
+@foreach(($bottomGroup['son'] ?? []) as $bottomLink)
+        <a href="{{ \App\Services\Theme\ThemeOutput::url($bottomLink['url'] ?? null, false) }}"@if(!empty($bottomLink['tag'])) {!! \App\Services\Theme\ThemeOutput::linkAttributes($bottomLink['tag']) !!}@endif>{{ $bottomLink['name'] ?? '' }}</a>
+@endforeach
+      </div>
+@endforeach
+@else
+      <div class="zj-footer__col">
+        <h4>{{ $Lang['navproduct'] ?? '产品与服务' }}</h4>
+        <a href="/cloud.html">{{ $Lang['navcloud'] ?? '云服务器' }}</a>
+        <a href="/server.html">{{ $Lang['navdedicated'] ?? '独立服务器' }}</a>
+        <a href="/antiddos.html">{{ $Lang['navantiddos'] ?? '高防服务器' }}</a>
+        <a href="/cdn.html">{{ $Lang['navcdn'] ?? 'CDN' }}</a>
+        <a href="/ssl.html">{{ $Lang['ssl'] ?? 'SSL证书' }}</a>
+      </div>
+      <div class="zj-footer__col">
+        <h4>{{ $Lang['navabout'] ?? '关于我们' }}</h4>
+        <a href="/about.html">{{ $Lang['navabout'] ?? '关于我们' }}</a>
+        <a href="/news.html">{{ $Lang['navnews'] ?? '新闻资讯' }}</a>
+        <a href="/relation.html">{{ $Lang['navrelation'] ?? '生态合作' }}</a>
+        <a href="/contact.html">{{ $Lang['navcontact'] ?? '联系我们' }}</a>
+      </div>
+      <div class="zj-footer__col">
+        <h4>{{ $Lang['navlegal'] ?? '条款与政策' }}</h4>
+        <a href="/help.html">{{ $Lang['navhelp'] ?? '帮助中心' }}</a>
+        <a href="/tos.html">{{ $Lang['tos'] ?? '服务条款' }}</a>
+        <a href="/privacy.html">{{ $Lang['privacy'] ?? '隐私政策' }}</a>
+        <a href="/aup.html">{{ $Lang['aup'] ?? '可接受使用政策' }}</a>
+      </div>
+@endif
+      <div class="zj-footer__col zj-footer__contact">
+        <h4>{{ $Lang['navcontact'] ?? '联系我们' }}</h4>
+@if(!empty($setting['company_phone']))
+        <p>{{ $setting['company_phone'] }}</p>
+@endif
+@if(!empty($setting['company_email']))
+        <p>{{ $setting['company_email'] }}</p>
+@endif
+@if(!empty($setting['company_address']))
+        <p>{{ $setting['company_address'] }}</p>
+@endif
       </div>
     </div>
-    
-    
-  </div>
-  <div class="beianNumber">
-    <div class="beianNumber-des">
-      Copyright 2002-2021 {{ $setting['company_name'] ?? null }} All Rights Reserved.
+@if(!empty($f_links))
+    <div class="zj-friends">
+@foreach($f_links as $friendLink)
+      <a href="{{ \App\Services\Theme\ThemeOutput::url($friendLink['domain'] ?? null, false) }}"@if(!empty($friendLink['link_tag'])) {!! \App\Services\Theme\ThemeOutput::linkAttributes($friendLink['link_tag']) !!}@endif>{{ $friendLink['name'] ?? '' }}</a>
+@endforeach
+    </div>
+@endif
+    <div class="zj-footer__bottom">
+      <span>Copyright {{ date('Y') }} {{ $setting['company_name'] ?? '' }} 版权所有</span>
+@if(!empty($setting['company_record']))
+      <span>{{ $setting['company_record'] }}</span>
+@endif
     </div>
   </div>
-</div>
-
+</footer>
 </body>
-
 </html>

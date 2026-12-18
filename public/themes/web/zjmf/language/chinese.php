@@ -66,6 +66,11 @@ $_LANG['solvideo'] = '视频云存储';
 
 $_LANG['login'] = '登录';
 $_LANG['register'] = '注册';
+$_LANG['logout'] = '退出';
+$_LANG['registernow'] = '立即注册';
+$_LANG['mainnav'] = '主导航';
+$_LANG['joinus'] = '即刻加入我们';
+$_LANG['joinussub'] = '一起进入智能化世界，开启云服务之旅，让您的业务飞速拓展';
 
 $_LANG['banner1'] = '云服务器';
 $_LANG['banner1sub'] = '采用纯SSD架构硬件设备，只需几分钟，便可轻松云端获取和启用，实现您的计算需求';

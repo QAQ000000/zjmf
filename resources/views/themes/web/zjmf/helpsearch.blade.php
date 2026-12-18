@@ -1,4 +1,3 @@
-<body id="help-page" class="bg-2">
     @if(empty($setting['web_close_mode_message']))
 @include('webTheme::common.header', ['title' => data_get(get_defined_vars(), 'helpSearch.search', ''), 'keywords' => data_get(get_defined_vars(), 'helpSearch.search', ''), 'description' => data_get(get_defined_vars(), 'helpSearch.search', '')])
 @tagdata('helpCate,helpSearch,newsCate,newsList')
@@ -67,4 +66,3 @@
 @endif()
  
   @include('webTheme::common.footer', [])
-  </body>

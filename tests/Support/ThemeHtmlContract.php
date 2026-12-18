@@ -7,6 +7,30 @@ use PHPUnit\Framework\Assert;
 /** Compare delivered markup; ignore formatting whitespace, never discard script/style bodies. */
 final class ThemeHtmlContract
 {
+    /** Refreshing the fixture is an explicit step: run the suite with ZJMF_UPDATE_THEME_CONTRACTS=1. */
+    public static function isUpdating(): bool
+    {
+        return getenv('ZJMF_UPDATE_THEME_CONTRACTS') === '1';
+    }
+
+    /** Record one rendered contract so the fixture can follow an intentional markup change. */
+    public static function record(string $test, string $key, array $actual): void
+    {
+        $path = __DIR__.'/../Fixtures/native-theme-contracts.json';
+        $fixtures = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+        $fixtures[class_basename($test)][$key] = $actual;
+        file_put_contents($path, self::format($fixtures));
+    }
+
+    private static function format(array $fixtures): string
+    {
+        $json = json_encode($fixtures, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        // JSON_PRETTY_PRINT indents with four spaces; the fixture keeps two.
+        $json = preg_replace_callback('/^( +)/m', static fn (array $matches): string => str_repeat(' ', intdiv(strlen($matches[1]), 2)), $json);
+
+        return $json."\n";
+    }
+
     public static function keys(string $test): array
     {
         return array_keys(self::baselines($test));

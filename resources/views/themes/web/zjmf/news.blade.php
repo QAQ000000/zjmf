@@ -1,4 +1,3 @@
-<body id="help-page" class="bg-2">
     @if(empty($setting['web_close_mode_message']))
 @include('webTheme::common.header', ['title' => '新闻中心', 'keywords' => data_get(get_defined_vars(), 'setting.company_name', ''), 'description' => data_get(get_defined_vars(), 'setting.company_profile', '')])
 @tagdata('newsCate,newsList')
@@ -66,4 +65,3 @@
 @include('themes.shared.zjmf-web-maintenance')
 @endif()
   @include('webTheme::common.footer', [])
-  </body>

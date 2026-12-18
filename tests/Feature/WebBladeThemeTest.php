@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Tests\Support\ProductEditDatabase;
+use Tests\Support\WebThemeDatabase;
 use Tests\TestCase;
 
 #[RunTestsInSeparateProcesses]
@@ -20,57 +21,19 @@ use Tests\TestCase;
 final class WebBladeThemeTest extends TestCase
 {
     use ProductEditDatabase;
-
-    private string $workspace;
+    use WebThemeDatabase;
 
     protected function setUp(): void
     {
         parent::setUp();
-        \Tests\Support\RenderedViewData::observe();
-        $tables = ['configuration', 'system_message', 'clients', 'currencies', 'customfields', 'customfieldsvalues',
-            'menu_active', 'menus', 'nav', 'friendly_links', 'news_type', 'news_menu', 'news', 'user',
-            'products', 'product_groups', 'product_first_groups', 'pricing', 'user_product_bates', 'user_products',
-            'product_config_links', 'product_config_groups', 'product_config_options', 'product_config_options_sub'];
-        $this->createProductEditTables($tables);
-        foreach ($tables as $table) {
-            Schema::rename($table, 'shd_'.$table);
-        }
-        DB::connection()->setTablePrefix('shd_');
-        foreach (['themes_templates' => 'zjmf', 'is_themes' => '1', 'domain' => 'http://localhost',
-            'company_email' => '', 'main_address' => '', 'main_phone' => '', 'company_qq' => '', 'beta_version' => 'fixture',
-            'company_name' => 'Fixture Cloud', 'company_profile' => 'Fixture profile', 'cookie_clientarea_nmae' => 'web-test'] as $key => $value) {
-            DB::table('configuration')->insert(['setting' => $key, 'value' => $value]);
-        }
-        DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'default' => 1]);
-        DB::table('news_type')->insert([
-            ['id' => 11, 'parent_id' => 1, 'title' => 'News category', 'hidden' => 0],
-            ['id' => 12, 'parent_id' => 2, 'title' => 'Help category', 'hidden' => 0],
-        ]);
-        DB::table('news_menu')->insert([
-            ['id' => 21, 'parent_id' => 11, 'title' => 'Fixture News', 'hidden' => 0],
-            ['id' => 22, 'parent_id' => 12, 'title' => 'Fixture Help', 'hidden' => 0],
-        ]);
-        DB::table('news')->insert([
-            ['relid' => 21, 'content' => '<p>News body</p>'],
-            ['relid' => 22, 'content' => '<p>Help body</p>'],
-        ]);
-        $this->workspace = sys_get_temp_dir().'/zjmf-web-blade-'.bin2hex(random_bytes(8));
-        File::ensureDirectoryExists($this->workspace);
-        $this->app['view']->getFinder()->prependLocation($this->workspace.'/views');
+        $this->bootWebThemeDatabase();
         $this->withoutExceptionHandling();
     }
 
     protected function tearDown(): void
     {
-        File::deleteDirectory($this->workspace);
+        $this->closeWebThemeDatabase();
         parent::tearDown();
-    }
-
-    private function write(string $relative, string $source): void
-    {
-        $path = $this->workspace.'/views/themes/web/'.$relative.'.blade.php';
-        File::ensureDirectoryExists(dirname($path));
-        File::put($path, $source);
     }
 
     public static function pages(): array
@@ -405,7 +368,7 @@ final class WebBladeThemeTest extends TestCase
     public function test_missing_index_falls_back_only_for_the_declared_home_route(): void
     {
         $this->withExceptionHandling();
-        $this->write('without-index/other', 'Available page');
+        $this->writeWebView('without-index/other', 'Available page');
         DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'without-index']);
 
         $this->get('/')->assertRedirect('http://localhost/clientarea');
@@ -419,7 +382,7 @@ final class WebBladeThemeTest extends TestCase
     public function test_missing_index_home_fallback_follows_the_route_when_mounted_at_another_path(): void
     {
         $this->withExceptionHandling();
-        $this->write('without-index/other', 'Available page');
+        $this->writeWebView('without-index/other', 'Available page');
         DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'without-index']);
         $router = $this->app['router'];
         $home = $router->getRoutes()->getByName('web.home');
@@ -465,9 +428,9 @@ final class WebBladeThemeTest extends TestCase
 
     public function test_tagdata_in_recursive_includes_loads_only_declared_viewmodel_data(): void
     {
-        $this->write('independent/index', "<head></head>@tagdata('newsCate')@include('webTheme::part') {{ count(\$newsCate) }}");
-        $this->write('independent/part', "@tagdata('helpCate,product[pid:1|pid:2],newsList[num:3|order:asc]')@include('webTheme::nested')");
-        $this->write('independent/nested', "@tagdata('helpCate') {{ count(\$helpCate) }}");
+        $this->writeWebView('independent/index', "<head></head>@tagdata('newsCate')@include('webTheme::part') {{ count(\$newsCate) }}");
+        $this->writeWebView('independent/part', "@tagdata('helpCate,product[pid:1|pid:2],newsList[num:3|order:asc]')@include('webTheme::nested')");
+        $this->writeWebView('independent/nested', "@tagdata('helpCate') {{ count(\$helpCate) }}");
         $path = ThemeSelection::bladePath('web', 'independent', 'index');
         $tags = app(BladeTagData::class)->declarations($path, 'web', 'independent', array_fill_keys(['newsCate', 'helpCate', 'product', 'newsList'], []));
         $this->assertSame(['newsCate' => [], 'helpCate' => [], 'product' => ['1', '2'], 'newsList' => ['num' => '3', 'order' => 'asc']], $tags);
@@ -487,9 +450,9 @@ final class WebBladeThemeTest extends TestCase
 
     public function test_web_inheritance_assets_composer_and_namespace_restoration(): void
     {
-        $this->write('parent/index', "<head></head>@include('webTheme::part') @themeAsset('assets/site.css') {{ \$path }}");
-        $this->write('parent/part', 'Parent');
-        $this->write('child/part', 'Child {{ $value }}');
+        $this->writeWebView('parent/index', "<head></head>@include('webTheme::part') @themeAsset('assets/site.css') {{ \$path }}");
+        $this->writeWebView('parent/part', 'Parent');
+        $this->writeWebView('child/part', 'Child {{ $value }}');
         $this->app->usePublicPath($this->workspace.'/public');
         File::ensureDirectoryExists(public_path('themes/web/child'));
         File::ensureDirectoryExists(public_path('themes/web/parent/assets'));
@@ -549,7 +512,13 @@ final class WebBladeThemeTest extends TestCase
         $case = $this->name().'/'.$page;
         $index = $this->contractCalls[$case] = ($this->contractCalls[$case] ?? 0) + 1;
         $key = $case.'/'.$index;
+        $actual = \Tests\Support\ThemeHtmlContract::describe($html);
+        if (\Tests\Support\ThemeHtmlContract::isUpdating()) {
+            \Tests\Support\ThemeHtmlContract::record(static::class, $key, $actual);
+
+            return;
+        }
         $expected = \Tests\Support\ThemeHtmlContract::baseline(static::class, $key);
-        $this->assertSame($expected, \Tests\Support\ThemeHtmlContract::describe($html), $key);
+        $this->assertSame($expected, $actual, $key);
     }
 }

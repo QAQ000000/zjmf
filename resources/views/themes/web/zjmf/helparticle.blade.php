@@ -1,4 +1,3 @@
-<body id="help-page" class="bg-2">
     @if(empty($setting['web_close_mode_message']))
 @include('webTheme::common.header', \App\Services\Content\ArticleDocuments::metadata($helpContent ?? [], 2))
 @tagdata('helpCate,helpContent,newsCate,newsList')
@@ -81,6 +80,3 @@ word-wrap: break-word;
 
 
   @include('webTheme::common.footer', [])
-
-  </body>
- 

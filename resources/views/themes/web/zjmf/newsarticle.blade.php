@@ -1,4 +1,3 @@
-<body id="help-page" class="bg-2">
     @if(empty($setting['web_close_mode_message']))
 @include('webTheme::common.header', \App\Services\Content\ArticleDocuments::metadata($newsContent ?? [], 1))
 @tagdata('newsContent,newsCate,newsList')
@@ -68,5 +67,3 @@ word-wrap: break-word;
 @include('themes.shared.zjmf-web-maintenance')
 @endif()
   @include('webTheme::common.footer', [])
-
-  </body>
