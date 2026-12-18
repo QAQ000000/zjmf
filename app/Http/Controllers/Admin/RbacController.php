@@ -77,6 +77,7 @@ class RbacController extends AdminBaseController
 				return jsonrule(["status" => 403, "msg" => "不能分配超出自身权限范围的规则"], 403);
 			}
 			unset($data["auth"]);
+			$data["remark"] = (string) ($data["remark"] ?? "");
 			$rule = ["name" => "require|max:15", "remark" => "max:255", "status" => "require|in:0,1"];
 			$msg = ["name.require" => "名称不能为空", "status.require" => "状态不能为空"];
 			$data["auth_role"] = implode(",", $auth);
@@ -187,6 +188,7 @@ class RbacController extends AdminBaseController
 				return jsonrule(["status" => 403, "msg" => "不能分配超出自身权限范围的规则"], 403);
 			}
 			unset($data["auth"]);
+			$data["remark"] = (string) ($data["remark"] ?? "");
 			$rule = ["name" => "require|max:15", "remark" => "max:255", "status" => "require|in:0,1"];
 			$msg = ["name.require" => "名称不能为空", "status.require" => "状态不能为空"];
 			$validate = new \think\Validate($rule, $msg);
@@ -201,6 +203,9 @@ class RbacController extends AdminBaseController
 			}
 			$dec = "";
 			$roles = db("role")->field("name,remark,status")->where("id", $id)->find();
+			if (empty($roles)) {
+				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+			}
 			if ($data["name"] != $roles["name"]) {
 				$dec .= "权限组名由“" . $roles["name"] . "”改为“" . $data["name"] . "”，";
 			}

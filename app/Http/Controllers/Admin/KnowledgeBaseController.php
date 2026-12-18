@@ -202,7 +202,7 @@ class KnowledgeBaseController extends AdminBaseController
 				\App\Support\ThinkDbBridge::rollback();
 				return jsonrule(["status" => 400, "msg" => lang("ADD FAIL") . $e->getMessage()]);
 			}
-			return jsonrule(["status" => 400, "msg" => lang("ADD SUCCESS"), "aid" => $aid]);
+			return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS"), "aid" => $aid]);
 		}
 		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 	}
@@ -277,6 +277,7 @@ class KnowledgeBaseController extends AdminBaseController
 				return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
 			}
 			$tag = isset($data["tag"]) && !empty($data["tag"]) ? trim($data["tag"]) : "";
+			$tags = [];
 			if ($tag) {
 				$tags = explode(",", $tag);
 			}

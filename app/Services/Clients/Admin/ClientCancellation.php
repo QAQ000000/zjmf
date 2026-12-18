@@ -94,13 +94,22 @@ final class ClientCancellation
     public function requestCancelReasonPost(Request $request)
     {
         $params = AdminRequestInput::all($request);
-        $data = $params["reason"];
+        $data = $params["reason"] ?? [];
+        if (!is_array($data)) {
+            return jsonrule(["status" => 400, "msg" => lang("FORMAT_ERROR")]);
+        }
         foreach ($data as $key => $val) {
-            if ($val["id"] == 0 || $val["id"] == "") {
+            if (!is_array($val) || !array_key_exists("reason", $val)) {
+                return jsonrule(["status" => 400, "msg" => lang("FORMAT_ERROR")]);
+            }
+            if (empty($val["id"])) {
                 $id = \App\Support\ThinkDbBridge::name("cancel_reason")->insertGetId(["reason" => htmlspecialchars_decode($val["reason"])]);
                 active_log(sprintf($this->context->lang["Usermanage_add_reason"], $id, $val["reason"]));
             } else {
                 $cr = \App\Support\ThinkDbBridge::name("cancel_reason")->where("id", $val["id"])->find();
+                if (empty($cr)) {
+                    return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+                }
                 $desc = "";
                 $data1 = ["reason" => htmlspecialchars_decode($val["reason"])];
                 if ($cr["reason"] != $data1["reason"]) {
@@ -112,9 +121,15 @@ final class ClientCancellation
                 }
             }
         }
-        $del = $params["del"];
+        $del = $params["del"] ?? [];
+        if (!is_array($del)) {
+            return jsonrule(["status" => 400, "msg" => lang("FORMAT_ERROR")]);
+        }
         foreach ($del as $key => $val) {
             $cancel = \App\Support\ThinkDbBridge::name("cancel_reason")->where("id", $val)->find();
+            if (empty($cancel)) {
+                return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+            }
             active_log(sprintf($this->context->lang["Usermanage_del_reason"], $val, $cancel["reason"]));
             \App\Support\ThinkDbBridge::name("cancel_reason")->where("id", $val)->delete();
         }
@@ -155,8 +170,14 @@ final class ClientCancellation
     public function deleteCancelRequest(Request $request)
     {
         $param = AdminRequestInput::all($request);
-        $id = $param["id"];
+        $id = intval($param["id"] ?? 0);
+        if (!$id) {
+            return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+        }
         $cancel = $this->context->clients->cancelRequestHostStatus($id);
+        if (empty($cancel)) {
+            return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+        }
         if ($cancel["domainstatus"] == "Deleted") {
             return jsonrule(["status" => 400, "msg" => "取消已被删除"]);
         }

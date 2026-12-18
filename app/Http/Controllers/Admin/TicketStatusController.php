@@ -41,7 +41,7 @@ class TicketStatusController extends AdminBaseController
 			return jsonrule($result);
 		}
 		$data["title"] = $title;
-		$data["color"] = $params["color"] ?: "";
+		$data["color"] = $params["color"] ?? "";
 		$data["show_active"] = !empty($params["show_active"]) ? 1 : 0;
 		$data["show_await"] = !empty($params["show_await"]) ? 1 : 0;
 		$data["auto_close"] = !empty($params["auto_close"]) ? 1 : 0;
@@ -79,7 +79,7 @@ class TicketStatusController extends AdminBaseController
 		if (!$validate_result) {
 			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 		}
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		if ($id <= 5) {
 			unset($params["title"]);
 			unset($params["color"]);

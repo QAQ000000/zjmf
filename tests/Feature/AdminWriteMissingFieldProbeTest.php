@@ -19,11 +19,12 @@ final class AdminWriteMissingFieldProbeTest extends TestCase
         $this->createProductEditTables([
             'configuration', 'user', 'user_token', 'role', 'role_user', 'auth_rule', 'auth_access',
             'clients', 'clients_track_record', 'clients_track_remark', 'invoices', 'currencies',
-            'ticket_department', 'ticket_deliver', 'ticket_deliver_department', 'ticket_deliver_products',
+            'ticket_department', 'ticket_status', 'ticket_deliver', 'ticket_deliver_department', 'ticket_deliver_products',
             'products', 'product_config_options', 'product_config_options_sub', 'product_config_options_links',
             'admin_log', 'activity_log',
             'host', 'nav_group', 'knowledge_base', 'knowledge_base_tags', 'servers', 'dcim_servers',
-            'dcim_flow_packet', 'email_templates', 'client_groups', 'cancel_reason',
+            'dcim_flow_packet', 'email_templates', 'client_groups', 'cancel_reason', 'blacklist', 'plugin',
+            'server_groups', 'product_config_groups', 'user_product_groups', 'user_products', 'promo_code',
         ]);
         DB::table('user')->insert(['id' => 1, 'user_login' => 'fixture-admin', 'user_status' => 1, 'last_login_time' => time(), 'last_act_time' => time()]);
         DB::table('role')->insert(['id' => 1, 'name' => 'Super admin', 'status' => 1]);
@@ -85,6 +86,28 @@ final class AdminWriteMissingFieldProbeTest extends TestCase
         // Probe-classified B routes: a missing row is a business rejection before reading columns.
         yield 'delete missing client group' => ['DELETE', '/admin/client_group/1', [], [406]];
         yield 'delete missing cancellation reason' => ['DELETE', '/admin/del_reason', [], [400]];
+        yield 'edit role without id' => ['POST', '/admin/rbac/edit', [], [400]];
+        yield 'remove blacklist row without id' => ['POST', '/admin/user/remove_black_list', [], [400]];
+        yield 'toggle plugin without id' => ['POST', '/admin/pl_toggle', [], [400]];
+        yield 'save cancellation reasons without lists' => ['POST', '/admin/request_cancel_reason_post', [], [200]];
+        yield 'add server without module' => ['POST', '/admin/servers_add_post', [], [400]];
+        yield 'create option group without products' => ['POST', '/admin/options/create_groups_post', [], [200, 400]];
+        yield 'create discount group without products' => ['POST', '/admin/product/add_productgroup', [], [400]];
+        yield 'create promotion without dates' => ['POST', '/admin/add_promo_code', ['code' => 'MISSING-DATES', 'value' => '1'], [200]];
+        yield 'save promotion without id' => ['POST', '/admin/save_promo_code', ['code' => 'MISSING-ID'], [400]];
+        yield 'add ticket department without description' => ['POST', '/admin/add_ticket_department', ['name' => 'Missing description'], [200]];
+        yield 'add ticket status without color' => ['POST', '/admin/add_ticket_status', ['title' => 'Missing color', 'order' => 1], [200]];
+        yield 'add currency with unrelated array input' => ['POST', '/admin/currency/add_currency', [
+            'code' => 'USD', 'prefix' => '$', 'suffix' => '', 'format' => 1, 'rate' => 1, 'extra' => [],
+        ], [200]];
+        yield 'edit currency with unrelated array input' => ['POST', '/admin/currency/edit_currency_post', [
+            'id' => 1, 'code' => 'CNY', 'prefix' => '¥', 'suffix' => '', 'format' => 1, 'rate' => 1, 'extra' => [],
+        ], [200]];
+        yield 'duplicate option group with unrelated array input' => ['POST', '/admin/options/duplicate_groups_post', [
+            'gid' => 0, 'extra' => [],
+        ], [400]];
+        yield 'delete missing product option' => ['DELETE', '/admin/options/delete_options/999999', [], [400]];
+        yield 'delete missing product suboption' => ['DELETE', '/admin/options/delete_sub_options/999999', [], [400]];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('missingFieldWrites')]
@@ -92,7 +115,7 @@ final class AdminWriteMissingFieldProbeTest extends TestCase
     {
         $response = $this->json($method, $url, $payload);
 
-        $this->assertNotSame(500, $response->status(), $method.' '.$url.' must not answer 500');
+        $this->assertNotSame(500, $response->status(), $method.' '.$url.' must not answer 500: '.$response->getContent());
         $body = json_decode($response->getContent(), true);
         $this->assertIsArray($body);
         $this->assertContains((int) ($body['status'] ?? 0), $business, $method.' '.$url.' must not answer 500');

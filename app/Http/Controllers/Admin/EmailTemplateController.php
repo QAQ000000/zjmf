@@ -78,6 +78,7 @@ class EmailTemplateController extends AdminBaseController
 				$query->where("name", "like", "%{$keyword}%");
 			}
 		})->where("language", "")->order($order, $sort)->select();
+		$elist = [];
 		foreach ($results as $key => $value) {
 			$elist[$key] = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;

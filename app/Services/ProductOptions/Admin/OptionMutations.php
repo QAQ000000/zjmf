@@ -73,11 +73,14 @@ final class OptionMutations
 	public function deleteSubOptions(Request $request)
 	{
 		$params = $request->param();
-		$subid = intval($params["subid"]);
+		$subid = intval($params["subid"] ?? 0);
 		if (!$subid) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$pcos = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $subid)->find();
+		if (empty($pcos)) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		if ($pcos["upstream_id"] > 0) {
 			return jsonrule(["status" => 400, "msg" => lang("上游配置子项,不可删除")]);
 		}
@@ -102,9 +105,12 @@ final class OptionMutations
 	public function deleteOptions(Request $request, $messages)
 	{
 		$params = $request->param();
-		$cid = intval($params["cid"]);
+		$cid = intval($params["cid"] ?? 0);
 		if ($cid) {
 			$pco = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->find();
+			if (empty($pco)) {
+				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+			}
 			if ($pco["upstream_id"] > 0) {
 				return jsonrule(["status" => 400, "msg" => lang("上游配置项,不可删除")]);
 			}

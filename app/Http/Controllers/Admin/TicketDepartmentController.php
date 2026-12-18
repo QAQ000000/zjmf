@@ -67,7 +67,7 @@ class TicketDepartmentController extends AdminBaseController
 			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 		}
 		$data["name"] = $params["name"];
-		$data["description"] = $params["description"] ?: "";
+		$data["description"] = $params["description"] ?? "";
 		$data["email"] = $params["email"] ?? ""; // optional in the rule set; unguarded read was a 500
 		$data["only_reg_client"] = !empty($params["only_reg_client"]) ? 1 : 0;
 		$data["only_client_open"] = !empty($params["only_client_open"]) ? 1 : 0;
@@ -86,7 +86,7 @@ class TicketDepartmentController extends AdminBaseController
 		$data["bz"] = !empty($params["bz"]) ? $params["bz"] : 0;
 		$data["is_related_upstream"] = !empty($params["is_related_upstream"]) ? $params["is_related_upstream"] : 0;
 		$max_order = \App\Support\ThinkDbBridge::name("ticket_department")->field("order")->order("order", "desc")->find();
-		$data["order"] = \intval($max_order["order"]) + 1;
+		$data["order"] = \intval($max_order["order"] ?? 0) + 1;
 		$r = \App\Support\ThinkDbBridge::name("ticket_department")->insertGetId($data);
 		if ($r) {
 			if (!empty($params["admins"]) && is_array($params["admins"])) {
@@ -250,7 +250,9 @@ class TicketDepartmentController extends AdminBaseController
 		$data["time_type"] = !empty($params["time_type"]) ? $params["time_type"] : 0;
 		if (isset($params["time_type"]) && $data["time_type"] != $info["time_type"]) {
 			if ($data["time_type"] != $info["time_type"]) {
-				$des .= "时间类型由“" . $arr[$info["time_type"]] . "”改为“" . $arr[$data["time_type"]] . "”，";
+				$oldTimeType = $arr[$info["time_type"]] ?? (string) $info["time_type"];
+				$newTimeType = $arr[$data["time_type"]] ?? (string) $data["time_type"];
+				$des .= "时间类型由“" . $oldTimeType . "”改为“" . $newTimeType . "”，";
 			}
 		}
 		$data["bz"] = !empty($params["bz"]) ? $params["bz"] : 0;
@@ -337,7 +339,7 @@ class TicketDepartmentController extends AdminBaseController
 			$add_field = ["type" => "ticket", "relid" => $id, "fieldname" => $params["addfieldname"], "fieldtype" => ($params["addfieldtype"] ?? "") ?: "text", "description" => ($params["addcfdesc"] ?? "") ?: "", "fieldoptions" => ($params["addfieldoptions"] ?? "") ?: "", "regexpr" => ($params["addregexpr"] ?? "") ?: "", "adminonly" => ($params["addadminonly"] ?? "") ?: "", "required" => ($params["addrequired"] ?? "") ?: "", "sortorder" => ($params["addsortorder"] ?? 0) ?: 0, "create_time" => time()];
 			\App\Support\ThinkDbBridge::name("customfields")->insert($add_field);
 		}
-		if (empty($desc)) {
+		if (empty($des)) {
 			$des .= "没有任何修改";
 		}
 		active_log(sprintf($this->lang["TicketDepartment_admin_save"], $r, $des));

@@ -48,7 +48,7 @@ class ConfigCertifiController extends AdminBaseController
 		}
 		$certifi_plugin = array_column(getPluginsList(), "title", "name") ?: [];
 		$data["certifi_select_all"] = array_merge(["artificial" => "人工审核"], $certifi_plugin);
-		$data["certifi_business_author_path_url"] = $data["certifi_business_author_path"] ? config("author_attachments_url") . $data["certifi_business_author_path"] : "";
+		$data["certifi_business_author_path_url"] = !empty($data["certifi_business_author_path"]) ? config("author_attachments_url") . $data["certifi_business_author_path"] : "";
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**

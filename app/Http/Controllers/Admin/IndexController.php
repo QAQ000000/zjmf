@@ -381,18 +381,8 @@ class IndexController extends AdminBaseController
 	 */
 	public function nameList()
 	{
-		$email = new \app\common\logic\Email();
-		$email->is_admin = true;
-		$phone = 1234567;
-		$ret = sendmsglimit($phone);
-		if ($ret["status"] == 200) {
-			var_dump($ret["msg"]);
-		} else {
-			var_dump($ret["msg"]);
-		}
-		exit;
 		$datas = $this->request->param();
-		$value = trim($datas["value"]);
+		$value = trim((string) ($datas["value"] ?? ""));
 		if (empty($value) || $value == "") {
 			return jsons(["status" => 400, "data" => []]);
 		}

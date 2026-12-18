@@ -337,7 +337,7 @@ class PluginController extends AdminBaseController
 	public function plToggle()
 	{
 		$params = $this->request->param();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		$pluginModel = \app\admin\model\PluginModel::get($id);
 		if (empty($pluginModel)) {
 			return jsonrule(["msg" => "插件不存在", "status" => 400]);

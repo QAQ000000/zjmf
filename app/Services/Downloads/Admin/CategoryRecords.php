@@ -48,10 +48,10 @@ final class CategoryRecords
         if (!$result) {
             return jsonrule(["status" => 406, "msg" => $validate->getError()]);
         }
-        $id = empty($param["id"]) ? intval($param["id"]) : 0;
+        $id = intval($param["id"] ?? 0);
         $catname = $param["name"];
         $hidden = !empty($param["hidden"]) ? 1 : 0;
-        $description = $param["description"] ?: "";
+        $description = (string) ($param["description"] ?? "");
         $idata = ["parentid" => $id, "name" => $catname, "description" => $description, "hidden" => $hidden, "create_time" => time()];
         $id = \App\Support\ThinkDbBridge::name("downloadcats")->insertGetId($idata);
         if ($id) {
@@ -97,21 +97,32 @@ final class CategoryRecords
             $cat_id = $param["id"];
             $desc = "";
             $cats = \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $cat_id)->find();
+            if (empty($cats)) {
+                return jsonrule(["status" => 406, "msg" => "未找到该分类"]);
+            }
+            $description = (string) ($param["description"] ?? "");
+            $hidden = !empty($param["hidden"]) ? 1 : 0;
+            $parentId = intval($param["parentcategory"] ?? 0);
+            if ($parentId === (int) $cat_id) {
+                return jsonrule(["status" => 406, "msg" => "父分类不能是当前分类"]);
+            }
             if ($cats["name"] != $param["name"]) {
                 $desc .= "分类名由:“" . $cats["name"] . "”改为“" . $param["name"] . "”，";
             }
-            if ($cats["description"] != $param["description"]) {
-                $desc .= "分类描述由:“" . $cats["description"] . "”改为“" . $param["description"] . "”，";
+            if ($cats["description"] != $description) {
+                $desc .= "分类描述由:“" . $cats["description"] . "”改为“" . $description . "”，";
             }
-            if ($cats["hidden"] != $param["hidden"]) {
-                if ($param["hidden"] == 1) {
+            if ($cats["hidden"] != $hidden) {
+                if ($hidden == 1) {
                     $desc .= "分类隐藏由:“关闭”改为“开启”，";
                 } else {
                     $desc .= "分类隐藏由:“开启”改为“关闭”，";
                 }
             }
-            $param["parentcategory"] = 0;
-            $udata = ["parentid" => $param["parentcategory"], "name" => $param["name"], "description" => $param["description"] ?: "", "hidden" => !empty($param["hidden"]) ? 1 : 0, "update_time" => time()];
+            if ((int) $cats["parentid"] !== $parentId) {
+                $desc .= "父分类由:“" . $cats["parentid"] . "”改为“" . $parentId . "”，";
+            }
+            $udata = ["parentid" => $parentId, "name" => $param["name"], "description" => $description, "hidden" => $hidden, "update_time" => time()];
             if (empty($desc)) {
                 $desc .= "什么都没改";
             }

@@ -8,7 +8,7 @@ final class CleanupPreview
     public function getDeleteLogPage(\think\Request $request)
     {
         $param = $request->param();
-        $type = $param["type"];
+        $type = $param["type"] ?? "system_log";
         if (!in_array($type, array_keys(config("log_type")))) {
             $type = "system_log";
         }

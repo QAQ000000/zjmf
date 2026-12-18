@@ -147,7 +147,10 @@ class ConfigServersController extends AdminBaseController
 	{
 		if ($this->request->isPost()) {
 			$params = $this->request->only(["name", "ip_address", "assigned_ips", "hostname", "noc", "status_address", "username", "password", "accesshash", "secure", "port", "disabled", "type", "max_accounts", "gid"]);
-			$module = $params["type"];
+			$module = $params["type"] ?? "";
+			if ($module === "") {
+				return jsonrule(["status" => 400, "msg" => "请选择模块"]);
+			}
 			if (file_exists(WEB_ROOT . "plugins/servers/" . $module . "/" . $module . ".php")) {
 				require_once WEB_ROOT . "plugins/servers/" . $module . "/" . $module . ".php";
 			}
@@ -159,10 +162,10 @@ class ConfigServersController extends AdminBaseController
 					return jsonrule($result);
 				}
 			}
-			if (\App\Support\ThinkDbBridge::name("servers")->where("server_type", "normal")->where("name", trim($params["name"]))->find()) {
+			if (\App\Support\ThinkDbBridge::name("servers")->where("server_type", "normal")->where("name", trim((string) ($params["name"] ?? "")))->find()) {
 				return jsonrule(["status" => 400, "msg" => lang("该接口已存在")]);
 			}
-			if ($params["gid"]) {
+			if (!empty($params["gid"])) {
 				$modules_type = \App\Support\ThinkDbBridge::name("servers")->where("server_type", "normal")->where("gid", $params["gid"])->column("type");
 				$modules_type[] = $params["type"];
 				if (count(array_unique($modules_type)) != 1) {
@@ -173,14 +176,14 @@ class ConfigServersController extends AdminBaseController
 			if (!$validate->scene("create_servers")->check($params)) {
 				return jsonrule(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if ($params["gid"]) {
+			if (!empty($params["gid"])) {
 				$group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $params["gid"])->where("system_type", "normal")->find();
 				if (!$group) {
 					return jsonrule(["status" => 400, "msg" => lang("服务器组不存在")]);
 				}
 			}
 			$params["password"] = aesPasswordEncode($params["password"]);
-			$data = array_map("trim", $params);
+			$data = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $params);
 			$serverid = \App\Support\ThinkDbBridge::name("servers")->insertGetId($data);
 			if ($serverid) {
 				active_log(sprintf($this->lang["Configserver_admin_addServersPost"], $serverid));
@@ -255,14 +258,14 @@ class ConfigServersController extends AdminBaseController
 					return jsonrule($result);
 				}
 			}
-			$serverid = intval($params["id"]);
+			$serverid = intval($params["id"] ?? 0);
 			if (!$serverid) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
-			if (\App\Support\ThinkDbBridge::name("servers")->where("name", trim($params["name"]))->where("server_type", "normal")->where("id", "<>", $serverid)->find()) {
+			if (\App\Support\ThinkDbBridge::name("servers")->where("name", trim((string) ($params["name"] ?? "")))->where("server_type", "normal")->where("id", "<>", $serverid)->find()) {
 				return jsonrule(["status" => 400, "msg" => lang("该接口已存在")]);
 			}
-			if ($params["gid"]) {
+			if (!empty($params["gid"])) {
 				$modules_type = \App\Support\ThinkDbBridge::name("servers")->where("server_type", "normal")->where("gid", $params["gid"])->where("id", "<>", $serverid)->column("type");
 				$modules_type[] = $params["type"];
 				if (count(array_unique($modules_type)) != 1) {
@@ -273,7 +276,7 @@ class ConfigServersController extends AdminBaseController
 			if (!$validate->scene("create_servers")->check($params)) {
 				return jsonrule(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if ($params["gid"]) {
+			if (!empty($params["gid"])) {
 				$group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $params["gid"])->where("system_type", "normal")->find();
 				if (!$group) {
 					return jsonrule(["status" => 400, "msg" => lang("服务器组不存在")]);
@@ -288,7 +291,7 @@ class ConfigServersController extends AdminBaseController
 				}
 				$params["noc"] = $avatar;
 			}
-			$data = array_map("trim", $params);
+			$data = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $params);
 			$data["password"] = aesPasswordEncode($data["password"]);
 			$nocall = \App\Support\ThinkDbBridge::name("servers")->where("id", $serverid)->find();
 			if (!empty($data["name"]) && $data["name"] != $nocall["name"]) {

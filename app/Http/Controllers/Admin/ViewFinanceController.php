@@ -249,8 +249,8 @@ class ViewFinanceController extends ViewAdminBaseController
 		$data = $res["data"] ?? [];
 		$num = 0;
 		foreach ($data as $key => &$item) {
-			$item["startTime"] = $item["start_time"] == "-" ? $item["start_time"] : date("Y-m-d H:i:s", $item["start_time"]);
-			$item["expirationTime"] = $item["expiration_time"] == "-" ? $item["expiration_time"] : date("Y-m-d H:i:s", $item["expiration_time"]);
+			$item["startTime"] = $item["start_time"];
+			$item["expirationTime"] = $item["expiration_time"];
 			if (($result["page"] - 1) * 10 <= $key && $key < $result["page"] * 10) {
 				$result["data"][$num] = $item;
 				$num++;

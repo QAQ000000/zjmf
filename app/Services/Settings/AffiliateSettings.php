@@ -96,9 +96,9 @@ final class AffiliateSettings
             if ($affiliateUrl !== null && !is_string($affiliateUrl)) {
                 return jsonrule(["status" => 400, "msg" => "推荐地址格式无效"]);
             }
-            $trim = array_map("trim", $param);
-            $param = array_map("htmlspecialchars", $trim);
+            $param = array_map(static fn ($value) => is_scalar($value) ? htmlspecialchars(trim((string) $value)) : $value, $param);
             $desc = "";
+            $updates = [];
             $param += [
                 "affiliate_bonusde_posit" => null, "affiliate_bates" => null, "affiliate_type" => null,
                 "affiliate_cookie" => null, "affiliate_withdraw" => null, "affiliate_is_authentication" => null,
@@ -116,7 +116,7 @@ final class AffiliateSettings
                             $desc .= "推介计划由“开启”改为“关闭”，";
                         }
                     }
-                    updateConfiguration("affiliate_enabled", $param["affiliate_enabled"]);
+                    $updates["affiliate_enabled"] = $param["affiliate_enabled"];
                 } else {
                     return jsonrule(["status" => 400, "msg" => "必填字段不能为空"]);
                 }
@@ -127,7 +127,7 @@ final class AffiliateSettings
                     if (configuration("affiliate_bonusde_posit") != $param["affiliate_bonusde_posit"]) {
                         $desc .= "推介计划激活赠送金额由“" . configuration("affiliate_bonusde_posit") . "”改为“" . $param["affiliate_bonusde_posit"] . "”，";
                     }
-                    updateConfiguration("affiliate_bonusde_posit", $param["affiliate_bonusde_posit"]);
+                    $updates["affiliate_bonusde_posit"] = $param["affiliate_bonusde_posit"];
                 } else {
                     return jsonrule(["status" => 400, "msg" => "推介计划激活赠送金额不能为空"]);
                 }
@@ -139,7 +139,7 @@ final class AffiliateSettings
                             $desc .= "推介计划应邀返利由“开启”改为“关闭”，";
                         }
                     }
-                    updateConfiguration("affiliate_invited", $param["affiliate_invited"]);
+                    $updates["affiliate_invited"] = $param["affiliate_invited"];
                 } else {
                     return jsonrule(["status" => 400, "msg" => "推介计划应邀返利不能为空"]);
                 }
@@ -151,7 +151,7 @@ final class AffiliateSettings
                         if (configuration("affiliate_invited_money") != $param["affiliate_invited_money"]) {
                             $desc .= "推介计划应邀返利金额由“" . configuration("affiliate_invited_money") . "”改为“" . $param["affiliate_invited_money"] . "”，";
                         }
-                        updateConfiguration("affiliate_invited_money", $param["affiliate_invited_money"]);
+                        $updates["affiliate_invited_money"] = $param["affiliate_invited_money"];
                     } else {
                         return jsonrule(["status" => 400, "msg" => "推介计划应邀返利金额不能为空"]);
                     }
@@ -169,7 +169,7 @@ final class AffiliateSettings
                             }
                             $desc .= "推介计划应邀返利方式由“" . $str . "”改为“" . $str1 . "”，";
                         }
-                        updateConfiguration("affiliate_invited_type", $param["affiliate_invited_type"]);
+                        $updates["affiliate_invited_type"] = $param["affiliate_invited_type"];
                     }
                 }
                 if ($param["affiliate_bates"] != null) {
@@ -179,7 +179,7 @@ final class AffiliateSettings
                     if (configuration("affiliate_bates") != $param["affiliate_bates"]) {
                         $desc .= "推介计划比例由“" . configuration("affiliate_bates") . "”改为“" . $param["affiliate_bates"] . "”，";
                     }
-                    updateConfiguration("affiliate_bates", $param["affiliate_bates"]);
+                    $updates["affiliate_bates"] = $param["affiliate_bates"];
                 } else {
                     return jsonrule(["status" => 400, "msg" => "推介计划比例类型不能为空"]);
                 }
@@ -199,13 +199,13 @@ final class AffiliateSettings
                         }
                         $desc .= "推介计划比例类型由“" . $str . "”改为“" . $str1 . "”，";
                     }
-                    updateConfiguration("affiliate_type", $param["affiliate_type"]);
+                    $updates["affiliate_type"] = $param["affiliate_type"];
                 }
                 if ($param["affiliate_cookie"] != null) {
                     if (configuration("affiliate_cookie") != $param["affiliate_cookie"]) {
                         $desc .= "推荐链接cookie有效期由“" . configuration("affiliate_cookie") . "”改为“" . $param["affiliate_cookie"] . "”，";
                     }
-                    updateConfiguration("affiliate_cookie", $param["affiliate_cookie"]);
+                    $updates["affiliate_cookie"] = $param["affiliate_cookie"];
                 } else {
                     return jsonrule(["status" => 400, "msg" => "推荐链接cookie有效期不能为空"]);
                 }
@@ -216,7 +216,7 @@ final class AffiliateSettings
                     if (configuration("affiliate_withdraw") != $param["affiliate_withdraw"]) {
                         $desc .= "提现最低金额由“" . configuration("affiliate_withdraw") . "”改为“" . $param["affiliate_withdraw"] . "”，";
                     }
-                    updateConfiguration("affiliate_withdraw", $param["affiliate_withdraw"]);
+                    $updates["affiliate_withdraw"] = $param["affiliate_withdraw"];
                 } else {
                     return jsonrule(["status" => 400, "msg" => "提现最低金额不能为空"]);
                 }
@@ -228,7 +228,7 @@ final class AffiliateSettings
                             $desc .= "提现实名由“开启”改为“关闭”，";
                         }
                     }
-                    updateConfiguration("affiliate_is_authentication", $param["affiliate_is_authentication"]);
+                    $updates["affiliate_is_authentication"] = $param["affiliate_is_authentication"];
                 } else {
                     return jsonrule(["status" => 400, "msg" => "是否要求先实名不能为空"]);
                 }
@@ -236,7 +236,7 @@ final class AffiliateSettings
                     if (configuration("affiliate_delay_commission") != $param["affiliate_delay_commission"]) {
                         $desc .= "延迟订单支付的天数由“" . configuration("affiliate_delay_commission") . "”改为“" . $param["affiliate_delay_commission"] . "”，";
                     }
-                    updateConfiguration("affiliate_delay_commission", $param["affiliate_delay_commission"]);
+                    $updates["affiliate_delay_commission"] = $param["affiliate_delay_commission"];
                 } else {
                     return jsonrule(["status" => 400, "msg" => "延迟订单支付的天数不能为空"]);
                 }
@@ -247,7 +247,7 @@ final class AffiliateSettings
                         $desc .= "二次订单由“开启”改为“关闭”，";
                     }
                 }
-                updateConfiguration("affiliate_is_reorder", $param["affiliate_is_reorder"]);
+                $updates["affiliate_is_reorder"] = $param["affiliate_is_reorder"];
                 if ($param["affiliate_is_reorder"] == 1) {
                     if ($param["affiliate_reorder"] != null) {
                         if ($param["affiliate_reorder"] < 0) {
@@ -256,7 +256,7 @@ final class AffiliateSettings
                         if (configuration("affiliate_reorder") != $param["affiliate_reorder"]) {
                             $desc .= "二次订单比例由“" . configuration("affiliate_reorder") . "”改为“" . $param["affiliate_reorder"] . "”，";
                         }
-                        updateConfiguration("affiliate_reorder", $param["affiliate_reorder"]);
+                        $updates["affiliate_reorder"] = $param["affiliate_reorder"];
                     } else {
                         return jsonrule(["status" => 400, "msg" => "二次订单比例不能为空"]);
                     }
@@ -276,7 +276,7 @@ final class AffiliateSettings
                             }
                             $desc .= "二次订购比例类型由“" . $str . "”改为“" . $str1 . "”，";
                         }
-                        updateConfiguration("affiliate_reorder_type", $param["affiliate_reorder_type"]);
+                        $updates["affiliate_reorder_type"] = $param["affiliate_reorder_type"];
                     }
                 }
                 if (configuration("affiliate_is_renew") != $param["affiliate_is_renew"]) {
@@ -286,7 +286,7 @@ final class AffiliateSettings
                         $desc .= "续费由“开启”改为“关闭”，";
                     }
                 }
-                updateConfiguration("affiliate_is_renew", $param["affiliate_is_renew"]);
+                $updates["affiliate_is_renew"] = $param["affiliate_is_renew"];
                 if ($param["affiliate_is_renew"] == 1) {
                     if ($param["affiliate_renew"] != null) {
                         if ($param["affiliate_renew"] < 0) {
@@ -295,7 +295,7 @@ final class AffiliateSettings
                         if (configuration("affiliate_renew") != $param["affiliate_renew"]) {
                             $desc .= "续费比例由“" . configuration("affiliate_renew") . "”改为“" . $param["affiliate_renew"] . "”，";
                         }
-                        updateConfiguration("affiliate_renew", $param["affiliate_renew"]);
+                        $updates["affiliate_renew"] = $param["affiliate_renew"];
                     } else {
                         return jsonrule(["status" => 400, "msg" => "续费比例不能为空"]);
                     }
@@ -315,23 +315,24 @@ final class AffiliateSettings
                             }
                             $desc .= "续费比例比例类型由“" . $str . "”改为“" . $str1 . "”，";
                         }
-                        updateConfiguration("affiliate_renew_type", $param["affiliate_renew_type"]);
+                        $updates["affiliate_renew_type"] = $param["affiliate_renew_type"];
                     } else {
                         return jsonrule(["status" => 400, "msg" => "续费比例比例类型不能为空"]);
                     }
                 }
             } else {
-                updateConfiguration("affiliate_enabled", $param["affiliate_enabled"]);
+                $updates["affiliate_enabled"] = $param["affiliate_enabled"];
             }
             foreach (["affiliate_department" => $affiliateDepartment, "affiliate_url" => $affiliateUrl !== null ? trim($affiliateUrl) : null] as $setting => $value) {
                 if ($value !== null && (string) configuration($setting) !== (string) $value) {
-                    updateConfiguration($setting, $value);
+                    $updates[$setting] = $value;
                     $desc .= ($setting === "affiliate_department" ? "修改推介工单部门，" : "修改推介链接，");
                 }
             }
             if (empty($desc)) {
                 $desc .= "什么都没修改";
             }
+            app(ConfigurationStore::class)->save($updates);
             active_log_final(sprintf($this->context->language["Aff_admin_aff"], $desc));
             return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
         }

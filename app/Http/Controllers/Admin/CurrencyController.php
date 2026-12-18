@@ -62,7 +62,7 @@ class CurrencyController extends AdminBaseController
 	{
 		if ($this->request->isPost()) {
 			$param = $this->request->param();
-			$param = array_map("trim", $param);
+			$param = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $param);
 			$currency = ["code" => $param["code"] ?? "", "prefix" => $param["prefix"] ?? "", "suffix" => $param["suffix"] ?? "", "format" => $param["format"] ?? "", "rate" => $param["rate"] ?? ""];
 			unset($currency["request_time"]);
 			if (!$this->validate->scene("add_currency")->check($currency)) {
@@ -128,7 +128,7 @@ class CurrencyController extends AdminBaseController
 			if (!$id) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
-			$param = array_map("trim", $param);
+			$param = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $param);
 			$currency = ["code" => $param["code"] ?? "", "prefix" => $param["prefix"] ?? "", "suffix" => $param["suffix"] ?? "", "format" => $param["format"] ?? "", "rate" => $param["rate"] ?? ""];
 			if (!$this->validate->scene("add_currency")->check($currency)) {
 				return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);

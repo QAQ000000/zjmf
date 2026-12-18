@@ -53,8 +53,8 @@ final class PromotionCodeWriter
             $params["requires"] = [];
         }
         $data["code"] = $params["code"];
-        $data["start_time"] = $params["start_time"];
-        $data["expiration_time"] = $params["expiration_time"];
+        $data["start_time"] = intval($params["start_time"] ?? 0);
+        $data["expiration_time"] = intval($params["expiration_time"] ?? 0);
         $data["appliesto"] = implode(",", $params["appliesto"]);
         $data["requires"] = implode(",", $params["requires"]);
         $data["type"] = !empty($params["type"]) ? $params["type"] : "percent";
@@ -76,7 +76,7 @@ final class PromotionCodeWriter
             if (!empty($params["upgrade_type"]) && in_array($params["upgrade_type"], ["product", "option"])) {
                 $upgrades["upgrade_type"] = $params["upgrade_type"];
             }
-            if (is_numeric($params["upgrade_value"]) && $params["upgrade_value"] > 0) {
+            if (is_numeric($params["upgrade_value"] ?? null) && $params["upgrade_value"] > 0) {
                 $upgrades["upgrade_value"] = $params["upgrade_value"];
             }
             if (!empty($params["upgrade_value_type"]) && in_array($params["upgrade_value_type"], ["percent", "fixed"])) {
@@ -106,7 +106,7 @@ final class PromotionCodeWriter
 
     public function update(array $params)
     {
-        $id = $params["id"];
+        $id = intval($params["id"] ?? 0);
         if (!$id) {
             return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
         }
@@ -166,11 +166,13 @@ final class PromotionCodeWriter
         }
         $dec = "";
         $data["code"] = $params["code"];
-        $data["value"] = $params["value"];
         if ($data["code"] != $code_info["code"]) {
             $dec .= "优惠码由“" . $code_info["code"] . "”改为“" . $data["code"] . "”，";
         }
-        if ($data["value"] != $code_info["value"]) {
+        if (array_key_exists("value", $params)) {
+            $data["value"] = $params["value"];
+        }
+        if (isset($data["value"]) && $data["value"] != $code_info["value"]) {
             $dec .= "价值由“" . $code_info["value"] . "”改为“" . $data["value"] . "”，";
         }
         if (isset($params["start_time"])) {
@@ -292,7 +294,7 @@ final class PromotionCodeWriter
         if (isset($params["is_discount"])) {
             $data["is_discount"] = !empty($params["is_discount"]) ? 1 : 0;
             if ($data["is_discount"] != $code_info["is_discount"]) {
-                if ($data["upgrades"] == 1) {
+                if ($data["is_discount"] == 1) {
                     $dec .= "下单时享有客户折扣的同时，也可使用优惠码由“关闭”改为“开启”，";
                 } else {
                     $dec .= "下单时享有客户折扣的同时，也可使用优惠码由“开启”改为“关闭”，";

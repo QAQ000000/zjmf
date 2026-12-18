@@ -32,7 +32,7 @@ class ViewResourceController extends ViewAdminBaseController
 		if ($result["seleTab"] == "zy") {
 			$result["btnText"] = "添加资源";
 			$res = controller("upperReaches");
-			$options = $res->index($request);
+			$options = $res->index($request, app(\App\Services\Admin\Suppliers\ManualSupplierRegistry::class));
 			$list = [["label" => "", "value" => ""]];
 			foreach ($options["data"] as $op) {
 				$option["label"] = $op["name"];
@@ -44,7 +44,7 @@ class ViewResourceController extends ViewAdminBaseController
 			$result["modalTitle"] = $result["btnText"];
 			$result["page"] = ($param["page"] ?? null) ?: 1;
 			$upperReaches = controller("upperReaches");
-			$res = $upperReaches->upperIndex($request);
+			$res = $upperReaches->upperIndex($request, app(\App\Services\Admin\Suppliers\ManualResourceManager::class));
 			$result["pageSize"] = $this->ajaxPages($res["data"], 10, $result["page"], $res["total"]);
 			foreach ($res["data"] as &$item) {
 				$item["names"] = str_replace("#/customer-view/product-innerpage", "/admin/clientsviewservices", $item["names"]);
@@ -67,7 +67,7 @@ class ViewResourceController extends ViewAdminBaseController
 		$param = $request->param();
 		$result["id"] = $param["id"] ?? 0;
 		$res = controller("upperReaches");
-		$options = $res->index($request);
+		$options = $res->index($request, app(\App\Services\Admin\Suppliers\ManualSupplierRegistry::class));
 		$list = [["label" => "", "value" => ""]];
 		foreach ($options["data"] as $op) {
 			$option["label"] = $op["name"];
@@ -75,7 +75,7 @@ class ViewResourceController extends ViewAdminBaseController
 			array_push($list, $option);
 		}
 		$result["sylist"] = $list;
-		$options2 = $res->addupperpage($request);
+		$options2 = $res->addupperpage($request, app(\App\Services\Admin\Suppliers\ManualResourceManager::class));
 		$result["kzfslist"] = $options2;
 		if (!empty($param["id"])) {
 			$result["title"] = "编辑资源管理";

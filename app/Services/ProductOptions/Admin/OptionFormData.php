@@ -95,6 +95,9 @@ final class OptionFormData
             $field = ",p.*";
         }
         $option = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->find();
+        if (empty($option)) {
+            return ["status" => 400, "msg" => lang("ID_ERROR")];
+        }
         $optiontype = $option["option_type"];
         $suboptionsQuery = \App\Support\ThinkDbBridge::name("product_config_options_sub")
             ->where("config_id", $cid)->order("sort_order ASC")->order("id ASC");

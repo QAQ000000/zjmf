@@ -136,9 +136,11 @@ class CreditController extends GetUserController
 		}
 		if ($res) {
 			return jsonrule(["data" => $res, "status" => 200, "msg" => lang("UPDATE SUCCESS")]);
-		} else {
-			return jsonrule(["status" => 400, "msg" => lang("UPDATE SUCCESS")]);
 		}
+		if (!db("credit")->where("id", (int) $id)->find()) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		return jsonrule(["data" => 0, "status" => 200, "msg" => lang("UPDATE SUCCESS")]);
 	}
 	/**
 	 * @title 减少余额

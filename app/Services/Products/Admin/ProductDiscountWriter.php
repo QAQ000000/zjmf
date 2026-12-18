@@ -9,8 +9,11 @@ final class ProductDiscountWriter
 {
     public function addDiscountGroup(array $param, string $logFormat): array
     {
-        $pids = $param["pids"];
-        $param["pids"] = implode(",", $param["pids"]);
+        $pids = $param["pids"] ?? [];
+        if (!is_array($pids) || $pids === []) {
+            return ["status" => 400, "msg" => lang("请选择产品")];
+        }
+        $param["pids"] = implode(",", $pids);
         $cid = DB::table("user_product_groups")->insertGetId($param);
         foreach ($pids as $item) {
             $data = ["pid" => $item, "gid" => $cid];

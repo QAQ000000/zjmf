@@ -10,9 +10,9 @@ final class GroupMutations
 	{
 		if ($request->isPost()) {
 			$params = $request->only(["p_id", "name", "description", "global"]);
-			$products = $params["p_id"];
+			$products = $params["p_id"] ?? [];
 			unset($params["p_id"]);
-			$data = array_map("trim", $params);
+			$data = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $params);
 			\App\Support\ThinkDbBridge::startTrans();
 			try {
 				$groupid = \App\Support\ThinkDbBridge::name("product_config_groups")->insertGetId($data);
@@ -51,11 +51,11 @@ final class GroupMutations
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
 			$dec = "";
-			$optiongroup["name"] = $param["name"];
+			$optiongroup["name"] = (string) ($param["name"] ?? "");
 			if ($optiongroup["name"] != $pcg["name"]) {
 				$dec .= " -组名" . $pcg["name"] . "修改为" . $optiongroup["name"];
 			}
-			$optiongroup["description"] = $param["description"];
+			$optiongroup["description"] = (string) ($param["description"] ?? "");
 			if ($optiongroup["description"] != $pcg["description"]) {
 				$dec .= " -描述" . $pcg["description"] . "修改为" . $optiongroup["description"];
 			}
@@ -207,7 +207,7 @@ final class GroupMutations
 	public function deleteGroups(Request $request, $messages)
 	{
 		$params = $request->param();
-		$gid = intval($params["gid"]);
+		$gid = intval($params["gid"] ?? 0);
 		if ($gid) {
 			\App\Support\ThinkDbBridge::startTrans();
 			try {
@@ -241,7 +241,7 @@ final class GroupMutations
 	public function duplicateGroupsPost(Request $request, $messages)
 	{
 		if ($request->isPost()) {
-			$data = array_map("trim", $request->param());
+			$data = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $request->param());
 			$gid = isset($data["gid"]) ? intval($data["gid"]) : "";
 			if (!$gid) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
