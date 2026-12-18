@@ -44,3 +44,7 @@ yarn-error.log
 /resources/admin/dist/
 
 /output/playwright/
+/downloads/
+/output/
+/.agent-teams/
+.env.bak*
