@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ThinkDbBridge;
+
 /**
  * @title 货币配置
  * @description 接口说明：汇率接口用哪个?:https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml
@@ -129,52 +131,37 @@ class CurrencyController extends AdminBaseController
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
 			$param = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $param);
-			$exist = \App\Support\ThinkDbBridge::name("currencies")->where("id", $id)->find();
-			if (!$exist) {
-				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-			}
-			$currency = [];
-			foreach (["code", "prefix", "suffix", "format", "rate"] as $field) {
-				$currency[$field] = array_key_exists($field, $param) ? $param[$field] : $exist[$field];
-			}
-			if (!$this->validate->scene("add_currency")->check($currency)) {
-				return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
-			}
-			$exist = \App\Support\ThinkDbBridge::name("currencies")->where("id", "<>", $id)->where("code", $currency["code"])->find();
-			if ($exist) {
-				return jsonrule(["status" => 400, "msg" => lang("CURRENCY_EXIST")]);
-			}
-			if (isset($param["updatepricing"]) && $param["updatepricing"] == "on") {
-				$result = $this->currencyUpdatePricing($id);
-				if (!$result) {
-					return jsonrule(["status" => 400, "msg" => lang("UPDATE_PRICE_FAIL")]);
-				}
-				unset($currency["updatepricing"]);
-			}
-			$dev = "";
-			if ($exist["code"] != $currency["code"]) {
-				$dev .= "货币代码由“" . $exist["code"] . "”改为“" . $currency["code"] . "”，";
-			}
-			if ($exist["prefix"] != $currency["prefix"]) {
-				$dev .= "前缀由“" . $exist["prefix"] . "”改为“" . $currency["prefix"] . "”，";
-			}
-			if ($exist["suffix"] != $currency["suffix"]) {
-				$dev .= "后缀由“" . $exist["suffix"] . "”改为“" . $currency["suffix"] . "”，";
-			}
-			if ($exist["format"] != $currency["format"]) {
-				$dev .= "格式由“" . $exist["format"] . "”改为“" . $currency["format"] . "”，";
-			}
-			if ($exist["rate"] != $currency["rate"]) {
-				$dev .= "汇率由“" . $exist["rate"] . "”改为“" . $currency["rate"] . "”，";
-			}
-			$res = \App\Support\ThinkDbBridge::name("currencies")->where("id", $id)->update($currency);
-			if (empty($dev)) {
-				$dev .= "没有任何修改";
-			}
-			active_log(sprintf($this->lang["Currency_admin_updateCurrency"], $id, $dev));
-			if ($res) {
-				return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
-			} else {
+			try {
+				return ThinkDbBridge::transaction(function () use ($id, $param) {
+					$current = ThinkDbBridge::name("currencies")->where("id", $id)->lock()->find();
+					if (!$current) {
+						return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+					}
+					$fields = ["code" => "货币代码", "prefix" => "前缀", "suffix" => "后缀", "format" => "格式", "rate" => "汇率"];
+					$currency = array_intersect_key($param + $current, $fields);
+					if (!$this->validate->scene("add_currency")->check($currency)) {
+						return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
+					}
+					if (ThinkDbBridge::name("currencies")->where("id", "<>", $id)->where("code", $currency["code"])->exists()) {
+						return jsonrule(["status" => 400, "msg" => lang("CURRENCY_EXIST")]);
+					}
+					$dev = "";
+					foreach ($fields as $field => $label) {
+						if ($current[$field] != $currency[$field]) {
+							$dev .= $label . "由“" . $current[$field] . "”改为“" . $currency[$field] . "”，";
+						}
+					}
+					ThinkDbBridge::name("currencies")->where("id", $id)->update($currency);
+					if (($param["updatepricing"] ?? "") === "on" && !$this->currencyUpdatePricing($id)) {
+						throw new \DomainException(lang("UPDATE_PRICE_FAIL"));
+					}
+					active_log(sprintf($this->lang["Currency_admin_updateCurrency"], $id, $dev ?: "没有任何修改"));
+					return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
+				});
+			} catch (\DomainException $e) {
+				return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+			} catch (\Throwable $e) {
+				report($e);
 				return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
 			}
 		}
@@ -324,15 +311,21 @@ class CurrencyController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => lang("UPDATE_PRICE_FAIL")]);
 		}
 	}
-	private function currencyUpdatePricing($currencyid = "")
+	private function currencyUpdatePricing(?int $editedId = null)
 	{
-		$defaultid = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
-		if ($currencyid) {
-			$defaultid = $currencyid;
+		$defaultid = (int) ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
+		if (!$defaultid) {
+			return false;
 		}
-		\App\Support\ThinkDbBridge::startTrans();
+		ThinkDbBridge::startTrans();
 		try {
-			$defaultpricings = \App\Support\ThinkDbBridge::name("pricing")->where("currency", $defaultid)->select();
+			// 始终以默认币种为基准，避免重复保存时对已换算的价格再次乘汇率。
+			$targets = ThinkDbBridge::name("currencies")->field("id,rate")->where("id", "<>", $defaultid);
+			if ($editedId !== null && $editedId !== $defaultid) {
+				$targets->where("id", $editedId);
+			}
+			$currencies = $targets->select();
+			$defaultpricings = ThinkDbBridge::name("pricing")->where("currency", $defaultid)->select();
 			foreach ($defaultpricings as $defaultpricing) {
 				$type = $defaultpricing["type"];
 				$relid = $defaultpricing["relid"];
@@ -340,10 +333,9 @@ class CurrencyController extends AdminBaseController
 				unset($defaultpricing["type"]);
 				unset($defaultpricing["currency"]);
 				unset($defaultpricing["relid"]);
-				$currencies = \App\Support\ThinkDbBridge::name("currencies")->select();
-				foreach ($currencies as $k => $currency) {
+				foreach ($currencies as $currency) {
 					$currencyid = $currency["id"];
-					$rate = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currencyid)->value("rate");
+					$rate = $currency["rate"];
 					$fun = function ($price) use($rate) {
 						if ($price == "-1.00") {
 							return $price;
@@ -357,9 +349,10 @@ class CurrencyController extends AdminBaseController
 					}
 				}
 			}
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
+			ThinkDbBridge::commit();
+		} catch (\Throwable $e) {
+			ThinkDbBridge::rollback();
+			report($e);
 			return false;
 		}
 		return true;
