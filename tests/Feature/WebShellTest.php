@@ -38,8 +38,9 @@ final class WebShellTest extends TestCase
             $xpath = $this->xpath($html);
             $this->assertCount(1, $xpath->query('//body'), $page);
             $this->assertCount(1, $xpath->query('//header[contains(@class,"zj-nav")]'), $page);
+            $this->assertCount(1, $xpath->query('//header[contains(@class,"qr-header")]'), $page);
             $this->assertCount(1, $xpath->query('//footer[contains(@class,"zj-footer")]'), $page);
-            $this->assertCount(1, $xpath->query('//section[contains(@class,"zj-cta")]'), $page);
+            $this->assertCount(1, $xpath->query('//footer[contains(@class,"qr-footer")]'), $page);
             $this->assertStringContainsString('/themes/web/zjmf/assets/css/theme-web.css?v=', $html, $page);
             $this->assertStringContainsString('/themes/web/zjmf/assets/js/theme-web.js?v=', $html, $page);
         }
