@@ -98,11 +98,6 @@ final class WebBladeThemeTest extends TestCase
                 'url' => 'https://hosting.example/', 'description' => '查看 主机配置 & 原价', 'inLanguage' => 'zh-CN',
             ], json_decode($script[1], true, flags: JSON_THROW_ON_ERROR));
         }
-
-        $this->get('/about.html')->assertOk()
-            ->assertDontSee('rel="canonical"', false)
-            ->assertDontSee('application/ld+json', false)
-            ->assertDontSee('property="og:', false);
     }
 
     public function test_homepage_metadata_falls_back_to_profile_and_visible_service_description(): void
@@ -125,222 +120,6 @@ final class WebBladeThemeTest extends TestCase
             ->assertDontSee('property="og:', false);
     }
 
-    public static function relatedProductPages(): array
-    {
-        return [
-            'SSL' => ['/ssl.html', []],
-            'education' => ['/solution/edu.html', ['/cloud.html', '/server.html']],
-            'game' => ['/solution/game.html', ['/cloud.html']],
-            'high availability' => ['/solution/highbuild.html', []],
-            'high performance computing' => ['/solution/highcalculation.html', ['/cloud.html', '/server.html']],
-            'online retail' => ['/solution/onlineretailers.html', ['/cloud.html']],
-            'video' => ['/solution/video.html', ['/cloud.html']],
-            'website' => ['/solution/website.html', ['/cloud.html']],
-        ];
-    }
-
-    #[DataProvider('relatedProductPages')]
-    public function test_related_product_links_resolve_from_the_rendered_page(string $path, array $expected): void
-    {
-        $html = $this->get($path)->assertOk()->getContent();
-        $document = new \DOMDocument();
-        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
-        $xpath = new \DOMXPath($document);
-        $targets = [];
-        foreach ($xpath->query('//dd[contains(concat(" ", normalize-space(@class), " "), " t2 ")]//a/@href') as $href) {
-            $targets[] = $href->value;
-        }
-        $this->assertSame($expected, $targets);
-        foreach (array_unique($targets) as $target) {
-            $this->get($target)->assertOk();
-        }
-    }
-
-    public static function maintenancePages(): array
-    {
-        return array_intersect_key(self::pages(), array_flip([
-            'news', 'newssearch', 'newscategory', 'newsarticle',
-            'help', 'helpsearch', 'helpcategory', 'helparticle',
-        ]));
-    }
-
-    #[DataProvider('maintenancePages')]
-    public function test_news_and_help_pages_keep_the_maintenance_markup(string $path, string $page): void
-    {
-        $reason = 'Scheduled <em>maintenance</em> & upgrades';
-        $this->withSession(['ADMIN_ID' => 1]);
-        DB::table('configuration')->insert([
-            ['setting' => 'main_tenance_mode', 'value' => '1'],
-            ['setting' => 'main_tenance_mode_message', 'value' => $reason],
-            ['setting' => 'seo_keywords', 'value' => 'fixture keywords'],
-            ['setting' => 'seo_desc', 'value' => 'fixture description'],
-        ]);
-
-        $html = $this->get($path)->assertOk()
-            ->assertSee('<title>抱歉,我们暂时进入了维护模式 - Fixture Cloud</title>', false)
-            ->assertSee('<meta name="keywords" content="fixture keywords" />', false)
-            ->assertSee('<meta name="description" content="fixture description" />', false)
-            ->assertSee("background: url('/themes/web/zjmf/assets/images/pages/404/bg.jpg')", false)
-            ->assertSee('<p>原因为'.e($reason).'</p>', false)
-            ->assertDontSee($reason, false)
-            ->getContent();
-
-        $this->assertSame(1, substr_count($html, 'id="notfound"'), $page);
-        $this->assertSame(1, substr_count($html, 'name="csrf-token"'), $page);
-    }
-
-    public function test_empty_maintenance_reasons_keep_the_news_content(): void
-    {
-        $this->withSession(['ADMIN_ID' => 1]);
-        DB::table('configuration')->insert(['setting' => 'main_tenance_mode', 'value' => '1']);
-        $this->get('/news.html')->assertOk()->assertSee('News category')->assertDontSee('id="notfound"', false);
-
-        foreach (['', '0'] as $reason) {
-            DB::table('configuration')->updateOrInsert(['setting' => 'main_tenance_mode_message'], ['value' => $reason]);
-            $this->get('/news.html')->assertOk()->assertSee('News category')->assertDontSee('id="notfound"', false);
-        }
-    }
-
-    public static function productComparisonPages(): array
-    {
-        return [
-            ['/antiddos.html', true],
-            ['/colocation.html', true],
-            ['/dediserver.html', true],
-            ['/hosting.html', true],
-            ['/nat.html', true],
-            ['/server.html', false],
-        ];
-    }
-
-    #[DataProvider('productComparisonPages')]
-    public function test_product_comparison_visibility_and_columns(string $path, bool $visible): void
-    {
-        $html = $this->get($path)->assertOk()->getContent();
-        $document = new \DOMDocument();
-        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
-        $xpath = new \DOMXPath($document);
-
-        $this->assertCount($visible ? 1 : 0, $xpath->query('//section[@id="duibi"]'));
-        if ($visible) {
-            $this->assertCount(1, $xpath->query('//section[@id="duibi"]//h2[text()="产品对比"]'));
-            $this->assertCount(3, $xpath->query('//section[@id="duibi"]//div[@class="hardware-list" and count(div)=5]'));
-            $this->assertCount(1, $xpath->query('//section[@id="duibi"]//img[@src="/themes/web/zjmf/assets/img/compass_weifuwu.png" and @alt=""]'));
-        }
-    }
-
-    public function test_web_fragments_resolve_assets_from_the_selected_child_theme(): void
-    {
-        $this->app->usePublicPath($this->workspace.'/public');
-        $child = 'themes/web/child';
-        $background = 'assets/images/pages/404/bg.jpg';
-        $icon = 'assets/img/compass_weifuwu.png';
-        foreach ([$background, $icon, 'theme.config'] as $file) {
-            File::ensureDirectoryExists(dirname(public_path($child.'/'.$file)));
-        }
-        File::put(public_path($child.'/theme.config'), "config-parent-theme: zjmf\n");
-        File::put(public_path($child.'/'.$background), '');
-        File::put(public_path($child.'/'.$icon), '');
-        DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'child']);
-        $this->withSession(['ADMIN_ID' => 1]);
-        DB::table('configuration')->insert([
-            ['setting' => 'main_tenance_mode', 'value' => '1'],
-            ['setting' => 'main_tenance_mode_message', 'value' => 'Fixture maintenance'],
-        ]);
-
-        $this->get('/news.html')->assertOk()->assertSee("/$child/$background", false);
-        $this->get('/colocation.html')->assertOk()->assertSee('src="/'.$child.'/'.$icon.'"', false);
-        $this->withExceptionHandling();
-        $this->get('/zjmf-web-maintenance.html')->assertNotFound();
-        $this->get('/zjmf-product-comparison.html')->assertNotFound();
-    }
-
-    public function test_help_detail_displays_article_body_using_the_theme_html_contract(): void
-    {
-        DB::table('news')->where('relid', 22)->update(['content' => '<p>Article text <strong>in bold</strong></p>']);
-
-        $this->get('/helpcontent/22.html')->assertOk()
-            ->assertSee('<h3>Fixture Help</h3>', false)
-            ->assertSee('<p>Article text <strong>in bold</strong></p>', false);
-    }
-
-    public function test_article_cover_path_uses_only_the_cover_filename(): void
-    {
-        DB::table('news_menu')->where('id', 22)->update(['head_img' => 'help-cover.png']);
-
-        $this->get('/helpcontent/22.html')->assertOk()->assertSee('<p>Help body</p>', false);
-        $article = (new \app\home\model\ViewModel())->helpContent(['html2' => 22]);
-        $this->assertSame(CMF_ROOT.'/public/upload/news/help-cover.png', $article['head_img']);
-        $this->assertSame('', (new \app\home\model\ViewModel())->newsContent(['html2' => 21])['head_img']);
-    }
-
-    public function test_article_pages_require_the_public_section_category_and_publication_state(): void
-    {
-        $this->withExceptionHandling();
-        DB::table('news')->where('relid', 21)->update(['content' => htmlspecialchars('<p><code>&lt;literal&gt;</code></p>')]);
-        $this->get('/newscontent/21.html')->assertOk()->assertSee('<code>&lt;literal&gt;</code>', false);
-        $this->get('/newsarticle/21.html')->assertOk()->assertSee('Fixture News');
-        $this->get('/helpcontent/21.html')->assertNotFound();
-        $this->get('/helparticle/21.html')->assertNotFound();
-        $this->get('/newscate/12.html')->assertNotFound();
-
-        DB::table('news_menu')->where('id', 21)->update(['hidden' => 1]);
-        foreach (['/newscontent/21.html', '/newsarticle/21.html', '/newsview?id=21'] as $path) {
-            $this->get($path)->assertNotFound()->assertDontSee('Fixture News');
-        }
-        DB::table('news_menu')->where('id', 21)->update(['hidden' => 0]);
-        DB::table('news_type')->where('id', 11)->update(['hidden' => 1]);
-        $this->get('/newscontent/21.html')->assertNotFound();
-        DB::table('news_type')->where('id', 12)->update(['hidden' => 1]);
-        $this->get('/knowledgebaseview?id=22')->assertNotFound()->assertDontSee('Fixture Help');
-    }
-
-    public function test_article_seo_and_markdown_follow_the_published_article(): void
-    {
-        $this->withExceptionHandling();
-        app(\App\Services\Content\ArticleSeoSchema::class)->ensure();
-        DB::table('news_menu')->where('id', 21)->update([
-            'seo_title' => '文章 SEO 标题', 'seo_description' => '说明 & 示例',
-            'keywords' => 'SEO关键词', 'label' => '文章标签', 'read' => 0,
-        ]);
-        DB::table('news')->where('relid', 21)->update(['content' => \App\Services\Content\ArticleWriter::encodeBody(
-            '<h2>测试标题</h2><p><strong>加粗</strong><code>&lt;literal&gt;</code></p>'
-                .'<ul><li><a href="/catalog">商品目录</a></li></ul><script>unsafe()</script>',
-        )]);
-
-        $canonical = 'http://localhost/newscontent/21.html';
-        $document = 'http://localhost/newscontent/21.md';
-        $this->get('/newscontent/21.md')->assertOk()
-            ->assertHeader('Content-Type', 'text/markdown; charset=UTF-8')
-            ->assertHeader('Link', '<'.$canonical.'>; rel="canonical"')
-            ->assertHeader('X-Robots-Tag', 'noindex, follow')
-            ->assertSeeInOrder(['# Fixture News', '说明 & 示例', '文章 SEO 标题', 'SEO关键词', '文章标签',
-                '## 测试标题', '**加粗**', '`<literal>`', '[商品目录](/catalog)', $canonical], false)
-            ->assertDontSee('unsafe()', false);
-        $this->assertDatabaseHas('news_menu', ['id' => 21, 'read' => 0]);
-
-        foreach (['/newscontent/21.html', '/newsarticle/21.html'] as $path) {
-            $this->get($path)->assertOk()->assertSee('<title>文章 SEO 标题 - Fixture Cloud</title>', false)
-                ->assertSee('<meta name="description" content="说明 &amp; 示例" />', false)
-                ->assertSee('<meta name="keywords" content="SEO关键词" />', false)
-                ->assertSee('<link rel="canonical" href="'.$canonical.'">', false)
-                ->assertSee('<link rel="alternate" type="text/markdown" href="'.$document.'">', false)
-                ->assertSee('Fixture News');
-        }
-
-        $this->get('/helpcontent/21.md')->assertNotFound();
-        $this->get('/newscontent/22.md')->assertNotFound();
-        DB::table('news')->where('relid', 22)->update(['content' => '<p>Help body</p>'
-            .'<table><tr><th>项目</th><th>值</th></tr><tr><td>端口</td><td>443</td></tr></table>']);
-        $this->get('/helpcontent/22.md')->assertOk()->assertSeeInOrder([
-            '# Fixture Help', 'Help body', '| 项目 | 值 |', '|---|---|', '| 端口 | 443 |',
-        ], false);
-        DB::table('news_menu')->where('id', 21)->update(['hidden' => 1]);
-        $this->get('/newscontent/21.md')->assertNotFound()->assertDontSee('Fixture News');
-        DB::table('news_type')->where('id', 12)->update(['hidden' => 1]);
-        $this->get('/helpcontent/22.md')->assertNotFound()->assertDontSee('Fixture Help');
-    }
-
     public function test_clientareaonly_and_missing_or_invalid_paths_keep_redirect_and_404_contracts(): void
     {
         $this->withExceptionHandling();
@@ -355,8 +134,6 @@ final class WebBladeThemeTest extends TestCase
         foreach (['/404', '/404.html', '/news/999/888.html', '/news/999.html', '/help/999.html'] as $path) {
             $this->get($path)->assertNotFound()->assertSee('页面未找到')->assertDontSee('Hostick');
         }
-        $this->get('/help/1.html')->assertOk();
-        $this->get('/newscontent/21.html')->assertOk()->assertSee('Fixture News');
         $this->get('/ai.txt')->assertNotFound();
         $this->get('/help/not-numeric.html')->assertNotFound();
         $this->get('/news.html?page=not-numeric')->assertNotFound();
@@ -409,23 +186,6 @@ final class WebBladeThemeTest extends TestCase
         $this->get('/page?tpl=login')->assertOk()->assertSee('data-testid="alternative-login"', false);
     }
 
-    public function test_category_routes_return_404_for_empty_categories_and_pages_past_the_end(): void
-    {
-        $this->withExceptionHandling();
-        DB::table('news_type')->insert(['id' => 13, 'parent_id' => 1, 'title' => 'Empty category', 'hidden' => 0]);
-        foreach (['/newscate/11/2.html', '/newscategory/11/99.html', '/helpcate/12/99.html',
-            '/helpcategory/12/2.html', '/newscate/13/1.html', '/newscate/11.html?page=99'] as $path) {
-            $this->get($path)->assertNotFound()->assertSee('页面未找到');
-        }
-        $this->get('/newscate/11/1.html')->assertOk()->assertSee('Fixture News');
-        $this->get('/helpcate/12/1.html')->assertOk()->assertSee('Fixture Help');
-        foreach (range(31, 41) as $id) {
-            DB::table('news_menu')->insert(['id' => $id, 'parent_id' => 11, 'title' => 'Extra article '.$id, 'hidden' => 0]);
-        }
-        $this->get('/newscate/11/2.html')->assertOk()->assertSee('Extra article');
-        $this->get('/newscate/11/3.html')->assertNotFound();
-    }
-
     public function test_tagdata_in_recursive_includes_loads_only_declared_viewmodel_data(): void
     {
         $this->writeWebView('independent/index', "<head></head>@tagdata('newsCate')@include('webTheme::part') {{ count(\$newsCate) }}");
@@ -473,7 +233,7 @@ final class WebBladeThemeTest extends TestCase
     public function test_web_and_vnc_views_are_native_and_compile_with_context_safe_output(): void
     {
         $files = File::allFiles(resource_path('views/themes/web'));
-        $this->assertCount(59, $files);
+        $this->assertCount(2, $files);
         $files[] = new \SplFileInfo(resource_path('views/home/dcim/novnc.blade.php'));
         foreach ($files as $file) {
             $source = file_get_contents($file->getPathname());
@@ -483,21 +243,20 @@ final class WebBladeThemeTest extends TestCase
             $this->assertNotEmpty(\PhpToken::tokenize(app('blade.compiler')->compileString($source), TOKEN_PARSE));
         }
         $this->assertFileDoesNotExist(resource_path('views/home/dcim/novnc.html'));
-        $html = app(BladeRenderer::class)->renderBlade('themes.web.zjmf.newscontent', [
-            'setting' => ['company_name' => '<script>bad()</script>'], 'newsContent' => ['title' => '\"><script>bad()</script>',
-                'content' => '<p>Safe text</p><script>bad()</script><img src=x onerror=bad()>'],
-            'newsCate' => [], 'www_top' => [], 'www_bottom' => [], 'f_links' => [], 'userInfo' => [], 'Lang' => [],
+        $html = app(BladeRenderer::class)->renderBlade('themes.web.zjmf.index', [
+            'setting' => ['company_name' => '<script>bad()</script>'],
+            'www_top' => [], 'www_bottom' => [], 'f_links' => [], 'userInfo' => [], 'Lang' => [],
         ]);
         $this->assertStringNotContainsString('<script>bad()', $html);
-        $this->assertStringNotContainsString('onerror', $html);
-        $this->assertStringContainsString('<p>Safe text</p>', $html);
+        $this->assertStringContainsString('&lt;script&gt;bad()&lt;/script&gt;', $html);
     }
 
     public function test_authenticated_web_header_includes_the_logout_form_token(): void
     {
         $this->withSession(['_token' => 'web-logout-token']);
-        $html = app(BladeRenderer::class)->renderBlade('themes.web.zjmf.common.header', [
-            'setting' => [], 'userInfo' => ['user' => ['id' => 7]], 'www_top' => [], 'Lang' => [],
+        $html = app(BladeRenderer::class)->renderBlade('themes.web.zjmf.index', [
+            'setting' => ['company_name' => 'Fixture Cloud'], 'userInfo' => ['user' => ['id' => 7]],
+            'www_top' => [], 'www_bottom' => [], 'f_links' => [], 'Lang' => [],
         ]);
         $document = new \DOMDocument();
         $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);

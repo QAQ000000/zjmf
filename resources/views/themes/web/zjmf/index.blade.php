@@ -1,8 +1,13 @@
-@use('App\Services\Theme\ThemeOutput', 'Theme')
 @use('App\Services\Theme\HomepageMetadata', 'Homepage')
 @php
     $meta = Homepage::fromSettings($setting ?? []);
-    $homeUrl = Theme::url($setting['web_url'] ?? null, false);
+    $title = '首页';
+    $description = $meta['description'] ?? '';
+    $keywords = $meta['keywords'] ?? '';
+    $canonical = $meta['canonical'] ?? null;
+    $structuredJson = $meta['structuredJson'] ?? '';
+    $modern = true;
+    $styles = ['assets/css/home.css'];
     $brandName = trim((string) ($setting['company_name'] ?? ''));
     $brandName = $brandName !== '' ? $brandName : '清软云互联';
     $promos = [
@@ -12,15 +17,143 @@
         ['title' => '认证付费抽好礼', 'text' => '100%中奖，赢华为手机', 'href' => '/news.html'],
     ];
 @endphp
-@include('webTheme::common.header', [
-    'title' => '首页',
-    'description' => $meta['description'] ?? '',
-    'keywords' => $meta['keywords'] ?? '',
-    'canonical' => $meta['canonical'] ?? null,
-    'structuredJson' => $meta['structuredJson'] ?? '',
-    'modern' => true,
-    'styles' => ['assets/css/home.css'],
-])
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>@if(request()->hasSession())<meta name="csrf-token" content="{{ csrf_token() }}"><script src="/browser-csrf.js"></script>@endif
+  @php
+    $modern = (bool) ($modern ?? false);
+    $extraStyles = (array) ($styles ?? []);
+    // The light shell needs the dark logo; the white one only reads on dark surfaces.
+    $brandLogo = $setting['web_logo_home'] ?? null;
+    if (empty($brandLogo)) {
+        $brandLogo = $setting['web_logo'] ?? null;
+    }
+    $siteUrl = \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false);
+    $documentTitle = ($title ?? '').' - '.($setting['company_name'] ?? '');
+  @endphp
+  <meta charset="utf-8" />
+  <title>{{ $documentTitle }}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="{{ $description ?? '' }}" />
+  <meta name="keywords" content="{{ $keywords ?? '' }}" />
+@if(!empty($brandLogo))
+  <link rel="icon" href="{{ \App\Services\Theme\ThemeOutput::url($brandLogo, true) }}">
+@endif
+  @if(!empty($canonical))
+  <link rel="canonical" href="{{ $canonical }}">
+  <meta property="og:title" content="{{ $documentTitle }}">
+  <meta property="og:description" content="{{ $description ?? '' }}">
+  <meta property="og:url" content="{{ $canonical }}">
+  @endif
+  @if(!empty($documentUrl))
+  <link rel="alternate" type="text/markdown" href="{{ $documentUrl }}">
+  @endif
+  @if(!empty($structuredJson))
+  <script type="application/ld+json">{!! $structuredJson !!}</script>
+  @endif
+  <link href="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/css/theme-web.css') }}" rel="stylesheet">
+  <link href="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/css/qrweb.css') }}" rel="stylesheet">
+@if(!$modern)
+  <link href="@themeAsset('assets/css/all.min.css')" rel="stylesheet">
+  <link href="@themeAsset('assets/css/base.css')" rel="stylesheet">
+  <link href="@themeAsset('assets/css/fontawesome.css')" rel="stylesheet">
+@endif
+@foreach($extraStyles as $extraStyle)
+  <link href="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, $extraStyle) }}" rel="stylesheet">
+@endforeach
+@if(!$modern)
+  <script src="@themeAsset('assets/js/jquery.min.js')"></script>
+  <script src="@themeAsset('assets/js/scripts.min.js')"></script>
+@endif
+  <script defer src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/theme-web.js') }}"></script>
+</head>
+
+<body class="zj-shell">
+<header class="zj-nav qr-header">
+  <div class="qr-header__inner">
+    <a class="qr-header__logo" href="/" aria-label="{{ $setting['company_name'] ?? '' }}首页">
+@if(!empty($brandLogo))
+      <img src="{{ \App\Services\Theme\ThemeOutput::url($brandLogo, true) }}" alt="{{ $setting['company_name'] ?? '' }}">
+@else
+      <span>{{ $setting['company_name'] ?? '' }}</span>
+@endif
+    </a>
+    <button type="button" class="qr-mobile-icon qr-search-trigger" aria-label="搜索" aria-expanded="false" aria-controls="qr-search" data-qr-search-toggle>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></svg>
+    </button>
+    <a class="qr-mobile-icon qr-mobile-user" href="{{ $siteUrl }}/{{ !empty($userInfo) ? 'clientarea' : 'login' }}" aria-label="{{ !empty($userInfo) ? '客户中心' : '登录' }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+    </a>
+    <button type="button" class="zj-nav__toggle qr-menu-toggle" aria-expanded="false" aria-controls="zj-nav-panel" aria-label="{{ $Lang['mainnav'] ?? '主导航' }}">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="zj-nav__panel qr-header__panel" id="zj-nav-panel">
+      <nav class="zj-menu qr-menu" aria-label="{{ $Lang['mainnav'] ?? '主导航' }}">
+@foreach(($www_top ?? []) as $menuItem)
+@php
+    $menuChildren = $menuItem['son'] ?? [];
+@endphp
+@if(empty($menuChildren))
+        <div class="zj-menu__item qr-menu__item">
+          <a class="zj-menu__link" href="{{ \App\Services\Theme\ThemeOutput::url($menuItem['url'] ?? null, false) }}"@if(!empty($menuItem['tag'])) {!! \App\Services\Theme\ThemeOutput::linkAttributes($menuItem['tag']) !!}@endif>{{ $menuItem['name'] ?? '' }}</a>
+        </div>
+@else
+        <div class="zj-menu__item qr-menu__item">
+          <button type="button" class="zj-menu__link zj-menu__toggle" aria-expanded="false" aria-controls="zj-menu-{{ $loop->index }}">
+            {{ $menuItem['name'] ?? '' }}
+            <svg class="zj-menu__caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="zj-menu__drop" id="zj-menu-{{ $loop->index }}">
+@foreach($menuChildren as $menuChild)
+@php
+    $menuGrand = $menuChild['son'] ?? [];
+@endphp
+@if(empty($menuGrand))
+            <a href="{{ \App\Services\Theme\ThemeOutput::url($menuChild['url'] ?? null, false) }}"@if(!empty($menuChild['tag'])) {!! \App\Services\Theme\ThemeOutput::linkAttributes($menuChild['tag']) !!}@endif>{{ $menuChild['name'] ?? '' }}</a>
+@else
+            <div class="zj-menu__group">
+              <span>{{ $menuChild['name'] ?? '' }}</span>
+@foreach($menuGrand as $menuSub)
+              <a href="{{ \App\Services\Theme\ThemeOutput::url($menuSub['url'] ?? null, false) }}"@if(!empty($menuSub['tag'])) {!! \App\Services\Theme\ThemeOutput::linkAttributes($menuSub['tag']) !!}@endif>{{ $menuSub['name'] ?? '' }}</a>
+@endforeach
+            </div>
+@endif
+@endforeach
+          </div>
+        </div>
+@endif
+@endforeach
+      </nav>
+      <div class="qr-tools">
+        <button type="button" class="qr-tools__search qr-search-trigger" aria-label="搜索" aria-expanded="false" aria-controls="qr-search" data-qr-search-toggle>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></svg>
+        </button>
+        <a class="qr-tools__link" href="/help.html">文档</a>
+        <a class="qr-tools__link" href="{{ $siteUrl }}/clientarea">控制台</a>
+        <a class="qr-tools__cart" href="/cart?action=viewcart" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 2-1.6L21 8H7"/><circle cx="10" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/></svg>
+          <span>购物车</span>
+        </a>
+@if(!empty($userInfo))
+        <a class="qr-tools__auth" href="{{ $siteUrl }}/clientarea">{{ $Lang['clientarea'] ?? '客户中心' }}</a>
+        <form class="qr-tools__logout" action="/logout" method="post">@csrf<button type="submit">{{ $Lang['logout'] ?? '退出' }}</button></form>
+@else
+        <a class="qr-tools__auth" href="{{ $siteUrl }}/login">{{ $Lang['login'] ?? '登录' }}</a>
+        <a class="qr-tools__auth qr-tools__auth--primary" href="{{ $siteUrl }}/register">{{ $Lang['register'] ?? '注册' }}</a>
+@endif
+      </div>
+    </div>
+    <div class="qr-search" id="qr-search">
+      <form class="qr-search__form" action="/helpsearch.html" method="get">
+        <input class="qr-search__input" type="search" name="search" placeholder="输入您想要搜索的关键词" aria-label="搜索帮助中心" autocomplete="off">
+        <button class="qr-search__submit" type="submit" aria-label="搜索">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></svg>
+        </button>
+      </form>
+    </div>
+  </div>
+</header>
 
 <main class="qr-home">
     <section class="qr-banner" aria-label="{{ $brandName }}">
@@ -53,4 +186,160 @@
     </section>
 </main>
 
-@include('webTheme::common.footer', [])
+@php
+    $companyName = trim((string) ($setting['company_name'] ?? ''));
+    $companyPhone = trim((string) ($setting['company_phone'] ?? ''));
+    $companyPhoneDigits = preg_replace('/\D+/', '', $companyPhone);
+    $companyEmail = trim((string) ($setting['company_email'] ?? ''));
+    $companyRecord = trim((string) ($setting['company_record'] ?? ''));
+    $bottomGroups = (array) ($www_bottom ?? []);
+    $footerGroups = !empty($bottomGroups) ? $bottomGroups : [
+        ['name' => '热门产品', 'son' => [
+            ['name' => '云服务器', 'url' => '/cloud.html'],
+            ['name' => '独立服务器', 'url' => '/server.html'],
+            ['name' => '高防服务器', 'url' => '/antiddos.html'],
+            ['name' => 'CDN 加速', 'url' => '/cdn.html'],
+            ['name' => 'SSL 证书', 'url' => '/ssl.html'],
+        ]],
+        ['name' => '支持与服务', 'son' => [
+            ['name' => '帮助中心', 'url' => '/help.html'],
+            ['name' => '服务保障', 'url' => '/safeguard.html'],
+            ['name' => '管家服务', 'url' => '/management.html'],
+            ['name' => '新闻资讯', 'url' => '/news.html'],
+            ['name' => '联系我们', 'url' => '/contact.html'],
+        ]],
+        ['name' => '实用工具', 'son' => [
+            ['name' => '域名注册', 'url' => '/domain.html'],
+            ['name' => '服务器托管', 'url' => '/colocation.html'],
+            ['name' => 'NAT 云服务器', 'url' => '/nat.html'],
+            ['name' => '网站目录', 'url' => '/catalog'],
+            ['name' => '服务网络', 'url' => '/map.html'],
+        ]],
+        ['name' => '关于我们', 'son' => [
+            ['name' => '关于我们', 'url' => '/about.html'],
+            ['name' => '服务条款', 'url' => '/tos.html'],
+            ['name' => '隐私政策', 'url' => '/privacy.html'],
+            ['name' => '生态合作', 'url' => '/relation.html'],
+            ['name' => '可接受使用政策', 'url' => '/aup.html'],
+        ]],
+        ['name' => '快速链接', 'son' => [
+            ['name' => '官网', 'url' => '/'],
+            ['name' => '客户中心', 'url' => '/clientarea'],
+            ['name' => '购物车', 'url' => '/cart'],
+            ['name' => '登录', 'url' => '/login'],
+            ['name' => '注册', 'url' => '/register'],
+            ['name' => '服务条款', 'url' => '/tos.html'],
+        ]],
+    ];
+    $services = [
+        ['title' => '7*24', 'text' => '多渠道服务支持', 'href' => '/help.html', 'icon' => 'support'],
+        ['title' => 'ICP备案', 'text' => '提供免费备案服务', 'href' => '/help.html', 'icon' => 'record'],
+        ['title' => '专业服务', 'text' => '云业务全流程支持', 'href' => '/management.html', 'icon' => 'vip'],
+        ['title' => '退订', 'text' => '享无忧退订服务', 'href' => '/safeguard.html', 'icon' => 'unsub'],
+        ['title' => '建议反馈', 'text' => '优化改进建议', 'href' => '/contact.html', 'icon' => 'feedback'],
+    ];
+@endphp
+<footer class="zj-footer qr-footer">
+  <section class="qr-service" aria-label="服务保障">
+    <div class="qr-container">
+      <ul class="qr-service__list">
+@foreach($services as $service)
+        <li>
+          <a href="{{ $service['href'] }}">
+            <i class="qr-service__icon qr-service__icon--{{ $service['icon'] }}" aria-hidden="true"></i>
+            <h2>{{ $service['title'] }}</h2>
+            <p>{{ $service['text'] }}</p>
+          </a>
+        </li>
+@endforeach
+      </ul>
+    </div>
+  </section>
+
+  <div class="qr-footer__hots">
+    <h2>热门产品</h2>
+    <ul>
+      <li><a href="/cart" target="_blank" rel="noopener">云服务器</a></li>
+      <li><a href="/">云速邮箱</a></li>
+      <li><a href="/domain.html">域名注册</a></li>
+      <li><a href="/hosting.html">云速建站</a></li>
+    </ul>
+  </div>
+
+  <div class="qr-footer__nav">
+    <div class="qr-container qr-footer__nav-inner">
+      <div class="qr-footer__contact">
+        <h2>售前咨询热线</h2>
+@if($companyPhone !== '')
+        <a class="qr-footer__phone" href="tel:{{ $companyPhoneDigits }}">{{ $companyPhone }}</a>
+@endif
+        <ul class="qr-footer__services">
+          <li><a href="/contact.html">技术服务咨询</a></li>
+@if($companyEmail !== '')
+          <li><a href="mailto:{{ $companyEmail }}">售前咨询</a></li>
+          <li><a href="mailto:{{ $companyEmail }}">备案服务</a></li>
+          <li><a href="mailto:{{ $companyEmail }}">商务合作</a></li>
+@endif
+        </ul>
+        <a class="qr-footer__official" href="/">官网</a>
+@if($companyPhone !== '')
+        <a class="qr-footer__phone-mb" href="tel:{{ $companyPhoneDigits }}">
+          <i class="qr-service__icon qr-service__icon--contact" aria-hidden="true"></i>
+          <span>售前咨询：</span><em>{{ $companyPhone }}</em>
+        </a>
+@endif
+        <ul class="qr-footer__law-mobile">
+          <li><a href="/tos.html">法律声明</a></li>
+          <li><a href="/privacy.html">隐私政策</a></li>
+        </ul>
+      </div>
+      <div class="qr-footer__menus">
+@foreach($footerGroups as $footerGroup)
+        <dl>
+          <dt>{{ $footerGroup['name'] ?? '' }}</dt>
+@foreach(($footerGroup['son'] ?? []) as $footerLink)
+          <dd><a class="qr-footer__link" href="{{ \App\Services\Theme\ThemeOutput::url($footerLink['url'] ?? null, false) }}"@if(!empty($footerLink['tag'])) {!! \App\Services\Theme\ThemeOutput::linkAttributes($footerLink['tag']) !!}@endif>{{ $footerLink['name'] ?? '' }}</a></dd>
+@endforeach
+        </dl>
+@endforeach
+      </div>
+    </div>
+  </div>
+
+  <div class="qr-copyright">
+    <div class="qr-container qr-copyright__inner">
+      <div class="qr-copyright__copy">
+        <span>©{{ date('Y') }} {{ $companyName }} 版权所有</span>
+@if($companyRecord !== '')
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow noopener">{{ $companyRecord }}</a>
+@endif
+      </div>
+      <ul class="qr-copyright__links">
+        <li><a href="/tos.html">法律声明</a></li>
+        <li><a href="/privacy.html">隐私政策</a></li>
+      </ul>
+    </div>
+  </div>
+@if(!empty($f_links))
+  <div class="qr-friends">
+    <div class="qr-container">
+@foreach($f_links as $friendLink)
+      <a href="{{ \App\Services\Theme\ThemeOutput::url($friendLink['domain'] ?? null, false) }}"@if(!empty($friendLink['link_tag'])) {!! \App\Services\Theme\ThemeOutput::linkAttributes($friendLink['link_tag']) !!}@endif>{{ $friendLink['name'] ?? '' }}</a>
+@endforeach
+    </div>
+  </div>
+@endif
+</footer>
+
+<aside class="qr-float" aria-label="快捷服务">
+  <a class="qr-float__ad" href="/antiddos.html" aria-label="高防云服务器"></a>
+  <a class="qr-float__service" href="/contact.html">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5c1.3-1.3 2.6-1.5 3.4-.7l1.4 1.4c.8.8.7 1.9-.2 2.8l-.6.6a13 13 0 0 0 5.4 5.4l.6-.6c.9-.9 2-1 2.8-.2l1.4 1.4c.8.8.6 2.1-.7 3.4-1.4 1.4-3 1.5-4.7.8-4.3-1.7-7.7-5.1-9.4-9.4-.7-1.7-.6-3.3.8-4.7Z"/></svg>
+    <span>在线客服</span>
+  </a>
+  <button class="qr-float__top" type="button" aria-label="回到顶部" data-qr-top>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+  </button>
+</aside>
+</body>
+</html>

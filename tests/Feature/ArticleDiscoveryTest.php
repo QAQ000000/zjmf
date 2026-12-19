@@ -29,7 +29,7 @@ final class ArticleDiscoveryTest extends TestCase
         ]);
     }
 
-    public function test_discovery_uses_public_canonical_pages_and_excludes_hidden_articles_and_categories(): void
+    public function test_discovery_uses_available_canonical_pages_and_excludes_hidden_articles_and_categories(): void
     {
         $this->article(21, 11, 'News [edition]');
         $this->article(22, 12, 'Help guide');
@@ -37,9 +37,9 @@ final class ArticleDiscoveryTest extends TestCase
         $this->article(24, 13, 'Private category article');
 
         $this->get('/sitemap.xml')->assertOk()->assertSee('/catalog/sitemap/news-1.xml')->assertSee('/catalog/sitemap/help-1.xml');
-        $this->get('/catalog/sitemap/news-1.xml')->assertOk()->assertSee('https://docs.example.test/newscontent/21.html')
-            ->assertDontSee('/newscontent/23.html')->assertDontSee('/newscontent/24.html')->assertDontSee('/helpcontent/22.html');
-        $this->get('/catalog/sitemap/help-1.xml')->assertOk()->assertSee('https://docs.example.test/helpcontent/22.html');
+        $this->get('/catalog/sitemap/news-1.xml')->assertOk()->assertSee('https://docs.example.test/newsview?id=21')
+            ->assertDontSee('newsview?id=23')->assertDontSee('newsview?id=24')->assertDontSee('knowledgebaseview?id=22');
+        $this->get('/catalog/sitemap/help-1.xml')->assertOk()->assertSee('https://docs.example.test/knowledgebaseview?id=22');
         $this->get('/catalog/sitemap/news-2.xml')->assertNotFound();
 
         $this->get('/llms.txt')->assertOk()->assertSee('[文章 Markdown 文档](https://docs.example.test/articles/index.md)', false);

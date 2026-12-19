@@ -2,7 +2,7 @@
 
 > This record describes its original migration batch. See [the final Blade migration](native-blade-final.md) for the removal of the legacy renderer and frozen fixtures.
 
-> 后续更新：官网页面已统一为浅色新壳，维护方式见 [zjmf 前台主题样式维护](zjmf-web-styles.md)；本文保留第 2 批迁移时的交付记录。
+> 后续更新：官网主题目前只保留首页单文件，页头/页脚已内联，维护方式见 [zjmf 前台主题样式维护](zjmf-web-styles.md)；本文保留第 2 批迁移时的交付记录。
 
 The website uses the same native theme discovery and inheritance mechanism as clientarea/cart. Runtime templates live exclusively in `resources/views/themes/web/{theme}/`. Public theme directories contain assets, language packs and optional metadata; public HTML files are not installation markers or rendering inputs.
 

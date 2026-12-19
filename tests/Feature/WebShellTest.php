@@ -10,7 +10,7 @@ use Tests\Support\ProductEditDatabase;
 use Tests\Support\WebThemeDatabase;
 use Tests\TestCase;
 
-/** The navigation and footer shell every public web page renders. */
+/** The navigation and footer shell the homepage renders. */
 #[RunTestsInSeparateProcesses]
 #[PreserveGlobalState(false)]
 final class WebShellTest extends TestCase
@@ -31,9 +31,9 @@ final class WebShellTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_every_page_shares_the_navigation_and_footer_shell(): void
+    public function test_the_homepage_renders_the_navigation_and_footer_shell(): void
     {
-        foreach (['index', 'about', 'news', 'help', 'cloud', 'solution/edu', 'map'] as $page) {
+        foreach (['index'] as $page) {
             $html = $this->get('/'.$page.'.html')->assertOk()->getContent();
             $xpath = $this->xpath($html);
             $this->assertCount(1, $xpath->query('//body'), $page);
@@ -48,7 +48,7 @@ final class WebShellTest extends TestCase
 
     public function test_menu_entries_with_children_are_toggles_reachable_by_touch(): void
     {
-        $html = app(BladeRenderer::class)->renderBlade('themes.web.zjmf.common.header', [
+        $html = app(BladeRenderer::class)->renderBlade('themes.web.zjmf.index', [
             'setting' => ['company_name' => 'Fixture Cloud'],
             'userInfo' => [],
             'www_top' => [
@@ -57,6 +57,8 @@ final class WebShellTest extends TestCase
                     ['name' => '云服务器', 'url' => '/cloud.html', 'son' => []],
                 ]],
             ],
+            'www_bottom' => [],
+            'f_links' => [],
             'Lang' => [],
         ]);
         $xpath = $this->xpath($html);
