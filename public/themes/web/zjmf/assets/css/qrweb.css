@@ -70,6 +70,7 @@
     .qr-header__logo img{height:32px;max-width:180px}
     .qr-mobile-icon,.qr-header .zj-nav__toggle{display:inline-flex}
     .qr-header__inner>.qr-search-trigger.qr-mobile-icon{margin-left:auto}
+    .qr-header__inner>.qr-mobile-user--push{margin-left:auto}
     .qr-header__panel{position:absolute;left:0;right:0;top:58px;display:none;flex-direction:column;align-items:stretch;gap:0;height:auto;max-height:calc(100vh - 58px);overflow-y:auto;padding:0;border-top:1px solid var(--qr-line);border-bottom:1px solid var(--qr-line);background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.12)}
     .zj-nav.qr-header.is-open .qr-header__panel{display:flex}
     .qr-menu{flex-direction:column;align-items:stretch;flex:none;width:100%;margin-left:0}
@@ -89,7 +90,7 @@
 .qr-service{background:var(--qr-bg)}
 .qr-service__list{display:flex;width:100%;margin:0;padding:0;border-bottom:1px solid #e2e2e2;list-style:none}
 .qr-service__list li{flex:1;min-width:0;width:20%}
-.qr-service__list a{position:relative;display:block;height:100px;padding:28px 0 0 55px;text-decoration:none}
+.qr-service__list a,.qr-service__list .qr-service__item{position:relative;display:block;height:100px;padding:28px 0 0 55px;text-decoration:none}
 .qr-service__icon{position:absolute;top:50%;left:0;display:block;width:40px;height:40px;margin-top:-20px;background-position:center;background-repeat:no-repeat;background-size:100% 100%}
 .qr-service__icon--support{background-image:url('../img/qrweb/footer/support.svg')}
 .qr-service__icon--record{background-image:url('../img/qrweb/footer/record.svg')}
@@ -143,7 +144,7 @@
 .qr-float__top svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 
 @media (max-width:1199px){
-    .qr-service__list a{height:130px;padding:20px 0 0;text-align:center}
+    .qr-service__list a,.qr-service__list .qr-service__item{height:130px;padding:20px 0 0;text-align:center}
     .qr-service__icon{position:static;display:block;margin:0 auto 5px}
     .qr-service__list p{margin-top:2px}
 }

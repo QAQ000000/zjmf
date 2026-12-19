@@ -15,7 +15,7 @@ body.zj-shell{background:#fff}
 .qr-btn--second:hover{border-color:#999;color:#191919}
 .qr-banner__promos{display:flex;flex:none;overflow:hidden;border-radius:16px;background:rgba(255,255,255,.8)}
 .qr-banner__promo{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;min-width:0;height:79px;padding:12px;border-radius:12px;text-align:center;text-decoration:none;transition:background-color .3s ease,box-shadow .3s ease}
-.qr-banner__promo:hover{background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+a.qr-banner__promo:hover{background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12)}
 .qr-banner__promo strong{display:block;width:100%;overflow:hidden;color:#191919;font-size:16px;font-weight:700;line-height:24px;text-overflow:ellipsis;white-space:nowrap}
 .qr-banner__promo span{display:block;width:100%;margin-top:5px;overflow:hidden;color:#595959;font-size:12px;line-height:18px;text-overflow:ellipsis;white-space:nowrap}
 .qr-cta{padding:60px 0;background:#f5f5f5 url('../img/qrweb/section-bg.png') top center/cover no-repeat;text-align:center}

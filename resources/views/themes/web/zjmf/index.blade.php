@@ -1,4 +1,5 @@
 @use('App\Services\Theme\HomepageMetadata', 'Homepage')
+@use('App\Services\Theme\ThemeSelection', 'ThemeSelection')
 @php
     $meta = Homepage::fromSettings($setting ?? []);
     $title = '首页';
@@ -16,6 +17,55 @@
         ['title' => '新老用户同享', 'text' => '精选产品满足一站式上云需求', 'href' => '/cart'],
         ['title' => '认证付费抽好礼', 'text' => '100%中奖，赢华为手机', 'href' => '/news.html'],
     ];
+    $webTheme = basename((string) ($themeAssetRoot ?? 'zjmf'));
+    $livePages = array_flip(array_values(ThemeSelection::webTemplates($webTheme)));
+    $isLiveUrl = static function (?string $url) use ($livePages): bool {
+        $url = trim((string) $url);
+        if ($url === '') {
+            return false;
+        }
+        $parts = parse_url($url);
+        if ($parts === false) {
+            return false;
+        }
+        if (!empty($parts['scheme'])) {
+            return true;
+        }
+        $path = $parts['path'] ?? '';
+        if ($path === '' || $path === '/') {
+            return true;
+        }
+        $path = '/'.ltrim($path, '/');
+        return !str_ends_with($path, '.html') || isset($livePages[ltrim($path, '/')]);
+    };
+    $filterMenu = static function (array $items, callable $isLiveUrl) use (&$filterMenu): array {
+        $visible = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $children = $item['son'] ?? [];
+            if (!empty($children)) {
+                $children = $filterMenu($children, $isLiveUrl);
+                if ($children === []) {
+                    continue;
+                }
+                $item['son'] = $children;
+            } elseif (!$isLiveUrl($item['url'] ?? '')) {
+                continue;
+            }
+            $visible[] = $item;
+        }
+        return $visible;
+    };
+    $topMenus = $filterMenu((array) ($www_top ?? []), $isLiveUrl);
+    $friendLinks = array_values(array_filter((array) ($f_links ?? []), static fn ($link) => is_array($link) && $isLiveUrl($link['domain'] ?? '')));
+    $helpPageLive = $isLiveUrl('/help.html');
+    $helpSearchLive = $isLiveUrl('/helpsearch.html');
+    $legalLinks = array_values(array_filter([
+        ['label' => '法律声明', 'href' => '/tos.html'],
+        ['label' => '隐私政策', 'href' => '/privacy.html'],
+    ], static fn (array $link): bool => $isLiveUrl($link['href'])));
 @endphp
 
 <!DOCTYPE html>
@@ -79,10 +129,12 @@
       <span>{{ $setting['company_name'] ?? '' }}</span>
 @endif
     </a>
+@if($helpSearchLive)
     <button type="button" class="qr-mobile-icon qr-search-trigger" aria-label="搜索" aria-expanded="false" aria-controls="qr-search" data-qr-search-toggle>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></svg>
     </button>
-    <a class="qr-mobile-icon qr-mobile-user" href="{{ $siteUrl }}/{{ !empty($userInfo) ? 'clientarea' : 'login' }}" aria-label="{{ !empty($userInfo) ? '客户中心' : '登录' }}">
+@endif
+    <a class="qr-mobile-icon qr-mobile-user{{ $helpSearchLive ? '' : ' qr-mobile-user--push' }}" href="{{ $siteUrl }}/{{ !empty($userInfo) ? 'clientarea' : 'login' }}" aria-label="{{ !empty($userInfo) ? '客户中心' : '登录' }}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
     </a>
     <button type="button" class="zj-nav__toggle qr-menu-toggle" aria-expanded="false" aria-controls="zj-nav-panel" aria-label="{{ $Lang['mainnav'] ?? '主导航' }}">
@@ -90,7 +142,7 @@
     </button>
     <div class="zj-nav__panel qr-header__panel" id="zj-nav-panel">
       <nav class="zj-menu qr-menu" aria-label="{{ $Lang['mainnav'] ?? '主导航' }}">
-@foreach(($www_top ?? []) as $menuItem)
+@foreach($topMenus as $menuItem)
 @php
     $menuChildren = $menuItem['son'] ?? [];
 @endphp
@@ -126,10 +178,14 @@
 @endforeach
       </nav>
       <div class="qr-tools">
+@if($helpSearchLive)
         <button type="button" class="qr-tools__search qr-search-trigger" aria-label="搜索" aria-expanded="false" aria-controls="qr-search" data-qr-search-toggle>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></svg>
         </button>
+@endif
+@if($helpPageLive)
         <a class="qr-tools__link" href="/help.html">文档</a>
+@endif
         <a class="qr-tools__link" href="{{ $siteUrl }}/clientarea">控制台</a>
         <a class="qr-tools__cart" href="/cart?action=viewcart" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 2-1.6L21 8H7"/><circle cx="10" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/></svg>
@@ -144,6 +200,7 @@
 @endif
       </div>
     </div>
+@if($helpSearchLive)
     <div class="qr-search" id="qr-search">
       <form class="qr-search__form" action="/helpsearch.html" method="get">
         <input class="qr-search__input" type="search" name="search" placeholder="输入您想要搜索的关键词" aria-label="搜索帮助中心" autocomplete="off">
@@ -152,6 +209,7 @@
         </button>
       </form>
     </div>
+@endif
   </div>
 </header>
 
@@ -169,10 +227,19 @@
             </div>
             <div class="qr-banner__promos">
 @foreach($promos as $promo)
+@php $promoLive = $isLiveUrl($promo['href'] ?? ''); @endphp
+@if($promoLive)
                 <a class="qr-banner__promo" href="{{ $promo['href'] }}">
+@else
+                <div class="qr-banner__promo">
+@endif
                     <strong>{{ $promo['title'] }}</strong>
                     <span>{{ $promo['text'] }}</span>
+@if($promoLive)
                 </a>
+@else
+                </div>
+@endif
 @endforeach
             </div>
         </div>
@@ -231,6 +298,7 @@
             ['name' => '服务条款', 'url' => '/tos.html'],
         ]],
     ];
+    $footerGroups = $filterMenu($footerGroups, $isLiveUrl);
     $services = [
         ['title' => '7*24', 'text' => '多渠道服务支持', 'href' => '/help.html', 'icon' => 'support'],
         ['title' => 'ICP备案', 'text' => '提供免费备案服务', 'href' => '/help.html', 'icon' => 'record'],
@@ -244,12 +312,21 @@
     <div class="qr-container">
       <ul class="qr-service__list">
 @foreach($services as $service)
+@php $serviceLive = $isLiveUrl($service['href'] ?? ''); @endphp
         <li>
+@if($serviceLive)
           <a href="{{ $service['href'] }}">
+@else
+          <div class="qr-service__item">
+@endif
             <i class="qr-service__icon qr-service__icon--{{ $service['icon'] }}" aria-hidden="true"></i>
             <h2>{{ $service['title'] }}</h2>
             <p>{{ $service['text'] }}</p>
+@if($serviceLive)
           </a>
+@else
+          </div>
+@endif
         </li>
 @endforeach
       </ul>
@@ -261,8 +338,12 @@
     <ul>
       <li><a href="/cart" target="_blank" rel="noopener">云服务器</a></li>
       <li><a href="/">云速邮箱</a></li>
+@if($isLiveUrl('/domain.html'))
       <li><a href="/domain.html">域名注册</a></li>
+@endif
+@if($isLiveUrl('/hosting.html'))
       <li><a href="/hosting.html">云速建站</a></li>
+@endif
     </ul>
   </div>
 
@@ -274,7 +355,9 @@
         <a class="qr-footer__phone" href="tel:{{ $companyPhoneDigits }}">{{ $companyPhone }}</a>
 @endif
         <ul class="qr-footer__services">
+@if($isLiveUrl('/contact.html'))
           <li><a href="/contact.html">技术服务咨询</a></li>
+@endif
 @if($companyEmail !== '')
           <li><a href="mailto:{{ $companyEmail }}">售前咨询</a></li>
           <li><a href="mailto:{{ $companyEmail }}">备案服务</a></li>
@@ -288,10 +371,13 @@
           <span>售前咨询：</span><em>{{ $companyPhone }}</em>
         </a>
 @endif
+@if(!empty($legalLinks))
         <ul class="qr-footer__law-mobile">
-          <li><a href="/tos.html">法律声明</a></li>
-          <li><a href="/privacy.html">隐私政策</a></li>
+@foreach($legalLinks as $legalLink)
+          <li><a href="{{ $legalLink['href'] }}">{{ $legalLink['label'] }}</a></li>
+@endforeach
         </ul>
+@endif
       </div>
       <div class="qr-footer__menus">
 @foreach($footerGroups as $footerGroup)
@@ -314,16 +400,19 @@
         <a href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow noopener">{{ $companyRecord }}</a>
 @endif
       </div>
+@if(!empty($legalLinks))
       <ul class="qr-copyright__links">
-        <li><a href="/tos.html">法律声明</a></li>
-        <li><a href="/privacy.html">隐私政策</a></li>
+@foreach($legalLinks as $legalLink)
+        <li><a href="{{ $legalLink['href'] }}">{{ $legalLink['label'] }}</a></li>
+@endforeach
       </ul>
+@endif
     </div>
   </div>
-@if(!empty($f_links))
+@if(!empty($friendLinks))
   <div class="qr-friends">
     <div class="qr-container">
-@foreach($f_links as $friendLink)
+@foreach($friendLinks as $friendLink)
       <a href="{{ \App\Services\Theme\ThemeOutput::url($friendLink['domain'] ?? null, false) }}"@if(!empty($friendLink['link_tag'])) {!! \App\Services\Theme\ThemeOutput::linkAttributes($friendLink['link_tag']) !!}@endif>{{ $friendLink['name'] ?? '' }}</a>
 @endforeach
     </div>
@@ -332,11 +421,15 @@
 </footer>
 
 <aside class="qr-float" aria-label="快捷服务">
+@if($isLiveUrl('/antiddos.html'))
   <a class="qr-float__ad" href="/antiddos.html" aria-label="高防云服务器"></a>
+@endif
+@if($isLiveUrl('/contact.html'))
   <a class="qr-float__service" href="/contact.html">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5c1.3-1.3 2.6-1.5 3.4-.7l1.4 1.4c.8.8.7 1.9-.2 2.8l-.6.6a13 13 0 0 0 5.4 5.4l.6-.6c.9-.9 2-1 2.8-.2l1.4 1.4c.8.8.6 2.1-.7 3.4-1.4 1.4-3 1.5-4.7.8-4.3-1.7-7.7-5.1-9.4-9.4-.7-1.7-.6-3.3.8-4.7Z"/></svg>
     <span>在线客服</span>
   </a>
+@endif
   <button class="qr-float__top" type="button" aria-label="回到顶部" data-qr-top>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
   </button>

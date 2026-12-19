@@ -55,6 +55,7 @@ final class WebShellTest extends TestCase
                 ['name' => '首页', 'url' => '/index.html', 'son' => []],
                 ['name' => '产品服务', 'url' => '/cloud.html', 'son' => [
                     ['name' => '云服务器', 'url' => '/cloud.html', 'son' => []],
+                    ['name' => '提交工单', 'url' => '/supporttickets', 'son' => []],
                 ]],
             ],
             'www_bottom' => [],
@@ -71,6 +72,8 @@ final class WebShellTest extends TestCase
         $this->assertSame('产品服务', trim($toggle->textContent));
         $this->assertSame('false', $toggle->getAttribute('aria-expanded'));
         $this->assertSame(1, $xpath->query('//div[contains(@class,"zj-menu__drop")][@id="'.$toggle->getAttribute('aria-controls').'"]')->length);
+        $this->assertCount(0, $xpath->query('//nav[contains(@class,"zj-menu")]//a[@href="/cloud.html"]'));
+        $this->assertCount(1, $xpath->query('//nav[contains(@class,"zj-menu")]//a[@href="/supporttickets"]'));
     }
 
     public function test_the_light_shell_prefers_the_colour_logo_and_renders_footer_links(): void
@@ -83,8 +86,23 @@ final class WebShellTest extends TestCase
         $this->assertStringNotContainsString('/upload/white-logo.png', $html);
 
         $xpath = $this->xpath($html);
-        $this->assertCount(1, $xpath->query('//footer[contains(@class,"zj-footer")]//a[@href="/cloud.html"]'));
-        $this->assertCount(1, $xpath->query('//footer[contains(@class,"zj-footer")]//a[@href="/about.html"]'));
+        $this->assertCount(0, $xpath->query('//footer[contains(@class,"zj-footer")]//a[@href="/cloud.html"]'));
+        $this->assertCount(0, $xpath->query('//footer[contains(@class,"zj-footer")]//a[@href="/about.html"]'));
+        $this->assertCount(1, $xpath->query('//footer[contains(@class,"zj-footer")]//a[@href="/catalog"]'));
+    }
+
+    public function test_the_homepage_omits_links_to_missing_theme_pages(): void
+    {
+        $html = $this->get('/')->assertOk()->getContent();
+        $xpath = $this->xpath($html);
+
+        foreach (['/cloud.html', '/server.html', '/about.html', '/news.html', '/help.html',
+            '/tos.html', '/privacy.html', '/antiddos.html', '/contact.html', '/helpsearch.html'] as $href) {
+            $this->assertCount(0, $xpath->query('//a[@href="'.$href.'"]'), $href);
+        }
+        $this->assertCount(0, $xpath->query('//form[@action="/helpsearch.html"]'));
+        $this->assertCount(0, $xpath->query('//*[contains(@class,"qr-search")]'));
+        $this->assertGreaterThan(0, $xpath->query('//a[@href="/cart"]')->length);
     }
 
     private function xpath(string $html): \DOMXPath
