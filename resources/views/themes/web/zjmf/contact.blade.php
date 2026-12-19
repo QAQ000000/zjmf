@@ -1,161 +1,96 @@
-@include('webTheme::common.header', ['title' => '联系我们', 'keywords' => '智简魔方', 'description' => '智简魔方'])
+@php
+    $qq = trim((string) ($setting['company_qq'] ?? ''));
+    $phone = trim((string) ($setting['company_phone'] ?? ''));
+    $email = trim((string) ($setting['company_email'] ?? ''));
+    $address = trim((string) ($setting['company_address'] ?? ''));
+    $ticketLink = ['label' => '登录后提交工单', 'href' => '/login'];
+    $contactItems = [
+        [
+            'title' => '售前咨询',
+            'text' => '了解产品与方案，获取选购建议。',
+            'links' => [],
+        ],
+        [
+            'title' => '售后技术',
+            'text' => '提供 7×24 小时技术支持服务，全方位保障业务稳定运行。',
+            'links' => [],
+        ],
+        [
+            'title' => 'OEM 合作',
+            'text' => '寻求更多认同同行业合作伙伴，共同拓展业务。',
+            'links' => [],
+        ],
+    ];
+    if ($qq !== '') {
+        $contactItems[0]['links'][] = ['label' => 'QQ 咨询', 'href' => 'https://wpa.qq.com/msgrd?v=3&uin=' . rawurlencode($qq) . '&site=qq&menu=yes'];
+    }
+    if ($email !== '') {
+        $contactItems[0]['links'][] = ['label' => '邮件咨询', 'href' => 'mailto:' . $email];
+    }
+    if ($contactItems[0]['links'] === []) {
+        $contactItems[0]['links'][] = $ticketLink;
+    }
+    if ($phone !== '') {
+        $contactItems[1]['links'][] = ['label' => '服务热线', 'href' => 'tel:' . preg_replace('/[^0-9+]/', '', $phone)];
+    }
+    if ($email !== '') {
+        $contactItems[1]['links'][] = ['label' => '邮件支持', 'href' => 'mailto:' . $email];
+    }
+    if ($contactItems[1]['links'] === []) {
+        $contactItems[1]['links'][] = $ticketLink;
+    }
+    if ($phone !== '') {
+        $contactItems[2]['links'][] = ['label' => '商务合作', 'href' => 'tel:' . preg_replace('/[^0-9+]/', '', $phone)];
+    }
+    if ($email !== '') {
+        $contactItems[2]['links'][] = ['label' => '发送邮件', 'href' => 'mailto:' . $email];
+    }
+    if ($contactItems[2]['links'] === []) {
+        $contactItems[2]['links'][] = $ticketLink;
+    }
+    $hero = [
+        'eyebrow' => 'CONTACT US',
+        'title' => '联系我们',
+        'subtitle' => '质量为本、客户为根、勇于拼搏、务实创新。',
+        'plain' => true,
+    ];
+    $features = [
+        'eyebrow' => 'GET IN TOUCH',
+        'title' => '联系方式',
+        'subtitle' => '选择适合的方式与我们取得联系。',
+        'surface' => true,
+        'columns' => 3,
+        'items' => $contactItems,
+    ];
+@endphp
+@include('webTheme::common.header', [
+    'title' => '联系我们',
+    'keywords' => '联系我们,' . ($setting['company_name'] ?? ''),
+    'description' => '联系我们，获取产品咨询、技术支持与商务合作。',
+    'modern' => true,
+    'styles' => ['assets/css/pages.css'],
+])
+@include('webTheme::common.page-hero', ['hero' => $hero])
+@include('webTheme::common.page-features', ['section' => $features])
 
-	<meta name="viewport" content="initial-scale=1.0, user-scalable=no" />
-	<script type="text/javascript" src="https://api.map.baidu.com/api?v=1.0&&type=webgl&ak=klRLuWrAe7qeuesBs9GpN0fMVvPsaADM"></script>
-  <section class="page-hero tos space2x">
-			    	<div class="container page-hero-text">
-			    		<div class="row">
-			    			<div class="col-sm-6">
-			    				<h2>联系我们</h2>
-			    				<p class="hero-slogan">质量为本、客户为根、勇于拼搏、务实创新</p>
-			    			</div>
-			    		</div>
-			    	</div>
-			</section>
-			<section class="pages-tabs">
-				<div class="pages-tabsFix">
-				    <div class="container">
-							<div class="tabs-item">
-							<a href="about.html">关于我们</a>
-					    </div>
-							<!-- <div class="tabs-item">
-							<a href="news.html">新闻中心</a>
-					    </div> -->
-					    <div class="tabs-item active">
-							<a href="contact.html">联系我们</a>
-					    </div>
+<section class="zj-section zj-section--tint">
+    <div class="zj-wrap">
+        <div class="zj-section-head">
+            <span class="zj-eyebrow">COMPANY</span>
+            <h2 class="zj-section-title">公司信息</h2>
+        </div>
+        <div class="zj-panel">
+            @if($phone !== '' || $email !== '' || $address !== '')
+            <ul class="zj-check-list">
+                @if($phone !== '')<li>电话：{{ $phone }}</li>@endif
+                @if($email !== '')<li>邮箱：{{ $email }}</li>@endif
+                @if($address !== '')<li>地址：{{ $address }}</li>@endif
+            </ul>
+            @else
+            <p style="margin:0;color:var(--zj-color-muted);font-size:14px">联系方式可在后台站点设置中完善，您也可以通过在线工单联系我们。</p>
+            @endif
+        </div>
+    </div>
+</section>
 
-
-				    </div>
-				</div>
-			</section>
-		</div>
-		<div id="contact-info" class="space2x">
-			<div class="container">
-			    <div class="head-top text-center">
-			<h2 class="head-title">联系我们</h2>
-		</div>
-
-				<div class="row">
-					<div class="col-md-4">
-						<div class="info-box" style="height: 265px;">
-							<!-- <div class="info-title phone-icon">售前咨询</div> -->
-							<div class="info-title">
-								<div style="display: flex;align-items: center;">
-									<img style="width: 48px;height:48px;" src="@themeAsset('assets/img/newImg/qq.png')" alt="">
-									<span style="margin-left: 15px;">售前咨询</span>
-								</div>
-							</div>
-							<div class="info-details">
-
-								<p>我们有优质的客户团队专业提供售前的产品及技术咨询服务。</p>
-								<p><a href="#" onclick="consultingService()">咨询QQ></a></p>
-							</div>
-						</div>
-					</div>
-					<div class="col-md-4">
-						<div class="info-box" style="height: 265px;">
-							<!-- <div class="info-title chat-icon">售后技术</div> -->
-							<div class="info-title">
-								<div style="display: flex;align-items: center;">
-									<img style="width: 48px;height:48px;" src="@themeAsset('assets/img/newImg/info.png')" alt="">
-									<span style="margin-left: 15px;">售后技术</span>
-								</div>
-							</div>
-							<div class="info-details">
-								<p>提供7*24小时技术支持服务，全方位为您提供专业的技术保障，您无需担心自身没有经验、没有技术的问题。</p>
-								<p><a href="#" onclick="consultingService()">咨询QQ></a></p>
-							</div>
-						</div>
-					</div>
-					<div class="col-md-4">
-						<div class="info-box" style="height: 265px;">
-							<!-- <div class="info-title location-icon">OEM合作</div> -->
-							<div class="info-title">
-								<div style="display: flex;align-items: center;">
-									<img style="width: 48px;height:48px;" src="@themeAsset('assets/img/newImg/phone.png')" alt="">
-									<span style="margin-left: 15px;">OEM合作</span>
-								</div>
-							</div>
-							<div class="info-details">
-								<p>寻求更多认同行业合伙人，我们珍惜与每一位客户的每一次真诚合作，也坚信每一次双赢合作是对我们最高，最好的检验。</p>
-								<p>咨询电话：<a class="zixun-phone" href="#">{{ $setting['company_phone'] ?? null }}</a></p>
-							</div>
-						</div>
-					</div>
-				</div>
-			</div>
-		</div>
-		<div class="ditu">
-			<div class="container" style="height: 700px;">
-				<div id="containerBaidu"></div> 
-			</div>
-		</div>
-			<!-- <div id="extra-info" class="container-fluid" style="margin-top: 50px;">
-				<div class="container">
-					<div class="row">
-						<div class="col-md-6">
-							<div class="text-holder">
-								<p style="font-size: 20px; font-weight: bold;color: #FFFFFF;">不是下一个商业宝藏,不是下一个商业宝藏</p>
-								<p style="font-size: 20px; font-weight: bold;color: #FFFFFF;">很难说企业云服务,很难说企业云服务</p>
-
-								<div style="opacity: 0.7;margin-top: 20px;">
-								<p>2020年受疫情催化、国家层面政策加持，推进数据中心加速建设。云计算、大数据、移动互联、人工智能技术的发展带来了企业云服务的新蓝海。
-									前天错过了百度、腾讯、阿里；昨天，你错过了小米、美团、滴滴<br>
-									今天，请不要再错过我们，万亿市场，你来不来？</p>
-								</div>
-							</div>
-						</div>
-						<div class="col-md-6 link-holder">
-							<div class="tld-graphic">
-								<div>支持云厂商</div>
-								<div>支持云资源</div>
-								<div>适用人群</div>
-							</div>
-							<a href="#" class="ybtn ybtn-header-color lijiJiion">立即加入</a>
-						</div>
-					</div>
-				</div>
-			</div> -->
-
-			<script type="text/javascript">
-				var company_map = '{!! \App\Services\Theme\ThemeOutput::jsFragment($setting['map'] ?? null) !!}'
-					,map_str = [];
-				if(company_map)
-				{
-					map_str = company_map.split(',');
-				}
-				// 百度地图API功能
-				var map = new BMapGL.Map("containerBaidu");
-				var point = new BMapGL.Point(map_str[0],map_str[1]);
-				map.centerAndZoom(point, 18);
-				map.enableScrollWheelZoom(true); 
-				
-				var marker = new BMapGL.Marker(point);  // 创建标注
-				map.addOverlay(marker);              // 将标注添加到地图中
-				// var opts = {
-				// 	width : 200,     // 信息窗口宽度
-				// 	height: 100,     // 信息窗口高度
-				// 	title : "重科智谷" , // 信息窗口标题
-				// }
-				// var infoWindow = new BMapGL.InfoWindow("地址：重庆科学技术研究院二期B栋19层", opts);  // 创建信息窗口对象 
-				// marker.addEventListener("click", function(){          
-				// 	map.openInfoWindow(infoWindow, point); //开启信息窗口
-				// }); 
-				
-				function consultingService(){
-					let qq='{!! \App\Services\Theme\ThemeOutput::jsFragment($setting['company_qq'] ?? null) !!}'
-					// console.log(123123,qq)
-					if(qq){
-						let url='https://wpa.qq.com/msgrd?v=3&uin='+qq+'&site=qq&menu=yes'
-						window.open(url)
-					}
-				}
-				
-			</script>
-			<style>
-				#containerBaidu {width: 100%;height: 100%;overflow: hidden;margin:0;font-family:"微软雅黑";}
-			</style>
-
-
- @include('webTheme::common.footer', [])
+@include('webTheme::common.footer', [])

@@ -36,7 +36,12 @@
 *,*::before,*::after{box-sizing:border-box}
 .zj-wrap{width:100%;max-width:var(--zj-wrap);margin:0 auto;padding:0 24px}
 .zj-shell,.zj-shell *{font-family:var(--zj-font)}
-.zj-btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:var(--zj-radius-control);font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;transition:background-color .18s ease,border-color .18s ease,color .18s ease}
+body{margin:0;background:var(--zj-color-background);color:var(--zj-color-text);font-family:var(--zj-font);font-size:16px;line-height:1.65;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+button{font:inherit}
+a:focus-visible,button:focus-visible{outline:2px solid var(--zj-color-focus);outline-offset:2px}
+.zj-btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 20px;border:1px solid transparent;border-radius:var(--zj-radius-control);font-size:14px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;transition:background-color .18s ease,border-color .18s ease,color .18s ease}
 .zj-btn--primary{background:var(--zj-color-primary);color:var(--zj-color-on-primary)}
 .zj-btn--primary:hover{background:var(--zj-color-primary-hover);color:var(--zj-color-on-primary)}
 .zj-btn--ghost{border-color:var(--zj-color-control-border);background:var(--zj-color-surface);color:var(--zj-color-text)}
@@ -46,11 +51,25 @@
 .zj-link{display:inline-flex;align-items:center;gap:6px;color:var(--zj-color-link);font-size:15px;font-weight:600;line-height:1.6}
 .zj-link svg{transition:transform .18s ease}
 .zj-link:hover svg{transform:translateX(3px)}
+.zj-eyebrow{display:block;color:var(--zj-color-primary);font-size:12px;font-weight:600;line-height:18px;letter-spacing:.08em;text-transform:uppercase}
+.zj-section-head{display:flex;flex-direction:column;gap:14px;margin-bottom:56px}
+.zj-section-head--center{align-items:center;text-align:center}
+.zj-section-title{margin:0;color:var(--zj-color-heading);font-size:40px;font-weight:700;line-height:1.3;letter-spacing:.01em}
+.zj-section-sub{margin:0;color:var(--zj-color-muted);font-size:17px;line-height:1.65}
+.zj-points{display:flex;flex-wrap:wrap;gap:10px 22px;margin:4px 0 0;padding:0;list-style:none}
+.zj-points li{display:inline-flex;align-items:center;gap:6px;color:var(--zj-color-text);font-size:14px;line-height:22px}
+.zj-points li::before{content:"";flex:none;width:16px;height:16px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23EAF0FF'/%3E%3Cpath d='M4.8 8.2l2.1 2.1 4.3-4.4' fill='none' stroke='%23245BD8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px 16px no-repeat}
 
 /* Navigation */
 .zj-nav{position:sticky;top:0;z-index:50;background:var(--zj-topbar-glass);-webkit-backdrop-filter:saturate(180%) blur(12px);backdrop-filter:saturate(180%) blur(12px);border-bottom:1px solid var(--zj-color-border)}
 .zj-nav__inner{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:72px}
-.zj-nav__left{display:flex;align-items:center;gap:48px;min-width:0}
+.zj-nav__left{display:flex;align-items:center;gap:48px;min-width:0;flex:none}
+.zj-nav__panel{display:flex;align-items:center;justify-content:space-between;flex:1;gap:32px;min-width:0}
+.zj-nav__toggle{display:none;align-items:center;justify-content:center;flex-direction:column;gap:5px;width:42px;height:42px;padding:0;border:1px solid var(--zj-color-border);border-radius:var(--zj-radius-control);background:var(--zj-color-surface);cursor:pointer}
+.zj-nav__toggle span{display:block;width:18px;height:2px;border-radius:1px;background:var(--zj-color-heading);transition:transform .18s ease,opacity .18s ease}
+.zj-nav.is-open .zj-nav__toggle span:nth-child(1){transform:translateY(7px) rotate(45deg)}
+.zj-nav.is-open .zj-nav__toggle span:nth-child(2){opacity:0}
+.zj-nav.is-open .zj-nav__toggle span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
 .zj-brand{display:inline-flex;align-items:center;flex:none;height:32px;color:var(--zj-color-heading);font-size:18px;font-weight:700;letter-spacing:.01em}
 .zj-brand img{width:auto;height:32px;max-width:160px;object-fit:contain}
 .zj-menu{display:flex;align-items:center;gap:32px}
@@ -103,12 +122,18 @@ a.zj-menu__link{cursor:pointer}
     .zj-footer__contact{width:200px}
 }
 @media (max-width:960px){
-    .zj-nav__inner{flex-wrap:wrap;padding-top:12px;padding-bottom:12px}
-    .zj-nav__left{flex-wrap:wrap;gap:8px 24px}
-    .zj-menu{flex-wrap:wrap;gap:10px 24px}
+    .zj-nav__inner{flex-wrap:wrap;gap:12px;padding-top:12px;padding-bottom:12px}
+    .zj-nav__toggle{display:inline-flex;margin-left:auto}
+    .zj-nav__panel{display:none;flex-basis:100%;flex-direction:column;align-items:stretch;gap:14px;padding:6px 0 14px;border-top:1px solid var(--zj-color-border)}
+    .zj-nav.is-open .zj-nav__panel{display:flex}
+    .zj-menu{flex-direction:column;align-items:stretch;gap:2px}
     .zj-menu__item{width:100%}
+    .zj-menu__link{width:100%;justify-content:space-between;padding:9px 0;font-size:16px}
+    .zj-menu__item.is-open>.zj-menu__link{color:var(--zj-color-link)}
     .zj-menu__drop{position:static;min-width:0;margin-top:8px;padding:4px 0 4px 14px;border:0;border-left:2px solid var(--zj-color-border);border-radius:0;background:none;box-shadow:none}
     .zj-menu__drop a{padding:6px 0}
+    .zj-nav__actions{gap:16px;padding-top:6px;border-top:1px solid var(--zj-color-border);flex-wrap:wrap}
+    .zj-nav__actions .zj-btn{flex:1}
     .zj-footer__cols{flex-wrap:wrap;gap:32px 40px}
     .zj-footer__brand{width:100%}
     .zj-footer__col{flex:1 1 150px}
@@ -116,6 +141,9 @@ a.zj-menu__link{cursor:pointer}
 }
 @media (max-width:640px){
     .zj-wrap{padding:0 18px}
+    .zj-section-head{margin-bottom:40px}
+    .zj-section-title{font-size:32px}
+    .zj-section-sub{font-size:15px}
     .zj-cta__inner{padding-top:36px;padding-bottom:36px}
     .zj-cta__title{font-size:24px}
     .zj-footer{padding:56px 0 32px}

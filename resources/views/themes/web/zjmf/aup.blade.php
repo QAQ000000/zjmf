@@ -1,32 +1,21 @@
-@include('webTheme::common.header', ['title' => '可接受使用政策', 'keywords' => data_get(get_defined_vars(), 'setting.company_name', ''), 'description' => data_get(get_defined_vars(), 'setting.company_profile', '')])
-   <section class="page-hero tos space2x">
-    	<div class="container page-hero-text">
-    		<div class="row">
-    			<div class="col-sm-6">
-    				<h2>{{ $Lang['aup'] ?? null }}</h2>
-    				<p class="hero-slogan">{{ $Lang['legalsub'] ?? null }}{{ $Lang['aup'] ?? null }}</p>
-    			</div>
-    		</div>
-    	</div>
-      </section>
-			<section class="pages-tabs">
-	<div class="pages-tabsFix">
-	    <div class="container">
-		    <div class="tabs-item">
-				<a href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/legal/tos.html">{{ $Lang['tos'] ?? null }}</a>
-		    </div>
-		    <div class="tabs-item active">
-				<a href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/legal/aup.html">{{ $Lang['aup'] ?? null }}</a>
-		    </div>
-		    <div class="tabs-item">
-				<a href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/legal/privacy.html">{{ $Lang['privacy'] ?? null }}</a>
-		    </div>
-	    </div>
-	</div>
-</section>
-<div class="space bg-white">
-    <main class="container">
-
+@include('webTheme::common.header', [
+    'title' => '可接受使用政策',
+    'keywords' => '可接受使用政策,' . ($setting['company_name'] ?? ''),
+    'description' => '合理使用产品与服务，共同维护安全稳定的网络环境。',
+    'modern' => true,
+    'styles' => ['assets/css/pages.css'],
+])
+@include('webTheme::common.page-hero', ['hero' => [
+    'eyebrow' => 'LEGAL',
+    'title' => '可接受使用政策',
+    'subtitle' => '合理使用产品与服务，共同维护安全稳定的网络环境。',
+    'plain' => true,
+    'compact' => true,
+]])
+<section class="zj-section">
+    <div class="zj-wrap zj-legal-layout">
+        @include('webTheme::common.legal-nav', ['active' => 'aup'])
+        <article class="zj-prose zj-legal">
 <p><strong>在遵守国家法律的前提下，为了保证服务质量和对所有用户的公平性，{{ $setting['company_name'] ?? null }}面向用户建立了一系列合理使用政策 (AUP)，对寄存内容、行为等进行了限制。</strong></p>
 <p>用户在使用{{ $setting['company_name'] ?? null }}的服务或产品的过程中，必须遵守合理使用政策。如果用户违反 AUP 定义的规则，{{ $setting['company_name'] ?? null }}将根据事件严重性，通过通知整改、警告、暂停服务、终止服务、要求赔偿、追究法律责任等方式进行处理。</p>
 <p>&nbsp;</p>
@@ -44,8 +33,7 @@
 <p>除特殊说明外，所有服务和产品的网络均基于公平分享原则，用户不得持续占用大量网络资源（如运行BitTorrent、流量矿石等）和使用FinalSpeed等加速软件。购买独立带宽或独立服务器用户除外。</p>
 <p><strong>DDOS攻击处理办法</strong></p>
 <p>当遭遇 DDOS 攻击时，相关服务或产品的IP地址将会被空路由(Null Route)。第一次遭遇攻击会在攻击停止后的 24 小时解封，第二次遭遇攻击将会在攻击停止后的 72 小时解封，频繁被攻击可能会导致相关服务或产品暂停或终止。如用户对外进行DDOS攻击，相关服务或产品将会被立即暂停，直至用户检查并修复问题，若频繁发生对外攻击的情况，相关服务或产品将会被立即终止。</p>
-
-    </main>
-</div>
-
+        </article>
+    </div>
+</section>
 @include('webTheme::common.footer', [])

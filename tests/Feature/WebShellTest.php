@@ -33,8 +33,7 @@ final class WebShellTest extends TestCase
 
     public function test_every_page_shares_the_navigation_and_footer_shell(): void
     {
-        // The map page is a standalone document, like the 404 page.
-        foreach (['index', 'about', 'news', 'help', 'cloud', 'solution/edu'] as $page) {
+        foreach (['index', 'about', 'news', 'help', 'cloud', 'solution/edu', 'map'] as $page) {
             $html = $this->get('/'.$page.'.html')->assertOk()->getContent();
             $xpath = $this->xpath($html);
             $this->assertCount(1, $xpath->query('//body'), $page);
@@ -65,6 +64,7 @@ final class WebShellTest extends TestCase
         $this->assertSame(1, $toggles->length);
         $this->assertSame(0, $xpath->query('//nav[contains(@class,"zj-menu")]//a[contains(@class,"zj-menu__toggle")]')->length);
         $toggle = $toggles->item(0);
+        $this->assertCount(1, $xpath->query('//header[contains(@class,"zj-nav")]//button[contains(@class,"zj-nav__toggle")]'));
         $this->assertSame('产品服务', trim($toggle->textContent));
         $this->assertSame('false', $toggle->getAttribute('aria-expanded'));
         $this->assertSame(1, $xpath->query('//div[contains(@class,"zj-menu__drop")][@id="'.$toggle->getAttribute('aria-controls').'"]')->length);

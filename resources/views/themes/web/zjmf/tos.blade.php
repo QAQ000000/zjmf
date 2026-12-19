@@ -1,33 +1,22 @@
-@include('webTheme::common.header', ['title' => '服务条款', 'keywords' => data_get(get_defined_vars(), 'setting.company_name', ''), 'description' => data_get(get_defined_vars(), 'setting.company_profile', '')])
-   <section class="page-hero tos space2x">
-    	<div class="container page-hero-text">
-    		<div class="row">
-    			<div class="col-sm-6">
-    				<h2>{{ $Lang['tos'] ?? null }}</h2>
-    				<p class="hero-slogan">{{ $Lang['legalsub'] ?? null }}{{ $Lang['tos'] ?? null }}</p>
-    			</div>
-    		</div>
-    	</div>
-      </section>
-			<section class="pages-tabs">
-	<div class="pages-tabsFix">
-	    <div class="container">
-		    <div class="tabs-item active">
-				<a href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/legal/tos.html">{{ $Lang['tos'] ?? null }}</a>
-		    </div>
-		    <div class="tabs-item">
-				<a href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/legal/aup.html">{{ $Lang['aup'] ?? null }}</a>
-		    </div>
-		    <div class="tabs-item">
-				<a href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/legal/privacy.html">{{ $Lang['privacy'] ?? null }}</a>
-		    </div>
-	    </div>
-	</div>
-</section>
-
-<section class="pages-content space2x bg-white">
-    <div class="container">
-			<div>
+@include('webTheme::common.header', [
+    'title' => '服务条款',
+    'keywords' => '服务条款,' . ($setting['company_name'] ?? ''),
+    'description' => '欢迎选择我们的服务，在使用服务前请您仔细阅读以下服务条款。',
+    'modern' => true,
+    'styles' => ['assets/css/pages.css'],
+])
+@include('webTheme::common.page-hero', ['hero' => [
+    'eyebrow' => 'LEGAL',
+    'title' => '服务条款',
+    'subtitle' => '欢迎选择我们的服务，在使用服务前请您仔细阅读以下服务条款。',
+    'plain' => true,
+    'compact' => true,
+]])
+<section class="zj-section">
+    <div class="zj-wrap zj-legal-layout">
+        @include('webTheme::common.legal-nav', ['active' => 'tos'])
+        <article class="zj-prose zj-legal">
+<div>
 <p color="#999999">
 <br>
 </p>
@@ -116,6 +105,7 @@
 </p>
 <clear>
 </clear></span></div>
+        </article>
     </div>
 </section>
 @include('webTheme::common.footer', [])

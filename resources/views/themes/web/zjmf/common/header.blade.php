@@ -16,6 +16,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="{{ $description ?? '' }}" />
   <meta name="keywords" content="{{ $keywords ?? '' }}" />
+@if(!empty($brandLogo))
+  <link rel="icon" href="{{ \App\Services\Theme\ThemeOutput::url($brandLogo, true) }}">
+@endif
   @if(!empty($canonical))
   <link rel="canonical" href="{{ $canonical }}">
   <meta property="og:title" content="{{ $documentTitle }}">
@@ -55,6 +58,11 @@
         <span>{{ $setting['company_name'] ?? '' }}</span>
 @endif
       </a>
+    </div>
+    <button type="button" class="zj-nav__toggle" aria-expanded="false" aria-controls="zj-nav-panel" aria-label="{{ $Lang['mainnav'] ?? '主导航' }}">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="zj-nav__panel" id="zj-nav-panel">
       <nav class="zj-menu" aria-label="{{ $Lang['mainnav'] ?? '主导航' }}">
 @foreach(($www_top ?? []) as $menuItem)
 @php
@@ -89,8 +97,7 @@
 @endif
 @endforeach
       </nav>
-    </div>
-    <div class="zj-nav__actions">
+      <div class="zj-nav__actions">
 @if(!empty($userInfo))
       <a class="zj-nav__login" href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/clients.html#/user-center">{{ $Lang['clientarea'] ?? '客户中心' }}</a>
       <form class="zj-nav__logout" action="/logout" method="post">@csrf<button type="submit">{{ $Lang['logout'] ?? '退出' }}</button></form>
@@ -98,6 +105,7 @@
       <a class="zj-nav__login" href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/login">{{ $Lang['login'] ?? '登录' }}</a>
       <a class="zj-btn zj-btn--primary zj-btn--sm" href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/register">{{ $Lang['register'] ?? '注册' }}</a>
 @endif
+      </div>
     </div>
   </div>
 </header>

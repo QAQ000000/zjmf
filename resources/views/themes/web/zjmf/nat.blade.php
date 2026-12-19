@@ -1,235 +1,50 @@
-@include('webTheme::common.header', ['title' => 'NAT云服务器', 'keywords' => '智简魔方', 'description' => '智简魔方'])
-
-
-@tagdata('productGroups[sid:1]')
-
-<section class="page-hero hosting space2x">
-	<div class="container page-hero-text">
-		<div class="row">
-			<div class="col-sm-6">
-				<h2>大带宽挂机宝</h2>
-				<div class="noti-holder animated">
-					<a href="#" tabindex="0">
-						<div class="noti">
-							<span class="badge">适用于</span><span class="text">网游挂机等</span>
-						</div>
-					</a>
-				</div>
-				<p class="hero-slogan">大带宽挂机宝（NAT云服务器），高速带宽给您不一样的体验。</p>
-				<a id="contorlTai" class="free-use-btn btn-white" style="color: #4F60BF;margin-top:15px;">{{ $Lang['buynow'] ?? null }}</a>
-			</div>
-		</div>
-	</div>
-</section>
-
-<div id="pricing" class="container-fluid">
-	<div class="container">
-		<div class="row">
-			<div class="col-sm-10 col-sm-offset-1 text-center">
-				<h2 class="section-title">热销推荐</h2>
-				<div class="section-subtitle">云服务器套餐推荐</div>
-			</div>
-		</div>
-		<div class="row">
-
-
-			<div class="col-sm-3">
-				<div class="boxe">
-
-					<div class="boxe-title">
-						<em class="name">基础型</em>
-						<p class="cost">
-							<span class="big">自定义</span>
-							<span class="won">/月付</span>
-						</p>
-					</div>
-					<a href="#" class="btn btn-primary">
-						立即订购
-					</a>
-					<dl>
-						CPU ：自定义
-						<br>
-						内存 ：自定义
-						<br>
-						硬盘 ：自定义
-						<br>
-						地址 ：自定义
-						<br>
-						流量 ：自定义
-						<br>
-						带宽 ：自定义
-						<br>
-					</dl>
-				</div>
-			</div>
-
-
-			<div class="col-sm-3">
-				<div class="boxe">
-
-					<div class="boxe-title">
-						<em class="name">普惠型</em>
-						<p class="cost">
-							<span class="big">自定义</span>
-							<span class="won">/月付</span>
-						</p>
-					</div>
-					<a href="#" class="btn btn-primary">
-						立即订购
-					</a>
-					<dl>
-						CPU ：自定义
-						<br>
-						内存 ：自定义
-						<br>
-						硬盘 ：自定义
-						<br>
-						地址 ：自定义
-						<br>
-						流量 ：自定义
-						<br>
-						带宽 ：自定义
-						<br>
-					</dl>
-				</div>
-			</div>
-
-
-
-			<div class="col-sm-3">
-				<div class="boxe">
-
-					<div class="boxe-title">
-						<em class="name">入门型</em>
-						<p class="cost">
-							<span class="big">自定义</span>
-							<span class="won">/月付</span>
-						</p>
-					</div>
-					<a href="#" class="btn btn-primary">
-						立即订购
-					</a>
-					<dl>
-						CPU ：自定义
-						<br>
-						内存 ：自定义
-						<br>
-						硬盘 ：自定义
-						<br>
-						地址 ：自定义
-						<br>
-						流量 ：自定义
-						<br>
-						带宽 ：自定义
-						<br>
-					</dl>
-				</div>
-			</div>
-
-
-			<div class="col-sm-3">
-				<div class="boxe">
-
-					<div class="boxe-title">
-						<em class="name">旗舰型</em>
-						<p class="cost">
-							<span class="big">自定义</span>
-							<span class="won">/月付</span>
-						</p>
-					</div>
-					<a href="#" class="btn btn-primary">
-						立即订购
-					</a>
-					<dl>
-						CPU ：自定义
-						<br>
-						内存 ：自定义
-						<br>
-						硬盘 ：自定义
-						<br>
-						地址 ：自定义
-						<br>
-						流量 ：自定义
-						<br>
-						带宽 ：自定义
-						<br>
-					</dl>
-				</div>
-			</div>
-
-
-
-
-		</div>
-	</div>
-</div>
-
-
-
+@php
+    $hero = [
+        'eyebrow' => 'NAT CLOUD SERVER',
+        'title' => 'NAT 云服务器',
+        'subtitle' => '大带宽挂机宝（NAT 云服务器），高速带宽给您不一样的体验，适合网游挂机与轻量应用。',
+        'image' => 'assets/img/home/server-stack.svg',
+        'imageAlt' => 'NAT 云服务器示意图',
+        'points' => ['大带宽接入', '快速开通', '弹性配置'],
+        'actions' => [
+            ['label' => '立即选购', 'href' => '/cart'],
+            ['label' => '产品优势', 'href' => '#features', 'variant' => 'ghost'],
+        ],
+    ];
+    $features = [
+        'eyebrow' => 'HIGHLIGHTS',
+        'title' => '产品优势',
+        'id' => 'features',
+        'surface' => true,
+        'columns' => 4,
+        'items' => [
+            ['title' => '大带宽接入', 'text' => '高带宽网络，满足挂机与轻量业务持续在线需求。'],
+            ['title' => '弹性配置', 'text' => 'CPU、内存与存储按需选择，随业务变化调整。'],
+            ['title' => '快速开通', 'text' => '在线下单，分钟级完成部署并开始使用。'],
+            ['title' => '稳定在线', 'text' => '企业级硬件与网络，保障服务持续稳定运行。'],
+        ],
+    ];
+    $scenarios = [
+        'eyebrow' => 'SCENARIOS',
+        'title' => '适用场景',
+        'columns' => 3,
+        'items' => [
+            ['title' => '网游挂机', 'text' => '长时间在线挂机，降低本地设备与电费成本。'],
+            ['title' => '轻量应用', 'text' => '部署轻量级应用、脚本与定时任务。'],
+            ['title' => '开发测试', 'text' => '用于学习、测试与临时业务验证环境。'],
+        ],
+    ];
+@endphp
+@include('webTheme::common.header', [
+    'title' => 'NAT 云服务器',
+    'keywords' => 'NAT云服务器,大带宽挂机宝,挂机服务器,' . data_get(get_defined_vars(), 'setting.company_name', ''),
+    'description' => '大带宽挂机宝（NAT 云服务器），高速带宽，适合网游挂机与轻量应用。',
+    'modern' => true,
+    'styles' => ['assets/css/pages.css'],
+])
+@include('webTheme::common.page-hero', ['hero' => $hero])
+@include('webTheme::common.page-features', ['section' => $features])
+@include('webTheme::common.page-features', ['section' => $scenarios])
 @include('themes.shared.zjmf-product-comparison')
-
-<section class="vps-news space2x bg-white" id="faq">
-	<div class="container">
-		<div class="head-top text-center">
-			<h2 class="head-title">帮助文档</h2>
-		</div>
-		<div class="row">
-			<div class="col-md-4">
-				<div class="news-box">
-					<h3 class="news-title">快速入门</h3>
-					<ul class="news-list">
-						<li class="news-item">
-							<a href="#" class="link">创建云主机</a>
-						</li>
-						<li class="news-item">
-							<a href="#" class="link">配置升级降级</a>
-						</li>
-						<li class="news-item">
-							<a href="#" class="link">重装操作系统</a>
-						</li>
-						<li class="news-item">
-							<a href="#" class="link">添加修改安全组</a>
-						</li>
-					</ul>
-				</div>
-			</div>
-			<div class="col-md-4">
-				<div class="news-box">
-					<h3 class="news-title">常见问题</h3>
-					<ul class="news-list">
-						<li class="news-item">
-							<a href="#" class="link">云主机登录</a>
-						</li>
-						<li class="news-item">
-							<a href="#" class="link">云主机安全</a>
-						</li>
-						<li class="news-item">
-							<a href="#" class="link">云主机环境配置</a>
-						</li>
-						<li class="news-item">
-							<a href="#" class="link">云硬盘挂载与卸载</a>
-						</li>
-					</ul>
-				</div>
-			</div>
-			<div class="col-md-4">
-				<div class="news-box">
-					<h3 class="news-title">计费说明</h3>
-					<ul class="news-list">
-						<li class="news-item">
-							<a href="#" class="link">计费方式</a>
-						</li>
-						<li class="news-item">
-							<a href="#" class="link">欠费处理</a>
-						</li>
-						<li class="news-item">
-							<a href="#" class="link">续费方式</a>
-						</li>
-					</ul>
-				</div>
-			</div>
-		</div>
-	</div>
-</section>
-
+@include('webTheme::common.page-help', [])
 @include('webTheme::common.footer', [])

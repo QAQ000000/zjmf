@@ -7,13 +7,18 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `resources/views/themes/web/zjmf/common/header.blade.php` | 站点外壳：`<head>`、SEO/OG/JSON-LD、导航、登录态操作 |
+| `resources/views/themes/web/zjmf/common/header.blade.php` | 站点外壳：`<head>`、SEO/OG/JSON-LD、导航、移动端菜单、登录态操作 |
 | `resources/views/themes/web/zjmf/common/footer.blade.php` | 站点外壳：注册 CTA、页脚栏目、友情链接、版权 |
 | `resources/views/themes/web/zjmf/index.blade.php` | 首页内容（hero、产品、合作伙伴） |
+| `resources/views/themes/web/zjmf/common/page-*.blade.php` | 内页区块：页头、特性卡片、套餐表、帮助文档 |
+| `resources/views/themes/web/zjmf/common/article-*.blade.php` | 新闻/帮助列表、文章页与侧边栏 |
+| `resources/views/themes/web/zjmf/common/category-list.blade.php` | 新闻/帮助分类列表与分页 |
+| `resources/views/themes/web/zjmf/common/solution-page.blade.php` | 解决方案页统一布局，数据来自 `App\Services\Theme\WebSolutions` |
 
-全部 web 页面通过 `@include('webTheme::common.header', [...])` 与
-`@include('webTheme::common.footer', [])` 复用同一套外壳，导航与页脚在全站保持一致。
-`404.blade.php` 与 `map.blade.php` 是例外：前者走 `errors.404`，后者是自带文档的地图页。
+全部 web 页面（包括地图页）通过 `@include('webTheme::common.header', [...])` 与
+`@include('webTheme::common.footer', [])` 复用同一套浅色外壳，导航与页脚在全站保持一致。
+`404.blade.php` 通过 `errors.404` 渲染独立的 `404` 页面。所有随主题发布的页面都传
+`modern => true`，不加载旧版 CSS 与 jQuery。
 
 header 的 include 参数：
 
@@ -33,10 +38,11 @@ header 的 include 参数：
 
 | 文件 | 职责 |
 | --- | --- |
-| `public/themes/web/zjmf/assets/css/theme-web.css` | 设计令牌与全站外壳：导航、按钮、CTA、页脚、响应式 |
+| `public/themes/web/zjmf/assets/css/theme-web.css` | 设计令牌、基础排版与全站外壳：导航（含移动端折叠）、按钮、CTA、页脚 |
 | `public/themes/web/zjmf/assets/css/home.css` | 首页内容：hero、产品、合作伙伴跑马灯 |
+| `public/themes/web/zjmf/assets/css/pages.css` | 内页内容：页头、卡片、套餐表、对比、文章与法务页、解决方案架构 |
 | `public/themes/web/zjmf/assets/css/base.css` | 旧版页面内容样式（Bootstrap 3 + 页面私有块），仅非 `modern` 页面加载 |
-| `public/themes/web/zjmf/assets/js/theme-web.js` | 导航下拉：无依赖的展开、收起、Esc 与点击外部关闭 |
+| `public/themes/web/zjmf/assets/js/theme-web.js` | 导航行为：下拉展开、移动端菜单开关、Esc 与点击外部关闭 |
 
 令牌统一使用 `--zj-*` 前缀，取值与 QRuser 的 `--qr-*` 一致（主色 `#245bd8`、圆角 6/8/12px、
 控件高度 40px），两套主题因此读起来是同一个系统。令牌只允许新增，不允许改值或删除。
@@ -49,6 +55,8 @@ header 的 include 参数：
 带子项的一级菜单渲染为 `<button class="zj-menu__toggle">` 而不是链接：触屏设备没有 hover，
 父项若是指针，点击会跳走而子菜单永远打不开。展开状态由 `theme-web.js` 维护，
 并同步 `aria-expanded` 与 `aria-controls`。
+
+960px 以下菜单收进 `.zj-nav__toggle`，展开时给 `.zj-nav` 加 `is-open`。
 
 ## 验证
 
@@ -67,6 +75,6 @@ node scripts/check-source-regressions.cjs
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/bin/google-chrome node tests/E2E/home-sweep.cjs --output=/tmp/home-sweep-out
 ```
 
-`tests/Fixtures/native-theme-contracts.json` 的 `WebBladeThemeTest` 节记录了 43 个页面标记的
+`tests/Fixtures/native-theme-contracts.json` 的 `WebBladeThemeTest` 节记录页面标记的
 sha256 摘要；任何结构调整都要同批重新生成。首页与内页共用外壳后，导航、页脚或 `<head>`
 的改动都会同时影响全部页面基线。

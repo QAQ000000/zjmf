@@ -1,33 +1,22 @@
-@include('webTheme::common.header', ['title' => '隐私政策', 'keywords' => data_get(get_defined_vars(), 'setting.company_name', ''), 'description' => data_get(get_defined_vars(), 'setting.company_profile', '')])
-   <section class="page-hero tos space2x">
-    	<div class="container page-hero-text">
-    		<div class="row">
-    			<div class="col-sm-6">
-    				<h2>{{ $Lang['privacy'] ?? null }}</h2>
-    				<p class="hero-slogan">{{ $Lang['legalsub'] ?? null }}{{ $Lang['privacy'] ?? null }}</p>
-    			</div>
-    		</div>
-    	</div>
-      </section>
-			<section class="pages-tabs">
-	<div class="pages-tabsFix">
-	    <div class="container">
-		    <div class="tabs-item">
-				<a href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/legal/tos.html">{{ $Lang['tos'] ?? null }}</a>
-		    </div>
-		    <div class="tabs-item">
-				<a href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/legal/aup.html">{{ $Lang['aup'] ?? null }}</a>
-		    </div>
-		    <div class="tabs-item active">
-				<a href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/legal/privacy.html">{{ $Lang['privacy'] ?? null }}</a>
-		    </div>
-	    </div>
-	</div>
-</section>
-
-<section class="pages-content space2x bg-white">
-    <div class="container">
-		<div class="row">
+@include('webTheme::common.header', [
+    'title' => '隐私政策',
+    'keywords' => '隐私政策,' . ($setting['company_name'] ?? ''),
+    'description' => '了解我们如何收集、使用和保护您的个人信息。',
+    'modern' => true,
+    'styles' => ['assets/css/pages.css'],
+])
+@include('webTheme::common.page-hero', ['hero' => [
+    'eyebrow' => 'LEGAL',
+    'title' => '隐私政策',
+    'subtitle' => '了解我们如何收集、使用和保护您的个人信息。',
+    'plain' => true,
+    'compact' => true,
+]])
+<section class="zj-section">
+    <div class="zj-wrap zj-legal-layout">
+        @include('webTheme::common.legal-nav', ['active' => 'privacy'])
+        <article class="zj-prose zj-legal">
+<div class="row">
 		    <div class="col-sm-12">
 		    	<h4>致力于保护您的隐私。</h4>
 		        <p>我们的隐私政策最后更新日期为2019年4月10日。它管辖我们网站的隐私条款。我们的隐私政策中未定义的任何大写术语具有我们的服务条款中规定的含义。</p>
@@ -95,6 +84,7 @@
 		        <p>我们致力于按照这些原则开展业务，以确保个人信息的机密性得到保护和维护。如果您对我们的隐私惯例或本政策有任何疑问，请与我们联系。</p>
 	    	</div>
 	    	</div>
+        </article>
     </div>
 </section>
 @include('webTheme::common.footer', [])

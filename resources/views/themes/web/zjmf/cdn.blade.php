@@ -1,287 +1,60 @@
-@include('webTheme::common.header', ['title' => 'CDN', 'keywords' => data_get(get_defined_vars(), 'setting.company_name', ''), 'description' => data_get(get_defined_vars(), 'setting.company_profile', '')])
-@tagdata('product[pid:1]')
-
-   			<section class="page-hero cdn space2x">
-				<div class="container page-hero-text">
-					<div class="row">
-						<div class="col-sm-6">
-										<h2>CDN</h2>
-							<div class="noti-holder animated">
-			                                <a href="#" tabindex="0">
-			                                    <div class="noti">
-			                                        <span class="badge">适用于</span><span class="text">企业建站等用途</span>
-			                                    </div>
-			                                </a>
-			                </div>
-											<p class="hero-slogan">	CDN通过广泛的网络节点分布，提供快速、稳定、安全、可编程的全球内容分发加速服务，支持将网站、音视频、下载等内容分发至接近用户的节点，使用户可就近取得所需内容，提高用户访问的响应速度和成功率。</p>
-											<div>
-																		<a id="contorlTai" class="free-use-btn btn-white" style="color: #4F60BF;margin-top:15px;">{{ $Lang['buynow'] ?? null }}</a>
-																		</div>
-										</div>
-					</div>
-				</div>
-			</section>
-
-<section class="cdn-features space2x">
-    <div class="container">
-				<div class="row">
-					<div class="col-sm-10 col-sm-offset-1 text-center">
-					<h2 class="section-title">产品概述</h2>
-					<div class="section-subtitle">内容分发服务</div>
-				</div>
-				</div>
-				<div class="row">
-				    <div class="col-md-6">
-				        <div class="item icon-1">
-						<div class="item-body">
-							<p class="title">覆盖广泛的云服务中心</p>
-							骨干网络600G，分布式服务节点1000+，实现全球全网资源加速，超强的资源帮助客户业务发现安全隐患，通过恶意流量清洗的功能帮助客户降低带宽成本。
-						</div>
-					</div>
-				    </div>
-				    <div class="col-md-6">
-				        <div class="item icon-2">
-						<div class="item-body">
-							<p class="title">智能CDN</p>
-							CDN负载均衡技术，通过智能缓存、传输协议优化、内容优化等提供优质网站加速服务；对传统压缩技术继续优化，实现精准、快速、稳定的web访问加速。
-						</div>
-					</div>
-				        
-				    </div>
-				</div>
-	</div>
-</section>
-
-
-		<div id="pricing" class="container-fluid">
-			<div class="container">
-				<div class="row">
-					<div class="col-sm-10 col-sm-offset-1 text-center">
-					<h2 class="section-title">热销推荐</h2>
-					<div class="section-subtitle">最受欢迎的CDN套餐</div>
-				</div>
-				</div>
-				<div class="row">
-
-
-					<div class="col-sm-3">
-						<div class="boxe">
-
-							<div class="boxe-title">
-								<em class="name">基础型</em>
-								<p class="cost">
-									<span class="big">自定义</span>
-									<span class="won">/月付</span>
-								</p>
-							</div>
-							<a href="#" class="btn btn-primary">
-													立即订购
-							</a>
-							<dl>
-											CPU ：自定义
-								<br>
-					内存 ：自定义
-								<br>
-					硬盘 ：自定义
-								<br>
-					地址 ：自定义
-								<br>
-					流量 ：自定义
-								<br>
-					带宽 ：自定义
-								<br>
-							</dl>
-						</div>
-					</div>
-
-
-					<div class="col-sm-3">
-						<div class="boxe">
-
-							<div class="boxe-title">
-								<em class="name">普惠型</em>
-								<p class="cost">
-									<span class="big">自定义</span>
-									<span class="won">/月付</span>
-								</p>
-							</div>
-							<a href="#" class="btn btn-primary">
-													立即订购
-							</a>
-							<dl>
-											CPU ：自定义
-								<br>
-					内存 ：自定义
-								<br>
-					硬盘 ：自定义
-								<br>
-					地址 ：自定义
-								<br>
-					流量 ：自定义
-								<br>
-					带宽 ：自定义
-								<br>
-							</dl>
-						</div>
-					</div>
-
-
-
-					<div class="col-sm-3">
-						<div class="boxe">
-
-							<div class="boxe-title">
-								<em class="name">入门型</em>
-								<p class="cost">
-									<span class="big">自定义</span>
-									<span class="won">/月付</span>
-								</p>
-							</div>
-							<a href="#" class="btn btn-primary">
-													立即订购
-							</a>
-							<dl>
-											CPU ：自定义
-								<br>
-					内存 ：自定义
-								<br>
-					硬盘 ：自定义
-								<br>
-					地址 ：自定义
-								<br>
-					流量 ：自定义
-								<br>
-					带宽 ：自定义
-								<br>
-							</dl>
-						</div>
-					</div>
-
-
-					<div class="col-sm-3">
-						<div class="boxe">
-
-							<div class="boxe-title">
-								<em class="name">旗舰型</em>
-								<p class="cost">
-									<span class="big">自定义</span>
-									<span class="won">/月付</span>
-								</p>
-							</div>
-							<a href="#" class="btn btn-primary">
-													立即订购
-							</a>
-							<dl>
-											CPU ：自定义
-								<br>
-					内存 ：自定义
-								<br>
-					硬盘 ：自定义
-								<br>
-					地址 ：自定义
-								<br>
-					流量 ：自定义
-								<br>
-					带宽 ：自定义
-								<br>
-							</dl>
-						</div>
-					</div>
-
-
-
-
-				</div>
-			</div>
-		</div>
-
-		<div id="ifeatures" class="container-fluid bg-gray">
-			<div class="container">
-				<div class="row">
-					<div class="col-sm-10 col-sm-offset-1 text-center">
-					<h2 class="section-title">产品优势</h2>
-				</div>
-
-				</div>
-				<div class="row">
-					<div class="col-sm-6 col-md-3">
-						<div class="feature-box">
-							<div class="feature-icon">
-								<img src="@themeAsset('assets/img/cdn/pro_feat1.png')" alt="">
-							</div>
-							<div class="feature-title">缓存加速设置</div>
-							<div class="feature-details">将页面缓存到节点上让访客就近访问，提升网页访问速度。 </div>
-						</div>
-					</div>
-					<div class="col-sm-6 col-md-3">
-						<div class="feature-box">
-							<div class="feature-icon">
-								<img src="@themeAsset('assets/img/cdn/pro_feat2.png')" alt="">
-							</div>
-							<div class="feature-title">黑白名单</div>
-							<div class="feature-details">对特定网址或IP进行黑白名单设置，提高安全性，减少误报率。
-							</div>
-						</div>
-					</div>
-					<div class="col-sm-6 col-md-3">
-						<div class="feature-box">
-							<div class="feature-icon">
-								<img src="@themeAsset('assets/img/cdn/pro_feat3.png')" alt="">
-							</div>
-							<div class="feature-title">永久在线</div>
-							<div class="feature-details">网站无法访问，自动返回对搜索引擎友好的状态码，并对访客进行提示。</div>
-						</div>
-					</div>
-					<div class="col-sm-6 col-md-3">
-						<div class="feature-box">
-							<div class="feature-icon">
-								<img src="@themeAsset('assets/img/cdn/pro_feat4.png')" alt="">
-							</div>
-							<div class="feature-title">页面压缩</div>
-							<div class="feature-details">自动对页面进行压缩，大幅减少页面传输大小，加快速度。</div>
-						</div>
-					</div>
-				</div>
-			</div>
-		</div>
-	
-	
-		<div id="more-features" class="container-fluid">
-			<div class="container">
-				<div class="row">
-					<div class="col-sm-10 col-sm-offset-1 text-center">
-					<h2 class="section-title">产品特色</h2>
-				</div>
-				</div>
-				<div class="row">
-					<div class="col-sm-6 col-md-4">
-						<div class="mfeature-box">
-							<div class="mfeature-icon">
-								<i class="htfy htfy-trophy"></i>
-							</div>
-							<div class="mfeature-title">7天内无理由全额退款</div>
-							<div class="mfeature-details">从购买之日起7天内,若对产品或者服务有任何不满意的地方,可申请全额退款。</div>
-						</div>
-					</div>
-					<div class="col-sm-6 col-md-4">
-						<div class="mfeature-box">
-							<div class="mfeature-icon">
-								<i class="htfy htfy-like"></i>
-							</div>
-							<div class="mfeature-title">1分钟内响应您的请求</div>
-							<div class="mfeature-details">我们保证会在1分钟内在线回复您的请求，并且以最短的时间解决您的难题。</div>
-						</div>
-					</div>
-					<div class="col-sm-12 col-md-4">
-						<div class="mfeature-box">
-							<div class="mfeature-icon">
-								<i class="htfy htfy-cogwheel"></i>
-							</div>
-							<div class="mfeature-title">1对1 在线售前售后服务</div>
-							<div class="mfeature-details">我们拥有专业的客服团队，无论是在售前还是售后环节都让您感到贴心的关怀。</div>
-						</div>
-					</div>
-				</div>
-			</div>
-		</div>
+@php
+    $hero = [
+        'eyebrow' => 'CONTENT DELIVERY',
+        'title' => 'CDN 加速',
+        'subtitle' => '通过广泛的网络节点分布，提供快速、稳定、安全的全球内容分发加速服务，让用户就近取得所需内容。',
+        'image' => 'assets/img/home/cdn.svg',
+        'imageAlt' => 'CDN 加速示意图',
+        'points' => ['全球节点', '动静加速', '智能调度'],
+        'actions' => [
+            ['label' => '立即选购', 'href' => '/cart'],
+            ['label' => '产品优势', 'href' => '#features', 'variant' => 'ghost'],
+        ],
+    ];
+    $overview = [
+        'eyebrow' => 'OVERVIEW',
+        'title' => '产品概述',
+        'subtitle' => '内容分发服务',
+        'surface' => true,
+        'columns' => 3,
+        'items' => [
+            ['title' => '覆盖广泛的云服务中心', 'text' => '骨干网络 600G，分布式服务节点 1000+，实现全球全网资源加速。'],
+            ['title' => '智能 CDN', 'text' => '智能缓存、传输协议优化、内容优化，提供优质网站加速服务。'],
+            ['title' => '安全防护', 'text' => '恶意流量清洗与访问控制，降低带宽成本，保障业务安全。'],
+        ],
+    ];
+    $features = [
+        'eyebrow' => 'ADVANTAGES',
+        'title' => '产品优势',
+        'id' => 'features',
+        'columns' => 4,
+        'items' => [
+            ['title' => '缓存加速设置', 'text' => '将页面缓存到节点上，让访客就近访问，提升网页访问速度。'],
+            ['title' => '黑白名单', 'text' => '对特定网址或 IP 进行黑白名单设置，提高安全性，减少误报率。'],
+            ['title' => '永久在线', 'text' => '网站无法访问时，自动返回对搜索引擎友好的状态码并提示访客。'],
+            ['title' => '页面压缩', 'text' => '自动对页面进行压缩，大幅减少传输大小，加快访问速度。'],
+        ],
+    ];
+    $services = [
+        'eyebrow' => 'SERVICE',
+        'title' => '产品特色',
+        'columns' => 3,
+        'items' => [
+            ['title' => '7 天内无理由全额退款', 'text' => '从购买之日起 7 天内，若对产品或服务有任何不满意，可申请全额退款。'],
+            ['title' => '1 分钟内响应请求', 'text' => '我们保证在 1 分钟内在线回复您的请求，并以最短时间解决难题。'],
+            ['title' => '1 对 1 在线服务', 'text' => '专业客服团队，售前售后全程贴心支持。'],
+        ],
+    ];
+@endphp
+@include('webTheme::common.header', [
+    'title' => 'CDN 加速',
+    'keywords' => 'CDN,内容分发,网站加速,' . data_get(get_defined_vars(), 'setting.company_name', ''),
+    'description' => '全球节点就近分发，静态与动态内容加速，显著降低访问时延。',
+    'modern' => true,
+    'styles' => ['assets/css/pages.css'],
+])
+@include('webTheme::common.page-hero', ['hero' => $hero])
+@include('webTheme::common.page-features', ['section' => $overview])
+@include('webTheme::common.page-features', ['section' => $features])
+@include('webTheme::common.page-features', ['section' => $services])
 @include('webTheme::common.footer', [])

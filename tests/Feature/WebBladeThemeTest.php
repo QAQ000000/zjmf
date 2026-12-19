@@ -473,7 +473,7 @@ final class WebBladeThemeTest extends TestCase
     public function test_web_and_vnc_views_are_native_and_compile_with_context_safe_output(): void
     {
         $files = File::allFiles(resource_path('views/themes/web'));
-        $this->assertCount(47, $files);
+        $this->assertCount(59, $files);
         $files[] = new \SplFileInfo(resource_path('views/home/dcim/novnc.blade.php'));
         foreach ($files as $file) {
             $source = file_get_contents($file->getPathname());

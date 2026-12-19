@@ -1,169 +1,48 @@
-@include('webTheme::common.header', ['title' => '云服务器', 'keywords' => data_get(get_defined_vars(), 'setting.company_name', ''), 'description' => data_get(get_defined_vars(), 'setting.company_profile', '')])
-@tagdata('product[pid:1]')
-
-<section class="page-hero domain space2x">
-            <div class="container">
-                <div class="row justify-content-center">
-                    <div class="col-md-7 col-lg-8">
-                        <div class="hero-content-wrap text-white text-center position-relative">
-                            <h1 class="text-white">域名注册</h1>
-                            <p class="lead">注册一个域名，实现更多可能</p>
-                            <div class="domain-checker-wrap">
-                                <form action="domain-search-result.php" class="domain-transfer-form d-block mx-auto">
-                                    <div class="input-group">
-                                        <input type="text" name="domain" id="domain" class="form-control" placeholder="请输入您需要搜索的域名">
-                                        <div class="input-group-append">
-                                            <button class="btn search-btn btn-brand-03 btn-hover d-flex align-items-center" type="submit">
-                                                <span class="ti-world mr-2"></span> 查询域名
-                                            </button>
-                                        </div>
-                                    </div>
-                                </form>
-                                <div class="domain-list-wrap text-center mt-4">
-                                    <ul class="list-inline domain-search-list">
-                                        <li class="list-inline-item border rounded"><a href="#"><img src="@themeAsset('assets/img/domain/com-w.png')" alt="com" width="60" class="img-fluid"> <span>¥60</span></a>
-                                        </li>
-                                        <li class="list-inline-item border rounded"><a href="#"><img src="@themeAsset('assets/img/domain/online-w.png')" alt="com" width="60" class="img-fluid"> <span>¥28</span></a>
-                                        </li>
-                                        <li class="list-inline-item border rounded"><a href="#"><img src="@themeAsset('assets/img/domain/net-w.png')" alt="com" width="60" class="img-fluid"> <span>¥68</span></a>
-                                        </li>
-                                        <li class="list-inline-item border rounded"><a href="#"><img src="@themeAsset('assets/img/domain/org-w.png')" alt="com" width="60" class="img-fluid"> <span>¥79</span></a>
-                                        </li>
-                                        <li class="list-inline-item border rounded"><a href="#"><img src="@themeAsset('assets/img/domain/store-w.png')" alt="com" width="60" class="img-fluid"> <span>¥26</span></a>
-                                        </li>
-                                    </ul>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-<section class="popular-domain-list space2x bg-gray">
-            <div class="container">
-                <div class="row justify-content-center">
-                   <div class="col-sm-10 text-center">
-					<h2 class="section-title">域名推荐</h2>
-					<div class="section-subtitle">域名注册/续费/转入最新优惠</div>
-				</div>
-                </div>
-                <div class="row">
-                    <div class="col-md-6 col-lg-4">
-                        <div class="single-popular-domain position-relative bg-white rounded shadow-sm ">
-                            <img src="@themeAsset('assets/img/domain/com.png')" alt="domain" class="img-fluid">
-                            <div class="domain-info-wrap">
-                                <span class="position-absolute badge badge-warning">最受欢迎</span>
-                                <p>全球注册量第一的域名，域名注册的首选！<br>com是company简称，表示公司企业</p>
-                                <ul class="list-inline domain-price-list">
-                                    <li class="list-inline-item domain-old-price">
-                                        <del>¥100</del>
-                                    </li>
-                                    <li class="list-inline-item domain-new-price">¥59</li>
-                                </ul>
-                            </div>
-                            <div class="action-btns mt-3">
-                                <a href="#" class="btn btn-brand-01 btn-xs mr-2">注册域名</a>
-                                <a href="#" class="btn btn-outline-brand-01 btn-xs">转入域名</a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-6 col-lg-4">
-                        <div class="single-popular-domain position-relative bg-white rounded shadow-sm ">
-                            <img src="@themeAsset('assets/img/domain/online.png')" alt="domain" class="img-fluid">
-                            <div class="domain-info-wrap">
-                                <p>英文自然含义为“在线”，在互联网时代讲究的是在线的生活，在线已成为我们一种生活方式。</p>
-                                <ul class="list-inline domain-price-list">
-                                    <li class="list-inline-item domain-old-price">
-                                        <del>¥79</del>
-                                    </li>
-                                    <li class="list-inline-item domain-new-price">¥9</li>
-                                </ul>
-                            </div>
-                            <div class="action-btns mt-3">
-                                <a href="#" class="btn btn-brand-01 btn-xs mr-2">注册域名</a>
-                                <a href="#" class="btn btn-outline-brand-01 btn-xs">转入域名</a>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-6 col-lg-4">
-                        <div class="single-popular-domain position-relative bg-white rounded shadow-sm ">
-                            <img src="@themeAsset('assets/img/domain/club.png')" alt="domain" class="img-fluid">
-                            <div class="domain-info-wrap">
-                                <p>英文直译为“俱乐部”，新造词汇又称可乐部，全球认知度高，适用于各类会所、社团等网站。</p>
-                                <ul class="list-inline domain-price-list">
-                                    <li class="list-inline-item domain-old-price">
-                                        <del>¥53</del>
-                                    </li>
-                                    <li class="list-inline-item domain-new-price">¥13</li>
-                                </ul>
-                            </div>
-                            <div class="action-btns mt-3">
-                                <a href="#" class="btn btn-brand-01 btn-xs mr-2">注册域名</a>
-                                <a href="#" class="btn btn-outline-brand-01 btn-xs">转入域名</a>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-6 col-lg-4">
-                        <div class="single-popular-domain position-relative bg-white rounded shadow-sm ">
-                            <img src="@themeAsset('assets/img/domain/net.png')" alt="domain" class="img-fluid">
-                            <div class="domain-info-wrap">
-                                <p>.Net是国际上广泛流行的通用域名，一般用于从事Internet相关的网络服务的机构或公司</p>
-                                <ul class="list-inline domain-price-list">
-                                    <li class="list-inline-item domain-old-price">
-                                        <del>¥79</del>
-                                    </li>
-                                    <li class="list-inline-item domain-new-price">¥49</li>
-                                </ul>
-                            </div>
-                            <div class="action-btns mt-3">
-                                <a href="#" class="btn btn-brand-01 btn-xs mr-2">注册域名</a>
-                                <a href="#" class="btn btn-outline-brand-01 btn-xs">转入域名</a>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-6 col-lg-4">
-                        <div class="single-popular-domain position-relative bg-white rounded shadow-sm ">
-                            <img src="@themeAsset('assets/img/domain/pro.png')" alt="domain" class="img-fluid">
-                            <div class="domain-info-wrap">
-                                <p>“pro”是“professional”（专业）的缩写，它面向具有特定从业资质的专业人士和组织注册。</p>
-                                <ul class="list-inline domain-price-list">
-                                    <li class="list-inline-item domain-old-price">
-                                        <del>¥129</del>
-                                    </li>
-                                    <li class="list-inline-item domain-new-price">¥29</li>
-                                </ul>
-                            </div>
-                            <div class="action-btns mt-3">
-                                <a href="#" class="btn btn-brand-01 btn-xs mr-2">注册域名</a>
-                                <a href="#" class="btn btn-outline-brand-01 btn-xs">转入域名</a>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-6 col-lg-4">
-                        <div class="single-popular-domain position-relative bg-white rounded shadow-sm ">
-                            <img src="@themeAsset('assets/img/domain/org.png')" alt="domain" class="img-fluid">
-                            <div class="domain-info-wrap">
-                                <p>.org与.com和.net同是目前国际上广泛流行的顶级域名，适用于各类组织机构，包括非盈利团体。</p>
-                                <ul class="list-inline domain-price-list">
-                                    <li class="list-inline-item domain-old-price">
-                                        <del>¥99</del>
-                                    </li>
-                                    <li class="list-inline-item domain-new-price">¥78</li>
-                                </ul>
-                            </div>
-                            <div class="action-btns mt-3">
-                                <a href="#" class="btn btn-brand-01 btn-xs mr-2">注册域名</a>
-                                <a href="#" class="btn btn-outline-brand-01 btn-xs">转入域名</a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-        
-        
+@php
+    $hero = [
+        'eyebrow' => 'DOMAIN NAME',
+        'title' => '域名注册',
+        'subtitle' => '注册一个域名，实现更多可能。支持常见顶级域名的注册、转入与续费咨询。',
+        'plain' => true,
+        'actions' => [
+            ['label' => '咨询域名注册', 'href' => '/contact.html'],
+            ['label' => '查看帮助', 'href' => '/help.html', 'variant' => 'ghost'],
+        ],
+    ];
+    $tlds = [
+        'eyebrow' => 'TLD',
+        'title' => '域名推荐',
+        'subtitle' => '域名注册 / 续费 / 转入，按业务需要选择合适的后缀。',
+        'surface' => true,
+        'columns' => 3,
+        'items' => [
+            ['title' => '.com', 'text' => '全球注册量第一的域名，com 是 company 的简称，适合公司企业。', 'link' => '/contact.html', 'linkLabel' => '咨询注册'],
+            ['title' => '.online', 'text' => '英文自然含义为“在线”，适合互联网与在线服务类站点。', 'link' => '/contact.html', 'linkLabel' => '咨询注册'],
+            ['title' => '.net', 'text' => '国际广泛流行的通用域名，常用于网络服务机构或公司。', 'link' => '/contact.html', 'linkLabel' => '咨询注册'],
+            ['title' => '.club', 'text' => '含义为“俱乐部”，适用于各类会所、社团与社区网站。', 'link' => '/contact.html', 'linkLabel' => '咨询注册'],
+            ['title' => '.pro', 'text' => 'professional 的缩写，面向具有特定从业资质的专业人士和组织。', 'link' => '/contact.html', 'linkLabel' => '咨询注册'],
+            ['title' => '.org', 'text' => '适用于各类组织机构，包括非盈利团体。', 'link' => '/contact.html', 'linkLabel' => '咨询注册'],
+        ],
+    ];
+    $services = [
+        'eyebrow' => 'SERVICE',
+        'title' => '域名服务',
+        'columns' => 3,
+        'items' => [
+            ['title' => '域名注册', 'text' => '选择合适后缀，快速完成域名注册与解析配置。'],
+            ['title' => '域名转入', 'text' => '支持将已有域名转入统一管理，续费更省心。'],
+            ['title' => '域名续费', 'text' => '到期提醒与续费服务，避免域名过期带来的业务风险。'],
+        ],
+    ];
+@endphp
+@include('webTheme::common.header', [
+    'title' => '域名注册',
+    'keywords' => '域名注册,域名转入,域名续费,' . data_get(get_defined_vars(), 'setting.company_name', ''),
+    'description' => '注册一个域名，实现更多可能。支持常见顶级域名的注册、转入与续费咨询。',
+    'modern' => true,
+    'styles' => ['assets/css/pages.css'],
+])
+@include('webTheme::common.page-hero', ['hero' => $hero])
+@include('webTheme::common.page-features', ['section' => $tlds])
+@include('webTheme::common.page-features', ['section' => $services])
 @include('webTheme::common.footer', [])
