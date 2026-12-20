@@ -307,6 +307,28 @@
         ]],
     ];
     $footerGroups = $filterMenu($footerGroups, $isLiveUrl);
+    if (!empty($friendLinks)) {
+        $toolsGroup = null;
+        foreach ($footerGroups as $groupIndex => $footerGroup) {
+            if (trim((string) ($footerGroup['name'] ?? '')) === '实用工具') {
+                $toolsGroup = $groupIndex;
+                break;
+            }
+        }
+        if ($toolsGroup === null) {
+            $footerGroups[] = ['name' => '实用工具', 'son' => []];
+            $toolsGroup = array_key_last($footerGroups);
+        }
+        $toolsGroupLinks = (array) ($footerGroups[$toolsGroup]['son'] ?? []);
+        foreach ($friendLinks as $friendLink) {
+            $toolsGroupLinks[] = [
+                'name' => $friendLink['name'] ?? '',
+                'url' => $friendLink['domain'] ?? null,
+                'tag' => $friendLink['link_tag'] ?? null,
+            ];
+        }
+        $footerGroups[$toolsGroup]['son'] = $toolsGroupLinks;
+    }
 @endphp
 <footer class="zj-footer qr-footer">
   <div class="qr-footer__hots">
@@ -385,15 +407,6 @@
 @endif
     </div>
   </div>
-@if(!empty($friendLinks))
-  <div class="qr-friends">
-    <div class="qr-container">
-@foreach($friendLinks as $friendLink)
-      <a href="{{ \App\Services\Theme\ThemeOutput::url($friendLink['domain'] ?? null, false) }}"@if(!empty($friendLink['link_tag'])) {!! \App\Services\Theme\ThemeOutput::linkAttributes($friendLink['link_tag']) !!}@endif>{{ $friendLink['name'] ?? '' }}</a>
-@endforeach
-    </div>
-  </div>
-@endif
 </footer>
 
 <aside class="qr-float" aria-label="快捷服务">

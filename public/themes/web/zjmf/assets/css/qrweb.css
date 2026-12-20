@@ -128,9 +128,6 @@
 .qr-copyright__links li+li::before{content:"|";margin:0 10px}
 .qr-copyright__links a{color:inherit}
 .qr-copyright__links a:hover{color:var(--qr-blue)}
-.qr-friends{padding:14px 0;border-top:1px solid #e8e8e8;color:var(--qr-muted);font-size:12px;line-height:22px}
-.qr-friends a{margin-right:16px;color:inherit}
-.qr-friends a:hover{color:var(--qr-blue)}
 
 /* Floating service rail */
 .qr-float{position:fixed;right:20px;bottom:78px;z-index:990;display:flex;flex-direction:column;align-items:center;gap:7px;font-family:var(--qr-font)}
