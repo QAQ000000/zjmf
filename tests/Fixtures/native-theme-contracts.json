@@ -1338,11 +1338,12 @@
   },
   "WebBladeThemeTest": {
     "test_shipped_pages_render_via_real_routes_without_public_html/index/1": {
-      "markup": "13c6fa86c7e8560fa056d3b3594cc12800c2e12f47276c5ee1ee71a68dbaff7f",
+      "markup": "4a96eb0444d478edc97ad6ce0db6ff103eeb3217aaa02c4bf507003e218a5f25",
       "scripts": [
         "63f45c857a117f790cf80c9d85632bc560bb8ab25e080449a272a86f3734891d",
         "b428efc909d5ab5c135c8be7f6c299ef145b8457f34be55e185ba3565b4e90a7",
-        "5778fdd2bd6ec0abcd318443c20e306814afe0698e5da42d733bf690695ff98c"
+        "5778fdd2bd6ec0abcd318443c20e306814afe0698e5da42d733bf690695ff98c",
+        "cf0b26d12b4161693aab9d94500951f2199f5019267e18406d998013b388853f"
       ],
       "styles": []
     }

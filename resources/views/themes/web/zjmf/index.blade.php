@@ -111,6 +111,7 @@
   <script src="@themeAsset('assets/js/scripts.min.js')"></script>
 @endif
   <script defer src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/theme-web.js') }}"></script>
+  <script defer src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/home-terminal.js') }}"></script>
 </head>
 
 <body class="zj-shell">
@@ -222,10 +223,40 @@
         </div>
     </section>
 
-    <section class="qr-cta">
+    <section class="qr-terminal" aria-label="SSH 登录演示">
+        <p class="qr-sr-only">终端演示：通过 SSH 登录弹性云服务器，登录后显示系统负载、内存与磁盘使用情况。</p>
         <div class="qr-container">
-            <h2 class="qr-cta__title">即刻开启<br>您的<span>一站式上云</span>之旅</h2>
-            <a class="qr-btn qr-btn--primary" href="/cart">购买产品</a>
+            <div class="qr-ssh is-connected" data-qr-ssh>
+                <div class="qr-ssh__bar">
+                    <span class="qr-ssh__dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                    <span class="qr-ssh__title" aria-hidden="true"><span class="qr-ssh__title-host">ssh root@154.12.**.***</span><span class="qr-ssh__title-port"> -p 30097</span></span>
+                    <span class="qr-ssh__status" aria-hidden="true"><span class="qr-ssh__status-dot"></span><span class="qr-ssh__status-text">connected</span></span>
+                    <button class="qr-ssh__pause" type="button" aria-label="暂停终端动画" aria-pressed="false" data-qr-ssh-pause>
+                        <svg class="qr-ssh__icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                        <svg class="qr-ssh__icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l9 6-9 6Z" fill="currentColor"/></svg>
+                    </button>
+                </div>
+                <div class="qr-ssh__log" aria-hidden="true">
+                    <div class="qr-ssh__viewport">
+                        <div class="qr-ssh__track" data-qr-ssh-track>
+                            <div class="qr-ssh__line"><span class="qr-ssh__line-text"><span class="qr-ssh__prompt">$ </span><span class="qr-ssh__type" data-qr-ssh-type="cmd"><span class="qr-ssh__type-text qr-ssh__cmd">ssh root@154.12.**.*** -p 30097</span><span class="qr-ssh__type-cursor"></span></span></span></div>
+                            <div class="qr-ssh__line"><span class="qr-ssh__line-text">The authenticity of host '[154.12.**.***]:30097 ([154.12.**.***]:30097)' can't be established.</span></div>
+                            <div class="qr-ssh__line qr-ssh__line--fingerprint"><span class="qr-ssh__line-text">ED25519 key fingerprint is: SHA256:ha12YfT8WVN9PgMhoBkPTVie4/mIEWOKYpsDZp4TeTU</span></div>
+                            <div class="qr-ssh__line"><span class="qr-ssh__line-text">Are you sure you want to continue connecting (yes/no/[fingerprint])? <span class="qr-ssh__type" data-qr-ssh-type="yes"><span class="qr-ssh__type-text">yes</span><span class="qr-ssh__type-cursor"></span></span></span></div>
+                            <div class="qr-ssh__line"><span class="qr-ssh__line-text">root@154.12.**.***'s password: <span class="qr-ssh__type" data-qr-ssh-type="pw"><span class="qr-ssh__type-text">••••••••</span><span class="qr-ssh__type-cursor"></span></span></span></div>
+                            <div class="qr-ssh__line"><span class="qr-ssh__line-text">Welcome to Ubuntu 22.04.5 LTS (GNU/Linux 5.15.0-91-generic x86_64)</span></div>
+                            <div class="qr-ssh__line"></div>
+                            <div class="qr-ssh__line"><span class="qr-ssh__line-text">  System information as of Sun Dec 20 11:56:11 UTC 2026</span></div>
+                            <div class="qr-ssh__line"></div>
+                            <div class="qr-ssh__line"><span class="qr-ssh__line-text">  System load:  0.21              Memory usage:  23%</span></div>
+                            <div class="qr-ssh__line"><span class="qr-ssh__line-text">  Usage of /:   16.3% of 57.97GB  Processes:     308</span></div>
+                            <div class="qr-ssh__line"></div>
+                            <div class="qr-ssh__line"><span class="qr-ssh__line-text">Last login: Sat Sep 12 06:57:46 2026 from 127.0.0.1</span></div>
+                            <div class="qr-ssh__line qr-ssh__line--prompt"><span class="qr-ssh__line-text"><span class="qr-ssh__user">root@ecs12482</span><span class="qr-ssh__punct">:</span><span class="qr-ssh__path">~</span><span class="qr-ssh__punct"># </span><span class="qr-ssh__cursor"></span></span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </section>
 </main>
@@ -276,40 +307,8 @@
         ]],
     ];
     $footerGroups = $filterMenu($footerGroups, $isLiveUrl);
-    $services = [
-        ['title' => '7*24', 'text' => '多渠道服务支持', 'href' => '/help.html', 'icon' => 'support'],
-        ['title' => 'ICP备案', 'text' => '提供免费备案服务', 'href' => '/help.html', 'icon' => 'record'],
-        ['title' => '专业服务', 'text' => '云业务全流程支持', 'href' => '/management.html', 'icon' => 'vip'],
-        ['title' => '退订', 'text' => '享无忧退订服务', 'href' => '/safeguard.html', 'icon' => 'unsub'],
-        ['title' => '建议反馈', 'text' => '优化改进建议', 'href' => '/contact.html', 'icon' => 'feedback'],
-    ];
 @endphp
 <footer class="zj-footer qr-footer">
-  <section class="qr-service" aria-label="服务保障">
-    <div class="qr-container">
-      <ul class="qr-service__list">
-@foreach($services as $service)
-@php $serviceLive = $isLiveUrl($service['href'] ?? ''); @endphp
-        <li>
-@if($serviceLive)
-          <a href="{{ $service['href'] }}">
-@else
-          <div class="qr-service__item">
-@endif
-            <i class="qr-service__icon qr-service__icon--{{ $service['icon'] }}" aria-hidden="true"></i>
-            <h2>{{ $service['title'] }}</h2>
-            <p>{{ $service['text'] }}</p>
-@if($serviceLive)
-          </a>
-@else
-          </div>
-@endif
-        </li>
-@endforeach
-      </ul>
-    </div>
-  </section>
-
   <div class="qr-footer__hots">
     <h2>热门产品</h2>
     <ul>
