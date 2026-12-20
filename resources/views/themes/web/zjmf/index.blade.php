@@ -11,12 +11,6 @@
     $styles = ['assets/css/home.css'];
     $brandName = trim((string) ($setting['company_name'] ?? ''));
     $brandName = $brandName !== '' ? $brandName : '清软云互联';
-    $promos = [
-        ['title' => '2核2G云服务器29元起', 'text' => '每日限量，抢完即止', 'href' => '/cloud.html'],
-        ['title' => '企业专区低至2折起', 'text' => 'C7算力升级，企业享钜惠', 'href' => '/server.html'],
-        ['title' => '新老用户同享', 'text' => '精选产品满足一站式上云需求', 'href' => '/cart'],
-        ['title' => '认证付费抽好礼', 'text' => '100%中奖，赢华为手机', 'href' => '/news.html'],
-    ];
     $webTheme = basename((string) ($themeAssetRoot ?? 'zjmf'));
     $livePages = array_flip(array_values(ThemeSelection::webTemplates($webTheme)));
     $isLiveUrl = static function (?string $url) use ($livePages): bool {
@@ -224,23 +218,6 @@
                     <a class="qr-btn qr-btn--primary" href="/cart">购买产品</a>
                     <a class="qr-btn qr-btn--second" href="/clientarea">控制台</a>
                 </div>
-            </div>
-            <div class="qr-banner__promos">
-@foreach($promos as $promo)
-@php $promoLive = $isLiveUrl($promo['href'] ?? ''); @endphp
-@if($promoLive)
-                <a class="qr-banner__promo" href="{{ $promo['href'] }}">
-@else
-                <div class="qr-banner__promo">
-@endif
-                    <strong>{{ $promo['title'] }}</strong>
-                    <span>{{ $promo['text'] }}</span>
-@if($promoLive)
-                </a>
-@else
-                </div>
-@endif
-@endforeach
             </div>
         </div>
     </section>

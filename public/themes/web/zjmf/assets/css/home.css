@@ -13,11 +13,6 @@ body.zj-shell{background:#fff}
 .qr-btn--primary:hover{background:#595959;border-color:#595959;color:#fff}
 .qr-btn--second{border-color:#595959;color:#191919}
 .qr-btn--second:hover{border-color:#999;color:#191919}
-.qr-banner__promos{display:flex;flex:none;overflow:hidden;border-radius:16px;background:rgba(255,255,255,.8)}
-.qr-banner__promo{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;min-width:0;height:79px;padding:12px;border-radius:12px;text-align:center;text-decoration:none;transition:background-color .3s ease,box-shadow .3s ease}
-a.qr-banner__promo:hover{background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12)}
-.qr-banner__promo strong{display:block;width:100%;overflow:hidden;color:#191919;font-size:16px;font-weight:700;line-height:24px;text-overflow:ellipsis;white-space:nowrap}
-.qr-banner__promo span{display:block;width:100%;margin-top:5px;overflow:hidden;color:#595959;font-size:12px;line-height:18px;text-overflow:ellipsis;white-space:nowrap}
 .qr-cta{padding:60px 0;background:#f5f5f5 url('../img/qrweb/section-bg.png') top center/cover no-repeat;text-align:center}
 .qr-cta__title{margin:0;color:#191919;font-size:48px;font-weight:600;line-height:72px;text-align:center}
 .qr-cta__title span{display:inline-block;color:transparent;background-image:url('../img/qrweb/gradient.jpg');background-position:center;background-repeat:no-repeat;background-size:cover;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
@@ -29,9 +24,6 @@ a.qr-banner__promo:hover{background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12)}
     .qr-banner__title{font-size:60px;line-height:84px}
     .qr-banner__subtitle{margin-top:12px;font-size:20px;line-height:30px}
     .qr-banner__actions{margin-top:40px}
-    .qr-banner__promo{height:104px}
-    .qr-banner__promo strong{font-size:20px;line-height:26px}
-    .qr-banner__promo span{margin-top:4px;font-size:14px;line-height:22px}
 }
 @media (max-width:1280px){
     .qr-banner{height:400px}
@@ -39,9 +31,6 @@ a.qr-banner__promo:hover{background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12)}
     .qr-banner__title{font-size:32px;line-height:48px}
     .qr-banner__subtitle{margin-top:4px;font-size:14px;line-height:22px}
     .qr-banner__actions{margin-top:28px}
-    .qr-banner__promo{height:68px}
-    .qr-banner__promo strong{font-size:14px;line-height:24px}
-    .qr-banner__promo span{margin-top:4px;font-size:12px;line-height:18px}
     .qr-cta__title{font-size:40px;line-height:60px}
     .qr-cta .qr-btn{margin-top:16px}
 }
@@ -51,7 +40,6 @@ a.qr-banner__promo:hover{background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12)}
     .qr-banner__title{font-size:28px;line-height:42px}
     .qr-banner__subtitle{margin-top:8px;font-size:12px;line-height:18px}
     .qr-banner__actions{margin-top:32px}
-    .qr-banner__promos{display:none}
     .qr-btn{height:40px;padding:0 32px;font-size:14px}
 }
 @media (max-width:768px){
@@ -59,5 +47,5 @@ a.qr-banner__promo:hover{background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12)}
     .qr-cta__title{font-size:24px;line-height:36px}
 }
 @media (prefers-reduced-motion:reduce){
-    .qr-btn,.qr-banner__promo{transition:none}
+    .qr-btn{transition:none}
 }

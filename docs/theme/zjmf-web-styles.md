@@ -7,7 +7,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `resources/views/themes/web/zjmf/index.blade.php` | 整个首页：`<head>`、SEO/OG/JSON-LD、页头、主视觉、权益卡片、上云 CTA、页脚与悬浮服务全部内联 |
+| `resources/views/themes/web/zjmf/index.blade.php` | 整个首页：`<head>`、SEO/OG/JSON-LD、页头、主视觉、上云 CTA、页脚与悬浮服务全部内联 |
 
 首页是单文件 HTML，不再依赖 `common` 片段或其他页面模板。导航与页脚数据仍取站点设置、
 后台导航/页脚菜单和 `$www_top`/`$www_bottom`；首页固定使用 modern 分支，只加载
@@ -18,13 +18,13 @@
 `public/themes/web/zjmf` 下供首页使用的 CSS、JS 与图片资源继续保留。
 
 页头/页脚采用 `qrweb.css` 的 QRWeb 风格：白色固定导航、服务保障条、页脚与悬浮服务。
-首页的主视觉、四项权益卡片和「即刻开启」CTA 复用同一套 `qr-*` 命名空间。
+首页的主视觉和「即刻开启」CTA 复用同一套 `qr-*` 命名空间。
 
 首页输出链接前会按当前主题实际存在的页面过滤：
 
 - 动态导航递归过滤，叶子链接指向不存在的 `.html` 模板时删除；子项全部被删除的父项也删除。
 - 搜索、文档、页脚法务/热门产品/联系链接、悬浮广告与客服入口按同一规则省略；
-  促销卡片与服务保障图标改为不可点击内容，保留版式。
+  服务保障图标改为不可点击内容，保留版式。
 - `/supporttickets`、`/catalog`、`/cart`、`/clientarea`、`/login`、`/register` 等
   非 web 模板路由不受影响。
 
@@ -34,7 +34,7 @@
 | --- | --- |
 | `public/themes/web/zjmf/assets/css/theme-web.css` | 设计令牌、基础排版与内页通用组件；旧外壳样式由 `qrweb.css` 覆盖 |
 | `public/themes/web/zjmf/assets/css/qrweb.css` | QRWeb 外壳：站点头尾、搜索样式、服务保障条、页脚、悬浮服务 |
-| `public/themes/web/zjmf/assets/css/home.css` | 首页内容：主视觉、权益卡片、上云 CTA |
+| `public/themes/web/zjmf/assets/css/home.css` | 首页内容：主视觉、上云 CTA |
 | `public/themes/web/zjmf/assets/css/pages.css` | 已移除内页的内容样式，当前首页不加载 |
 | `public/themes/web/zjmf/assets/css/base.css` | 旧版页面内容样式，已移除的页面使用，当前首页不加载 |
 | `public/themes/web/zjmf/assets/js/theme-web.js` | 外壳行为：导航下拉、移动端菜单、搜索展开（入口存在时）、回到顶部与 Esc 关闭 |
