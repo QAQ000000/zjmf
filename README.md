@@ -24,12 +24,16 @@ Composer 锁定 Laravel 13.46.0，PHP 最低版本为 8.4.1。已验证 PHP 8.4.
 ```bash
 export APP_PHP=/www/server/php/84/bin/php
 
-# 源码检查，不启动 Laravel。第二项依赖 resources/admin 的开发依赖
-"$APP_PHP" scripts/check-app-file-size.php
-node scripts/check-source-regressions.cjs
+# 同时检查源码回归和文件行数，需已安装 resources/admin 的开发依赖，不启动 Laravel
+bash scripts/check-source.sh
 ```
 
-行数检查覆盖 `app/` 的 PHP、后台源码和 Blade 模板。源码回归检查限制 BCMath 默认精度写入、缺少显式精度的调用及后台新增的 `regeneratorRuntime` 引用。清理已有违规项后，对相应检查追加 `--update-baseline` 收紧基线，复查差异并重新运行普通检查。
+只查一项时可单独运行对应命令。
+
+- `"$APP_PHP" scripts/check-app-file-size.php` 检查 `app/` 的 PHP、后台源码和 Blade 模板行数。
+- `node scripts/check-source-regressions.cjs` 检查 BCMath 默认精度写入、缺少显式精度的调用及后台新增的 `regeneratorRuntime` 引用。
+
+清理已有违规项后，只给对应的单项命令追加 `--update-baseline` 收紧基线，复查差异并重新运行普通检查。
 
 默认 PHPUnit 配置使用 SQLite。验证指定用例时在命令末尾加测试文件路径。
 
