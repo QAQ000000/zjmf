@@ -16,7 +16,6 @@ Composer 锁定 Laravel 13.46.0，PHP 最低版本为 8.4.1。已验证 PHP 8.4.
 - 空库安装使用 `zjmf:install`，按部署指南配置依赖、`.env`、Nginx、定时任务与队列。 [部署指南](docs/deployment.md)
 - 已部署实例按发布要求应用 Laravel 迁移。需要升级历史业务库结构时，先预检、备份并停写。 [原库升级指南](docs/database-upgrade-script.md)
 - 独立测试实例安装完成后，可运行 `zjmf:seed-demo` 导入测试数据。 [可选测试数据](docs/demo-test-data.md)
-- 后台前端的开发、构建和发布步骤。 [后台开发指南](resources/admin/README.md)
 
 ## 开发与验证
 
@@ -25,11 +24,23 @@ Composer 锁定 Laravel 13.46.0，PHP 最低版本为 8.4.1。已验证 PHP 8.4.
 ```bash
 export APP_PHP=/www/server/php/84/bin/php
 
-# 默认 PHPUnit 配置使用 SQLite，MySQL 专项另跑
+# 源码检查，不启动 Laravel。第二项依赖 resources/admin 的开发依赖
+"$APP_PHP" scripts/check-app-file-size.php
+node scripts/check-source-regressions.cjs
+```
+
+行数检查覆盖 `app/` 的 PHP、后台源码和 Blade 模板。源码回归检查限制 BCMath 默认精度写入、缺少显式精度的调用及后台新增的 `regeneratorRuntime` 引用。清理已有违规项后，对相应检查追加 `--update-baseline` 收紧基线，复查差异并重新运行普通检查。
+
+默认 PHPUnit 配置使用 SQLite。验证指定用例时在命令末尾加测试文件路径。
+
+```bash
 "$APP_PHP" -d disable_functions= -d opcache.enable_cli=0 -d opcache.jit=0 \
   -d memory_limit=1G vendor/bin/phpunit
+```
 
-# 隔离 MySQL 5.7 回归
+需要 [MySQL 5.7 隔离回归](docs/database-refactor-mysql57.md#隔离测试)时先确认测试连接，已有测试容器可复用。
+
+```bash
 docker compose -p zjmf-tests -f tests/docker/mysql57.compose.yml up -d --wait
 bash scripts/test-mysql57.sh tests/Feature/PublicCatalogPagesTest.php
 ```
@@ -45,4 +56,10 @@ bash scripts/test-mysql57.sh tests/Feature/PublicCatalogPagesTest.php
 - `resources/views/themes/` 存放 Blade 主题模板，`public/themes/` 提供对应的静态资源和语言包。
 - `resources/admin/src/` 存放后台源码，`public/admin/` 存放后台发布产物，`public/plugins/` 存放业务驱动及模块。
 
-本地小程序 `/v1` 别名、addons 扩展和插件事件钩子已退役。现有 OpenAPI、业务驱动、服务器模块和供应商远程协议继续保留。 [退役范围](docs/api/hooks.md)
+## 维护入口
+
+- [前台主题与脚本](docs/blade-frontend.md) · [后台开发与发布](resources/admin/README.md)
+- [接口与扩展](docs/api/README.md) · [登录与鉴权](docs/authentication-policy.md) · [机器人渠道扩展](docs/bot-channel-extension-standard.md)
+- [选择回归测试](.agents/skills/zjmf-select-regression-tests/SKILL.md) · [审查账务履约](.agents/skills/zjmf-review-billing-fulfillment/SKILL.md)
+
+日期标注的排查和验收报告描述当时的版本。判断当前行为时，核对对应实现与测试断言。

@@ -81,21 +81,13 @@ CSS 直接展示全部 14 行静态画面、光标不闪并隐藏暂停按钮。
 
 ## 验证
 
+在[隔离检出](../../README.md#开发与验证)中设置 `APP_PHP`，先运行普通契约测试。
+
 ```bash
-# 契约测试（页面标记、脚本与样式摘要）
-php -d memory_limit=512M vendor/bin/phpunit --filter='WebBladeThemeTest|WebShellTest'
-
-# 改动了页面标记后重新生成契约基线（只有这一节会被改写）
-ZJMF_UPDATE_THEME_CONTRACTS=1 php -d memory_limit=512M vendor/bin/phpunit --filter='WebBladeThemeTest'
-
-# 门禁
-php scripts/check-app-file-size.php
-node scripts/check-source-regressions.cjs
-
-# 前端巡检（隔离 MySQL 5.7 + Chromium/WebKit）
-PLAYWRIGHT_CHROMIUM_EXECUTABLE=/bin/google-chrome node tests/E2E/home-sweep.cjs --output=/tmp/home-sweep-out
+"$APP_PHP" -d disable_functions= -d opcache.enable_cli=0 -d opcache.jit=0 \
+  -d memory_limit=1G vendor/bin/phpunit --filter='WebBladeThemeTest|WebShellTest'
 ```
 
-`tests/Fixtures/native-theme-contracts.json` 的 `WebBladeThemeTest` 节只记录首页标记的
-sha256 摘要；导航、页脚或 `<head>` 的结构调整，以及 `home.css`、`home-terminal.js` 等
-带 `?v=` 的资源变化，都要同批重新生成。
+若首页标记、导航、页脚或资源版本参数有预期变化，先核实渲染差异。仅在需要更新契约时，给上条命令加前缀 `ZJMF_UPDATE_THEME_CONTRACTS=1`，并把过滤器缩至 `WebBladeThemeTest`。核对 `tests/Fixtures/native-theme-contracts.json` 只改变目标摘要，再去掉更新变量重跑普通测试。
+
+源码检查见 [README](../../README.md#开发与验证)。需要真实浏览器巡检时，在隔离 MySQL 5.7 和 Chromium/WebKit 环境运行 `node tests/E2E/home-sweep.cjs --output=/tmp/home-sweep-out`，按环境配置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`。
