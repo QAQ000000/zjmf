@@ -120,7 +120,7 @@
 - [UnionQueryCompatibilityTest](../../tests/Feature/UnionQueryCompatibilityTest.php)：绑定、切表、UNION 类型、排序和分页。
 - [ThinkQueryGroupingTest](../../tests/Feature/ThinkQueryGroupingTest.php)：分组 SQL 计数及严格 MySQL 条件测试。
 - [ThinkQueryWriteGuardTest](../../tests/Feature/ThinkQueryWriteGuardTest.php)：非法条件预检、空 WHERE 和主键写保护。
-- [NativeEloquentModelsTest](../../tests/Feature/NativeEloquentModelsTest.php)、[PluginLifecycleCompatibilityTest](../../tests/Feature/PluginLifecycleCompatibilityTest.php)：原模型名/空字符串及 `data()->isUpdate(false)->save()` 插入。
+- [NativeEloquentModelsTest](../../tests/Feature/NativeEloquentModelsTest.php)：模型别名、空字符串写入与模块绑定。
 - [ThinkQueryResponsibilityCompatibilityTest](../../tests/Feature/ThinkQueryResponsibilityCompatibilityTest.php)、[QueryReadProjectionCompatibilityTest](../../tests/Feature/QueryReadProjectionCompatibilityTest.php)：拆分时的覆写链、共享 Builder 和结果转换边界。
 
 以上是接口与测试位置说明；运行结果由 [拆分记录](../app-refactor.md) 记录。MySQL 专用条件未满足时的 skip 不计作通过；此文不声称覆盖业务数据库或真实并发。

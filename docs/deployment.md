@@ -112,7 +112,7 @@ curl -sS -D - -o /dev/null -H 'Accept: application/json' 'http://127.0.0.1/opena
 curl -sS -D - -o /dev/null -H 'Accept: application/json' 'http://127.0.0.1/openapi/audit/no/such/deep/path'
 ```
 
-登录后可用有效 Bearer 令牌核对工单、主机等资源的访问权限及业务 JSON，避免把令牌写入文档或终端日志。本地小程序 `/v1` 别名已退役，远程供应商地址仍遵循供应商协议。见 [退役范围](api/hooks.md)。
+登录后可用有效 Bearer 令牌核对工单、主机等资源的访问权限及业务 JSON，避免把令牌写入文档或终端日志。供应商接口与本站路由的区别见[驱动调用边界](api/README.md#驱动调用边界)。
 
 使用非默认后台入口时，在 PHP-FPM 和 CLI 使用相同的 `ADMIN_PATH`，例如 `ADMIN_PATH=backoffice`。发布工具仍以 `public/admin/` 为产物目录。可在 `public/backoffice` 尚未被占用时执行 `ln -s admin public/backoffice`，也可在 Web 服务器将该 URI 映射到同一目录，并将不存在的文件交由 Laravel 处理。浏览器从 `/backoffice/` 进入，尾部斜杠用于解析相对的 `config.js`、语言包、插件主题、TinyMCE 和 API 请求。修改后更新现有路由与配置缓存。`config.js` 默认沿用当前同源路径，自定义注入继续使用同源地址。
 

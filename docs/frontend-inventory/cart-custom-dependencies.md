@@ -1,17 +1,19 @@
 # QRccart 与 QRuser 定制资源依赖清单
 
+> 依赖快照。仅在旧版本存在的文件标为仓库相对路径，可用 `git show 48c62c2:路径` 核查。当前开发入口见 [Blade 前台](../blade-frontend.md)。
+
 快照 `48c62c2`。范围包含 Git 跟踪的 QRccart 主题全部 231 个文件，以及 QRuser 的 `assets_custom/`、`assets/static/`、`assets/css/` 和 `assets/fonts/` 共 174 个文件。购物车从 QRuser 外壳继承的主要依赖在本文交叉引用。版本以本地资源头、运行时导出、字体名表与子模块标记为依据。机器可读清单列出路径、代表文件 SHA-256 和入口。本文的“无入口”指在仓库的路由、模板、PHP 选模板分支和静态引用中未定位入口。站点运行配置和外部插件渲染本轮未实测。[完整依赖数据](cart-custom-dependencies.json)
 
 ## QRccart 加载路径
 
 | 页面 | SSR 与实际加载 |
 | --- | --- |
-| 商品目录 `GET /cart` | `product` 包含 `topbar-categories`。直接载入分类和主题 CSS、Toastr CSS，以及 `CustomDepot.GG` 配置下的 jquery-confirm JS/CSS。滚动和侧栏来自 QRuser 头尾。弹窗由 `ConfirmGG` 条件控制。[目录](../../resources/views/cart/qrccart/product.blade.php) · [分类栏](../../resources/views/cart/qrccart/topbar-categories.blade.php) |
-| 商品配置 `GET /cart?action=configureproduct` | `configureproduct` 加载 Bootstrap-select、Ion.RangeSlider 与实际业务脚本 `assets/legacy-default/js/configureproduct.js`。属性联动依赖 jQuery 事件委托、`selectpicker('refresh')`、原生 range 和价格刷新。未定位 `ionRangeSlider()` 初始化。[配置页](../../resources/views/cart/qrccart/configureproduct.blade.php#L447) · [配置脚本](../../public/themes/cart/qrccart/assets/legacy-default/js/configureproduct.js) |
-| 查看购物车与结算 `action=viewcart` | `viewcart` 载入本地 Toastr 和 `assets/js/viewcart.js`。数量、删除、优惠码、配置编辑和结算使用已有 jQuery、表单、模态框与 AJAX。结算摘要 `ordersummary` 可作为片段单独渲染，依赖宿主提供 jQuery/Toastr。完成页不引入独立框架。[购物车](../../resources/views/cart/qrccart/viewcart.blade.php#L121) · [结算摘要](../../resources/views/cart/qrccart/ordersummary.blade.php) |
-| V10 通用、云、DCIM 三个配置模板 | 三套模板均显式引用 `v10/resource/vue.js`、`element.js`、`element.css`、`v10/utils/axios.min.js`、本地 Axios 封装、组件和对应 API/页面 JS。跟踪到模板引用，当前 `ViewCartController` 的分支只选择常规配置模板，未定位三套 V10 模板的生产入口或父模板 include。[通用模板](../../resources/views/cart/qrccart/configureproduct-v10-common.blade.php#L247) · [云模板](../../resources/views/cart/qrccart/configureproduct-v10-cloud.blade.php#L992) · [DCIM 模板](../../resources/views/cart/qrccart/configureproduct-v10-dcim.blade.php#L464) · [路由动作](../../app/Http/Controllers/Home/ViewCartController.php#L20-L102) |
+| 商品目录 `GET /cart` | `product` 包含 `topbar-categories`。直接载入分类和主题 CSS、Toastr CSS，以及 `CustomDepot.GG` 配置下的 jquery-confirm JS/CSS。滚动和侧栏来自 QRuser 头尾。弹窗由 `ConfirmGG` 条件控制。目录（`resources/views/cart/qrccart/product.blade.php`） · 分类栏（`resources/views/cart/qrccart/topbar-categories.blade.php`） |
+| 商品配置 `GET /cart?action=configureproduct` | `configureproduct` 加载 Bootstrap-select、Ion.RangeSlider 与实际业务脚本 `assets/legacy-default/js/configureproduct.js`。属性联动依赖 jQuery 事件委托、`selectpicker('refresh')`、原生 range 和价格刷新。未定位 `ionRangeSlider()` 初始化。配置页（`resources/views/cart/qrccart/configureproduct.blade.php` L447） · [配置脚本](../../public/themes/cart/qrccart/assets/legacy-default/js/configureproduct.js) |
+| 查看购物车与结算 `action=viewcart` | `viewcart` 载入本地 Toastr 和 `assets/js/viewcart.js`。数量、删除、优惠码、配置编辑和结算使用已有 jQuery、表单、模态框与 AJAX。结算摘要 `ordersummary` 可作为片段单独渲染，依赖宿主提供 jQuery/Toastr。完成页不引入独立框架。购物车（`resources/views/cart/qrccart/viewcart.blade.php` L121） · 结算摘要（`resources/views/cart/qrccart/ordersummary.blade.php`） |
+| V10 通用、云、DCIM 三个配置模板 | 三套模板均显式引用 `v10/resource/vue.js`、`element.js`、`element.css`、`v10/utils/axios.min.js`、本地 Axios 封装、组件和对应 API/页面 JS。跟踪到模板引用，当前 `ViewCartController` 的分支只选择常规配置模板，未定位三套 V10 模板的生产入口或父模板 include。通用模板（`resources/views/cart/qrccart/configureproduct-v10-common.blade.php` L247） · 云模板（`resources/views/cart/qrccart/configureproduct-v10-cloud.blade.php` L992） · DCIM 模板（`resources/views/cart/qrccart/configureproduct-v10-dcim.blade.php` L464） · [路由动作](../../app/Http/Controllers/Home/ViewCartController.php#L20-L102) |
 
-Blade 购物车整页用 QRuser 传统壳包裹编译后的 Blade 正文，布局解析回到已启用的用户中心主题。QRuser 壳引入 jQuery **3.6.0**、Bootstrap JS **4.5.3**（内置 Popper **1.16.1**）、Bootstrap-select、MetisMenu、SimpleBar、Waves 和 Toastr。登录、支付、配置脚本的现有 XHR 与表单注入依赖 `/browser-csrf.js` 和 CSRF meta。片段渲染由调用页提供同一运行环境。[BladeRenderer](../../app/Services/Theme/BladeRenderer.php) · [布局解析](../../app/Compat/Think/View.php) · [QRuser 页头](../../resources/views/clientarea/includes/head.blade.php#L166) · [CSRF 支持](../../public/browser-csrf.js)
+Blade 购物车整页用 QRuser 传统壳包裹编译后的 Blade 正文，布局解析回到已启用的用户中心主题。QRuser 壳引入 jQuery **3.6.0**、Bootstrap JS **4.5.3**（内置 Popper **1.16.1**）、Bootstrap-select、MetisMenu、SimpleBar、Waves 和 Toastr。登录、支付、配置脚本的现有 XHR 与表单注入依赖 `/browser-csrf.js` 和 CSRF meta。片段渲染由调用页提供同一运行环境。[BladeRenderer](../../app/Services/Theme/BladeRenderer.php) · 布局解析（`app/Compat/Think/View.php`） · QRuser 页头（`resources/views/clientarea/includes/head.blade.php` L166） · [CSRF 支持](../../public/browser-csrf.js)
 
 V10 请求封装需要按当前后端重新接入。运行路由中缺少 `/v10/host/...`、`/cart/v10/...`、`/login/v10/auth` 等调用，旧拦截器还会按响应跳转 `/install` 或 `/login.htm`，与现行会话入口不一致。路由适配见页面/API 对照。[请求拦截器](../../public/themes/cart/qrccart/v10/utils/request.js#L23) · [页面/API 对照](api-page-map.md)
 
@@ -31,7 +33,7 @@ V10 请求封装需要按当前后端重新接入。运行路由中缺少 `/v10/
 | Axios | **0.27.2**，banner 与 VM `axios.VERSION` | `v10/utils/axios.min.js` 暴露 `window.axios`，`request.js` 创建站内 `Axios` 实例。 |
 | 购物车站内组件 | 无第三方发行号 | `assets/legacy-default/js/configureproduct.js`、`assets/js/viewcart.js` 在使用。另存的 `assets/js/configureproduct.js`、`RangeSlider.js` 无入口。V10 的页面、API、报价格式化、自定义商品组件及语言包由自家模板组合。备用 `v10/cloud_order.js` 与动态写 script 的 `v10/utils/lang.js` 无入口。 |
 
-版本验证对 Vue、Element UI、Axios、Toastr 使用隔离 Node VM 加载本地 UMD，Element UI 提供最小 DOM 对象。购物车所有发布文件仍可按同一 SHA 核对。四份 Bootstrap-select min JS 在 QRccart 与 QRuser 的 `assets/js`、`assets/libs`、`assets/legacy-default/libs` 下字节相同。QRccart 两个 Toastr CSS 和 QRuser libs CSS 字节相同，两处 min JS 也相同。jquery-confirm 的两处 CSS 和两处 JS 分别字节相同。[Bootstrap-select](../../public/themes/cart/qrccart/assets/js/bootstrap-select/js/bootstrap-select.js) · [Element UI](../../public/themes/cart/qrccart/v10/resource/element.js) · [Axios 封装](../../public/themes/cart/qrccart/v10/utils/request.js) · [SHA-256 数据](cart-custom-dependencies.json)
+版本验证对 Vue、Element UI、Axios、Toastr 使用隔离 Node VM 加载本地 UMD，Element UI 提供最小 DOM 对象。购物车所有发布文件仍可按同一 SHA 核对。四份 Bootstrap-select min JS 在 QRccart 与 QRuser 的 `assets/js`、`assets/libs`、`assets/legacy-default/libs` 下字节相同。QRccart 两个 Toastr CSS 和 QRuser libs CSS 字节相同，两处 min JS 也相同。jquery-confirm 的两处 CSS 和两处 JS 分别字节相同。Bootstrap-select（`public/themes/cart/qrccart/assets/js/bootstrap-select/js/bootstrap-select.js`） · [Element UI](../../public/themes/cart/qrccart/v10/resource/element.js) · [Axios 封装](../../public/themes/cart/qrccart/v10/utils/request.js) · [SHA-256 数据](cart-custom-dependencies.json)
 
 ## QRuser 定制与静态资源
 
@@ -50,7 +52,7 @@ V10 请求封装需要按当前后端重新接入。运行路由中缺少 `/v10/
 | `assets/static/js/{app,owl.carousel,divhover}.js` | 无入口的业务脚本，分别使用 `$.AMUI.fullscreen`、自写 jQuery 轮播、`$.fn.num` hover。文件名 `owl.carousel.js` 不具备 Owl Carousel 分发特征。 |
 | `assets_custom/js/throttle.js`、`assets_custom/js/animations.js` | 前者随页头加载，给 `data-throttle` 元素绑定事件。后者及配套 CSS 只见演示资产引用，应用模板无入口。`assets_custom/scss/` 是备用样式源文件，无活动编译入口。 |
 
-[QRuser 页头](../../resources/views/clientarea/includes/head.blade.php) · [登录模板](../../resources/views/clientarea/login.blade.php) · [第一步工单](../../resources/views/clientarea/supporttickets/supporttickets-one.blade.php) · [QRuser CSS 目录](../../public/themes/clientarea/QRuser/assets/css) · [静态资产目录](../../public/themes/clientarea/QRuser/assets/static)
+QRuser 页头（`resources/views/clientarea/includes/head.blade.php`） · 登录模板（`resources/views/clientarea/login.blade.php`） · 第一步工单（`resources/views/clientarea/supporttickets/supporttickets-one.blade.php`） · [QRuser CSS 目录](../../public/themes/clientarea/QRuser/assets/css) · [静态资产目录](../../public/themes/clientarea/QRuser/assets/static)
 
 ## 字体、图标与外部资源
 
@@ -61,7 +63,7 @@ V10 请求封装需要按当前后端重新接入。运行路由中缺少 `/v10/
 - 购物车使用本地 SVG/PNG 的卡片和操作系统图标。V10 语言声明按 `LanguageCheck.display_flag` 动态选择 CN/HK/US，图标 URL 由操作系统名称或图标字段组装。未定位直接加载第三方 JS/CSS CDN 的购物车模板标签。配置页 CSS 有一条注释中的 `cdn.sul99.cn` 图片 URL。
 - QRuser 已加载的 `element.qr.css` 声明 17 条外部图像 URL（`cloudcache.tencentcs.com`、`imgcache.qq.com`、`cdn.panshi.qq.com`）。无应用入口的 `dashboard.css` 另声明 `cloudcache.tencent-cloud.com` 与阿里云 OSS 地址共 5 条，`assets/static/css/iconfont.css` 声明 BCE 的 4 种字体格式。CSS 规则匹配时浏览器才拉对应资源，未测外端可用性。账单码图、商品后台上传的图片、主题配置公告和插件模板仍可由业务数据带入链接，属于运行配置范围。
 
-[版本和字体哈希](cart-custom-dependencies.json) · [QRuser 外链样式](../../public/themes/clientarea/QRuser/assets_custom/css/element.qr.css) · [BCE 字体样式](../../public/themes/clientarea/QRuser/assets/static/css/iconfont.css)
+[版本和字体哈希](cart-custom-dependencies.json) · [QRuser 外链样式](../../public/themes/clientarea/QRuser/assets_custom/css/element.qr.css) · BCE 字体样式（`public/themes/clientarea/QRuser/assets/static/css/iconfont.css`）
 
 ## Vue 3 与 React 的迁移条件
 
@@ -73,4 +75,4 @@ V10 请求封装需要按当前后端重新接入。运行路由中缺少 `/v10/
 | 会话/请求 | 用相同后端 CSRF 和同源策略接管请求。原壳的 XHR 辅助脚本覆盖现有 jQuery 请求，SPA 采用 Fetch 时要显式发送合适的 Token。V10 的本地 Bearer 取法需独立核对。 | 同一约束。单独验证登录、退出、Cookie、联系人权限、结算和支付回显，表单提交与请求库的拦截器都需匹配服务器契约。 |
 | 配置与结算 | 继续使用 SKU 限制、数量分段、周期和货币语义。当前 QRccart 提交整车。API 的所选项目按位置传 `pos[]`，存在该参数但无匹配项目时返回 406，刷新后要按当前购物车重新校对选择。 | 同一业务契约。保留请求前状态校验、失败反馈和原有业务码。 |
 
-[配置业务脚本](../../public/themes/cart/qrccart/assets/legacy-default/js/configureproduct.js) · [购物车提交模板](../../resources/views/cart/qrccart/viewcart.blade.php) · [结算选项读取](../../app/Services/Cart/CheckoutCartInput.php#L23) · [V10 组件](../../public/themes/cart/qrccart/v10/components/customGoods/customGoods.js) · [V10 Axios 封装](../../public/themes/cart/qrccart/v10/utils/request.js)
+[配置业务脚本](../../public/themes/cart/qrccart/assets/legacy-default/js/configureproduct.js) · 购物车提交模板（`resources/views/cart/qrccart/viewcart.blade.php`） · [结算选项读取](../../app/Services/Cart/CheckoutCartInput.php#L23) · [V10 组件](../../public/themes/cart/qrccart/v10/components/customGoods/customGoods.js) · [V10 Axios 封装](../../public/themes/cart/qrccart/v10/utils/request.js)

@@ -1,5 +1,7 @@
 # 用户中心发起的独立页面依赖
 
+> 依赖快照。仅在旧版本存在的文件标为仓库相对路径，可用 `git show 48c62c2:路径` 核查。当前开发入口见 [Blade 前台](../blade-frontend.md)。
+
 基线 48c62c2。以下文件位于 QRuser/qrccart 目录以外，由用户中心发起的独立 noVNC 页面或 Laravel 会话适配加载。两套主题的 1,461 文件清单不包含这些独立资产。[文件指纹](integration-files.csv) · [版本数据](integration-dependencies.json)
 
 | 依赖 | 当前准确证据 | 入口 |
@@ -17,4 +19,4 @@
 
 Vue/React 可以继续打开独立的 noVNC URL，保留 host token、编码后的连接 URL、密码、重启和剪贴板语义。如果改为嵌入 RFB，则需管理连接、断开、鉴权、焦点及组件卸载。主题改造不要求把 noVNC 配套旧 Bootstrap 引入 SPA 全局样式。
 
-依据为 [独立页面](../../resources/views/home/dcim/novnc.html)、[客户端控制器](../../app/Http/Controllers/Home/DcimController.php#L631-L673) 和 [现有回归](../../tests/Feature/VncPageCompatibilityTest.php)。
+依据为 独立页面（`resources/views/home/dcim/novnc.html`）、[客户端控制器](../../app/Http/Controllers/Home/DcimController.php#L631-L673) 和 [现有回归](../../tests/Feature/VncPageCompatibilityTest.php)。

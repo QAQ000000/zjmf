@@ -1,13 +1,19 @@
-# 接口与扩展契约索引
+# 接口与扩展
 
-| 文档 | 内容和使用边界 |
+从 `routes/` 定位注册入口。需要确认实际匹配时，在[项目验证环境](../../README.md#开发与验证)执行 `"$APP_PHP" artisan route:list --except-vendor`，再核对中间件、控制器与测试。
+
+| 任务 | 入口 |
 | --- | --- |
-| [查询兼容接口](../compat/query-builder.md) | ThinkDbBridge、ThinkQueryBuilder、结果集合与模型；条件、绑定、分页、UNION、聚合和写保护的当前语义 |
-| [扩展插件与钩子退役](hooks.md) | 已删除的入口、保留的业务驱动与模块、历史履约记录处理 |
-| [旧钩子声明](legacy-hook-declarations.md) | 已退役 HooksController 的原接口说明，仅供历史查阅 |
-| [后台商品原接口说明](admin-products.md) | 商品控制器拆分前的完整接口注释 |
-| [Agent 接入](../agent-integration.md) | MCP 连接、后台授权、业务工具与审计 |
+| 请求、模型与查询兼容 | [兼容层入口](../migration-notes.md) · [查询语义与写保护](../compat/query-builder.md) |
+| 驱动安装、配置、状态与升级 | [驱动生命周期](../driver-lifecycle-and-order-policy.md#驱动生命周期) |
+| 服务器模块的开通、暂停与续费 | [能力判断](../../app/Services/Logic/HostDriverCapabilities.php) · [驱动分发](../../app/Services/Logic/HostDriverDispatcher.php) |
+| 前台页面与接口 | [Blade 主题](../blade-frontend.md) · [页面与 API 对照](../frontend-inventory/api-page-map.md) |
+| MCP 连接、后台授权、业务工具与审计 | [Agent 接入](../agent-integration.md) |
 
-完整 HTTP 路由以 routes/ 及配置 PHP 运行的 artisan route:list --except-vendor 为准；这些文件是维护契约，没有替代运行时路由。前台页面与接口映射见 [frontend inventory](../frontend-inventory/api-page-map.md)，历史兼容审计应结合各文档日期阅读。
+## 驱动调用边界
 
-逐批拆分范围、验证结果及尚未清空的长度基线见 [app 拆分记录](../app-refactor.md)。
+- 共享 `pl_*` 接口管理本地驱动。`/openapi` 提供本站开放接口。供应商 URL 中的 `/v1` 和 `/modules/addons/` 由对方协议定义，不能据此推断本站路由。
+- [`zjmfhook()`](../../app/Support/LegacyFunctions/Common/Plugins.php) 解析并调用指定驱动方法，[`shook()`](../../app/Support/legacy_home_common.php) 调用网关方法。排查失败时检查具体驱动与方法返回值。
+- 核查存量账单时，[履约步骤判定](../../app/Services/Logic/PaidInvoiceEffects.php)忽略 `paid_hook` 与 `before_email_hook`，其余开通、续费和通知步骤仍须核对完成状态。
+
+[后台商品接口原始注释](admin-products.md)仅供对照旧版调用方。
