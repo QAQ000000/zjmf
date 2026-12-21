@@ -19,4 +19,4 @@
 
 Vue/React 可以继续打开独立的 noVNC URL，保留 host token、编码后的连接 URL、密码、重启和剪贴板语义。如果改为嵌入 RFB，则需管理连接、断开、鉴权、焦点及组件卸载。主题改造不要求把 noVNC 配套旧 Bootstrap 引入 SPA 全局样式。
 
-依据为 独立页面（`resources/views/home/dcim/novnc.html`）、[客户端控制器](../../app/Http/Controllers/Home/DcimController.php#L631-L673) 和 [现有回归](../../tests/Feature/VncPageCompatibilityTest.php)。
+依据为 独立页面（`resources/views/home/dcim/novnc.html`）、[客户端控制器](../../app/Http/Controllers/Home/DcimController.php#L434) 和 [现有回归](../../tests/Feature/VncPageCompatibilityTest.php)。
