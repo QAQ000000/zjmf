@@ -64,6 +64,7 @@ bash scripts/test-mysql57.sh tests/Feature/PublicCatalogPagesTest.php
 
 - [前台主题与脚本](docs/blade-frontend.md) · [后台开发与发布](resources/admin/README.md)
 - [接口与扩展](docs/api/README.md) · [登录与鉴权](docs/authentication-policy.md) · [机器人渠道扩展](docs/bot-channel-extension-standard.md)
+- [后台开发技能](.agents/skills/zjmf-admin-development/SKILL.md) · [主题开发技能](.agents/skills/zjmf-theme-development/SKILL.md)
 - [选择回归测试](.agents/skills/zjmf-select-regression-tests/SKILL.md) · [审查账务履约](.agents/skills/zjmf-review-billing-fulfillment/SKILL.md)
 
 日期标注的排查和验收报告描述当时的版本。判断当前行为时，核对对应实现与测试断言。

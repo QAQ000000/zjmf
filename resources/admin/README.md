@@ -4,6 +4,8 @@
 
 ## 开发与隔离构建
 
+`npm run build` 的 `prebuild` 会把浏览器脚本和许可证写入 `public/vendor/simplewebauthn/`，即使指定 `--output` 也会写入。请在隔离检出中运行下列流程。若仅需生成后台候选且已安装依赖，可直接运行 `node resources/admin/tools/build.cjs --output "$admin_f2_work/candidate"`，跳过 WebAuthn 资源同步。先按下例创建临时目录。
+
 ```bash
 export PATH="/www/server/nodejs/v24.16.0/bin:$PATH"
 admin_npm=/www/server/nodejs/v24.16.0/bin/npm
