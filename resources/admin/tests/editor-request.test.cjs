@@ -111,6 +111,28 @@ test('identical order row configuration and cycle reads may run in parallel', as
     assert.deepEqual(cancelled, Array(4).fill('取消重复请求'));
 });
 
+test('editing a certification retains the saved document region when changing status', async () => {
+    let submitted;
+    const view = loadFactory('views/AddRecords.vue', {
+        __adminRender0: () => {}, __adminStaticRenderFns0: [],
+    }, {
+        '2877': {a: options => ({exports: options})},
+        '78e3': {
+            c: async () => ({data: {status: 200, data: {config: {}, log: {type: 1, card_type: '0', status: 2}}}}),
+            a: async data => { submitted = {...data}; return {data: {status: 200}}; },
+        },
+    });
+    const page = {...view.data.call({$route: {query: {uid: 7}}, $lang: {}}), ...view.methods,
+        $refs: {form: {validate: done => done(true)}}, $message: {success() {}},
+    };
+    await page.getData();
+    assert.equal(page.formData.auth_card_type, 0);
+    page.formData.status = 1;
+    page.submit();
+    assert.equal(submitted.auth_card_type, 0);
+    assert.equal(submitted.status, 1);
+});
+
 for (const [file, method] of [['AddRecords.vue', 'downloadAuth'], ['AuthenticationSetting.vue', 'downloadFile']]) {
     test(`${file} authorization downloads use the active API base`, () => {
         const location = fixtureLocation('https://fixture.example/management/#/login');

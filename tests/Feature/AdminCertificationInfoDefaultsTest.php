@@ -124,6 +124,40 @@ final class AdminCertificationInfoDefaultsTest extends TestCase
             ->assertJsonPath('certifi_message.name', 'Fixture & Name');
     }
 
+    #[DataProvider('missingCertificationDetails')]
+    public function test_manual_submission_keeps_omitted_materials_and_logs_the_saved_values(int $type): void
+    {
+        $this->createProductEditTables(['certifi_person', 'certifi_company', 'host']);
+        DB::table('configuration')->where('setting', 'artificial_auto_send_msg')->update(['value' => '0']);
+        $table = $type === 1 ? 'certifi_person' : 'certifi_company';
+        $input = [
+            'uid' => 7, 'type' => $type, 'certifi_type' => 'artificial', 'auth_real_name' => 'Fixture',
+            'idcard' => 'fixture-id', 'auth_card_type' => 0, 'status' => 2,
+            'company_name' => 'Company', 'company_organ_code' => 'fixture-code',
+        ];
+        $this->postJson('/admin/authorSubmit', $input)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas($table, ['auth_user_id' => 7, 'auth_card_type' => 0, 'bank' => '', 'phone' => '', 'status' => 3]);
+        $this->assertDatabaseHas('certifi_log', ['uid' => 7, 'card_type' => 0, 'bank' => '', 'phone' => '']);
+
+        $materials = ['bank' => 'fixture-bank', 'phone' => 'fixture-phone', 'img_one' => 'front.png'];
+        DB::table($table)->where('auth_user_id', 7)->update($materials);
+        unset($input['auth_card_type']);
+        $input['status'] = 1;
+        $this->postJson('/admin/authorSubmit', $input)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas($table, $materials + ['auth_card_type' => 0, 'status' => 1]);
+        $this->assertDatabaseHas('certifi_log', [
+            'uid' => 7, 'type' => $type, 'bank' => 'fixture-bank', 'phone' => 'fixture-phone',
+            'card_type' => 0, 'status' => 1, 'pic' => $type === 1 ? 'front.png,' : 'front.png,,,',
+        ]);
+
+        $input['status'] = 2;
+        $input[$type === 1 ? 'auth_card_type' : 'card_type'] = 1;
+        $this->postJson('/admin/authorSubmit', $input + ['bank' => '', 'phone' => 'changed'])->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas($table, ['bank' => '', 'phone' => 'changed', 'auth_card_type' => 1, 'status' => 3]);
+        $this->assertDatabaseCount($table, 1);
+        $this->assertDatabaseCount('certifi_log', 3);
+    }
+
     private function enabledConfig(): array
     {
         return [

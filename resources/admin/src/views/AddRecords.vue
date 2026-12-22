@@ -181,10 +181,33 @@ export default function (t, a, e) {
         },
         getData: function () {
           var t = this;
-          Object(i["c"])({
-            uid: this.uid
-          }).then(function (a) {
-            if (200 === a.data.status && (t.company = a.data.data.company || [], t.config = a.data.data.config || {}, t.person = a.data.data.person || [], t.tempTemplate = a.data.data.config.certifi_business_author_path ? a.data.data.config.certifi_business_author_path.split("^")[1] : "", a.data.data.log)) for (var e in t.formData.type = a.data.data.log.type, t.formData.certifi_type = a.data.data.log.certifi_type, t.formData.auth_real_name = a.data.data.log.certifi_name, t.formData.idcard = a.data.data.log.idcard, t.formData.status = a.data.data.log.status, t.formData.company_name = a.data.data.log.company_name, t.formData.company_organ_code = a.data.data.log.company_organ_code, t.tempUrl["img_three"] = a.data.data.log.pic && a.data.data.log.pic[2] ? "http://" + a.data.data.log.pic[2] : "", t.tempUrl["img_four"] = a.data.data.log.pic && a.data.data.log.pic[3] ? "http://" + a.data.data.log.pic[3] : "", t.formData.img_three = a.data.data.log.pic && a.data.data.log.pic[2] ? a.data.data.log.pic[2].split("/")[a.data.data.log.pic[2].split("/").length - 1] : "", t.formData.img_four = a.data.data.log.pic && a.data.data.log.pic[3] ? a.data.data.log.pic[3].split("/")[a.data.data.log.pic[3].split("/").length - 1] : "", t.tempUrl["img_one"] = a.data.data.log.pic && a.data.data.log.pic[0] ? "http://" + a.data.data.log.pic[0] : "", t.tempUrl["img_two"] = a.data.data.log.pic && a.data.data.log.pic[1] ? "http://" + a.data.data.log.pic[1] : "", t.formData.img_one = a.data.data.log.pic && a.data.data.log.pic[0] ? a.data.data.log.pic[0].split("/")[a.data.data.log.pic[0].split("/").length - 1] : "", t.formData.img_two = a.data.data.log.pic && a.data.data.log.pic[1] ? a.data.data.log.pic[1].split("/")[a.data.data.log.pic[1].split("/").length - 1] : "", a.data.data.log.custom_fields_log_arr) t.formData[e] = a.data.data.log.custom_fields_log_arr[e].val;
+          return Object(i["c"])({uid: this.uid}).then(function (response) {
+            if (response.data.status !== 200) return;
+            const data = response.data.data;
+            t.company = data.company || [];
+            t.config = data.config || {};
+            t.person = data.person || [];
+            t.tempTemplate = t.config.certifi_business_author_path ? t.config.certifi_business_author_path.split("^")[1] : "";
+            const log = data.log;
+            if (!log) return;
+            Object.assign(t.formData, {
+              type: log.type,
+              certifi_type: log.certifi_type,
+              auth_real_name: log.certifi_name,
+              auth_card_type: String(log.card_type) === "0" ? 0 : 1,
+              idcard: log.idcard,
+              status: log.status,
+              company_name: log.company_name,
+              company_organ_code: log.company_organ_code
+            });
+            ["img_one", "img_two", "img_three", "img_four"].forEach(function (field, index) {
+              const path = log.pic && log.pic[index] || "";
+              t.tempUrl[field] = path ? "http://" + path : "";
+              t.formData[field] = path.split("/").pop();
+            });
+            for (const field in log.custom_fields_log_arr) {
+              t.formData[field] = log.custom_fields_log_arr[field].val;
+            }
           });
         },
         submit: function () {

@@ -92,96 +92,60 @@ final class CertificationPlugins
 
     public function authorPersonSubmit($param)
     {
-        $customField = ($this->context->callbacks["pluginCustomField"])($param);
-        $data["auth_user_id"] = $param["uid"];
-        $data["bank"] = $param["bank"] ?: "";
-        $data["phone"] = $param["phone"] ?: "";
-        $data["auth_real_name"] = $param["auth_real_name"] ?: "";
-        $data["auth_card_type"] = $param["auth_card_type"] ?: 1;
-        $data["auth_card_number"] = $param["idcard"] ?: "";
-        $data["img_one"] = $param["img_one"] ?: "";
-        $data["img_two"] = $param["img_two"] ?: "";
-        if ($param["status"] == 1) {
-            $data["status"] = 1;
-        }
-        $customField = array_map(function ($v) {
-            return is_null($v) ? "" : $v;
-        }, $customField);
-        $data = array_merge($data, $customField);
-        $checkuser = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $param["uid"])->find();
-        if (!isset($data["status"])) {
-            $data["status"] = $checkuser ? $checkuser["status"] : 3;
-        }
-        if ($data["status"] == 1 && $checkuser && $checkuser["status"] == 1 && $param["status"] == 2) {
-            $data["status"] = 3;
-        }
-        if ($checkuser) {
-            if ($data["status"] == 1 && $checkuser["status"] != 1) {
-                ($this->context->callbacks["passSendSms"])($param);
-            }
-            $data["update_time"] = time();
-            \App\Support\ThinkDbBridge::name("certifi_person")->where("id", $checkuser["id"])->update($data);
-        } else {
-            if ($data["status"] == 1) {
-                ($this->context->callbacks["passSendSms"])($param);
-            }
-            $data["create_time"] = time();
-            \App\Support\ThinkDbBridge::name("certifi_person")->insertGetId($data);
-        }
-        if ($data["status"] == 1) {
-            unsuspendAfterCertify($param["uid"]);
-        }
-        $data["pic"] = implode(",", [$data["img_one"], $data["img_two"]]);
-        $this->save_log($data, 1, $param["certifi_type"], $data["status"], $customField);
+        $this->saveCertification($param, 1);
     }
 
     public function authorCompanySubmit($param)
     {
-        $customField = ($this->context->callbacks["pluginCustomField"])($param);
-        $data["auth_user_id"] = $param["uid"];
-        $data["bank"] = $param["bank"] ?: "";
-        $data["phone"] = $param["phone"] ?: "";
-        $data["company_name"] = $param["company_name"] ?: "";
-        $data["company_organ_code"] = $param["company_organ_code"] ?: "";
-        $data["auth_real_name"] = $param["auth_real_name"] ?: "";
-        $data["auth_card_number"] = $param["idcard"] ?: "";
-        $data["img_one"] = $param["img_one"] ?: "";
-        $data["img_two"] = $param["img_two"] ?: "";
-        $data["img_three"] = $param["img_three"] ?: "";
-        $data["img_four"] = $param["img_four"] ?: "";
-        $data["auth_card_type"] = $param["card_type"] ?: 1;
-        if ($param["status"] == 1) {
-            $data["status"] = 1;
+        $this->saveCertification($param, 2);
+    }
+
+    private function saveCertification(array $param, int $type): void
+    {
+        $table = $type === 1 ? 'certifi_person' : 'certifi_company';
+        $existing = ThinkDbBridge::name($table)->where('auth_user_id', $param['uid'])->find();
+        $images = $type === 1 ? ['img_one', 'img_two'] : ['img_one', 'img_two', 'img_three', 'img_four'];
+        $fields = ['bank', 'phone', 'auth_real_name', ...$images];
+        if ($type === 2) {
+            $fields[] = 'company_name';
+            $fields[] = 'company_organ_code';
         }
-        $customField = array_map(function ($v) {
-            return is_null($v) ? "" : $v;
-        }, $customField);
-        $data = array_merge($data, $customField);
-        $checkuser = \App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", $param["uid"])->find();
-        if (!isset($data["status"])) {
-            $data["status"] = $checkuser ? $checkuser["status"] : 3;
+        $cardType = $type === 2 ? ($param['card_type'] ?? $param['auth_card_type'] ?? null) : ($param['auth_card_type'] ?? null);
+        $data = [
+            'auth_user_id' => $param['uid'],
+            'auth_card_number' => $param['idcard'],
+            'auth_card_type' => $cardType === null || $cardType === '' ? ($existing['auth_card_type'] ?? 1) : $cardType,
+        ];
+        foreach ($fields as $field) {
+            $data[$field] = $param[$field] ?? $existing[$field] ?? '';
         }
-        if ($data["status"] == 1 && $checkuser && $checkuser["status"] == 1 && $param["status"] == 2) {
-            $data["status"] = 3;
+        $custom = ($this->context->callbacks['pluginCustomField'])($param);
+        foreach ($custom as $field => $value) {
+            $custom[$field] = $value ?? '';
         }
-        if ($checkuser) {
-            if ($data["status"] == 1 && $checkuser["status"] != 1) {
-                ($this->context->callbacks["passSendSms"])($param);
+        $data += $custom;
+        $status = $param['status'] ?? null;
+        $data['status'] = $existing['status'] ?? 3;
+        if ($status == 1) {
+            $data['status'] = 1;
+            if (($existing['status'] ?? null) != 1) {
+                ($this->context->callbacks['passSendSms'])($param);
             }
-            $data["update_time"] = time();
-            \App\Support\ThinkDbBridge::name("certifi_company")->where("id", $checkuser["id"])->update($data);
+        } elseif ($status == 2 && $data['status'] == 1) {
+            $data['status'] = 3;
+        }
+        if ($existing) {
+            $data['update_time'] = time();
+            ThinkDbBridge::name($table)->where('id', $existing['id'])->update($data);
         } else {
-            if ($data["status"] == 1) {
-                ($this->context->callbacks["passSendSms"])($param);
-            }
-            $data["create_time"] = time();
-            \App\Support\ThinkDbBridge::name("certifi_company")->insertGetId($data);
+            $data['create_time'] = time();
+            ThinkDbBridge::name($table)->insertGetId($data);
         }
-        if ($data["status"] == 1) {
-            unsuspendAfterCertify($param["uid"]);
+        if ($data['status'] == 1) {
+            unsuspendAfterCertify($param['uid']);
         }
-        $data["pic"] = implode(",", [$data["img_one"], $data["img_two"], $data["img_three"], $data["img_four"]]);
-        $this->save_log($data, 2, $param["certifi_type"], $data["status"], $customField);
+        $data['pic'] = implode(',', array_map(static fn ($field) => $data[$field], $images));
+        $this->save_log($data, $type, $param['certifi_type'], $data['status'], $custom);
     }
 
     public function pluginCustomField($param)
@@ -200,7 +164,7 @@ final class CertificationPlugins
         foreach ($customfields as $customfield) {
             $i++;
             if ($i <= 10) {
-                $data["custom_fields" . $i] = $param[$customfield["field"]];
+                $data["custom_fields" . $i] = $param[$customfield["field"]] ?? null;
             }
         }
         return $data;
