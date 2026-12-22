@@ -445,7 +445,7 @@ final class PhysicalHostOperations
 		$id = input("get.id", 0, "intval");
 		return view("home.dcim.novnc", [
 			"url" => $url, "password" => $password,
-			"host_token" => !empty($host_token) ? aesPasswordDecode($host_token) : "",
+			"host_token" => !empty($host_token) ? legacyPasswordDecode($host_token) : "",
 		])->render();
 	}
 

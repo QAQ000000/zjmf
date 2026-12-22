@@ -11,6 +11,7 @@ use App\Services\Logic\HostDriverDispatcher;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\RunMap;
 use App\Services\Logic\Upgrade;
+use App\Support\Credentials\CredentialCipher;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -203,6 +204,26 @@ class HostUpstreamDispatchTest extends TestCase
 
         $this->assertSame(['status' => 200, 'msg' => 'fixture reset'], (new Host())->crackPass(42));
         $this->assertDatabaseHas('host', ['id' => 42, 'password' => $ciphertext]);
+    }
+
+    public function test_whmcs_password_reset_sends_plaintext_and_only_persists_a_successful_change(): void
+    {
+        DB::table('products')->where('id', 3)->update(['api_type' => 'whmcs']);
+        $original = cmf_encrypt('existing-fixture-password');
+        DB::table('host')->where('id', 42)->update(['domainstatus' => 'Active', 'password' => $original]);
+        DB::table('customfields')->insert(['id' => 21, 'type' => 'product', 'relid' => 3, 'fieldname' => 'hostid']);
+        DB::table('customfieldsvalues')->insert(['fieldid' => 21, 'relid' => 42, 'value' => '71']);
+        $plain = 'FixtureReset2026!';
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->twice()->withArgs(
+            fn ($url, $data) => str_contains($url, 'action=/v1/hosts/71/module/repassword') && $data['password'] === $plain
+        )->andReturn(['status' => 400, 'msg' => 'fixture failure'], ['status' => 200, 'msg' => 'fixture reset']);
+
+        $this->assertSame(406, (new Host())->crackPass(42, $plain)['status']);
+        $this->assertDatabaseHas('host', ['id' => 42, 'password' => $original]);
+        $this->assertSame(200, (new Host())->crackPass(42, $plain)['status']);
+        $ciphertext = DB::table('host')->where('id', 42)->value('password');
+        $this->assertTrue(CredentialCipher::isEncrypted($ciphertext));
+        $this->assertSame($plain, CredentialCipher::decrypt($ciphertext, 'host'));
     }
 
     public function test_whmcs_sync_clears_a_port_explicitly_cleared_upstream(): void

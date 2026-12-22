@@ -2,6 +2,8 @@
 
 namespace app\common\job;
 
+use App\Services\Notifications\HostPasswordRedaction;
+
 /**
  * 营销信息队列任务处理
  * Class SendActivationMarketing
@@ -22,13 +24,15 @@ class SendActivationMarketing
 		switch ($queue_type) {
 			case "email_queue":
 				$queue_name = "邮件队列";
-				$emailObject = new \app\common\logic\Email();
+				$emailObject = app(\App\Services\Logic\Email::class);
 				$relid = $data["relid"];
 				$subject = $data["subject"];
 				$type = $data["type"];
 				$message = $data["message"];
 				$attachments = $data["attachments"];
-				$isJobDone = $emailObject->sendEmailDiy($relid, $subject, $message, $attachments, $type, false);
+				$result = $emailObject->withHostPasswordRedaction(new HostPasswordRedaction(hideContent: true),
+					static fn () => $emailObject->sendEmailDiy($relid, $subject, $message, $attachments, $type, false));
+				$isJobDone = ($result["status"] ?? null) === "success";
 				break;
 			case "system_queue":
 				$queue_name = "站内信队列";
@@ -42,25 +46,26 @@ class SendActivationMarketing
 				$phone = $data["phone"];
 				$msgid = $data["msgid"];
 				$uid = $data["uid"];
-				unset($data["phone"]);
-				$class = new \app\common\logic\Sms();
-				$result = $class->sendSmsForMarerking($phone, $msgid, $data, false, $uid);
-				$isJobDone = $result["status"] == 200 ? true : false;
+				$isMarket = !empty($data["is_market"]);
+				unset($data["phone"], $data["is_market"]);
+				$class = app(\App\Services\Logic\Sms::class);
+				$result = $class->sendSmsForMarerkingFinal($phone, $msgid, $data, false, $uid, 0, $isMarket);
+				$isJobDone = is_array($result) && ($result["status"] ?? null) == 200;
 				break;
 			default:
 				break;
 		}
 		if ($isJobDone) {
 			$job->delete();
-			\think\facade\Log::log(2, date("Y-m-d H:i:s") . $queue_name . "任务执行成功,已经删除!结果：" . $isJobDone);
+			\think\facade\Log::info(date("Y-m-d H:i:s") . $queue_name . "任务执行成功,已经删除!结果：" . $isJobDone);
 		} else {
-			\think\facade\Log::log(2, date("Y-m-d H:i:s") . $queue_name . "任务执行失败!");
+			\think\facade\Log::info(date("Y-m-d H:i:s") . $queue_name . "任务执行失败!");
 			if ($job->attempts() > 3) {
-				\think\facade\Log::log(2, date("Y-m-d H:i:s") . $queue_name . "删除任务!");
+				\think\facade\Log::info(date("Y-m-d H:i:s") . $queue_name . "删除任务!");
 				$job->delete();
 			} else {
 				$job->release();
-				\think\facade\Log::log(2, date("Y-m-d H:i:s") . $queue_name . "<info>重新执行!第" . $job->attempts() . "次重新执行!</info>\n");
+				\think\facade\Log::info(date("Y-m-d H:i:s") . $queue_name . "<info>重新执行!第" . $job->attempts() . "次重新执行!</info>\n");
 			}
 		}
 	}

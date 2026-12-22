@@ -19,10 +19,10 @@ class SendSmsQueue
 		$isJobDone = $this->doHelloJob($data);
 		if ($isJobDone) {
 			$job->delete();
-			\think\facade\Log::record("sms_queue_info:" . $data, "info");
+			\think\facade\Log::record("sms_queue_info: sent", "info");
 		} else {
 			if ($job->attempts() > 3) {
-				\think\facade\Log::record("sms_queue_error:" . json_encode($data), "error");
+				\think\facade\Log::record("sms_queue_error: delivery failed", "error");
 				$job->delete();
 			}
 		}
@@ -53,7 +53,7 @@ class SendSmsQueue
 		if ($result["status"] == 200) {
 			return true;
 		} else {
-			\think\facade\Log::log(2, $result["msg"]);
+			\think\facade\Log::info("短信队列投递失败");
 			return false;
 		}
 	}

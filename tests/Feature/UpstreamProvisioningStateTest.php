@@ -10,10 +10,12 @@ use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
 use App\Services\Logic\Host;
 use App\Services\Logic\Provision;
+use App\Support\Credentials\CredentialCipher;
 use App\Support\HostSyncSignature;
 use app\admin\command\Cron;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
@@ -276,6 +278,36 @@ class UpstreamProvisioningStateTest extends TestCase
         $this->assertDatabaseHas('zjmf_pushhost', ['id' => 18, 'num' => 5, 'status' => 0]);
     }
 
+    public function test_cron_skips_unreadable_push_payloads_without_updating_retry_records(): void
+    {
+        Exceptions::fake();
+        $url = 'https://callback.example.invalid/api/host/sync';
+        $unreadable = [
+            1 => 'zcred:1:invalid-ciphertext',
+            2 => 'zcred:2:unknown-format',
+            3 => CredentialCipher::encrypt('{"id":91}', 'host'),
+            4 => CredentialCipher::encrypt('invalid-json', 'pushhost'),
+            5 => 'invalid-legacy-json',
+        ];
+        foreach ($unreadable + [6 => '{"id":91,"password":"fixture-legacy-password"}'] as $id => $data) {
+            DB::table('zjmf_pushhost')->insert([
+                'id' => $id, 'host_id' => 42, 'num' => 4, 'time' => 123, 'url' => $url, 'post_data' => $data,
+            ]);
+        }
+        $http = Mockery::mock(LegacyHttpClient::class);
+        $http->shouldReceive('downstreamRequest')->with($url, ['id' => 91, 'password' => 'fixture-legacy-password'])
+            ->once()->andReturn(['status' => 200]);
+        $this->app->instance(LegacyHttpClient::class, $http);
+
+        (new Cron())->hostInfo();
+
+        foreach ($unreadable as $id => $data) {
+            $this->assertDatabaseHas('zjmf_pushhost', ['id' => $id, 'num' => 4, 'time' => 123, 'status' => 0, 'post_data' => $data]);
+        }
+        $this->assertDatabaseHas('zjmf_pushhost', ['id' => 6, 'num' => 5, 'status' => 1]);
+        Exceptions::assertReportedCount(3);
+    }
+
     #[RunInSeparateProcess]
     public function test_pending_host_probe_skips_a_failed_supplier_and_continues_with_others(): void
     {
@@ -308,25 +340,40 @@ class UpstreamProvisioningStateTest extends TestCase
     {
         $url = 'https://callback.example.invalid/api/host/sync';
         $key = 'synthetic-downstream-token';
-        DB::table('products')->where('id', 3)->update(['type' => 'other']);
-        DB::table('host')->where('id', 42)->update(['stream_info' => json_encode([
-            'downstream_url' => 'https://callback.example.invalid', 'downstream_token' => $key, 'downstream_id' => 91,
-        ], JSON_THROW_ON_ERROR)]);
+        DB::table('customfields')->insert(['id' => 1, 'type' => 'product', 'relid' => 3, 'fieldname' => '面板管理密码']);
+        DB::table('customfieldsvalues')->insert(['fieldid' => 1, 'relid' => 42, 'value' => 'fixture-panel-password']);
+        DB::table('host')->where('id', 42)->update([
+            'password' => CredentialCipher::encrypt('fixture-host-password', 'host'),
+            'stream_info' => json_encode([
+                'downstream_url' => 'https://callback.example.invalid', 'downstream_token' => $key, 'downstream_id' => 91,
+            ], JSON_THROW_ON_ERROR),
+        ]);
+        $sent = null;
         $http = Mockery::mock(LegacyHttpClient::class);
-        $http->shouldReceive('downstreamRequest')->once()->with($url, Mockery::on(static function (array $data) use ($key): bool {
-            $form = array_map(static fn ($value): string => (string) $value, $data);
-            return (HostSyncSignature::verify($form, $key)['domain'] ?? null) === 'previous.example.test'
-                && validateSign($form + ['token' => $key], $form['signature']);
-        }))->andReturn(null);
+        $http->shouldReceive('downstreamRequest')->once()->with($url, Mockery::type('array'))
+            ->andReturnUsing(function ($url, array $data) use (&$sent, $key) {
+                $sent = $data;
+                $form = array_map(static fn ($value): string => (string) $value, $data);
+                $this->assertSame('previous.example.test', HostSyncSignature::verify($form, $key)['domain'] ?? null);
+                $this->assertTrue(validateSign($form + ['token' => $key], $form['signature']));
+                return null;
+            });
         $this->app->instance(LegacyHttpClient::class, $http);
         pushHostInfo(42, '', 'create');
 
         $queued = DB::table('zjmf_pushhost')->where('host_id', 42)->first();
         $this->assertNotNull($queued);
-        $first = json_decode($queued->post_data, true, flags: JSON_THROW_ON_ERROR);
+        $this->assertStringStartsWith('zcred:1:', $queued->post_data);
+        $this->assertStringNotContainsString('fixture-host-password', $queued->post_data);
+        $this->assertStringNotContainsString('fixture-panel-password', $queued->post_data);
+        $first = json_decode(CredentialCipher::decrypt($queued->post_data, 'pushhost'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame($sent, $first);
+        $this->assertSame('fixture-host-password', $first['password']);
+        $this->assertSame('fixture-panel-password', $first['ippassword']);
         $this->travel(900)->seconds();
         $http->shouldReceive('downstreamRequest')->once()->with($url, Mockery::on(static function (array $data) use ($first, $key): bool {
             return $data['sync_nonce'] === $first['sync_nonce'] && $data['signed_at'] > $first['signed_at']
+                && $data['password'] === $first['password'] && $data['ippassword'] === $first['ippassword']
                 && (HostSyncSignature::verify($data, $key)['domain'] ?? null) === 'previous.example.test';
         }))->andReturn(['status' => 200]);
         (new Cron())->hostInfo();
@@ -463,6 +510,17 @@ class UpstreamProvisioningStateTest extends TestCase
             $table->string('auth')->default('');
             $table->integer('reinstall_times')->default(0);
             $table->string('os')->default('');
+        });
+        Schema::create('customfields', function (Blueprint $table): void {
+            $table->id();
+            $table->string('type');
+            $table->integer('relid');
+            $table->string('fieldname');
+        });
+        Schema::create('customfieldsvalues', function (Blueprint $table): void {
+            $table->integer('fieldid');
+            $table->integer('relid');
+            $table->string('value');
         });
         Schema::create('zjmf_pushhost', function (Blueprint $table): void {
             $table->id();

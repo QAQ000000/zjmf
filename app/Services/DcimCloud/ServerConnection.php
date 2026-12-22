@@ -25,7 +25,7 @@ final class ServerConnection
 				$this->context->cloud->serverid = $serverid;
 				$this->context->cloud->url = $url;
 				$this->context->cloud->username = $server_info["username"];
-				$this->context->cloud->password = $this->context->aesPasswordDecode($server_info["password"]);
+				$this->context->cloud->password = $this->decodePassword($server_info["password"]);
 				$this->context->cloud->formatAccesshash($server_info["accesshash"]);
 			}
 		}
@@ -48,7 +48,7 @@ final class ServerConnection
 				$this->context->cloud->serverid = $server_info["id"];
 				$this->context->cloud->url = $url;
 				$this->context->cloud->username = $server_info["username"];
-				$this->context->cloud->password = $this->context->aesPasswordDecode($server_info["password"]);
+				$this->context->cloud->password = $this->decodePassword($server_info["password"]);
 				$this->context->cloud->formatAccesshash($server_info["accesshash"]);
 			}
 		}
@@ -68,9 +68,13 @@ final class ServerConnection
 			$this->context->cloud->serverid = $server_info["serverid"] ?? $server_info["id"] ?? 0;
 			$this->context->cloud->url = $url;
 			$this->context->cloud->username = $server_info["username"] ?? "";
-			$this->context->cloud->password = $this->context->aesPasswordDecode($server_info["password"] ?? "");
+			$this->context->cloud->password = $this->decodePassword($server_info["password"] ?? null);
 			$this->context->cloud->formatAccesshash($server_info["accesshash"] ?? "");
 		}
+	}
+	private function decodePassword(?string $stored): string|false
+	{
+		return $stored === "" ? "" : $this->context->aesPasswordDecode($stored ?? "");
 	}
 	public function formatAccesshash($accesshash)
 	{

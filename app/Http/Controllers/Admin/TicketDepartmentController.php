@@ -78,7 +78,7 @@ class TicketDepartmentController extends AdminBaseController
 		$data["host"] = $params["host"] ?? ""; // optional; the update path already guarded these
 		$data["port"] = $params["port"] ?? "";
 		$data["login"] = $params["login"] ?? "";
-		$data["password"] = cmf_encrypt($params["password"] ?? "");
+		$data["password"] = cmf_encrypt($params["password"] ?? "", (string) config("zjmf.aes.key"));
 		$data["is_product_order"] = !empty($params["is_product_order"]) ? $params["is_product_order"] : 0;
 		$data["is_open_auto_reply"] = !empty($params["is_open_auto_reply"]) ? $params["is_open_auto_reply"] : 0;
 		$data["minutes"] = !empty($params["minutes"]) ? $params["minutes"] : 0;
@@ -298,7 +298,7 @@ class TicketDepartmentController extends AdminBaseController
 			$old_password = cmf_decrypt($info["password"]);
 			if ($params["password"] == str_repeat("*", strlen($old_password))) {
 			} else {
-				$data["password"] = cmf_encrypt($params["password"]);
+				$data["password"] = cmf_encrypt($params["password"], (string) config("zjmf.aes.key"));
 			}
 		}
 		$data["is_certifi"] = !empty($params["is_certifi"]) ? 1 : 0;

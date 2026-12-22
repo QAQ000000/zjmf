@@ -165,17 +165,24 @@ if (!function_exists('cmf_get_order_sn')) {
 }
 
 if (!function_exists('cmf_encrypt')) {
-    function cmf_encrypt(string $data, string $key = ''): string
+    function cmf_encrypt(#[SensitiveParameter] string $data, #[SensitiveParameter] string $key = ''): string
     {
-        $k = $key !== '' ? $key : (string) config('zjmf.aes.key', 'idcsmart.finance');
+        // Server modules call this compatibility helper directly when provisioning a host.
+        if ($key === '') {
+            return \App\Support\Credentials\CredentialCipher::encrypt($data, 'host');
+        }
+        $k = $key;
         $iv = substr(hash('sha256', $k), 0, 16);
         return base64_encode((string) openssl_encrypt($data, 'AES-256-CBC', $k, 0, $iv));
     }
 }
 
 if (!function_exists('cmf_decrypt')) {
-    function cmf_decrypt(string $data, string $key = ''): string
+    function cmf_decrypt(#[SensitiveParameter] string $data, #[SensitiveParameter] string $key = ''): string
     {
+        if ($key === '' && \App\Support\Credentials\CredentialCipher::isEncrypted($data)) {
+            return \App\Support\Credentials\CredentialCipher::decrypt($data, 'host');
+        }
         $k = $key !== '' ? $key : (string) config('zjmf.aes.key', 'idcsmart.finance');
         $iv = substr(hash('sha256', $k), 0, 16);
         return (string) openssl_decrypt((string) base64_decode($data), 'AES-256-CBC', $k, 0, $iv);

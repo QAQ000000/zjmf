@@ -2,6 +2,7 @@
 
 namespace App\Services\Dcim\Physical;
 
+use App\Services\Servers\ServerPassword;
 use Illuminate\Support\Facades\DB;
 
 final class ConnectionSettings
@@ -20,7 +21,7 @@ final class ConnectionSettings
 			}
 			$this->context->driver->url = $url;
 			$this->context->driver->username = $server_info["username"];
-			$this->context->driver->password = aesPasswordDecode($server_info["password"]);
+			$this->context->driver->password = ServerPassword::decode($server_info["password"]);
 			$this->context->driver->error = false;
 			$this->context->driver->formatAccesshash($server_info["accesshash"]);
 		}
@@ -40,7 +41,7 @@ final class ConnectionSettings
 				}
 				$this->context->driver->url = $url;
 				$this->context->driver->username = $server_info["username"];
-				$this->context->driver->password = aesPasswordDecode($server_info["password"]);
+				$this->context->driver->password = ServerPassword::decode($server_info["password"]);
 				$this->context->driver->error = false;
 				$this->context->driver->formatAccesshash($server_info["accesshash"]);
 			}
@@ -62,7 +63,7 @@ final class ConnectionSettings
 				}
 				$this->context->driver->url = $url;
 				$this->context->driver->username = $server_info["username"];
-				$this->context->driver->password = aesPasswordDecode($server_info["password"]);
+				$this->context->driver->password = ServerPassword::decode($server_info["password"]);
 				$this->context->driver->error = false;
 				$this->context->driver->formatAccesshash($server_info["accesshash"]);
 			}

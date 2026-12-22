@@ -2,9 +2,11 @@
 
 namespace App\Services\Notifications\Email;
 
+use App\Services\Notifications\HostPasswordRedaction;
+
 final class NotificationTemplateRenderer
 {
-    public function renderContext($content, $type, $relid, array $searchAdd)
+    public function renderContext($content, $type, $relid, array $searchAdd, ?HostPasswordRedaction $redaction = null)
     {
         $date = static fn ($timestamp, string $format = "Y-m-d"): string => (int) $timestamp > 0 ? date($format, (int) $timestamp) : "";
         if ($type == "admin") {
@@ -19,9 +21,12 @@ final class NotificationTemplateRenderer
             if ($ip !== "" && !empty($host["port"])) {
                 $ip .= ":" . $host["port"];
             }
+            $password = !empty($host["password"]) && str_contains($content, '{PRODUCT_PASSWD}')
+                ? cmf_decrypt($host["password"]) : "";
+            $redaction?->remember($password);
             $replaceAdd = [
                 $host["product_name"] ?? "", $host["domain"] ?? "", $host["username"] ?? "", $ip,
-                !empty($host["password"]) ? cmf_decrypt($host["password"]) : "",
+                $password,
                 $host["os"] ?? "", $host["assignedips"] ?? "", $date($host["create_time"] ?? 0),
                 $host ? ($date($host["nextduedate"] ?? 0) ?: "永久") : "",
                 config("billing_cycle")[$host["billingcycle"] ?? ""] ?? "",

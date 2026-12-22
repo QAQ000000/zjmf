@@ -164,6 +164,8 @@ chmod -R 775 storage bootstrap/cache
 
 ## 6. 数据库安装与升级
 
+**服务器登录密码升级**涉及独立密钥、字段扩容和存量转换。首次上线请先阅读[服务器登录密码升级与恢复](server-credentials.md)，在停写期间完成迁移和复查。全新安装也需持久化并单独备份站点密钥，多节点需预先配置统一的 `ZJMF_CREDENTIAL_KEY`。
+
 ### 全新空库安装
 
 使用 `zjmf:install` 导入基线、执行 Laravel 迁移、创建超管和站点配置、补齐默认导航并生成 `data/install.lock`。旧 ThinkPHP Web 安装程序（`/install.html`、`api/install/*`）、静态升级脚本（`public/upgrade/`）和在线覆盖升级入口已退役。保留默认完整安装流程，避免使用 `--skip-migrate`。运行以下命令后按提示输入超管密码。

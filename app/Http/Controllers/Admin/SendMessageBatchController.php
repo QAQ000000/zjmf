@@ -503,7 +503,7 @@ class SendMessageBatchController extends GetUserController
 					$v = $host["username"];
 					break;
 				case "product_passwd":
-					$v = aesPasswordDecode($host["password"]);
+					$v = cmf_decrypt($host["password"] ?? "");
 					break;
 				case "product_mainip":
 					$v = $host["dedicatedip"];

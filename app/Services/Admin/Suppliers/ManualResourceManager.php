@@ -2,6 +2,7 @@
 
 namespace App\Services\Admin\Suppliers;
 
+use App\Support\Credentials\CredentialCipher;
 use think\Request;
 
 final class ManualResourceManager
@@ -79,7 +80,7 @@ final class ManualResourceManager
 							$q->where("ur.name", "like", "%{$keyword}%")->whereOr("c.username", "like", "%{$keyword}%")->whereOr("p.name", "like", "%{$keyword}%")->whereOr("urr.ip", "like", "%{$keyword}%")->whereOr("urr.pz", "like", "%{$keyword}%")->whereOr("urr.total", "like", "%{$keyword}%");
 						});
 					}
-				})->where($where)->order($order, $sort)->select()->toArray();
+				})->where($where)->order($order, $sort)->withAttr("password", CredentialCipher::manualPassword(...))->select()->toArray();
 			} else {
 				$data = \App\Support\ThinkDbBridge::name("upper_reaches_res")->alias("urr")->join("zjmf_finance_api ur", "ur.id=urr.pid")->leftJoin("host h", "h.id=urr.hid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("products p", "p.id=h.productid")->where("ur.is_resource", 0)->field("urr.*,p.name,c.username as cname,ur.name as uname,h.nextduedate,h.domainstatus,h.id as hostid,c.id as uid")->withAttr("domainstatus", function ($value) {
 					$domainstatus = [];
@@ -94,7 +95,7 @@ final class ManualResourceManager
 							$q->where("ur.name", "like", "%{$keyword}%")->whereOr("c.username", "like", "%{$keyword}%")->whereOr("p.name", "like", "%{$keyword}%")->whereOr("urr.ip", "like", "%{$keyword}%")->whereOr("urr.pz", "like", "%{$keyword}%")->whereOr("urr.total", "like", "%{$keyword}%");
 						});
 					}
-				})->where($where)->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
+				})->where($where)->page($page)->limit($limit)->order($order, $sort)->withAttr("password", CredentialCipher::manualPassword(...))->select()->toArray();
 			}
 			$total = \App\Support\ThinkDbBridge::name("upper_reaches_res")->alias("urr")->join("zjmf_finance_api ur", "ur.id=urr.pid")->leftJoin("host h", "h.id=urr.hid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("products p", "p.id=h.productid")->where("ur.is_resource", 0)->field("urr.*,p.name,c.username as cname,ur.name as uname,h.nextduedate,h.domainstatus,h.id as hostid,c.id as uid")->withAttr("domainstatus", function ($value) {
 				$domainstatus = [];
@@ -269,7 +270,7 @@ final class ManualResourceManager
 			$data["paid_time"] = (int) ($params["paid_time"] ?? 0);
 			$data["create_time"] = time();
 			$data["mark"] = $params["mark"] ?? "";
-			$res = \App\Support\ThinkDbBridge::name("upper_reaches_res")->insertGetId($data);
+			$res = \App\Support\ThinkDbBridge::name("upper_reaches_res")->insertGetId(array_replace($data, ["password" => CredentialCipher::encrypt($data["password"], 'manual')]));
 			if ($res) {
 				foreach ($ip as $key => $value) {
 					$data1["ip"] = $value;
@@ -301,7 +302,7 @@ final class ManualResourceManager
 		$params = $request->param();
 		$id = !empty($params["id"]) ? trim($params["id"]) : "";
 		$data = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->field("id,name,contact_way as phone,des as bz")->where("is_resource", 0)->select()->toArray();
-		$data1 = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("id", $id)->find();
+		$data1 = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("id", $id)->withAttr("password", CredentialCipher::manualPassword(...))->find();
 		$data2 = \App\Support\ThinkDbBridge::name("upper_reaches_ip")->field("ip")->where("resid", $id)->select()->toArray();
 		return jsonrule(["status" => 200, "data" => $data, "res" => $data1, "ip" => $data2, "control_mode" => $controlModes]);
 	}
@@ -458,7 +459,7 @@ final class ManualResourceManager
 			if ($res1["mark"] != $data["mark"]) {
 				$desc = "备注由“" . $res1["mark"] . "“改为”" . $data["mark"] . "”，";
 			}
-			$res = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("id", $id)->update($data);
+			$res = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("id", $id)->update(array_replace($data, ["password" => CredentialCipher::encrypt($data["password"], 'manual')]));
 			$ips = \App\Support\ThinkDbBridge::name("upper_reaches_ip")->where("resid", $id)->select()->toArray();
 			\App\Support\ThinkDbBridge::name("upper_reaches_ip")->where("resid", $id)->delete();
 			foreach ($ip as $key => $value) {
@@ -543,12 +544,13 @@ final class ManualResourceManager
 		if ($products["api_type"] != "manual") {
 			return jsonrule(["status" => 400, "msg" => "产品类型不是手动资源类型,不可分配"]);
 		}
+		$password = cmf_encrypt(CredentialCipher::manualPassword($re["password"]));
 		\App\Support\ThinkDbBridge::name("upper_reaches_res")->where("hid", $hid)->update(["hid" => 0]);
 		$data = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("id", $id)->update(["hid" => $hid]);
 		\App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->update(["upper_reaches_id" => $re["pid"]]);
 		$ip = \App\Support\ThinkDbBridge::name("upper_reaches_ip")->field("ip")->where("resid", $id)->select()->toArray();
 		$ip = array_column($ip, "ip");
-		\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->update(["dedicatedip" => $re["in_ip"], "assignedips" => implode(",", $ip), "username" => $re["username"], "password" => cmf_encrypt($re["password"])]);
+		\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->update(["dedicatedip" => $re["in_ip"], "assignedips" => implode(",", $ip), "username" => $re["username"], "password" => $password]);
 		active_log(sprintf("分配主机%d到资源配置#%d", $hid, $id));
 		if ($data) {
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);

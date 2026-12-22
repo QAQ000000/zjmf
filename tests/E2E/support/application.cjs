@@ -67,6 +67,7 @@ async function createApplication({candidate, output, frontend = false, emptyBusi
     const env = {...process.env};
     for (const key of Object.keys(env)) if (/^(?:APP_|DB_|SESSION_|CACHE_|QUEUE_|MAIL_|REDIS_|ZJMF_)/.test(key)) delete env[key];
     Object.assign(env, {
+        ZJMF_CREDENTIAL_KEY: 'base64:' + randomBytes(32).toString('base64'),
         APP_ENV: 'e2e', APP_DEBUG: 'false', APP_KEY: 'base64:' + randomBytes(32).toString('base64'), APP_URL: url,
         APP_PHP: process.env.APP_PHP || '/www/server/php/84/bin/php',
         PHP_INI_SCAN_DIR: (process.env.PHP_INI_SCAN_DIR || '') + ':' + path.join(root, 'cli-ini'),

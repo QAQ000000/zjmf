@@ -117,6 +117,7 @@ namespace Tests\Support {
                 $table->integer('id')->primary();
                 $table->integer('currency');
                 $table->integer('groupid');
+                $table->string('defaultgateway')->default('');
                 $table->decimal('credit');
             });
             Schema::create('currencies', function (Blueprint $table) {

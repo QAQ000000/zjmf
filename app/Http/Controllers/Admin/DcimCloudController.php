@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Services\Logic\DcimCloud;
+use App\Services\Servers\ServerPassword;
 
 /**
  * @title 后台对接魔方云管理
@@ -36,7 +37,11 @@ class DcimCloudController extends AdminBaseController
 		if (!$validate_result) {
 			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 		}
-		$insert = ["name" => $params["name"], "hostname" => $params["hostname"] ?? "", "username" => $params["username"] ?? "", "password" => aesPasswordEncode(html_entity_decode($params["password"] ?? "", ENT_QUOTES)), "port" => (int) ($params["port"] ?? 0), "secure" => $params["secure"] ?? 0, "disabled" => $params["disabled"] ?? 0, "server_type" => "dcimcloud"];
+		$password = ServerPassword::encrypt(ServerPassword::fromDcimInput($params["password"] ?? ""));
+		if ($password === null) {
+			return jsonrule(["status" => 406, "msg" => ServerPassword::INVALID]);
+		}
+		$insert = ["name" => $params["name"], "hostname" => $params["hostname"] ?? "", "username" => $params["username"] ?? "", "password" => $password, "port" => (int) ($params["port"] ?? 0), "secure" => $params["secure"] ?? 0, "disabled" => $params["disabled"] ?? 0, "server_type" => "dcimcloud"];
 		$accesshash = [];
 		if (!empty($params["user_prefix"])) {
 			$accesshash[] = "user_prefix:" . $params["user_prefix"];
@@ -117,8 +122,12 @@ class DcimCloudController extends AdminBaseController
 			}
 		}
 		if (isset($params["password"][0])) {
-			$update_server["password"] = aesPasswordEncode(html_entity_decode($params["password"], ENT_QUOTES));
-			if ($update_server["password"] !== $server_info["password"]) {
+			$password = ServerPassword::fromDcimInput($params["password"]);
+			$update_server["password"] = ServerPassword::encrypt($password);
+			if ($update_server["password"] === null) {
+				return jsonrule(["status" => 406, "msg" => ServerPassword::INVALID]);
+			}
+			if ($password !== ServerPassword::decode($server_info["password"])) {
 				$dec .= "密码有修改，";
 			}
 		}
@@ -192,11 +201,7 @@ class DcimCloudController extends AdminBaseController
 				}
 			}
 			\App\Support\ThinkDbBridge::commit();
-			if (empty($dec)) {
-				$dec .= "没有任何修改";
-			}
-			active_log_final(sprintf($this->lang["Dcim_admin_editServer"], $id, $dec));
-			unset($dec);
+			active_log_final(sprintf($this->lang["Dcim_admin_editServer"], $id, $dec ?: "没有任何修改"));
 			$key = "dcim_cloud_token_" . $id;
 			\think\facade\Cache::rm($key);
 			$result["status"] = 200;
@@ -243,7 +248,7 @@ class DcimCloudController extends AdminBaseController
 		unset($data["accesshash"]);
 		$data["user_prefix"] = $settings["user_prefix"] ?? "";
 		$data["account_type"] = ($settings["account_type"] ?? "") ?: "admin";
-		$data["password"] = aesPasswordDecode($data["password"]);
+		$data["password"] = ServerPassword::decode($data["password"]);
 		$data["area"] = json_decode($data["area"], true) ?: [];
 		$result["status"] = 200;
 		$result["data"] = $data;
@@ -368,7 +373,7 @@ class DcimCloudController extends AdminBaseController
 				$data[$k]["user_prefix"] = "";
 				$data[$k]["account_type"] = "admin";
 			}
-			$data[$k]["password"] = aesPasswordDecode($v["password"]);
+			$data[$k]["password"] = ServerPassword::decode($v["password"]);
 		}
 		$result["status"] = 200;
 		$result["data"]["page"] = $page;

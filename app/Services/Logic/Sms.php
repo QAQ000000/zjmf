@@ -3,6 +3,7 @@
 namespace App\Services\Logic;
 
 use App\Jobs\SendSmsJob;
+use App\Services\Notifications\HostPasswordRedaction;
 
 class Sms
 {
@@ -79,6 +80,11 @@ class Sms
 		} else {
 			$message_template = \App\Support\ThinkDbBridge::name("message_template_link")->alias("a")->field("b.template_id,b.content")->join("message_template b", "b.id = a.sms_temp_id")->where("a.type", $type)->where("a.range_type", $range_type)->where("a.sms_operator", $sms_operator)->find();
 		}
+		if (self::hasHostPassword($params)) {
+			$params = [];
+			$content = "";
+			$msg = $msg === "" ? "" : lang("SEND FAIL");
+		}
 		$log_data = ["uid" => $uid ?? "", "params" => json_encode($params) ?? "", "phone_code" => $phone_code ?? "", "phone" => $phone ?? "", "template_code" => $message_template["template_id"] ?? "", "content" => $content ?: ($message_template["content"] ?? ""), "status" => $status, "create_time" => time(), "is_admin" => $admin, "is_wx" => $wx, "fail_reason" => empty($msg) ? "" : $msg, "ip" => get_client_ip6(), "port" => get_remote_port()];
 		return \App\Support\ThinkDbBridge::name("message_log")->insert($log_data);
 	}
@@ -100,18 +106,13 @@ class Sms
 	}
 	public function sendSmsForMarerkingFinal($phone, $msgid, $param, $sync = false, $uid = "", $delay_time = 0, $is_market = false)
 	{
-		$type = 9;
 		if ($sync) {
 			$param["phone"] = $phone;
 			$param["uid"] = $uid;
 			$param["msgid"] = $msgid;
 			$param["queue_type"] = "sms_queue";
-			$isPushed = \think\Queue::later($delay_time, "app\\common\\job\\SendActivationMarketing", json_encode($param), "SendActivationMarketing");
-			if ($isPushed !== false) {
-				\think\facade\Log::record("sms_queue_start" . json_encode($param), "info");
-			} else {
-				\think\facade\Log::record("sms_queue_start" . json_encode($param), "info");
-			}
+			$param["is_market"] = $is_market;
+			\think\Queue::later($delay_time, "app\\common\\job\\SendActivationMarketing", json_encode($param), "SendActivationMarketing");
 			return true;
 		}
 		if ($is_market) {
@@ -137,18 +138,10 @@ class Sms
 			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, $param, $uid, 0, 0, 0, $message);
 			return ["status" => 400, "msg" => $message];
 		}
-		$templateParam = $param;
 		$phone = $this->mobile86($rangeType, $phone);
 		$params = ["content" => $message_template["content"], "template_id" => $message_template["template_id"], "sms_operator" => $message_template["sms_operator"], "mobile" => $phone];
-		$result = $this->send($params, $templateParam, $rangeType);
-		\think\facade\Log::record(json_encode($result) . "data" . json_encode($param) . " uid:" . $type . " phone:" . $phone, "sms");
-		if (isset($result["status"]) && $result["status"] == "success") {
-			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, $param, $uid, 1, 0, 0, "", $result["content"] ?? "");
-			return ["status" => 200, "msg" => lang("SEND SUCCESS"), "data" => $result];
-		} else {
-			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, $param, $uid, 0, 0, 0, $result["msg"], $result["content"] ?? "");
-			return ["status" => 400, "msg" => lang("SEND FAIL") . ":" . (isset($result["status"]) ? $result["msg"] : ""), "data" => $result];
-		}
+		$result = HostPasswordRedaction::deliver(self::hasHostPassword($param), fn () => $this->send($params, $param, $rangeType));
+		return $this->recordSmsResult($result, $param, $msgid, $rangeType, $phone, $uid, 9);
 	}
 	public function sendSms($type, $phone, $param, $sync = false, $uid = "", $delay_time = 0, $is_market = false, bool $sensitive = false)
 	{
@@ -213,26 +206,33 @@ class Sms
 		$templateParam = array_merge($templateParamSystem, $param);
 		$phone = $this->mobile86($rangeType, $phone);
 		$params = ["content" => $templateid["content"], "template_id" => $templateid["template_id"], "mobile" => $phone];
-		$result = $this->send($params, $templateParam, $rangeType);
+		$result = HostPasswordRedaction::deliver($sensitive || self::hasHostPassword($param), fn () => $this->send($params, $templateParam, $rangeType));
 		if (!is_array($result) || !isset($result["status"])) {
 			return ["status" => 400, "msg" => lang("SEND FAIL")];
 		}
-		$msgid = $templateid["id"];
-		if ($sensitive) {
-			$status = $result["status"] === "success" ? 200 : 400;
-			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, [], $uid, $status === 200 ? 1 : 0, 0, 0,
-				$status === 200 ? "" : lang("SEND FAIL"));
-			return ["status" => $status, "msg" => lang($status === 200 ? "SEND SUCCESS" : "SEND FAIL")];
-		}
-		\think\facade\Log::record(json_encode($result) . "data" . json_encode($param) . " uid:" . $type . " phone:" . $phone, "sms");
-		if (isset($result["status"]) && $result["status"] == "success") {
-			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, $param, $uid, 1, 0, 0, "", $result["content"] ?? "");
-			return ["status" => 200, "msg" => lang("SEND SUCCESS"), "data" => $result];
-		} else {
-			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, $param, $uid, 0, 0, 0, $result["msg"] ?? "", $result["content"] ?? "");
-			return ["status" => 400, "msg" => lang("SEND FAIL") . ":" . ($result["msg"] ?? ""), "data" => $result];
-		}
+		return $this->recordSmsResult($result, $param, $templateid["id"], $rangeType, $phone, $uid, $type, $sensitive);
 	}
+	private static function hasHostPassword($params): bool
+	{
+		$password = $params["product_passwd"] ?? "";
+		return is_string($password) && $password !== "";
+	}
+	private function recordSmsResult($result, $params, $msgid, $rangeType, $phone, $uid, $type, bool $sensitive = false): array
+	{
+		$sent = ($result["status"] ?? null) === "success";
+		$status = $sent ? 200 : 400;
+		$message = lang($sent ? "SEND SUCCESS" : "SEND FAIL");
+		if ($sensitive || self::hasHostPassword($params)) {
+			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, [], $uid, (int) $sent, 0, 0, $sent ? "" : $message);
+			$response = ["status" => $status, "msg" => $message];
+			return $sensitive ? $response : $response + ["data" => ["status" => $result["status"] ?? "error"]];
+		}
+		\think\facade\Log::record(json_encode($result) . "data" . json_encode($params) . " uid:" . $type . " phone:" . $phone, "sms");
+		$this->sms_log("msgid_" . $msgid, $rangeType, $phone, $params, $uid, (int) $sent, 0, 0,
+			$sent ? "" : ($result["msg"] ?? ""), $result["content"] ?? "");
+		return ["status" => $status, "msg" => $sent ? $message : $message . ":" . ($result["msg"] ?? ""), "data" => $result];
+	}
+
 	public function sendBatchSms($type, $param)
 	{
 		$inland = $international = $inlandparam = $internationalparam = $inlandsubmail = $internationalsubmail = $inlandsignname = $internationalsignname = [];
@@ -465,7 +465,7 @@ class Sms
 					$v = $host["username"];
 					break;
 				case "product_passwd":
-					$v = aesPasswordDecode($host["password"]);
+					$v = cmf_decrypt($host["password"] ?? "");
 					break;
 				case "product_mainip":
 					$v = $host["dedicatedip"];
@@ -541,7 +541,7 @@ class Sms
 			"admin_account_name" => $admin_info["user_login"] ?? "",
 			"admin_login_data_time" => $date($admin_info["last_act_time"] ?? 0), "admin_action_ip" => $admin_info["last_login_ip"] ?? "",
 			"product_name" => $host["name"] ?? "", "hostname" => $host["domain"] ?? "", "product_user" => $host["username"] ?? "",
-			"product_passwd" => !empty($host["password"]) ? aesPasswordDecode($host["password"]) : "",
+			"product_passwd" => !empty($host["password"]) ? cmf_decrypt($host["password"] ?? "") : "",
 			"product_mainip" => $host["dedicatedip"] ?? "", "product_dcimbms_os" => $host["os"] ?? "",
 			"product_addonip" => $host["assignedips"] ?? "", "description" => $host["suspendreason"] ?? "",
 			"product_first_time" => $date($host["create_time"] ?? 0), "product_end_time" => $date($host["nextduedate"] ?? 0),

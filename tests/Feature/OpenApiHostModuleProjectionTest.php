@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\Http\LegacyHttpClient;
+use App\Support\Credentials\CredentialCipher;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
@@ -18,6 +19,8 @@ final class OpenApiHostModuleProjectionTest extends TestCase
     private const ROUTE = '/openapi/hosts/11/module';
 
     private const JWT_KEY = 'isolated-openapi-host-module-fixture-key';
+
+    private string $originalPassword;
 
     protected function setUp(): void
     {
@@ -37,9 +40,10 @@ final class OpenApiHostModuleProjectionTest extends TestCase
             ['id' => 73, 'uid' => 8, 'status' => 1, 'permissions' => 'products'],
         ]);
         DB::table('products')->insert(['id' => 21, 'api_type' => 'normal', 'type' => 'other', 'name' => 'Module fixture']);
+        $this->originalPassword = cmf_encrypt('original password');
         DB::table('host')->insert([
             'id' => 11, 'uid' => 7, 'productid' => 21, 'domainstatus' => 'Active',
-            'dcimid' => 81, 'dedicatedip' => '', 'password' => cmf_encrypt('original password'),
+            'dcimid' => 81, 'dedicatedip' => '', 'password' => $this->originalPassword,
         ]);
     }
 
@@ -168,7 +172,10 @@ final class OpenApiHostModuleProjectionTest extends TestCase
             ->assertJsonPath('data.1', ['type' => 'custom', 'function' => 'usage', 'name' => 'Usage'])
             ->assertJsonPath('data.2.function', 'module_chart')
             ->assertJsonPath('data.3.function', 'status');
-        $this->assertDatabaseHas('host', ['id' => 11, 'dedicatedip' => '192.0.2.81', 'password' => cmf_encrypt('supplier fixture password')]);
+        $this->assertDatabaseHas('host', ['id' => 11, 'dedicatedip' => '192.0.2.81']);
+        $storedPassword = DB::table('host')->where('id', 11)->value('password');
+        $this->assertTrue(CredentialCipher::isEncrypted($storedPassword));
+        $this->assertSame('supplier fixture password', CredentialCipher::decrypt($storedPassword, 'host'));
     }
 
     public function test_zjmf_nat_returns_sections_and_leaves_incomplete_connection_unchanged(): void
@@ -190,7 +197,7 @@ final class OpenApiHostModuleProjectionTest extends TestCase
             ->assertJsonPath('data.dcimcloud', ['nat_acl' => '', 'nat_web' => 'nat.example.invalid'])
             ->assertJsonPath('data.module_client_main_area', '<p>Fixture panel</p>')
             ->assertJsonPath('data.module_power_status', true);
-        $this->assertDatabaseHas('host', ['id' => 11, 'dedicatedip' => '', 'password' => cmf_encrypt('original password')]);
+        $this->assertDatabaseHas('host', ['id' => 11, 'dedicatedip' => '', 'password' => $this->originalPassword]);
     }
 
     public function test_transfer_while_waiting_for_upstream_discards_payload_and_skips_backfill(): void
@@ -207,7 +214,7 @@ final class OpenApiHostModuleProjectionTest extends TestCase
 
         $this->getJson(self::ROUTE.'?nat=1', $this->identity())->assertOk()
             ->assertJsonPath('status', 404)->assertJsonMissingPath('data');
-        $this->assertDatabaseHas('host', ['id' => 11, 'uid' => 8, 'dedicatedip' => '', 'password' => cmf_encrypt('original password')]);
+        $this->assertDatabaseHas('host', ['id' => 11, 'uid' => 8, 'dedicatedip' => '', 'password' => $this->originalPassword]);
     }
 
     public function test_zjmf_nat_returns_backfilled_credentials_once_and_preserves_the_snapshot(): void
@@ -234,6 +241,9 @@ final class OpenApiHostModuleProjectionTest extends TestCase
             ->assertJsonPath('data.host_data.username', 'first-user')
             ->assertJsonPath('data.host_data.port', 2200)
             ->assertJsonPath('data.host_data.ip_num', 1);
+        $storedPassword = DB::table('host')->where('id', 11)->value('password');
+        $this->assertTrue(CredentialCipher::isEncrypted($storedPassword));
+        $this->assertSame('fixture password', CredentialCipher::decrypt($storedPassword, 'host'));
         $this->getJson($route, $this->identity())->assertOk()->assertJsonPath('status', 200)
             ->assertExactJson(['status' => 200, 'data' => [
                 'host_data' => ['serverid' => 1], 'module_button' => ['control' => [], 'console' => []],
@@ -244,7 +254,7 @@ final class OpenApiHostModuleProjectionTest extends TestCase
         $this->assertDatabaseHas('host', [
             'id' => 11, 'dedicatedip' => '192.0.2.81', 'assignedips' => '192.0.2.82',
             'domain' => 'first.example.invalid', 'username' => 'first-user', 'port' => 2200,
-            'password' => cmf_encrypt('fixture password'),
+            'password' => $storedPassword,
         ]);
     }
 

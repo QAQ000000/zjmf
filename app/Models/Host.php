@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Logic\HostUpstreamBinding;
+use App\Services\Servers\ServerPassword;
 use App\Support\ClientRequestRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +46,7 @@ class Host extends Model
 		} else {
 			$data["server_http_prefix"] = "http";
 		}
-		$data["server_password"] = aesPasswordDecode($data["server_password"]);
+		$data["server_password"] = ServerPassword::decode($data["server_password"]);
 		$data["password"] = cmf_decrypt($data["host_password"]);
 		$data["user_info"] = ClientRequestRecord::read((int) $data["uid"]);
 		$customfields = (new Customfield())->getCustomValue($data["productid"], $hostid, "product");

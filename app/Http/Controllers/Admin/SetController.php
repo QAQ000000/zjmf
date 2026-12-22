@@ -389,7 +389,7 @@ class SetController extends AdminBaseController
 		}
 		if ($param["type"] === "save") {
 			DB::transaction(static function () use ($options, $password): void {
-				foreach ($options + ["ftp_backup_password" => cmf_encrypt($password), "daily_ftp_backup_status" => 1] as $name => $value) {
+				foreach ($options + ["ftp_backup_password" => cmf_encrypt($password, (string) config("zjmf.aes.key")), "daily_ftp_backup_status" => 1] as $name => $value) {
 					updateConfiguration($name, $value);
 				}
 			});

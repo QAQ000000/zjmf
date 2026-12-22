@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Services\Servers\Admin\ServerGroups;/**
+use App\Services\Servers\Admin\ServerGroups;
+use App\Services\Servers\ServerPassword;
+
+/**
  * @title 后台服务器配置
  * @description 接口说明
  */
@@ -182,7 +185,10 @@ class ConfigServersController extends AdminBaseController
 					return jsonrule(["status" => 400, "msg" => lang("服务器组不存在")]);
 				}
 			}
-			$params["password"] = aesPasswordEncode($params["password"]);
+			$params["password"] = ServerPassword::encrypt($params["password"] ?? "");
+			if ($params["password"] === null) {
+				return jsonrule(["status" => 400, "msg" => ServerPassword::INVALID]);
+			}
 			$data = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $params);
 			$serverid = \App\Support\ThinkDbBridge::name("servers")->insertGetId($data);
 			if ($serverid) {
@@ -211,7 +217,7 @@ class ConfigServersController extends AdminBaseController
 		if (!$server) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$server["password"] = aesPasswordDecode($server["password"]);
+		$server["password"] = ServerPassword::decode($server["password"]);
 		$server["noc"] = isset($server["noc"][0]) ? base64EncodeImage(config("servers") . $server["noc"]) : "";
 		$server = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
@@ -244,7 +250,6 @@ class ConfigServersController extends AdminBaseController
 	public function editServersPost()
 	{
 		if ($this->request->isPost()) {
-			$dec = "";
 			$params = $this->request->only(["id", "name", "ip_address", "assigned_ips", "hostname", "gid", "noc", "status_address", "username", "password", "accesshash", "secure", "port", "disabled", "type", "max_accounts"]);
 			$module = $params["type"] ?? "";
 			if ($module === "") {
@@ -256,13 +261,12 @@ class ConfigServersController extends AdminBaseController
 			if (function_exists($module . "_idcsmartauthorize")) {
 				$res = serverModuleIdcsmartauthorize($module);
 				if ($res["status"] != 200) {
-					$result["status"] = "error";
-					$result["msg"] = "模块未授权";
-					return jsonrule($result);
+					return jsonrule(["status" => "error", "msg" => "模块未授权"]);
 				}
 			}
 			$serverid = intval($params["id"] ?? 0);
-			if (!$serverid) {
+			$server = \App\Support\ThinkDbBridge::name("servers")->where("id", $serverid)->where("id", ">", 0)->where("server_type", "normal")->find();
+			if (!$server) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
 			if (\App\Support\ThinkDbBridge::name("servers")->where("name", trim((string) ($params["name"] ?? "")))->where("server_type", "normal")->where("id", "<>", $serverid)->find()) {
@@ -285,61 +289,67 @@ class ConfigServersController extends AdminBaseController
 					return jsonrule(["status" => 400, "msg" => lang("服务器组不存在")]);
 				}
 			}
-			$noc = \App\Support\ThinkDbBridge::name("servers")->where("id", $serverid)->value("noc");
+			$data = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $params);
+			$dec = "";
+			if (isset($data["password"])) {
+				$password = $data["password"];
+				$data["password"] = ServerPassword::encrypt($password);
+				if ($data["password"] === null) {
+					return jsonrule(["status" => 400, "msg" => ServerPassword::INVALID]);
+				}
+				if ((string) $password !== ServerPassword::decode($server["password"])) {
+					$dec .= "密码有修改，";
+				}
+			}
+			$noc = $server["noc"];
 			if (isset($params["noc"][0]) && is_string($params["noc"]) && $params["noc"] !== $noc) {
 				$upload = new \app\common\logic\Upload();
 				$avatar = $upload->moveTo($params["noc"], config("servers"));
 				if (isset($avatar["error"])) {
 					return jsonrule(["status" => 400, "msg" => $avatar["error"]]);
 				}
-				$params["noc"] = $avatar;
+				$data["noc"] = is_string($avatar) ? trim($avatar) : $avatar;
 			}
-			$data = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $params);
-			$data["password"] = aesPasswordEncode($data["password"]);
-			$nocall = \App\Support\ThinkDbBridge::name("servers")->where("id", $serverid)->find();
-			if (!empty($data["name"]) && $data["name"] != $nocall["name"]) {
-				$dec .= "名称由“" . $nocall["name"] . "”改为“" . $data["name"] . "”，";
+			if (!empty($data["name"]) && $data["name"] != $server["name"]) {
+				$dec .= "名称由“" . $server["name"] . "”改为“" . $data["name"] . "”，";
 			}
-			if (!empty($data["ip_address"]) && $data["ip_address"] != $nocall["ip_address"]) {
-				$dec .= " ip地址由“" . $nocall["ip_address"] . "”改为“" . $data["ip_address"] . "”，";
+			if (!empty($data["ip_address"]) && $data["ip_address"] != $server["ip_address"]) {
+				$dec .= " ip地址由“" . $server["ip_address"] . "”改为“" . $data["ip_address"] . "”，";
 			}
-			if (!empty($data["assigned_ips"]) && $data["assigned_ips"] != $nocall["assigned_ips"]) {
-				$dec .= " 其他ip地址由“" . $nocall["assigned_ips"] . "改为" . $data["assigned_ips"] . "”，";
+			if (!empty($data["assigned_ips"]) && $data["assigned_ips"] != $server["assigned_ips"]) {
+				$dec .= " 其他ip地址由“" . $server["assigned_ips"] . "改为" . $data["assigned_ips"] . "”，";
 			}
-			if (!empty($data["hostname"]) && $data["hostname"] != $nocall["hostname"]) {
-				$dec .= " 主机名由“" . $nocall["hostname"] . "”改为“" . $data["hostname"] . "”，";
+			if (!empty($data["hostname"]) && $data["hostname"] != $server["hostname"]) {
+				$dec .= " 主机名由“" . $server["hostname"] . "”改为“" . $data["hostname"] . "”，";
 			}
-			if (!empty($data["gid"]) && $data["gid"] != $nocall["gid"]) {
+			if (!empty($data["gid"]) && $data["gid"] != $server["gid"]) {
 				$result = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id", $data["gid"])->find();
-				$result1 = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id", $nocall["gid"])->find();
+				$result1 = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id", $server["gid"])->find();
 				$dec .= " 服务器组由“" . $result1["name"] . "”改为“" . $result["name"] . "”，";
 			}
-			if (!empty($data["noc"]) && $data["noc"] != $nocall["noc"]) {
-				$dec .= "上传由“" . $nocall["noc"] . "”改为“" . $nocall["noc"] . "”，";
+			if (!empty($data["noc"]) && $data["noc"] != $server["noc"]) {
+				$dec .= "上传由“" . $server["noc"] . "”改为“" . $server["noc"] . "”，";
 			}
-			if (!empty($data["status_address"]) && $data["status_address"] != $nocall["status_address"]) {
-				$dec .= "服务器状态地址由“" . $nocall["status_address"] . "”改为“" . $data["status_address"] . "”，";
+			if (!empty($data["status_address"]) && $data["status_address"] != $server["status_address"]) {
+				$dec .= "服务器状态地址由“" . $server["status_address"] . "”改为“" . $data["status_address"] . "”，";
 			}
-			if (!empty($data["username"]) && $data["username"] != $nocall["username"]) {
-				$dec .= "用户名由“" . $nocall["username"] . "”改为“" . $data["username"] . "”，";
+			if (!empty($data["username"]) && $data["username"] != $server["username"]) {
+				$dec .= "用户名由“" . $server["username"] . "”改为“" . $data["username"] . "”，";
 			}
-			if (!empty($data["password"]) && $data["password"] != $nocall["password"]) {
-				$dec .= "密码有修改";
+			if (isset($data["accesshash"]) && $data["accesshash"] !== $server["accesshash"]) {
+				$dec .= "访问散列值有修改，";
 			}
-			if (!empty($data["accesshash"]) && $data["accesshash"] != $nocall["accesshash"]) {
-				$dec .= "访问散列值由“" . $nocall["accesshash"] . "”改为“" . $data["accesshash"] . "”，";
-			}
-			if ($data["secure"] != $nocall["secure"]) {
+			if (isset($data["secure"]) && $data["secure"] != $server["secure"]) {
 				if ($data["secure"] == 1) {
 					$dec .= "使用SSL连接模式“关闭”改为“开启”，";
 				} else {
 					$dec .= "使用SSL连接模式“开启”改为“关闭”，";
 				}
 			}
-			if (!empty($data["port"]) && $data["port"] != $nocall["port"]) {
-				$dec .= "端口由“" . $nocall["port"] . "”改为“" . $data["port"] . "”";
+			if (!empty($data["port"]) && $data["port"] != $server["port"]) {
+				$dec .= "端口由“" . $server["port"] . "”改为“" . $data["port"] . "”";
 			}
-			if ($data["disabled"] != $nocall["disabled"]) {
+			if (isset($data["disabled"]) && $data["disabled"] != $server["disabled"]) {
 				if ($data["disabled"] == 1) {
 					$dec .= "由“禁用”改为“启用”，";
 				} else {
@@ -351,16 +361,13 @@ class ConfigServersController extends AdminBaseController
 				if (array_key_exists("noc", $data) && $noc !== "" && $data["noc"] !== $noc && is_file($this->imageaddress . $noc)) {
 					unlink($this->imageaddress . $noc);
 				}
-				if (empty($dec)) {
-					$dec .= "没有任何修改";
-				}
-				active_log(sprintf($this->lang["Configserver_admin_editServersPost"], $serverid, $dec));
-				unset($dec);
+				active_log(sprintf($this->lang["Configserver_admin_editServersPost"], $serverid, $dec ?: "没有任何修改"));
 			}
 			return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
 		}
 		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 	}
+
 	/**
 	 * @title 删除服务器
 	 * @description 接口说明:删除服务器
@@ -536,7 +543,7 @@ class ConfigServersController extends AdminBaseController
 				if (!empty($data["server_module_type"])) {
 					$data["server_ip"] = $data["ip_address"];
 					$data["server_host"] = $data["hostname"];
-					$data["server_password"] = $data["password"] = aesPasswordDecode($data["password"]);
+					$data["server_password"] = $data["password"] = ServerPassword::decode($data["password"]);
 					$data["server_username"] = $data["username"];
 					$module = $data["server_module_type"];
 					unset($data["module_type"]);

@@ -124,7 +124,6 @@ final class CheckoutOrderWriter
                 }
                 $hostRule = json_decode((string) ($product['host'] ?? ''), true);
                 $hostRule = is_array($hostRule) ? $hostRule : [];
-                $item['password'] = empty($password) ? '' : cmf_encrypt($password);
                 $item = array_replace($item, HostUpstreamBinding::snapshot($product));
                 $item['serverid'] = HostUpstreamBinding::localServerId($product);
                 if ($product['stock_control'] == 1) {
@@ -156,6 +155,7 @@ final class CheckoutOrderWriter
                     $item['domain'] = $quantity > 1 || empty($hostname)
                         ? generateHostName($hostRule['prefix'] ?? '', is_array($hostRule['rule'] ?? null) ? $hostRule['rule'] : [], $hostRule['show'] ?? 0)
                         : $hostname;
+                    $item['password'] = cmf_encrypt((string) $password);
                     $hostId = DB::table('host')->insertGetId($item);
                     $hosts[] = ['hid' => $hostId, 'billingcycle' => $item['billingcycle']];
                     if ($product['auto_setup'] === 'order') {

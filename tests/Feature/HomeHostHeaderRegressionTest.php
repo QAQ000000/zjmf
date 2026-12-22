@@ -150,6 +150,7 @@ class HomeHostHeaderRegressionTest extends TestCase
 
     public function test_incomplete_upstream_connection_does_not_replace_the_local_snapshot(): void
     {
+        $storedPassword = DB::table('host')->where('id', 41)->value('password');
         $this->mockHeaderUpstream(fn () => [
             'status' => '200',
             'data' => [
@@ -171,12 +172,13 @@ class HomeHostHeaderRegressionTest extends TestCase
             ->assertJsonPath('data.dcimcloud.nat_web', 'nat.example.invalid');
         $this->assertDatabaseHas('host', [
             'id' => 41, 'dedicatedip' => '', 'username' => 'fixture-user',
-            'password' => cmf_encrypt('local-fixture-password'),
+            'password' => $storedPassword,
         ]);
     }
 
     public function test_transfer_during_upstream_read_discards_the_header_and_skips_backfill(): void
     {
+        $storedPassword = DB::table('host')->where('id', 41)->value('password');
         $this->mockHeaderUpstream(function () {
             DB::table('host')->where('id', 41)->where('uid', 7)->update(['uid' => 8]);
 
@@ -187,16 +189,17 @@ class HomeHostHeaderRegressionTest extends TestCase
             ->assertOk()->assertJsonPath('status', 406)->assertJsonMissingPath('data.host_data');
         $this->assertDatabaseHas('host', [
             'id' => 41, 'uid' => 8, 'dedicatedip' => '', 'username' => 'fixture-user',
-            'password' => cmf_encrypt('local-fixture-password'),
+            'password' => $storedPassword,
         ]);
         $this->assertDatabaseCount('api_resource_log', 0);
     }
 
     public function test_background_sync_during_upstream_read_wins_the_empty_ip_backfill(): void
     {
-        $this->mockHeaderUpstream(function () {
+        $storedPassword = cmf_encrypt('latest-fixture-password');
+        $this->mockHeaderUpstream(function () use ($storedPassword) {
             DB::table('host')->where('id', 41)->update([
-                'dedicatedip' => '192.0.2.51', 'password' => cmf_encrypt('latest-fixture-password'),
+                'dedicatedip' => '192.0.2.51', 'password' => $storedPassword,
             ]);
 
             return $this->connectionResponse();
@@ -208,7 +211,7 @@ class HomeHostHeaderRegressionTest extends TestCase
             ->assertJsonPath('data.host_data.password', 'latest-fixture-password');
         $this->assertDatabaseHas('host', [
             'id' => 41, 'uid' => 7, 'dedicatedip' => '192.0.2.51',
-            'password' => cmf_encrypt('latest-fixture-password'),
+            'password' => $storedPassword,
         ]);
     }
 

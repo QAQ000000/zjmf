@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Services\Notifications\NotificationQueueCredentials;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Queue\Job as LaravelJob;
 use RuntimeException;
@@ -16,7 +17,6 @@ class LegacyThinkJob
     public function fire(LaravelJob $laravelJob, array $payload): void
     {
         $jobClass = $payload['job'] ?? '';
-        $data = $payload['data'] ?? [];
         if (!is_string($jobClass) || $jobClass === '' || !class_exists($jobClass)) {
             $name = is_string($jobClass) ? $jobClass : get_debug_type($jobClass);
             $laravelJob->fail(new RuntimeException('Legacy queue class not found: '.$name));
@@ -30,6 +30,7 @@ class LegacyThinkJob
             return;
         }
 
+        $data = NotificationQueueCredentials::legacy($jobClass, $payload['data'] ?? [], false);
         if (method_exists($instance, 'fire') && is_callable([$instance, 'fire'])) {
             $instance->fire(new ThinkQueueJob($laravelJob), $data);
         } elseif (method_exists($instance, 'handle') && is_callable([$instance, 'handle'])) {

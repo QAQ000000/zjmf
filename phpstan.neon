@@ -4,6 +4,13 @@ parameters:
     bootstrapFiles:
         - scripts/phpstan-bootstrap.php
     paths:
+        - app/Support/Credentials
+        - app/Services/Security/ServerCredentialMigration.php
+        - app/Console/Commands/MigrateServerCredentialsCommand.php
+        - app/Services/Servers/ServerPassword.php
+        - app/Services/Cart/CartCredentials.php
+        - app/Services/Notifications/HostPasswordRedaction.php
+        - app/Services/Notifications/NotificationQueueCredentials.php
         - app/Http/Middleware/SecurityHeaders.php
         - app/Http/Controllers/OpenApi/PublicController.php
         - app/Services/Admin/Hosts/HostDetails.php

@@ -225,7 +225,7 @@ trait HostLifecycle
 			$update["password"] = "";
 			$update["port"] = 0;
 			$update["dcim_area"] = 0;
-			$note = ["产品名称：" . $host["name"], "IP地址：" . $host["dedicatedip"], "附加IP：" . str_replace(",", "/", (string) ($host["assignedips"] ?? "")), "主机名：" . $host["domain"], "用户名：" . $host["username"], "密码：" . cmf_decrypt($host["password"]), "操作系统：" . $host["os"], "端口：" . $host["port"], "ID：" . $host["dcimid"]];
+			$note = ["产品名称：" . $host["name"], "IP地址：" . $host["dedicatedip"], "附加IP：" . str_replace(",", "/", (string) ($host["assignedips"] ?? "")), "主机名：" . $host["domain"], "用户名：" . $host["username"], "操作系统：" . $host["os"], "端口：" . $host["port"], "ID：" . $host["dcimid"]];
 			$update["notes"] = implode("\r\n", $note);
 			$stream = DB::transaction(static function () use ($id, $host, $update, $cron, $str): string {
 				$row = DB::table("host")->where("id", $id)->lockForUpdate()->first(["domainstatus", "stream_info"]);

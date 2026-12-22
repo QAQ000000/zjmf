@@ -12,5 +12,6 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
         $this->useIsolatedMySql();
+        config(['zjmf.credential_key' => 'base64:'.base64_encode(random_bytes(32))]);
     }
 }

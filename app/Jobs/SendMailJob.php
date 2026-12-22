@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Services\Logic\Email;
+use App\Services\Notifications\NotificationQueueCredentials;
 use App\Support\QueueRequestContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -13,9 +14,9 @@ class SendMailJob implements ShouldQueue
     use Queueable;
 
     public function __construct(
-        public array $payload = []
+        #[\SensitiveParameter] public array $payload = []
     ) {
-        $this->payload = QueueRequestContext::capture($payload);
+        $this->payload = NotificationQueueCredentials::mail(QueueRequestContext::capture($payload), true);
     }
 
     public function handle(): void
@@ -25,7 +26,7 @@ class SendMailJob implements ShouldQueue
 
     public function deliver(bool $tracked = false): bool
     {
-        $d = $this->payload;
+        $d = NotificationQueueCredentials::mail($this->payload, false);
         return QueueRequestContext::run($d, static function () use ($d, $tracked): bool {
             $email = app(Email::class);
             $isAdmin = $email->is_admin;

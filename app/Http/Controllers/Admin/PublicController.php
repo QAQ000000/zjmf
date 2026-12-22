@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Services\Captcha\CaptchaManager;
 use App\Services\Logic\Email;
 use App\Services\Logic\Sms;
+use App\Services\Notifications\HostPasswordRedaction;
 use App\Services\Tickets\Admin\TicketDepartmentPicker;
 use App\Support\AdminAccess;
 use App\Support\ResourcePoolEndpoint;
@@ -251,9 +252,10 @@ class PublicController extends BaseController
 						"id" => $recipient["id"], "host_id" => $recipient["host_id"], "email" => $recipient["email"],
 						"productid" => $recipient["productid"], "invoiceid" => 0,
 					];
-					$email_message = $email_logic->replaceEmailContentParams($data["email_message"], $vv);
-					$email_message = htmlspecialchars_decode($email_message);
-					$email_logic->sendEmailDiy($vv["id"], $data["email_subject"], $email_message, $data["email_attachments"], "general", false, "", "", $data["delay_time"]);
+					$email_logic->withHostPasswordRedaction(new HostPasswordRedaction(), static function () use ($data, $vv, $email_logic): void {
+						$email_message = $email_logic->replaceEmailContentParams($data["email_message"], $vv);
+						$email_logic->sendEmailDiy($vv["id"], $data["email_subject"], $email_message, $data["email_attachments"], "general", false, "", "", $data["delay_time"]);
+					});
 				}
 			} else {
 				$send_clients = \App\Support\ThinkDbBridge::name("clients")->field("id,email")->whereIn("id", $clients_get)->select()->toArray();
