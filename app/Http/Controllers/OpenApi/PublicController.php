@@ -302,6 +302,7 @@ class PublicController extends \cmf\controller\HomeBaseController
 	public function gateway()
 	{
 		$gateway = gateway_list();
+		$gateway_new = [];
 		foreach ($gateway as $k => $v) {
 			$gateway_new[$k]["name"] = $v["name"];
 			$gateway_new[$k]["title"] = $v["title"];
