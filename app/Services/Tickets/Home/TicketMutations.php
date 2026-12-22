@@ -2,6 +2,7 @@
 
 namespace App\Services\Tickets\Home;
 
+use Illuminate\Support\Facades\DB;
 
 final class TicketMutations
 {
@@ -268,15 +269,14 @@ final class TicketMutations
 		}
 		$data["tid"] = $ticket["id"];
 		$data["uid"] = intval($uid);
-		$data["create_time"] = time();
+		$data["create_time"] = now()->getTimestamp();
 		$data["content"] = $params["content"];
 		$data["attachment"] = implode(",", $ret);
 		$data["is_receive"] = isset($params["is_api"]) ? 1 : 0;
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			$r1 = \App\Support\ThinkDbBridge::name("ticket_reply")->insertGetId($data);
-			$r2 = \App\Support\ThinkDbBridge::name("ticket")->where("id", $data["tid"])->update(["admin_unread" => 1, "last_reply_time" => time(), "status" => 3]);
-			if ($r1 && $r2) {
+			if ($r1 && self::updateTicketAfterReply($ticket, $data["create_time"])) {
 				\App\Support\ThinkDbBridge::commit();
 				ticketReplyDeliver($r1);
 				$result["status"] = 200;
@@ -288,11 +288,12 @@ final class TicketMutations
 			}
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();
+			report($e);
 			$result["status"] = 400;
-			$result["msg"] = "回复失败" . $e->getMessage();
+			$result["msg"] = "回复失败";
 		}
-		$title = \App\Support\ThinkDbBridge::name("ticket")->field("title,dptid")->where("id", $data["tid"])->find();
 		if ($result["status"] == 200) {
+			$title = \App\Support\ThinkDbBridge::name("ticket")->field("title,dptid")->where("id", $data["tid"])->find();
 				app(\App\Services\Bots\BotNotifications::class)->ticketReplied((int) $data['tid'], (int) $r1, false);
 			active_logs(sprintf($this->lang["Ticket_home_replyTicket_success"], $params["tid"], $title["title"]), $uid);
 			active_logs(sprintf($this->lang["Ticket_home_replyTicket_success"], $params["tid"], $title["title"]), $uid, "", 2);
@@ -313,6 +314,27 @@ final class TicketMutations
 			$host_obj->replyTicket($ticket["host_id"], $data);
 		}
 		return json($result);
+	}
+
+	public static function updateTicketAfterReply(array $ticket, int $replyTime): bool
+	{
+		$query = DB::table('ticket')->where([
+			'id' => $ticket['id'],
+			'tid' => $ticket['tid'],
+			'uid' => $ticket['uid'],
+			'merged_ticket_id' => 0,
+		]);
+		if ((int) $ticket['uid'] === 0) {
+			$query->where('c', $ticket['c']);
+		}
+
+		$state = ['admin_unread' => 1, 'last_reply_time' => $replyTime, 'status' => 3];
+		if ($query->update($state) > 0) {
+			return true;
+		}
+
+		// MySQL reports zero changed rows when a reply in the same second already set this state.
+		return $query->where($state)->lockForUpdate()->first(['id']) !== null;
 	}
 
 	/**

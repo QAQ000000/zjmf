@@ -6,10 +6,12 @@ use App\Http\Controllers\Home\TicketController as HomeTicketController;
 use App\Http\Controllers\OpenApi\TicketController as OpenApiTicketController;
 use App\Services\Logic\Upload;
 use Firebase\JWT\JWT;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -35,8 +37,7 @@ class TicketAttachmentWorkflowTest extends TestCase
         // properties. Keep its known PHP deprecations out of isolated-process
         // output; warnings and type errors remain enabled.
         error_reporting(E_ALL & ~E_DEPRECATED);
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         $this->assertSame('array', config('mail.default'));
@@ -55,7 +56,7 @@ class TicketAttachmentWorkflowTest extends TestCase
         DB::table('ticket_status')->insert(['id' => 3, 'title' => 'Customer replied']);
         DB::table('ticket')->insert([
             'id' => 41, 'tid' => 'TKT001', 'uid' => 7, 'dptid' => 2,
-            'title' => 'Synthetic ticket', 'content' => 'Original content',
+            'title' => 'Synthetic ticket', 'content' => 'Original content', 'attachment' => '', 'cc' => '',
             'status' => 2, 'admin_unread' => 0, 'last_reply_time' => 10,
         ]);
         $this->directory = sys_get_temp_dir().'/zjmf-ticket-workflow-'.bin2hex(random_bytes(6));
@@ -109,9 +110,61 @@ class TicketAttachmentWorkflowTest extends TestCase
             $ticket = DB::table('ticket')->find(41);
             $this->assertSame(3, $ticket->status);
             $this->assertSame(1, $ticket->admin_unread);
+            $this->assertGreaterThan(10, $ticket->last_reply_time);
             $this->assertSame(0, DB::transactionLevel());
         }
         $this->assertSame(count($this->attachmentPayloads()), DB::table('ticket_reply')->count());
+    }
+
+    #[DataProvider('endpoints')]
+    public function test_two_replies_in_the_same_second_are_both_saved_and_delivered(string $mode): void
+    {
+        $timestamp = $this->freezeSecond()->getTimestamp();
+        $messages = ['First reply', 'Second reply'];
+        foreach ($messages as $message) {
+            $this->postJson($this->replyUrl($mode), ['tid' => 'TKT001', 'content' => $message])
+                ->assertOk()->assertJsonPath('status', 200);
+            $this->assertDatabaseHas('ticket', [
+                'id' => 41, 'uid' => 7, 'status' => 3, 'admin_unread' => 1, 'last_reply_time' => $timestamp,
+            ]);
+        }
+
+        $replies = DB::table('ticket_reply')->orderBy('id')->get();
+        $this->assertSame($messages, $replies->pluck('content')->all());
+        $this->assertSame([41, 41], $replies->pluck('tid')->all());
+        $this->assertSame([7, 7], $replies->pluck('uid')->all());
+        $this->assertSame([$timestamp, $timestamp], $replies->pluck('create_time')->all());
+        $deliveries = array_values(array_filter(self::$effects, static fn (array $effect): bool => $effect[0] === 'reply'));
+        $this->assertSame($replies->pluck('id')->map(static fn (int $id): array => ['reply', $id])->all(), $deliveries);
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public static function failedReplyWrites(): iterable
+    {
+        foreach (self::endpoints() as $name => [$mode]) {
+            yield "$name reply insert" => [$mode, 'INSERT', 'shd_ticket_reply'];
+            yield "$name ticket update" => [$mode, 'UPDATE', 'shd_ticket'];
+        }
+    }
+
+    #[DataProvider('failedReplyWrites')]
+    public function test_reply_write_failures_roll_back_without_delivery(string $mode, string $event, string $table): void
+    {
+        Exceptions::fake();
+        $this->rejectDatabaseWrite('reject_ticket_reply_write', $event, $table, 'Fixture reply write rejected');
+
+        $this->postJson($this->replyUrl($mode), ['tid' => 'TKT001', 'content' => 'Rejected reply'])
+            ->assertOk()->assertExactJson(['status' => 400, 'msg' => '回复失败']);
+        Exceptions::assertReported(static fn (QueryException $e): bool =>
+            str_contains($e->getMessage(), 'Fixture reply write rejected'));
+        Exceptions::assertReportedCount(1);
+
+        $this->assertDatabaseEmpty('ticket_reply');
+        $this->assertDatabaseHas('ticket', [
+            'id' => 41, 'uid' => 7, 'status' => 2, 'admin_unread' => 0, 'last_reply_time' => 10,
+        ]);
+        $this->assertSame([], self::$effects);
+        $this->assertSame(0, DB::transactionLevel());
     }
 
     #[DataProvider('endpoints')]
@@ -252,8 +305,11 @@ class TicketAttachmentWorkflowTest extends TestCase
         });
         Schema::create('ticket', function (Blueprint $table) {
             $table->increments('id');
-            foreach (['tid', 'c', 'name', 'email', 'title', 'content', 'attachment', 'priority', 'admin', 'cc', 'token'] as $field) {
-                $table->text($field)->default('');
+            foreach (['tid', 'c', 'name', 'email', 'title', 'priority', 'admin', 'token'] as $field) {
+                $table->string($field)->default('');
+            }
+            foreach (['content', 'attachment', 'cc'] as $field) {
+                $table->text($field);
             }
             foreach (['uid', 'dptid', 'create_time', 'status', 'admin_unread', 'last_reply_time', 'service', 'host_id', 'is_receive', 'merged_ticket_id'] as $field) {
                 $table->integer($field)->default(0);

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Tickets\Home\TicketMutations;
+
 /**
  * @title 工单管理
  * @description 接口说明
@@ -338,15 +340,14 @@ class TicketController extends \cmf\controller\HomeBaseController
 		}
 		$data["tid"] = $ticket["id"];
 		$data["uid"] = intval($uid);
-		$data["create_time"] = time();
+		$data["create_time"] = now()->getTimestamp();
 		$data["content"] = $params["content"];
 		$data["attachment"] = implode(",", $ret);
 		$data["is_receive"] = isset($params["is_api"]) ? 1 : 0;
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			$r1 = \App\Support\ThinkDbBridge::name("ticket_reply")->insertGetId($data);
-			$r2 = \App\Support\ThinkDbBridge::name("ticket")->where("id", $data["tid"])->update(["admin_unread" => 1, "last_reply_time" => time(), "status" => 3]);
-			if ($r1 && $r2) {
+			if ($r1 && TicketMutations::updateTicketAfterReply($ticket, $data["create_time"])) {
 				\App\Support\ThinkDbBridge::commit();
 				app(\App\Services\Bots\BotNotifications::class)->ticketReplied((int) $data["tid"], (int) $r1, false);
 				ticketReplyDeliver($r1);
@@ -359,11 +360,12 @@ class TicketController extends \cmf\controller\HomeBaseController
 			}
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();
+			report($e);
 			$result["status"] = 400;
-			$result["msg"] = "回复失败" . $e->getMessage();
+			$result["msg"] = "回复失败";
 		}
-		$title = \App\Support\ThinkDbBridge::name("ticket")->field("title,dptid")->where("id", $data["tid"])->find();
 		if ($result["status"] == 200) {
+			$title = \App\Support\ThinkDbBridge::name("ticket")->field("title,dptid")->where("id", $data["tid"])->find();
 			active_logs(sprintf($this->lang["Ticket_home_replyTicket_success"], $id, $title["title"]), $uid);
 			active_logs(sprintf($this->lang["Ticket_home_replyTicket_success"], $id, $title["title"]), $uid, "", 2);
 			$departmentadmin = \App\Support\ThinkDbBridge::name("ticket_department_admin")->field("t.admin_id,u.only_oneself_notice")->alias("t")->leftJoin("User u", "u.id=t.admin_id")->where("t.dptid", $title["dptid"])->select()->toArray();
