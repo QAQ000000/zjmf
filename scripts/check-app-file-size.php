@@ -9,7 +9,7 @@ declare(strict_types=1);
  * "$APP_PHP" scripts/check-app-file-size.php
  * "$APP_PHP" scripts/check-app-file-size.php --update-baseline
  *
- * The baseline records existing files over 600 lines from source_commit.
+ * The baseline caps existing oversized files and long application methods.
  * Keep it in sync after shrinking files: updates can only lower or remove limits.
  * New oversized files and growth of existing oversized files always fail.
  */
@@ -64,6 +64,8 @@ try {
         || ($baseline['limit'] ?? null) !== APP_FILE_LINE_LIMIT
         || !is_string($baseline['source_commit'] ?? null)
         || !preg_match('/^[a-f0-9]{40}$/D', $baseline['source_commit'])
+        || ($baseline['method_limit'] ?? null) !== APP_METHOD_LINE_LIMIT
+        || !is_array($baseline['methods'] ?? null)
         || !is_array($baseline['files'] ?? null)) {
         throw new RuntimeException('Invalid app file-size baseline.');
     }
@@ -124,6 +126,29 @@ try {
         }
     }
 
+    $methodLimits = $baseline['methods'];
+    $nextMethods = [];
+    foreach ($methodLimits as $name => $limit) {
+        if (!is_string($name) || !str_contains($name, '::') || !is_int($limit) || $limit <= APP_METHOD_LINE_LIMIT) {
+            throw new RuntimeException('Invalid method-size baseline entry.');
+        }
+    }
+    foreach ($methods as $method) {
+        $name = $method['name'];
+        $limit = $methodLimits[$name] ?? APP_METHOD_LINE_LIMIT;
+        $lines = $method['lines'];
+        if ($lines > $limit) {
+            $errors[] = "{$method['path']}:{$method['line']} {$name} has {$lines} lines, maximum {$limit}.";
+        }
+        $nextMethods[$name] = max($lines, $nextMethods[$name] ?? 0);
+    }
+    ksort($nextMethods);
+    foreach ($methodLimits as $name => $limit) {
+        if (($nextMethods[$name] ?? 0) < $limit) {
+            $stale[] = "{$name} has shrunk or been removed. Tighten its method baseline.";
+        }
+    }
+
     fwrite(STDOUT, appMethodSummary($methods, $allMethods));
 
     if ($errors !== []) {
@@ -137,11 +162,12 @@ try {
 
     if ($update && $stale !== []) {
         $baseline['files'] = (object) $next;
+        $baseline['methods'] = (object) $nextMethods;
         $encoded = json_encode($baseline, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
         if (file_put_contents($baselinePath, $encoded, LOCK_EX) === false) {
             throw new RuntimeException('Cannot write app file-size baseline.');
         }
-        fwrite(STDOUT, 'Updated baseline: '.count($limits).' -> '.count($next)." oversized files.\n");
+        fwrite(STDOUT, 'Updated baseline: '.count($limits).' -> '.count($next)." oversized files, ".count($nextMethods)." long methods.\n");
     }
 
     fwrite(STDOUT, 'Source file-size check passed: '.count($current).' files; '.count($next)

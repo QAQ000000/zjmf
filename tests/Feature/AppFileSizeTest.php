@@ -122,9 +122,9 @@ class AppFileSizeTest extends TestCase
         $this->assertSame($before, file_get_contents($root.'/scripts/app-file-size-baseline.json'));
     }
 
-    public function test_method_advisories_keep_the_hard_gate_and_baseline_unchanged(): void
+    public function test_new_or_growing_long_methods_cannot_raise_the_baseline(): void
     {
-        $root = $this->fixture();
+        $root = $this->fixture(methods: ['Fixture::overLimit' => 101]);
         $baselinePath = $root.'/scripts/app-file-size-baseline.json';
         $baseline = file_get_contents($baselinePath);
         $source = "<?php\nclass Fixture {\n".self::method('atLimit', 100).self::method('overLimit', 101)."}\n";
@@ -139,6 +139,13 @@ class AppFileSizeTest extends TestCase
             $this->assertSame($baseline, file_get_contents($baselinePath));
         }
 
+        foreach ([self::method('overLimit', 102), self::method('newLong', 101)] as $body) {
+            file_put_contents($path, "<?php\nclass Fixture {\n".$body."}\n");
+            $this->runGate($root, 1);
+            $this->runGate($root, 1, update: true);
+            $this->assertSame($baseline, file_get_contents($baselinePath));
+        }
+
         $padded = $source.str_repeat("// File padding\n", 600 - substr_count($source, "\n"));
         file_put_contents($path, $padded);
         $this->runGate($root, 0);
@@ -148,9 +155,25 @@ class AppFileSizeTest extends TestCase
         $this->assertSame($baseline, file_get_contents($baselinePath));
     }
 
+    public function test_method_baseline_ratchets_and_drops_compliant_methods(): void
+    {
+        $root = $this->fixture(methods: ['Fixture::old' => 103]);
+        foreach ([102, 100] as $lines) {
+            file_put_contents($root.'/app/Fixture.php', "<?php\nclass Fixture {\n".self::method('old', $lines)."}\n");
+            $this->runGate($root, 1);
+            $this->runGate($root, 0, update: true);
+            $this->assertSame($lines > 100 ? ['Fixture::old' => $lines] : [], $this->baseline()['methods']);
+            $this->runGate($root, 0);
+        }
+    }
+
     public function test_method_report_can_expand_the_default_sample(): void
     {
-        $root = $this->fixture();
+        $methods = [];
+        foreach (range(1, 6) as $index) {
+            $methods["Fixture{$index}::measured"] = 100 + $index;
+        }
+        $root = $this->fixture(methods: $methods);
         foreach (range(1, 6) as $index) {
             file_put_contents($root.'/app/Fixture'.$index.'.php', "<?php\nclass Fixture{$index} {\n"
                 .self::method('measured', 100 + $index)."}\n");
@@ -173,7 +196,7 @@ class AppFileSizeTest extends TestCase
 
     public function test_method_report_distinguishes_php_methods_from_other_braced_constructs(): void
     {
-        $root = $this->fixture();
+        $root = $this->fixture(methods: ['Fixture\\Example::withBraces' => 111]);
         $padding = str_repeat("    // Body padding.\n", 105);
         $source = "<?php\nnamespace Fixture;\nfunction outside(): void {\n".$padding."}\n"
             ."trait Example {\n    /** Method docs. */\n    public function withBraces(): void\n    {\n"
@@ -196,7 +219,7 @@ class AppFileSizeTest extends TestCase
 
     public function test_method_start_includes_split_modifiers_and_excludes_docblocks(): void
     {
-        $root = $this->fixture();
+        $root = $this->fixture(methods: ['Fixture::split' => 101]);
         $doc = "/**\n".str_repeat(" * Method documentation.\n", 101)." */\n";
         $source = "<?php\nclass Fixture {\n".$doc."    #[\\Deprecated]\n"
             .str_replace('public function', "public\n    function", self::method('split', 100))."}\n";
@@ -214,7 +237,7 @@ class AppFileSizeTest extends TestCase
             .str_repeat("        // Method body.\n", $lines - 3)."    }\n";
     }
 
-    private function fixture(array $limits = []): string
+    private function fixture(array $limits = [], array $methods = []): string
     {
         $root = sys_get_temp_dir().'/zjmf-app-file-size-'.bin2hex(random_bytes(8));
         $this->fixtureDirectory = $root;
@@ -225,6 +248,8 @@ class AppFileSizeTest extends TestCase
         file_put_contents($root.'/scripts/app-file-size-baseline.json', json_encode([
             'source_commit' => str_repeat('a', 40),
             'limit' => 600,
+            'method_limit' => 100,
+            'methods' => (object) $methods,
             'files' => (object) $limits,
         ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n");
 
