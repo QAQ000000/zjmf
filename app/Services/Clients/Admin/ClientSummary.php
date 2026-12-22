@@ -5,6 +5,7 @@ namespace App\Services\Clients\Admin;
 use App\Services\Logic\Currencies;
 use App\Services\Logic\Host;
 use App\Services\Logic\Invoices;
+use App\Services\Security\LoginPlugins;
 use App\Support\ThinkDbBridge;
 use Illuminate\Http\Request;
 
@@ -151,27 +152,27 @@ final class ClientSummary
         $clients_oauth = \App\Support\ThinkDbBridge::name("clients_oauth")->where(["uid" => $clientId])->select()->toArray();
         $clients_oauth = array_column($clients_oauth, "oauth", "type");
         foreach ($list as $k => $plugin) {
-            if (!$plugin["config"]) {
+            if (!$plugin["config"] || empty($clients_oauth[$plugin["name"]])) {
                 continue;
             }
-            if (!empty($clients_oauth[$plugin["name"]])) {
-                $oauth = json_decode($clients_oauth[$plugin["name"]], true);
-                $plugins_oauth[$k]["username"] = $oauth["username"];
-                $plugins_oauth[$k]["oauth"] = "bind";
-                $plugins_oauth[$k]["name"] = $plugin["title"];
-                $plugins_oauth[$k]["dirName"] = $plugin["name"];
-                $class = "oauth\\{$plugin["name"]}\\{$plugin["name"]}";
-                $obj = new $class();
-                $meta = $obj->meta();
-                $oauth_img = plugin_root() . "oauth/{$plugin["name"]}/{$meta["logo_url"]}";
-                if (!file_exists($oauth_img)) {
-                    $oauth_img = CMF_ROOT . "public/plugins/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
-                }
-                if (stripos($oauth_img, ".svg") === false) {
-                    $plugins_oauth[$k]["img"] = "<img width=30 height=30 src=\"" . base64EncodeImage($oauth_img) . "\" />";
-                } else {
-                    $plugins_oauth[$k]["img"] = file_get_contents($oauth_img);
-                }
+            $class = LoginPlugins::driverClass($plugin["name"]);
+            if ($class === null) {
+                continue;
+            }
+            $oauth = json_decode($clients_oauth[$plugin["name"]], true);
+            $plugins_oauth[$k]["username"] = $oauth["username"] ?? "";
+            $plugins_oauth[$k]["oauth"] = "bind";
+            $plugins_oauth[$k]["name"] = $plugin["title"];
+            $plugins_oauth[$k]["dirName"] = $plugin["name"];
+            $meta = (new $class())->meta();
+            $logo = "oauth/" . cmf_parse_name($plugin["name"]) . "/" . $meta["logo_url"];
+            $oauth_img = is_file(plugin_root() . $logo)
+                ? plugin_root() . $logo
+                : WEB_ROOT . "plugins/" . $logo;
+            if (stripos($oauth_img, ".svg") === false) {
+                $plugins_oauth[$k]["img"] = "<img width=30 height=30 src=\"" . base64EncodeImage($oauth_img) . "\" />";
+            } else {
+                $plugins_oauth[$k]["img"] = is_file($oauth_img) ? file_get_contents($oauth_img) : "";
             }
         }
         $re["plugins_oauth"] = array_merge($plugins_oauth);

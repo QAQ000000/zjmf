@@ -78,6 +78,24 @@ class ClientStatusDisplayTest extends TestCase
         }
     }
 
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    public function test_client_summary_omits_missing_oauth_drivers_and_preserves_bindings(): void
+    {
+        DB::table('clients')->insert(['id' => 7, 'username' => 'fixture', 'currency' => 1]);
+        foreach (['missingfixture', 'weixin'] as $order => $name) {
+            DB::table('plugin')->insert([
+                'module' => 'oauth', 'name' => $name, 'title' => $name, 'config' => '{}', 'status' => 1, 'order' => $order,
+            ]);
+            DB::table('clients_oauth')->insert(['uid' => 7, 'type' => $name, 'oauth' => '{"username":"fixture"}']);
+        }
+        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/summary?client_id=7')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonCount(1, 'plugins_oauth')
+            ->assertJsonPath('plugins_oauth.0.dirName', 'weixin')->assertJsonPath('plugins_oauth.0.username', 'fixture')
+            ->assertJsonPath('plugins_oauth.0.oauth', 'bind');
+        $this->assertDatabaseCount('clients_oauth', 2);
+    }
+
     public function test_client_summary_combines_due_host_totals_with_the_legacy_filters(): void
     {
         DB::table('clients')->insert(['id' => 7, 'username' => 'status-test-client', 'currency' => 1]);
@@ -216,6 +234,9 @@ class ClientStatusDisplayTest extends TestCase
         });
         Schema::create('plugin', function (Blueprint $table) {
             $table->string('module');
+            $table->string('name');
+            $table->string('title');
+            $table->string('config');
             $table->integer('status');
             $table->integer('order');
         });

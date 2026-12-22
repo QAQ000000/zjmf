@@ -6,6 +6,7 @@ use App\Services\Clients\OpenApi\SecuritySettings;
 use App\Services\Clients\OpenApi\CertificationApplications;
 
 use App\Services\Logic\CertificationSubmission;
+use App\Services\Security\LoginPlugins;
 use Exception;
 use Illuminate\Support\Facades\Cache;
 
@@ -133,29 +134,25 @@ class UserController extends \cmf\controller\HomeBaseController
 		if ($this->zjmf_authorize()) {
 			$plugins = [];
 			$list = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => "oauth", "status" => 1])->order("order", "asc")->select();
-			$clients_oauth = \App\Support\ThinkDbBridge::name("clients_oauth")->where(["uid" => $this->request->uid])->select()->toArray();
-			$clients_oauth = array_column($clients_oauth, "oauth", "type");
-			$oauth = array_map("basename", glob(plugin_root() . "oauth/*", GLOB_ONLYDIR));
-			$oauth2 = array_map("basename", glob(WEB_ROOT . "plugins/oauth/*", GLOB_ONLYDIR));
 			foreach ($list as $k => $plugin) {
 				if (!$plugin["config"]) {
 					continue;
 				}
-				$file = plugin_root() . "oauth/{$plugin["name"]}/{$plugin["url"]}";
-				$plugins[$k]["name"] = $plugin["title"];
-				$class = "oauth\\{$plugin["name"]}\\{$plugin["name"]}";
-				$obj = new $class();
-				$meta = $obj->meta();
-				if (in_array($plugin["name"], $oauth)) {
-					$oauth_img = plugin_root() . "oauth/{$plugin["name"]}/{$meta["logo_url"]}";
+				$class = LoginPlugins::driverClass($plugin["name"]);
+				if ($class === null) {
+					continue;
 				}
-				if (in_array($plugin["name"], $oauth2)) {
-					$oauth_img = WEB_ROOT . "plugins/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
+				$plugins[$k]["name"] = $plugin["title"];
+				$meta = (new $class())->meta();
+				$logo = "oauth/" . cmf_parse_name($plugin["name"]) . "/" . $meta["logo_url"];
+				$oauth_img = WEB_ROOT . "plugins/" . $logo;
+				if (!is_file($oauth_img)) {
+					$oauth_img = plugin_root() . $logo;
 				}
 				if (stripos($oauth_img, ".svg") === false) {
 					$plugins[$k]["img"] = "<img width=30 height=30 src=\"" . base64EncodeImage($oauth_img) . "\" />";
 				} else {
-					$plugins[$k]["img"] = file_get_contents($oauth_img);
+					$plugins[$k]["img"] = is_file($oauth_img) ? file_get_contents($oauth_img) : "";
 				}
 				$plugins[$k]["url"] = request()->domain() . "/oauth/url/" . $plugin["name"];
 			}

@@ -113,6 +113,33 @@ final class OptionalHelperDefaultsTest extends TestCase
             ->assertJsonPath('data.sms_country', []);
     }
 
+    public function test_security_info_skips_missing_and_retired_oauth_drivers(): void
+    {
+        $this->createProductEditTables(['plugin', 'clients_oauth']);
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
+        \App\Services\System\DriverLifecycle::retire('oauth', 'alipay');
+        foreach (['missingfixture', 'alipay', 'weixin'] as $order => $name) {
+            DB::table('plugin')->insert([
+                'module' => 'oauth', 'name' => $name, 'title' => $name, 'config' => '{}', 'status' => 1, 'order' => $order,
+            ]);
+        }
+        $this->app->instance(UserController::class, new class extends UserController {
+            public function __construct()
+            {
+                $this->request = new Request();
+            }
+
+            public function zjmf_authorize(): bool
+            {
+                return true;
+            }
+        });
+        $token = createJwt(['id' => 7, 'username' => 'Optional client']);
+        $this->getJson('/openapi/security_info', ['Authorization' => 'JWT '.$token])->assertOk()
+            ->assertJsonPath('status', 200)->assertJsonCount(1, 'data.oauth')
+            ->assertJsonPath('data.oauth.0.name', 'weixin')->assertJsonStructure(['data' => ['oauth' => [['img', 'url']]]]);
+    }
+
     private function controller(string $class): object
     {
         $controller = (new \ReflectionClass($class))->newInstanceWithoutConstructor();
