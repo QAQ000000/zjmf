@@ -54,6 +54,7 @@ class PluginModuleDefaultsTest extends TestCase
     protected function tearDown(): void
     {
         Calls::reset();
+        \App\Services\System\DriverLifecycle::forgetSchemaState();
         parent::tearDown();
     }
 
