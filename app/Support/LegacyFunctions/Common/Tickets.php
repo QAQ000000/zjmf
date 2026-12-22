@@ -41,8 +41,8 @@ function autoTicket($uid)
 						\App\Support\ThinkDbBridge::rollback();
 					}
 				} catch (Exception $e) {
-					var_dump($e->getMessage());
 					\App\Support\ThinkDbBridge::rollback();
+					report($e);
 				}
 			}
 		}

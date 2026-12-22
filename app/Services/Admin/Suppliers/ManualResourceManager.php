@@ -142,7 +142,7 @@ final class ManualResourceManager
 			$apis = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->whereIn("type", ["manual", "zjmf_api"])->where("is_resource", 0)->select()->toArray();
 			return jsonrule(["status" => 200, "total" => $total, "data" => $data, "apis" => $apis]);
 		} catch (\think\Exception $e) {
-			var_dump($e->getMessage());
+			report($e);
 		}
 	}
 	/**
@@ -284,7 +284,7 @@ final class ManualResourceManager
 				return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 			}
 		} catch (\think\Exception $e) {
-			var_dump($e->getMessage());
+			report($e);
 		}
 	}
 	/**
@@ -479,7 +479,7 @@ final class ManualResourceManager
 				return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 			}
 		} catch (\think\Exception $e) {
-			var_dump($e->getMessage());
+			report($e);
 		}
 	}
 	/**

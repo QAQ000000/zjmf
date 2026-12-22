@@ -57,7 +57,7 @@ final class ManualSupplierRegistry
 			}
 			return jsonrule(["status" => 200, "total" => $total, "data" => $data]);
 		} catch (\think\Exception $e) {
-			var_dump($e->getMessage());
+			report($e);
 		}
 	}
 	/**
@@ -89,7 +89,7 @@ final class ManualSupplierRegistry
 				return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 			}
 		} catch (\think\Exception $e) {
-			var_dump($e->getMessage());
+			report($e);
 		}
 	}
 	/**
@@ -140,7 +140,7 @@ final class ManualSupplierRegistry
 				return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 			}
 		} catch (\think\Exception $e) {
-			var_dump($e->getMessage());
+			report($e);
 		}
 	}
 	/**

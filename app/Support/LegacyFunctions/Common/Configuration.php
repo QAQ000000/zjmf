@@ -59,73 +59,9 @@ function getZjmfVersion()
 function editConfig($filename, $pat = [], $rep = [], $user = "admin")
 {
 	if (is_array($pat) && is_array($rep)) {
-		for ($i = 0; $i < count($pat); $i++) {
-			$pats[$i] = "/'" . $pat[$i] . "'(.*?),/";
-			$reps[$i] = "'" . $pat[$i] . "'" . "=>" . "'" . $rep[$i] . "',";
-		}
-		var_dump($pats);
-		var_dump($reps);
 		exit;
-		$fileurl = Env::get("APP_PATH") . "config/" . $filename;
-		$string = file_get_contents($fileurl);
-		$string = preg_replace($pats, $reps, $string);
-		file_put_contents($fileurl, $string);
-		return true;
-	} else {
-		return false;
 	}
-	exit;
-	if (is_array($arr)) {
-		$filepath = Env::get("APP_PATH") . "config/" . $filename;
-		if (!file_exists($filepath)) {
-			if (!fopen($filepath, "w")) {
-				return "PermissionError1";
-			}
-		}
-		if (!is_writable($filepath)) {
-			return "PermissionError2";
-		}
-		$conf = (include $filepath);
-		foreach ($arr as $key => $value) {
-			$conf[$key] = $value;
-		}
-		$time = date("Y/m/d H:i:s");
-		$str = "<?php\r\n/**\r\n * 由" . $user . "修改.\r\n * {$time}\r\n */\r\nreturn [\r\n";
-		foreach ($conf as $key => $value) {
-			if (is_array($value)) {
-				$str .= "\t'{$key}'=>[\r\n";
-				foreach ($value as $ikey => $r) {
-					if (is_numeric($ikey)) {
-						$str .= "\t\t'{$r}',";
-						$str .= "\r\n";
-					} else {
-						$str .= "\t\t'{$ikey}' => '{$r}',";
-						$str .= "\r\n";
-					}
-				}
-				$str = rtrim($str, ",");
-				$str .= "\t],\r\n";
-			} else {
-				if (is_bool($value)) {
-					$str .= "\t'{$key}' => (boole){$value},";
-					var_dump($value);
-				} else {
-					$str .= "\t'{$key}' => '{$value}',";
-				}
-				$str .= "\r\n";
-			}
-		}
-		exit;
-		$str .= "];";
-		$result = file_put_contents($filepath, $str);
-		if ($result) {
-			return "success";
-		} else {
-			return $result;
-		}
-	} else {
-		return "error";
-	}
+	return false;
 }
 
 function shd_version()

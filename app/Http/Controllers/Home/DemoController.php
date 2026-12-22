@@ -24,33 +24,11 @@ class DemoController extends CommonController
 	}
 	public function dd(\think\Request $request)
 	{
-		$param = $request->post();
-		dump($request->param());
-		p($request);
-		p($this->request->param());
+		return;
 	}
 	public function demo(\think\Request $request)
 	{
 		return json(start_pay(413, "WxPay"));
-		$url = $menuName = request()->path();
-		$str = explode("/", $url);
-		$path = "";
-		$id = $request->uid;
-		foreach ($str as $k => $v) {
-			if ($k < 3) {
-				$path .= str_replace("_", "", $v);
-			}
-		}
-		$path = strtolower($path);
-		$time = time();
-		$this->assign("js_debug", APP_DEBUG ? "?v={$time}" : "");
-		$array_log = [$id, session("name"), date("H:i:s"), get_client_ip(), $path, request()->param()];
-		p($array_log);
-		$filename = CMF_ROOT . "data/user_log/";
-		!is_dir($filename) && mkdir($filename, 493, true);
-		$file_hwnd = fopen($filename . date("Y-m-d") . ".log", "a+");
-		fwrite($file_hwnd, json_encode($array_log) . "\r\n");
-		fclose($file_hwnd);
 	}
 	/**
 	 *展示二维码
