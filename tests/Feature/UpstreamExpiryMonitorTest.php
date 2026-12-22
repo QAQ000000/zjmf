@@ -10,6 +10,8 @@ use App\Services\Logic\Sms;
 use App\Services\Upstream\ExpiryMonitor;
 use App\Services\Upstream\ExpiryMonitorSettings;
 use App\Services\Upstream\ExpiryUpstream;
+use App\Support\HostSyncSignature;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -181,6 +183,66 @@ final class UpstreamExpiryMonitorTest extends TestCase
         $settings->save(['max_alerts' => 0]);
         $this->assertSame(1, $monitor->run(true)['delivery']['sent']);
         $this->assertSame(2, $this->state(1)->alert_count);
+    }
+
+    public function test_ordinary_push_keeps_the_local_expiry_and_the_monitor_mismatch(): void
+    {
+        $token = $this->createHostForSync('Active', self::DUE);
+        $upstreamDue = self::DUE - 172800;
+        $this->mock(ExpiryUpstream::class)->shouldReceive('batch')->twice()->andReturn([91 => $upstreamDue]);
+        $this->mock(Email::class)->shouldReceive('sendEmailDirct')->twice()->andReturn(['status' => 'success']);
+        app(ExpiryMonitorSettings::class)->save(['admin_ids' => [1], 'channels' => ['email'], 'diff_days' => 1]);
+        $monitor = app(ExpiryMonitor::class);
+        $this->assertSame(1, $monitor->run(true)['delivery']['sent']);
+        $before = $this->state(1);
+        $this->assertSame('mismatch', $before->status);
+
+        $notice = HostSyncSignature::sign(['id' => 1, 'host_id' => 91, 'nextduedate' => $upstreamDue], $token);
+        $this->postJson('/api/host/sync', $notice)->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/api/host/sync', $notice)->assertOk()->assertJsonPath('msg', '已处理该同步通知');
+        $this->assertDatabaseHas('host', ['id' => 1, 'nextduedate' => self::DUE, 'nextinvoicedate' => self::DUE]);
+
+        $this->assertSame(1, $monitor->run(true)['pending_alerts']);
+        $after = $this->state(1);
+        $this->assertSame('mismatch', $after->status);
+        $this->assertSame($before->mismatch_signature, $after->mismatch_signature);
+        $this->assertSame(0, $after->recovered_at);
+    }
+
+    public function test_ordinary_push_uses_host_state_after_another_connection_commits(): void
+    {
+        $upstreamDue = self::DUE - 172800;
+        $token = $this->createHostForSync('Pending', $upstreamDue);
+        config(['database.connections.local_renewal' => DB::connection()->getConfig()]);
+        $renewal = DB::connection('local_renewal');
+        $this->beforeApplicationDestroyed(static fn () => DB::purge('local_renewal'));
+        $this->assertNotSame(DB::connection()->getPdo(), $renewal->getPdo());
+
+        $renewed = false;
+        DB::connection()->beforeExecuting(static function (string $sql) use ($renewal, &$renewed): void {
+            if (!$renewed && str_starts_with($sql, 'update `host`')) {
+                $renewed = $renewal->table('host')->where('id', 1)->update([
+                    'domainstatus' => 'Suspended', 'nextduedate' => self::DUE, 'nextinvoicedate' => self::DUE,
+                ]) === 1;
+            }
+        });
+        $notice = HostSyncSignature::sign([
+            'id' => 1, 'host_id' => 91, 'domainstatus' => 'Cancelled', 'nextduedate' => $upstreamDue,
+            'domain' => 'updated.example.test',
+        ], $token);
+
+        $this->postJson('/api/host/sync', $notice)->assertOk()->assertJsonPath('status', 200);
+        $this->assertTrue($renewed);
+        $this->assertDatabaseHas('host', [
+            'id' => 1, 'domainstatus' => 'Cancelled', 'domain' => 'updated.example.test',
+            'nextduedate' => self::DUE, 'nextinvoicedate' => self::DUE,
+        ]);
+
+        $extendedDue = self::DUE + 172800;
+        $extension = HostSyncSignature::sign(['id' => 1, 'domainstatus' => 'Active', 'nextduedate' => $extendedDue], $token);
+        $this->postJson('/api/host/sync', $extension)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('host', ['id' => 1, 'domainstatus' => 'Active',
+            'nextduedate' => $extendedDue, 'nextinvoicedate' => self::DUE]);
     }
 
     public function test_expiry_probe_stops_requesting_a_failed_supplier_across_chunks(): void
@@ -491,6 +553,32 @@ final class UpstreamExpiryMonitorTest extends TestCase
     private function state(int $id): object
     {
         return DB::table('upstream_expiry_monitors')->where('host_id', $id)->sole();
+    }
+
+    private function createHostForSync(string $status, int $due): string
+    {
+        Schema::table('host', function (Blueprint $table): void {
+            foreach (['port', 'serverid', 'regdate', 'create_time', 'nextinvoicedate'] as $column) {
+                $table->integer($column)->default(0);
+            }
+            foreach (['stream_info', 'os_url', 'suspendreason', 'username', 'password', 'os'] as $column) {
+                $table->string($column)->default('');
+            }
+        });
+        Schema::table('products', function (Blueprint $table): void {
+            $table->integer('welcome_email')->default(0);
+            $table->integer('server_group')->default(0);
+            $table->string('type')->default('');
+            $table->string('pay_type')->default('');
+        });
+        Schema::table('clients', fn (Blueprint $table) => $table->string('email')->default(''));
+        $this->host(1, 'zjmf_api', 91, due: $due, status: $status);
+        $token = 'synthetic-callback-token';
+        DB::table('host')->where('id', 1)->update([
+            'stream_info' => json_encode(['token' => $token], JSON_THROW_ON_ERROR), 'nextinvoicedate' => $due,
+        ]);
+
+        return $token;
     }
 
     private function host(int $id, string $type, int $remote, int $supplier = 1, int $due = self::DUE, string $status = 'Active', string $cycle = 'monthly'): void

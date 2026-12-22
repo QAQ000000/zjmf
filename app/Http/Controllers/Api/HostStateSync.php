@@ -82,7 +82,10 @@ trait HostStateSync
 			$update["port"] = (int) $params["port"];
 		}
 		if (is_numeric($params["nextduedate"] ?? null) && $params["nextduedate"] > 0) {
-			$update["nextduedate"] = (int) $params["nextduedate"];
+			$nextDue = (int) $params["nextduedate"];
+			// Payment can set the local expiry before activation, and later pushes can change status.
+			// Compare at write time so a concurrent renewal or status change cannot permit a shorter expiry.
+			$update["nextduedate"] = DB::raw("CASE WHEN nextduedate > {$nextDue} THEN nextduedate ELSE {$nextDue} END");
 		}
 		if (in_array($params["domainstatus"] ?? null, ["Pending", "Active", "Cancelled", "Fraud", "Deleted", "Suspended"], true)) {
 			$update["domainstatus"] = $params["domainstatus"];

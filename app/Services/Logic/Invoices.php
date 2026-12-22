@@ -48,6 +48,12 @@ class Invoices
             fn () => (new \App\Services\Billing\Core\PaidInvoiceFulfillment($this->billingContext()))->fulfillBalanceRenewal($invoiceId, $paidTime, $dispatchId));
     }
 
+    /** @see \App\Services\Billing\Core\PaidInvoiceFulfillment::retryBalanceRenewal() */
+    public function retryBalanceRenewal(int $dispatchId, int $itemId, int $hostId): array
+    {
+        return (new \App\Services\Billing\Core\PaidInvoiceFulfillment($this->billingContext()))->retryBalanceRenewal($dispatchId, $itemId, $hostId);
+    }
+
     /** @see \App\Services\Billing\Core\PaidInvoicePublication::processPaidInvoice() */
     public function processPaidInvoice($invoiceid, $email = true)
     {

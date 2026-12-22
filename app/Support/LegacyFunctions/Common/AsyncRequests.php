@@ -43,6 +43,7 @@ function asyncCurlMulti($data, $timeout = 5)
 		$async_create["url"] = "async_create";
 		$async_create["data"] = $_data_async_create;
 		$data[] = $async_create;
+		$createGroup = array_key_last($data);
 	}
 	if (count($_data_async) > 0) {
 		$async_create["url"] = "async";
@@ -88,6 +89,14 @@ function asyncCurlMulti($data, $timeout = 5)
 		&& $content !== "fail" && (!is_array($reply) || (int) ($reply["status"] ?? 200) === 200);
 	if (!$accepted) {
 		\think\facade\Log::warning("Legacy async dispatch failed", ["http_code" => $httpCode, "curl_errno" => $curl_errno]);
+		foreach ($_data_async_create as $task) {
+			$payload = $task["data"];
+			if (\App\Services\Logic\CheckoutHostCreation::orderId($payload) > 0
+				&& (int) ($reply["data"][$createGroup]["status"] ?? 0) !== 200) {
+				app(\App\Services\Logic\CheckoutHostCreation::class)->dispatchFailed($payload,
+					"异步开通未收到派发确认（HTTP {$httpCode}，cURL {$curl_errno}），可从后台任务队列重发");
+			}
+		}
 	}
 	return ["status" => $accepted ? 200 : 400, "http_code" => $httpCode, "curl_errno" => $curl_errno, "error" => $error, "data" => $reply];
 }

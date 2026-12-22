@@ -4,6 +4,7 @@ namespace App\Services\Cart;
 
 use App\Jobs\SendMailJob;
 use App\Jobs\SendSmsJob;
+use App\Services\Logic\CheckoutHostCreation;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\Sms;
 use app\queue\job\AutoCreate;
@@ -31,7 +32,7 @@ final class CheckoutCompletion
             });
         }
 
-        $this->provision($order['create_after_order'], $deferred);
+        $this->provision($order['create_after_order'], $deferred, (int) $order['order_id']);
 
         if ($total == 0) {
             $invoiceId = $order['invoice_id'];
@@ -104,19 +105,28 @@ final class CheckoutCompletion
             : (str_starts_with($code, '+') ? substr($code, 1) : $code).'-'.$number;
     }
 
-    private function provision(array $hosts, array &$deferred): void
+    private function provision(array $hosts, array &$deferred, int $orderId = 0): void
     {
         if (!$hosts) {
             return;
         }
         $useQueue = (bool) configuration('shd_allow_auto_create_queue');
         foreach ($hosts as $hostId) {
-            $data = ['hid' => $hostId, 'ip' => get_client_ip6()];
-            if ($useQueue) {
-                $this->attempt(static fn () => AutoCreate::push($data));
-            } else {
-                $deferred[] = ['url' => 'async_create', 'data' => $data];
-            }
+            $this->attempt(function () use ($hostId, $orderId, $useQueue, &$deferred): void {
+                $ip = get_client_ip6();
+                $creation = app(CheckoutHostCreation::class);
+                $data = $orderId > 0 ? $creation->prepare($hostId, $orderId, $ip) : ['hid' => $hostId, 'ip' => $ip];
+                if (!$useQueue) {
+                    $deferred[] = ['url' => 'async_create', 'data' => $data];
+                    return;
+                }
+                try {
+                    AutoCreate::push($data);
+                } catch (Throwable $error) {
+                    $creation->dispatchFailed($data, '开通任务入队失败，可从后台任务队列重发');
+                    throw $error;
+                }
+            });
         }
     }
 

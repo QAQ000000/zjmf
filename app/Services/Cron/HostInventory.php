@@ -6,6 +6,7 @@ use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Upstream\UpstreamProbeFailures;
 use App\Support\HostSyncSignature;
 use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
 
 final class HostInventory
 {
@@ -104,7 +105,8 @@ final class HostInventory
 				$update["port"] = (int) $detail["port"];
 			}
 			if (is_numeric($detail["nextduedate"] ?? null) && $detail["nextduedate"] > 0) {
-				$update["nextduedate"] = (int) $detail["nextduedate"];
+				$nextDue = (int) $detail["nextduedate"];
+				$update["nextduedate"] = DB::raw("CASE WHEN nextduedate > {$nextDue} THEN nextduedate ELSE {$nextDue} END");
 			}
 			$updated = ThinkDbBridge::name("host")->where("id", $host["id"])->where("dcimid", $host["dcimid"])
 				->where("domainstatus", "Pending")->update($update);

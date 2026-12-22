@@ -2,6 +2,7 @@
 
 namespace App\Services\Cron;
 
+use App\Services\Billing\Core\RenewalInvoiceCreation;
 use App\Services\Logic\InvoiceClosureGuard;
 use Illuminate\Support\Facades\DB;
 
@@ -17,11 +18,16 @@ final class InvoiceReminders
 		$renewalNotices = [];
 		$host_second = [];
 		$days = $config["cron_invoice_create_default_days"];
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.initiative_renew,a.nextduedate")->leftJoin("clients b", "a.uid=b.id")->whereIn("a.domainstatus", "Active,Suspended")->where("a.nextduedate", ">", 0)->where("a.nextduedate", "<=", CronEffects::strtotime(CronEffects::date("Y-m-d")) + $days * 24 * 3600 + 86400)->where("a.billingcycle", "<>", "free")->where("a.billingcycle", "<>", "onetime")->where("a.billingcycle", "<>", "ontrial")->select()->toArray();
-		if (!empty($host[0])) {
-			$invoice = new \app\common\logic\Invoices();
-			foreach ($host as $v) {
-				if (CronEffects::checkHostIsCancel($v["id"])) {
+		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.initiative_renew,a.nextduedate")->leftJoin("clients b", "a.uid=b.id")->whereIn("a.domainstatus", "Active,Suspended")->where("a.nextduedate", ">", 0)->where("a.nextduedate", "<=", CronEffects::strtotime(CronEffects::date("Y-m-d")) + $days * 24 * 3600 + 86400)->where("a.billingcycle", "<>", "free")->where("a.billingcycle", "<>", "onetime")->where("a.billingcycle", "<>", "ontrial");
+		$invoice = new \app\common\logic\Invoices();
+		$found = false;
+		foreach (CandidateSnapshot::capture($host)->batches() as $batch) {
+			$found = true;
+			// Skip existing Cron bills in bulk. Creation still locks and rechecks each remaining host.
+			$billed = RenewalInvoiceCreation::renewalLines()->whereIn('ii.rel_id', array_column($batch, 'id'))
+				->where('i.status', 'Unpaid')->where('i.is_cron', 1)->pluck('ii.rel_id')->flip();
+			foreach ($batch as $v) {
+				if ($billed->has($v['id']) || CronEffects::checkHostIsCancel($v['id'])) {
 					continue;
 				}
 				$result = $invoice->createRenew($v["id"], $v["initiative_renew"], true, (int) $v["nextduedate"], true);
@@ -32,7 +38,8 @@ final class InvoiceReminders
 					$this->context->audit(13, 0, 1);
 				}
 			}
-		} else {
+		}
+		if (!$found) {
 			CronEffects::active_log_final("续费账单 - 无续费账单", 0, 5);
 		}
 		if ($config["cron_invoice_pay_email"] > 0 && $config["cron_invoice_unpaid_email"] > 0) {

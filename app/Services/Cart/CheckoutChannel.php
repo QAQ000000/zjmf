@@ -59,6 +59,7 @@ enum CheckoutChannel
         if ($this === self::Home) {
             $message = match ($message) {
                 'Cart cannot be empty' => lang('CART_SETTLE_CART_ERROR'),
+                'Cart has changed. Refresh and try again.' => '购物车已变更，请刷新后重试',
                 'No selected cart product is available' => '购物车没有可结算的选中商品',
                 'Cart product data is invalid' => '购物车商品数据无效',
                 'Product configuration is invalid' => lang('CART_ADDTOSHOP_VERIFY_CONFIG_ARRAY'),

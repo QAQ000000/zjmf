@@ -2,7 +2,7 @@
 
 namespace App\Services\Cron;
 
-
+use App\Services\Billing\Core\CreditLimitInvoiceCreation;
 
 final class CreditBilling
 {
@@ -27,13 +27,21 @@ final class CreditBilling
 		} else {
 			$whereIn = [$day];
 		}
-		$clients = \App\Support\ThinkDbBridge::name("clients")->field("id")->whereIn("bill_generation_date", $whereIn)->select()->toArray();
-		if (count($clients) == 0) {
-			return false;
-		}
+		$clients = \App\Support\ThinkDbBridge::name("clients")->field("id")->whereIn("bill_generation_date", $whereIn);
 		$invoice = new \app\common\logic\Invoices();
-		foreach ($clients as $value) {
-			$invoice->createCreditLimit($value["id"]);
+		$found = false;
+		foreach (CandidateSnapshot::capture($clients)->batches() as $batch) {
+			$found = true;
+			$debtors = CreditLimitInvoiceCreation::unbilledDebts()->whereIn('uid', array_column($batch, 'id'))
+				->distinct()->pluck('uid')->flip();
+			foreach ($batch as $value) {
+				if ($debtors->has($value['id'])) {
+					$invoice->createCreditLimit($value['id']);
+				}
+			}
+		}
+		if (!$found) {
+			return false;
 		}
 	}
 	public function creditLimitInvoice($config)

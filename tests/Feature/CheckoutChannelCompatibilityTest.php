@@ -121,7 +121,7 @@ final class CheckoutChannelCompatibilityTest extends TestCase
     #[DataProvider('cookieCases')]
     public function test_success_preserves_each_channel_cookie_and_response_contract(string $channel, bool $direct): void
     {
-        $this->saveCart([$this->line()]);
+        $original = $this->saveCart([$this->line()]);
         $cookie = '{"products":[],"marker":"keep-browser-cart"}';
         $_COOKIE['shop_cookie'] = $cookie;
 
@@ -135,7 +135,7 @@ final class CheckoutChannelCompatibilityTest extends TestCase
         $this->assertDatabaseCount('host', 1);
         $this->assertEquals(11.55, $invoice->total);
         $this->assertEquals(4, DB::table('products')->where('id', 11)->value('qty'));
-        if ($channel === 'home' || $direct) {
+        if ($channel === 'home' && !$direct) {
             $this->assertArrayNotHasKey('shop_cookie', $_COOKIE);
             $this->assertNull(app('request')->cookies->get('shop_cookie'));
         } else {
@@ -143,7 +143,7 @@ final class CheckoutChannelCompatibilityTest extends TestCase
             $this->assertSame($cookie, app('request')->cookies->get('shop_cookie'));
         }
         // Omitting a selection preserves the existing empty-string cart representation.
-        $this->assertSame('', DB::table('cart_session')->where('uid', 7)->value('cart_data'));
+        $this->assertSame($direct ? $original : '', DB::table('cart_session')->where('uid', 7)->value('cart_data'));
         $this->assertSame(0, DB::transactionLevel());
     }
 

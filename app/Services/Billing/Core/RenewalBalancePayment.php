@@ -18,14 +18,11 @@ final class RenewalBalancePayment
 	public function useCreditPay($invoice_id)
 	{
 		try {
-			$uid = \Illuminate\Support\Facades\DB::table("invoices")->where("id", $invoice_id)->value("uid");
-			$payment = \Illuminate\Support\Facades\DB::transaction(function () use ($invoice_id, $uid) {
+			$payment = \Illuminate\Support\Facades\DB::transaction(function () use ($invoice_id) {
 				$invalid = ["status" => 400, "msg" => lang("ID_ERROR")];
-				if (!$uid || !\Illuminate\Support\Facades\DB::table("clients")->where("id", $uid)->lockForUpdate()->first()) {
-					return $invalid;
-				}
-				$invoice = (array) \Illuminate\Support\Facades\DB::table("invoices")->where("id", $invoice_id)->where("uid", $uid)->lockForUpdate()->first();
-				if (!$invoice || $invoice["type"] !== "renew" || $invoice["status"] !== "Unpaid"
+				// Match InvoiceBalance::pay: lock the invoice, then its receipts, then the wallet.
+				$invoice = (array) \Illuminate\Support\Facades\DB::table("invoices")->where("id", $invoice_id)->lockForUpdate()->first();
+				if (!$invoice || !$invoice["uid"] || $invoice["type"] !== "renew" || $invoice["status"] !== "Unpaid"
 					|| $invoice["payment_status"] === "Paid" || $invoice["delete_time"] || $invoice["is_delete"]
                     || app(\App\Services\Logic\InvoiceCombination::class)->isReserved($invoice)) {
 					return $invalid;
@@ -60,6 +57,9 @@ final class RenewalBalancePayment
 				$debited = (string) $invoice["credit"];
 				$charge = bcsub(bcsub((string) $invoice["subtotal"], $debited, 2), (string) $netGateway, 2);
 				if (bccomp($charge, "0", 2) < 0) {
+					return $invalid;
+				}
+				if (!\Illuminate\Support\Facades\DB::table("clients")->where("id", $uid)->lockForUpdate()->first(["id"])) {
 					return $invalid;
 				}
 				if (bccomp($charge, "0", 2) > 0) {

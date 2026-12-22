@@ -1,0 +1,178 @@
+<?php
+
+namespace App\Services\Logic;
+
+use Closure;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+use Throwable;
+
+final class CheckoutHostCreation
+{
+    private const ORDER = 'checkout_order_id';
+    private const WAITING = 'waiting';
+    private const STARTED = 'started';
+    private const UNKNOWN = 'unknown';
+    private const COMPLETED = 'completed';
+    private const VERIFY = '开通结果待核对，请核对原模块或供应商的实例和订单记录';
+
+    public function __construct(private readonly RunMap $tasks) {}
+
+    public function prepare(int $hostId, int $orderId, string $ip): array
+    {
+        $host = HostUpstreamBinding::forHost($hostId);
+        $payload = ['hid' => $hostId, 'ip' => $ip];
+        if (!$host || $host['api_type'] !== ProductEditSupplier::NORMAL || (int) $host['orderid'] !== $orderId) {
+            return $payload;
+        }
+
+        try {
+            $this->ensureTask($host, $orderId, $ip);
+        } catch (Throwable $error) {
+            // The consumer must also persist the task before invoking the module.
+            report($error);
+        }
+
+        return $payload + [self::ORDER => $orderId];
+    }
+
+    public static function orderId(array $payload): int
+    {
+        return (int) ($payload[self::ORDER] ?? 0);
+    }
+
+    public function dispatchFailed(array $payload, string $message): void
+    {
+        $orderId = self::orderId($payload);
+        if ($orderId <= 0) {
+            return;
+        }
+
+        try {
+            $task = $this->tasks->checkoutCreation((int) $payload['hid'], $orderId);
+            if ($task && $this->state($task) === self::WAITING) {
+                $this->update($task, ['description' => $this->description($task, $message)]);
+            }
+        } catch (Throwable $error) {
+            report($error);
+        }
+    }
+
+    /** Runs inside the existing host creation lock. */
+    public function execute(int $hostId, int $orderId, string $ip, array $host, Closure $create): array
+    {
+        $task = $this->tasks->checkoutCreation($hostId, $orderId);
+        if (!$host || (int) $host['orderid'] !== $orderId || $host['api_type'] !== ProductEditSupplier::NORMAL
+            || ($task && !$this->matchesHost($task, $host)) || !$this->orderIsCurrent($orderId, (int) $host['uid'])) {
+            return $this->blocked($task, '订单或实例已变更，无法重发开通');
+        }
+
+        $task ??= $this->ensureTask($host, $orderId, $ip);
+        if ($this->state($task) === self::COMPLETED || $host['domainstatus'] === 'Active') {
+            $this->transition($task, self::COMPLETED, '开通成功');
+            return ['status' => 200, 'msg' => '实例已开通'];
+        }
+        if ($this->state($task) !== self::WAITING) {
+            return $this->blocked($task, self::VERIFY);
+        }
+        if ($host['domainstatus'] !== 'Pending' || (int) $host['dcimid'] !== 0) {
+            return $this->blocked($task, '实例状态或分配已变更，请核对后处理');
+        }
+        if (!HostDriverDispatcher::supports($host, 'create')) {
+            return $this->blocked($task, '模块暂不支持开通，请核对配置');
+        }
+
+        // Persist the claim even if the worker dies or loses its cache lock during the call.
+        if (!$this->transition($task, self::STARTED, self::VERIFY)) {
+            return ['status' => 409, 'msg' => self::VERIFY];
+        }
+        try {
+            $result = $create();
+        } catch (Throwable $error) {
+            report($error);
+            $result = ['status' => 406, 'msg' => ''];
+        }
+        if (HostDriverDispatcher::succeeded($result)) {
+            $this->transition($task, self::COMPLETED, '开通成功');
+            return $result;
+        }
+
+        $detail = (string) ($result['msg'] ?? '');
+        $this->transition($task, self::UNKNOWN, self::VERIFY.($detail === '' ? '' : '。'.$detail));
+        return ['status' => 409, 'msg' => self::VERIFY];
+    }
+
+    private function ensureTask(array $host, int $orderId, string $ip): object
+    {
+        $hostId = (int) $host['id'];
+        return DB::transaction(function () use ($host, $hostId, $orderId, $ip): object {
+            DB::table('host')->where('id', $hostId)->lockForUpdate()->first(['id']);
+            $task = $this->tasks->checkoutCreation($hostId, $orderId);
+            if ($task !== null) {
+                return $task;
+            }
+            if (!$this->tasks->saveMap([
+                'host_id' => $hostId,
+                'description' => "订单 #{$orderId} 主机 #{$hostId} 等待开通执行",
+                'active_type_param' => [self::ORDER => $orderId, 'state' => self::WAITING, 'product_id' => (int) $host['productid'], 0 => $hostId, 1 => $ip],
+            ], 0, 300, 1)) {
+                throw new RuntimeException("Could not record checkout creation for host {$hostId}");
+            }
+
+            return $this->tasks->checkoutCreation($hostId, $orderId);
+        });
+    }
+
+    private function orderIsCurrent(int $orderId, int $userId): bool
+    {
+        return DB::table('orders')->where('id', $orderId)->where('uid', $userId)
+            ->whereNotIn('status', ['Cancelled', 'Fraud'])->exists();
+    }
+
+    private function matchesHost(object $task, array $host): bool
+    {
+        $params = json_decode($task->active_type_param, true);
+        return (int) $task->user_id === (int) $host['uid'] && $params['product_id'] === (int) $host['productid'];
+    }
+
+    private function state(object $task): string
+    {
+        return json_decode($task->active_type_param, true)['state'];
+    }
+
+    private function blocked(?object $task, string $message): array
+    {
+        if ($task && $this->state($task) === self::WAITING) {
+            $this->update($task, ['description' => $this->description($task, $message)]);
+        }
+        return ['status' => 409, 'msg' => $message];
+    }
+
+    private function transition(object $task, string $state, string $message): bool
+    {
+        $params = json_decode($task->active_type_param, true);
+        $params['state'] = $state;
+        $values = [
+            'active_type_param' => json_encode($params, JSON_THROW_ON_ERROR),
+            'status' => $state === self::COMPLETED ? 1 : 0,
+            'description' => $this->description($task, $message),
+        ];
+        if (!$this->update($task, $values)) {
+            return false;
+        }
+        $task->active_type_param = $values['active_type_param'];
+        return true;
+    }
+
+    private function update(object $task, array $values): bool
+    {
+        return DB::table('run_maping')->where('id', $task->id)->where('active_type_param', $task->active_type_param)
+            ->update($values + ['last_execute_time' => time()]) === 1;
+    }
+
+    private function description(object $task, string $message): string
+    {
+        $orderId = self::orderId(json_decode($task->active_type_param, true));
+        return mb_substr("订单 #{$orderId} 主机 #{$task->host_id} {$message}", 0, 320);
+    }
+}

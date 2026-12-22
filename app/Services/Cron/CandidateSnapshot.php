@@ -28,10 +28,13 @@ final class CandidateSnapshot implements IteratorAggregate
         $snapshot = new self($file);
         $connection = $query->getBuilder()->getConnection();
         $pdo = $connection->getReadPdo();
-        $buffered = $pdo->getAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
+        $mysql = in_array($connection->getDriverName(), ['mysql', 'mariadb'], true);
+        $buffered = $mysql ? $pdo->getAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY) : null;
         try {
             // Fully consume the same connection/query before any writes or external calls.
-            $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+            if ($mysql) {
+                $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+            }
             $rows = $query->cursor();
             foreach ($rows as $row) {
                 if ($fields !== []) {
@@ -45,7 +48,9 @@ final class CandidateSnapshot implements IteratorAggregate
             throw $error;
         } finally {
             unset($rows);
-            $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $buffered);
+            if ($mysql) {
+                $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $buffered);
+            }
         }
 
         return $snapshot;
@@ -84,6 +89,15 @@ final class CandidateSnapshot implements IteratorAggregate
 
     public function getIterator(): Generator
     {
+        foreach ($this->batches() as $batch) {
+            foreach ($batch as $row) {
+                yield $row;
+            }
+        }
+    }
+
+    public function batches(): Generator
+    {
         if (! rewind($this->file)) {
             throw new RuntimeException('Cannot rewind Cron candidate snapshot.');
         }
@@ -106,8 +120,8 @@ final class CandidateSnapshot implements IteratorAggregate
                 $batch[] = unserialize($data, ['allowed_classes' => false]);
                 $bytes += $length;
             }
-            foreach ($batch as $row) {
-                yield $row;
+            if ($batch !== []) {
+                yield $batch;
             }
         } while ($batch !== []);
     }

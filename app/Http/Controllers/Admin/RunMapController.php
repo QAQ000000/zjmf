@@ -65,14 +65,34 @@ class RunMapController extends AdminBaseController
 		if (empty($res_data) || $res_data["status"] == 1) {
 			return jsonrule(["status" => 400, "msg" => "未找到有效记录", "data" => []]);
 		}
-		$active_type_param = json_decode($res_data["active_type_param"], true);
+		$active_type_param = json_decode((string) $res_data["active_type_param"], true);
+		if (!is_array($active_type_param) || !$active_type_param) {
+			return jsonrule(["status" => 400, "msg" => "任务参数无效", "data" => []]);
+		}
+		$checkoutOrderId = \App\Services\Logic\CheckoutHostCreation::orderId($active_type_param);
+		if ($checkoutOrderId > 0 && (int) $res_data["active_type"] === 1) {
+			if (!is_string($active_type_param[1] ?? null)) {
+				return jsonrule(["status" => 400, "msg" => "任务参数无效", "data" => []]);
+			}
+			$host = new \app\common\logic\Host();
+			$host->is_admin = true;
+			$result = $host->createForCheckout((int) $res_data["host_id"], $active_type_param[1], $checkoutOrderId);
+			return jsonrule(["status" => $result["status"] === 200 ? 200 : 400, "msg" => $result["msg"], "data" => []]);
+		}
 		$paidOperationId = (int) ($active_type_param["paid_operation_id"] ?? 0);
 		if ($paidOperationId > 0 && in_array((int) $res_data["active_type"], [5, 6], true)) {
 			$hostId = (int) $res_data["host_id"];
 			if ((int) $res_data["active_type"] === 5) {
-				$renew = new \App\Services\Logic\Renew();
-				$renew->is_admin = true;
-				$result = $renew->completePaidRenewal($paidOperationId, $hostId);
+				$dispatchId = (int) ($active_type_param["arguments"]["balance_renewal_dispatch_id"] ?? 0);
+				if ($dispatchId > 0) {
+					$invoices = new \App\Services\Logic\Invoices();
+					$invoices->is_admin = true;
+					$result = $invoices->retryBalanceRenewal($dispatchId, $paidOperationId, $hostId);
+				} else {
+					$renew = new \App\Services\Logic\Renew();
+					$renew->is_admin = true;
+					$result = $renew->completePaidRenewal($paidOperationId, $hostId);
+				}
 			} else {
 				$result = (new \App\Services\Logic\Upgrade())->completePaidUpgrade($paidOperationId, $hostId, true);
 			}

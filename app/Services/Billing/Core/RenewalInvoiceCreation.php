@@ -168,8 +168,13 @@ final class RenewalInvoiceCreation
 
 	public function renewalInvoices(int $hostid): \Illuminate\Database\Query\Builder
 	{
+		return self::renewalLines()->where("ii.rel_id", $hostid);
+	}
+
+	public static function renewalLines(): \Illuminate\Database\Query\Builder
+	{
 		return \Illuminate\Support\Facades\DB::table("invoices as i")->distinct()
-			->join("invoice_items as ii", "ii.invoice_id", "=", "i.id")->where("ii.rel_id", $hostid)
+			->join("invoice_items as ii", "ii.invoice_id", "=", "i.id")
 			->where("ii.type", "renew")->where("ii.delete_time", 0)
 			->where("i.type", "renew")->where("i.delete_time", 0);
 	}

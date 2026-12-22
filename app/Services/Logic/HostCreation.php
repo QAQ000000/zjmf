@@ -34,6 +34,16 @@ trait HostCreation
 
 	public function createFinal($id, $ip = "")
 	{
+		return $this->createLocked($id, $ip);
+	}
+
+	public function createForCheckout(int $id, string $ip, int $orderId): array
+	{
+		return $this->createLocked($id, $ip, $orderId);
+	}
+
+	private function createLocked($id, $ip, ?int $orderId = null)
+	{
 		$createLock = Cache::lock("HOST_DEFAULT_ACTION_CREATE_" . $id, 300);
 		if (!$createLock->get()) {
 			$result["status"] = 406;
@@ -42,6 +52,11 @@ trait HostCreation
 		}
 		try {
 			$host = (array) DB::table("host as a")->select("a.orderid", "b.server_group", "a.id", "a.uid", "a.productid", "a.domainstatus", "a.regdate", "a.dcimid", "b.welcome_email", "b.type", "c.email", "a.billingcycle", "b.pay_type", "b.name", "a.nextduedate", "a.billingcycle", "a.dedicatedip", "a.domain", "a.username", "a.password", "a.os", "a.assignedips", "a.create_time", "a.stream_info", "b.api_type", "b.zjmf_api_id", "b.upstream_pid", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
+			if ($orderId !== null) {
+				$host = $host ? HostUpstreamBinding::apply($host) : [];
+				return app(CheckoutHostCreation::class)->execute($id, $orderId, $ip, $host,
+					fn () => $this->provisionLocked($id, $ip, $host));
+			}
 			if (!$host) {
 				return $this->pendingResourceRetry
 					? ["status" => 200, "msg" => "实例已删除，跳过重试", "skipped" => true]
@@ -58,17 +73,22 @@ trait HostCreation
 			if (!HostDriverDispatcher::supports($host, "create")) {
 				return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
 			}
-			$result = $this->createWithModule($id, $ip, $host);
-			$occurrence = 'host:create:'.$id.':'.\Illuminate\Support\Str::uuid();
-			if (($result['status'] ?? 0) === 200) {
-				app(\App\Services\Bots\BotNotifications::class)->hostChanged((int) $id, 'created', $occurrence, $host);
-			} elseif (empty($result['retryable']) && ($result['status'] ?? 0) === 406) {
-				app(\App\Services\Bots\BotNotifications::class)->hostCreateFailed((int) $id, $occurrence, (string) ($result['msg'] ?? ''));
-			}
-			return $result;
+			return $this->provisionLocked($id, $ip, $host);
 		} finally {
 			$createLock->release();
 		}
+	}
+
+	private function provisionLocked($id, $ip, array $host): array
+	{
+		$result = $this->createWithModule($id, $ip, $host);
+		$occurrence = 'host:create:'.$id.':'.\Illuminate\Support\Str::uuid();
+		if (($result['status'] ?? 0) === 200) {
+			app(\App\Services\Bots\BotNotifications::class)->hostChanged((int) $id, 'created', $occurrence, $host);
+		} elseif (empty($result['retryable']) && ($result['status'] ?? 0) === 406) {
+			app(\App\Services\Bots\BotNotifications::class)->hostCreateFailed((int) $id, $occurrence, (string) ($result['msg'] ?? ''));
+		}
+		return $result;
 	}
 
 	private function createWithModule($id, $ip, array $host)

@@ -23,6 +23,9 @@ use Tests\TestCase;
 
 class UpstreamProvisioningStateTest extends TestCase
 {
+    private const LOCAL_DUE = 1800000000;
+    private const UPSTREAM_DUE = 1797321600;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -50,13 +53,69 @@ class UpstreamProvisioningStateTest extends TestCase
         DB::table('products')->where('id', 3)->update(['server_group' => 5]);
 
         $this->postJson('/api/host/sync', $this->creationNotice('new.example.test'))->assertOk()->assertJsonPath('status', 200);
-        $this->postJson('/api/host/sync', $this->creationNotice('stale.example.test'))->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/api/host/sync', $this->creationNotice('stale.example.test', self::LOCAL_DUE))->assertOk()->assertJsonPath('status', 200);
 
-        $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => 'Active', 'domain' => 'new.example.test']);
+        $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => 'Active', 'domain' => 'new.example.test',
+            'nextduedate' => self::UPSTREAM_DUE]);
         $this->assertDatabaseHas('run_maping', ['host_id' => 42, 'status' => 1]);
         $this->assertDatabaseCount('run_maping', 1);
         $description = DB::table('activity_log')->where('type_data_id', 42)->value('description');
         $this->assertStringContainsString('服务器模块:Fixture module - 接口:Fixture interface', $description);
+    }
+
+    #[DataProvider('ordinaryNoticeDates')]
+    public function test_sync_only_advances_the_local_expiry(
+        string $currentStatus,
+        int $currentDue,
+        int $upstreamDue,
+        int $expectedDue,
+    ): void {
+        DB::table('host')->where('id', 42)->update([
+            'domainstatus' => $currentStatus, 'nextduedate' => $currentDue, 'nextinvoicedate' => $currentDue,
+        ]);
+        $notice = HostSyncSignature::sign([
+            'id' => 42, 'host_id' => 92, 'domainstatus' => 'Active', 'nextduedate' => $upstreamDue,
+            'domain' => 'updated.example.test', 'dedicatedip' => '192.0.2.42', 'port' => 2222,
+        ], 'synthetic-callback-token');
+
+        $this->postJson('/api/host/sync', $notice)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('host', [
+            'id' => 42, 'domainstatus' => 'Active', 'nextduedate' => $expectedDue, 'nextinvoicedate' => $currentDue,
+            'domain' => 'updated.example.test', 'dedicatedip' => '192.0.2.42', 'port' => 2222,
+        ]);
+    }
+
+    public static function ordinaryNoticeDates(): array
+    {
+        return [
+            'active with an earlier upstream date' => ['Active', self::LOCAL_DUE, self::UPSTREAM_DUE, self::LOCAL_DUE],
+            'active with a later upstream date' => ['Active', self::UPSTREAM_DUE, self::LOCAL_DUE, self::LOCAL_DUE],
+            'suspended with an earlier upstream date' => ['Suspended', self::LOCAL_DUE, self::UPSTREAM_DUE, self::LOCAL_DUE],
+            'suspended with a later upstream date' => ['Suspended', self::UPSTREAM_DUE, self::LOCAL_DUE, self::LOCAL_DUE],
+            'pending with a local paid date' => ['Pending', self::LOCAL_DUE, self::UPSTREAM_DUE, self::LOCAL_DUE],
+            'pending with a later upstream date' => ['Pending', self::UPSTREAM_DUE, self::LOCAL_DUE, self::LOCAL_DUE],
+            'active without a local date' => ['Active', 0, self::UPSTREAM_DUE, self::UPSTREAM_DUE],
+            'invalid upstream date' => ['Active', self::LOCAL_DUE, 0, self::LOCAL_DUE],
+        ];
+    }
+
+    public function test_repeated_notices_cannot_shorten_expiry_after_changing_status_to_pending(): void
+    {
+        DB::table('host')->where('id', 42)->update([
+            'domainstatus' => 'Active', 'nextduedate' => self::LOCAL_DUE, 'nextinvoicedate' => self::LOCAL_DUE,
+        ]);
+        foreach ([
+            ['domainstatus' => 'Pending'],
+            ['domainstatus' => 'Pending', 'nextduedate' => self::UPSTREAM_DUE],
+            ['domainstatus' => 'Active', 'nextduedate' => self::UPSTREAM_DUE, 'type' => 'create'],
+        ] as $fields) {
+            $notice = HostSyncSignature::sign(['id' => 42, 'host_id' => 92] + $fields, 'synthetic-callback-token');
+            $this->postJson('/api/host/sync', $notice)->assertOk()->assertJsonPath('status', 200);
+            $this->assertDatabaseHas('host', [
+                'id' => 42, 'domainstatus' => $fields['domainstatus'],
+                'nextduedate' => self::LOCAL_DUE, 'nextinvoicedate' => self::LOCAL_DUE,
+            ]);
+        }
     }
 
     public function test_local_create_welcome_sms_includes_the_persisted_connection_port(): void
@@ -228,20 +287,21 @@ class UpstreamProvisioningStateTest extends TestCase
         foreach (range(101, 105) as $id) {
             DB::table('host')->insert(['id' => $id, 'productid' => $id === 105 ? 5 : 4, 'dcimid' => $id, 'domainstatus' => 'Pending']);
         }
+        DB::table('host')->where('id', 105)->update(['nextduedate' => self::LOCAL_DUE]);
         $calls = [];
         $this->app->instance('test.resourceCurl', static function ($productId, $path, $data) use (&$calls): array {
             $calls[] = $data['host_id'];
 
             return $productId === 4
                 ? ['status' => 400]
-                : ['status' => 200, 'data' => ['host_data' => ['domainstatus' => 'Active']]];
+                : ['status' => 200, 'data' => ['host_data' => ['domainstatus' => 'Active', 'nextduedate' => self::UPSTREAM_DUE]]];
         });
 
         (new Cron())->hostInfo();
 
         $this->assertSame([101, 102, 103, 105], $calls);
         $this->assertDatabaseHas('host', ['id' => 104, 'domainstatus' => 'Pending']);
-        $this->assertDatabaseHas('host', ['id' => 105, 'domainstatus' => 'Active']);
+        $this->assertDatabaseHas('host', ['id' => 105, 'domainstatus' => 'Active', 'nextduedate' => self::LOCAL_DUE]);
     }
 
     public function test_outbound_host_sync_signs_state_and_cron_refreshes_transport_with_the_same_nonce(): void
@@ -349,10 +409,11 @@ class UpstreamProvisioningStateTest extends TestCase
         $this->assertNull($provision->replyTicket(42, []));
     }
 
-    private function creationNotice(string $domain): array
+    private function creationNotice(string $domain, int $due = self::UPSTREAM_DUE): array
     {
         return HostSyncSignature::sign(
-            ['id' => '42', 'host_id' => 92, 'type' => 'create', 'domainstatus' => 'Active', 'domain' => $domain],
+            ['id' => '42', 'host_id' => 92, 'type' => 'create', 'domainstatus' => 'Active', 'domain' => $domain,
+                'nextduedate' => $due],
             'synthetic-callback-token',
         );
     }
@@ -365,7 +426,7 @@ class UpstreamProvisioningStateTest extends TestCase
         });
         Schema::create('host', function (Blueprint $table): void {
             $table->id();
-            foreach (['uid', 'productid', 'orderid', 'serverid', 'port', 'dcimid', 'regdate', 'nextduedate', 'create_time', 'dcim_os', 'dcim_area',
+            foreach (['uid', 'productid', 'orderid', 'serverid', 'port', 'dcimid', 'regdate', 'nextduedate', 'nextinvoicedate', 'create_time', 'dcim_os', 'dcim_area',
                 'bwlimit', 'bwusage', 'lastupdate', 'show_last_act_message'] as $name) {
                 $table->integer($name)->default(0);
             }

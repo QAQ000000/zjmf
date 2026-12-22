@@ -2,6 +2,8 @@
 
 namespace app\queue\job;
 
+use App\Services\Logic\CheckoutHostCreation;
+
 class AutoCreate extends \app\queue\common\JobCommon
 {
 	const QUEUE_NAME = "autoCreate";
@@ -21,6 +23,10 @@ class AutoCreate extends \app\queue\common\JobCommon
 		$host_logic = app(\App\Services\Logic\Host::class);
 		$host_logic->is_admin = !empty($data["is_admin"]);
 		$host_logic->pendingResourceRetry = !empty($data["pending_resource_retry"]);
+		$orderId = CheckoutHostCreation::orderId($data);
+		if ($orderId > 0) {
+			return $host_logic->createForCheckout($data["hid"], $data["ip"], $orderId)["status"] === 200;
+		}
 		$result = $host_logic->createFinal($data["hid"], $data["ip"]);
 		if (!empty($result["skipped"])) {
 			return true;

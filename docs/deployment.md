@@ -286,4 +286,7 @@ runuser -u www -- env APP_ENV=testing APP_DEBUG=false \
 
   启用异步已付履约时，迁移 `000009_create_paid_invoice_dispatches_table` 会建立持久派发记录。网关入账、余额支付和后台人工入账在支付事务内登记派发，提交后请求中断时记录仍可补投。`zjmf:cron` 会补投已到重试时间的记录。队列恢复后也可执行 `php artisan zjmf:dispatch-paid-invoices`，或用 `php artisan zjmf:dispatch-paid-invoices 123` 指定本地账单 ID。派发失败的记录在 60 秒后具备补投资格，实际时间取决于 Cron 周期或手动执行时间。Worker 执行异常达到三次后由 `queue:failed` 与 `queue:retry <uuid>` 管理。
 
+  若已入队任务疑似丢失，先用 `"$APP_PHP" artisan zjmf:dispatch-paid-invoices 123 --diagnose` 查看账单 123 的派发记录。核实队列、运行中的 Worker、失败任务和远端账单或实例，确认原任务丢失且没有执行动作后，才可用 `"$APP_PHP" artisan zjmf:dispatch-paid-invoices 123 --retry-lost=456` 补投派发 456。仅接受超时仍为 queued、仍匹配原支付且无履约步骤记录的派发。补投会使迟到的原任务失效。已有履约记录、支付结果未知或仅上游余额不足时，先核对原操作，不能据排队时长重新采购。
+
+
   后台退款和账单余额退回与同一账单的已付履约互斥。履约仍在执行时，后台接口返回业务状态 `409`，可稍后重试。异步 worker 遇到该锁争用时会把派发交回待投递状态，15 秒后具备补投资格。

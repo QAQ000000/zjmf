@@ -393,6 +393,13 @@ class PublicController extends BaseController
 			$get = array_slice($data, 0, $batch_num);
 			$after = array_slice($data, $batch_num);
 			$data = $get[0]["data"];
+			if (\App\Services\Logic\CheckoutHostCreation::orderId($data) > 0) {
+				(new \app\queue\job\AutoCreate())->handle($data);
+				if ($after) {
+					asyncCurlMulti($after);
+				}
+				return;
+			}
 			$host_logic = new \app\common\logic\Host();
 			$host_logic->is_admin = $data["is_admin"] ? true : false;
 			$host_logic->pendingResourceRetry = !empty($data["pending_resource_retry"]);

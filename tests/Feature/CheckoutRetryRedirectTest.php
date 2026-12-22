@@ -180,6 +180,30 @@ final class CheckoutRetryRedirectTest extends TestCase
         Queue::assertNotPushed(InvoicePaidJob::class);
     }
 
+    public function test_page_direct_purchase_preserves_saved_cart_and_guest_cookie(): void
+    {
+        $line = ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []];
+        foreach ([12, 13] as $id) {
+            $product = (array) DB::table('products')->where('id', 11)->first();
+            DB::table('products')->insert(array_replace($product, ['id' => $id]));
+            DB::table('pricing')->insert(['type' => 'product', 'relid' => $id, 'currency' => 1, 'monthly' => '10.00']);
+        }
+        DB::table('cart_session')->where('uid', 7)->update(['cart_data' => json_encode(['products' => [$line, array_replace($line, ['pid' => 12])]])]);
+        $original = (array) DB::table('cart_session')->sole();
+        $cookie = json_encode(['products' => [$line]]);
+        $_COOKIE['shop_cookie'] = $cookie;
+
+        $this->checkout(['cart_data' => array_replace($line, ['pid' => 13]), 'pos' => [0]])->assertRedirect();
+        $this->assertSame($original, (array) DB::table('cart_session')->sole());
+        $this->assertSame($cookie, $_COOKIE['shop_cookie']);
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('host', 1);
+        $this->assertDatabaseHas('host', ['productid' => 13]);
+        $this->assertDatabaseHas('products', ['id' => 11, 'qty' => 5]);
+        $this->assertDatabaseHas('products', ['id' => 12, 'qty' => 5]);
+        $this->assertDatabaseHas('products', ['id' => 13, 'qty' => 4]);
+    }
+
     public function test_an_exception_after_order_creation_can_be_retried_without_another_order_or_payment(): void
     {
         $this->app->instance(InvoiceBalance::class, Mockery::mock(InvoiceBalance::class)->shouldReceive('unpaidAmount')
@@ -205,7 +229,7 @@ final class CheckoutRetryRedirectTest extends TestCase
         return ['terms' => '1', 'paymt' => 'credit', 'notes' => ''];
     }
 
-    private function checkout(): \Illuminate\Testing\TestResponse
+    private function checkout(array $parameters = []): \Illuminate\Testing\TestResponse
     {
         foreach (Route::getRoutes() as $route) {
             if ($route->uri() === 'cart') {
@@ -213,7 +237,7 @@ final class CheckoutRetryRedirectTest extends TestCase
             }
         }
         $this->withCookie(session()->getName(), session()->getId());
-        return $this->post('/cart?action=viewcart&statuscart=checkout', $this->form(), ['Referer' => 'http://localhost/cart?action=viewcart']);
+        return $this->post('/cart?action=viewcart&statuscart=checkout', $parameters + $this->form(), ['Referer' => 'http://localhost/cart?action=viewcart']);
     }
 
     private function fillCart(): void

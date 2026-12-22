@@ -2,43 +2,143 @@
 
 namespace App\Services\Billing\Core;
 
+use App\Services\Logic\Host;
+use App\Services\Logic\HostDriverCapabilities;
+use App\Services\Logic\HostDriverDispatcher;
+use App\Services\Logic\HostUpstreamBinding;
+use App\Services\Logic\InvoiceFulfillmentBusy;
+use App\Services\Logic\InvoiceFulfillmentLock;
+use App\Services\Logic\PaidInvoiceEffects;
+use App\Services\Logic\PaidUpstreamRenewal;
+use App\Services\Logic\RunMap;
+use App\Services\Renewals\PaidRenewalFulfillment;
+use App\Support\QueueRequestContext;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
 final class PaidInvoiceFulfillment
 {
     public function __construct(private readonly InvoiceContext $context) {}
 
 	public function fulfillBalanceRenewal(int $invoiceId, int $paidTime, int $dispatchId): bool
 	{
-		$item = \Illuminate\Support\Facades\DB::table("invoice_items as item")->join("invoices as i", "i.id", "=", "item.invoice_id")
-			->where("i.id", $invoiceId)->where("i.status", "Paid")->where("i.paid_time", $paidTime)
-			->where("i.delete_time", 0)->where("item.type", "renew")->where("item.delete_time", 0)->first(["item.id", "item.rel_id"]);
+		$item = $this->balanceRenewalItems($invoiceId, $paidTime)->first(["item.id", "item.rel_id"]);
 		if (!$item) {
 			return false;
 		}
-		$hostId = (int) $item->rel_id;
-		$steps = new \App\Services\Logic\PaidInvoiceEffects($dispatchId);
-		$host = \App\Services\Logic\HostUpstreamBinding::forHost((int) $hostId);
-		if (!$host) {
-			throw new \RuntimeException("Paid renewal host missing");
+		$result = $this->completeBalanceRenewal((int) $item->id, (int) $item->rel_id, $dispatchId);
+		if ($result["status"] !== 200) {
+			throw new \RuntimeException("Invoice {$invoiceId}: " . $result["msg"]);
 		}
-		$this->fulfillStep($steps, $hostId, "balance_renewal", static function () use ($host, $item): bool {
-			if (!\App\Services\Logic\PaidUpstreamRenewal::tracks($host)) {
+		return true;
+	}
+
+	public function retryBalanceRenewal(int $dispatchId, int $itemId, int $hostId): array
+	{
+		$query = DB::table("paid_invoice_dispatches")->where("id", $dispatchId)->where("operation", "balance_renewal");
+		$dispatch = $query->first();
+		$invalid = ["status" => 400, "msg" => "续费记录不存在或付款已变更"];
+		if (!$dispatch) {
+			return $invalid;
+		}
+		try {
+			return app(InvoiceFulfillmentLock::class)->fulfillment((int) $dispatch->invoice_id,
+				function () use ($query, $dispatch, $dispatchId, $itemId, $hostId, $invalid): array {
+					if (!(clone $query)->whereIn("status", ["pending", "queued", "failed", "completed"])->exists()
+						|| !$this->balanceRenewalItems((int) $dispatch->invoice_id, (int) $dispatch->paid_time)
+						->where("item.id", $itemId)->where("item.rel_id", $hostId)->exists()) {
+						return $invalid;
+					}
+					$result = QueueRequestContext::run(["queue_req" => ["domain" => $dispatch->domain, "rootUrl" => $dispatch->root_url]],
+						fn () => $this->completeBalanceRenewal($itemId, $hostId, $dispatchId));
+					if ($result["status"] === 200) {
+						// The invoice lock serializes the effects. Keep the original queue token for any reserved worker.
+						$query->whereIn("status", ["pending", "queued", "failed"])->update(["status" => "completed"]);
+					}
+					return $result;
+				});
+		} catch (InvoiceFulfillmentBusy) {
+			return ["status" => 409, "msg" => "产品续费正在处理"];
+		} catch (\Throwable $error) {
+			report($error);
+			return ["status" => 400, "msg" => "续费履约待处理"];
+		}
+	}
+
+	private function balanceRenewalItems(int $invoiceId, int $paidTime): Builder
+	{
+		return DB::table("invoice_items as item")->join("invoices as i", "i.id", "=", "item.invoice_id")
+			->join("host as h", "h.id", "=", "item.rel_id")
+			->where("i.id", $invoiceId)->where("i.status", "Paid")->where("i.paid_time", $paidTime)
+			->whereColumn("i.uid", "item.uid")->whereColumn("h.uid", "item.uid")
+			->where("i.delete_time", 0)->where("i.is_delete", 0)->where("item.type", "renew")->where("item.delete_time", 0);
+	}
+
+	private function completeBalanceRenewal(int $itemId, int $hostId, int $dispatchId): array
+	{
+		$cycle = DB::table("renew_cycle")->where("relid", $itemId)->where("paid", "Y")
+			->where("delete_time", 0)->orderByDesc("id")->first(["id", "new_cycle", "status"]);
+		$host = HostUpstreamBinding::forHost($hostId);
+		if (!$cycle || !$host) {
+			return ["status" => 400, "msg" => "已付款的续费周期或产品不存在"];
+		}
+		if ($cycle->status === "Completed") {
+			return ["status" => 200, "msg" => "续费已完成"];
+		}
+
+		$steps = new PaidInvoiceEffects($dispatchId);
+		$upstream = PaidUpstreamRenewal::tracks($host)
+			|| DB::table("paid_upstream_renewals")->where("invoice_item_id", $itemId)->exists();
+		$needsModule = $upstream || (!HostDriverCapabilities::isLocalOnly($host, "renew") && HostDriverDispatcher::supports($host, "renew"));
+		$recordHost = ["hostid" => $hostId, "api_type" => $host["api_type"]];
+		$record = (new RunMap())->findRecord($hostId, 5, $itemId);
+		$binding = HostUpstreamBinding::identity($host) + ["productid" => (int) $host["productid"]];
+		$arguments = json_decode($record["active_type_param"] ?? "{}", true)["arguments"] ?? [];
+		// PaidUpstreamRenewal already validates the original supplier binding against its purchase record.
+		if (!$upstream && isset($arguments["binding"]) && $arguments["binding"] !== $binding) {
+			return ["status" => 409, "msg" => "实例绑定已变更，请核查续费"];
+		}
+		$arguments = ["balance_renewal_dispatch_id" => $dispatchId] + ($upstream ? [] : ["binding" => $binding]);
+		$eligible = in_array($host["domainstatus"], ["Active", "Suspended"], true);
+		$needsTask = $needsModule || $record !== null || !$eligible;
+		if ($needsTask && !$record) {
+			$this->recordBalanceRenewal($itemId, $recordHost, false, $eligible
+				? "已付款，模块续期结果待核查" : "已付款，产品状态已变化，请核查续费", $arguments);
+		}
+		if (!$eligible) {
+			return ["status" => 409, "msg" => "产品状态已变化，请核查续费"];
+		}
+
+		$result = ["status" => 409, "msg" => "模块续期结果待核查"];
+		$completed = $steps->run($hostId, "balance_renewal", function () use ($host, $itemId, $cycle, $upstream, $needsModule, &$result): bool {
+			if (!$needsModule) {
 				return true;
 			}
-			$cycle = \Illuminate\Support\Facades\DB::table("renew_cycle")->where("relid", $item->id)->where("paid", "Y")
-				->where("delete_time", 0)->orderByDesc("id")->value("new_cycle");
-			if ($cycle === null) {
-				return false;
+			$module = app(Host::class);
+			$module->is_admin = (bool) $this->context->invoices->is_admin;
+			if ($upstream) {
+				if (!PaidUpstreamRenewal::tracks($host)) {
+					return false;
+				}
+				try {
+					$result = $module->renew((int) $host["id"], $itemId, $cycle->new_cycle);
+				} catch (\Throwable $error) {
+					// The upstream operation records each write before sending it and can reconcile on retry.
+					report($error);
+				}
+			} else {
+				$result = $module->renew((int) $host["id"]);
+				if (PaidRenewalFulfillment::uncertainModuleResult($result)) {
+					throw new \RuntimeException("Local renewal outcome could not be confirmed");
+				}
 			}
-			try {
-				$result = app(\App\Services\Logic\PaidUpstreamRenewal::class)->complete((int) $item->id, $host, $cycle);
-			} catch (\Throwable $error) {
-				report($error);
-				return false;
-			}
-			return \App\Services\Logic\HostDriverDispatcher::succeeded($result);
+			return HostDriverDispatcher::succeeded($result);
 		});
-		if (!$steps->completed($hostId, "balance_renewal")) {
-			throw new \RuntimeException("Invoice {$invoiceId} has unresolved renewal items");
+		if (!$completed) {
+			if ($needsTask) {
+				$this->recordBalanceRenewal($itemId, $recordHost, false, "已付款，模块续期待处理：" . $result["msg"], $arguments);
+			}
+			return ["status" => 409, "msg" => $result["msg"]];
 		}
 		if ($host["domainstatus"] === "Suspended" && $this->context->getConfig("cron_host_unsuspend")) {
 			$this->fulfillStep($steps, $hostId, "unsuspend", fn () => $this->unsuspendPaidHost($hostId, $this->context->getConfig("cron_host_unsuspend_send") ?? 0));
@@ -46,11 +146,22 @@ final class PaidInvoiceFulfillment
 			$steps->resumeConfirmed($hostId, "unsuspend");
 		}
 		if ($steps->hasIncomplete()) {
-			throw new \RuntimeException("Invoice {$invoiceId} has unresolved renewal items");
+			return ["status" => 409, "msg" => "续费履约待处理"];
 		}
-		\Illuminate\Support\Facades\DB::table("renew_cycle")->where("relid", $item->id)->where("delete_time", 0)
-			->where("paid", "Y")->where("status", "Pending")->update(["status" => "Completed"]);
-		return true;
+		DB::transaction(function () use ($cycle, $itemId, $needsTask, $recordHost, $arguments): void {
+			if ($needsTask) {
+				$this->recordBalanceRenewal($itemId, $recordHost, true, "账单支付成功 - 模块续期完成", $arguments);
+			}
+			DB::table("renew_cycle")->where("id", $cycle->id)->where("status", "Pending")->update(["status" => "Completed"]);
+		});
+		return ["status" => 200, "msg" => "续费已完成"];
+	}
+
+	private function recordBalanceRenewal(int $itemId, array $host, bool $completed, string $description, array $arguments): void
+	{
+		if (!PaidRenewalFulfillment::recordRenewal($itemId, $host, $completed, $description, $arguments)) {
+			throw new \RuntimeException("Unable to record balance renewal fulfillment");
+		}
 	}
 
 	public function processPaidInvoiceFinal($invoiceid, $email = true, ?int $expectedPaidTime = null, ?int $dispatchId = null)

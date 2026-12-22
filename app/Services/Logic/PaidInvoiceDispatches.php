@@ -5,6 +5,7 @@ namespace App\Services\Logic;
 use App\Jobs\InvoicePaidJob;
 use App\Support\QueueRequestContext;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Throwable;
@@ -110,6 +111,21 @@ final class PaidInvoiceDispatches
         return DB::table('paid_invoice_dispatches')->where('status', 'queued')
             ->where('next_dispatch_at', '<=', now()->timestamp - max(120, $retryAfter))
             ->when($invoiceId !== null, fn (Builder $query) => $query->where('invoice_id', $invoiceId));
+    }
+
+    public function retryLost(int $invoiceId, int $id): bool
+    {
+        // Serialize with InvoicePaidJob. Invalidate the old payload before publishing outside the lock.
+        $reset = Cache::lock('zjmf:paid-invoice-dispatch:'.$id, 100)->get(function () use ($invoiceId, $id) {
+            return $this->stalledQueued($invoiceId)->where('id', $id)
+                ->whereExists(DB::table('invoices')->selectRaw('1')->where('id', $invoiceId)
+                    ->where('status', 'Paid')->where('delete_time', 0)
+                    ->whereColumn('invoices.paid_time', 'paid_invoice_dispatches.paid_time'))
+                ->whereNotExists(DB::table('paid_invoice_effects')->selectRaw('1')->where('dispatch_id', $id))
+                ->update(['status' => 'pending', 'dispatch_token' => '', 'next_dispatch_at' => 0]) === 1;
+        });
+
+        return $reset && $this->publish($id);
     }
 
     public function start(int $id, string $token, bool $inline = false): ?object

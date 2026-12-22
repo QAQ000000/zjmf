@@ -13,8 +13,9 @@ final class OrderCleanup
 		$staleBefore = CronEffects::time() - 7200;
 		$abandoned = \App\Support\ThinkDbBridge::name("invoices")->where("type", "<>", "credit_limit")
 			->where("status", "Unpaid")->where("payment_status", "<>", "Paid")->where("is_delete", 1)->where("delete_time", 0)
-			->where("create_time", "<", $staleBefore)->column("id");
-		foreach ($abandoned as $invoiceId) {
+			->where("create_time", "<", $staleBefore)->field("id");
+		foreach (CandidateSnapshot::capture($abandoned) as $row) {
+			$invoiceId = $row["id"];
 			\App\Support\ThinkDbBridge::transaction(static function () use ($invoiceId, $staleBefore): void {
 				$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)
 					->where("type", "<>", "credit_limit")->where("status", "Unpaid")->where("payment_status", "<>", "Paid")
@@ -48,10 +49,10 @@ final class OrderCleanup
 		$invoiceIds = \App\Support\ThinkDbBridge::name("orders")->alias("a")
 			->join("invoices b", "a.invoiceid = b.id")->where("a.create_time", "<=", $cutoff)
 			->where("a.delete_time", 0)->where("b.delete_time", 0)->where("b.type", "product")->where("a.status", "Pending")
-			->where("b.status", "Unpaid")->where("b.payment_status", "<>", "Paid")->column("b.id");
+			->where("b.status", "Unpaid")->where("b.payment_status", "<>", "Paid")->field("b.id")->distinct();
 
-		foreach (array_unique($invoiceIds) as $invoiceId) {
-			$orders = $this->closeUnpaidOrders((int) $invoiceId, $cutoff, $delete);
+		foreach (CandidateSnapshot::capture($invoiceIds) as $row) {
+			$orders = $this->closeUnpaidOrders((int) $row["id"], $cutoff, $delete);
 			foreach ($orders as $order) {
 				$action = $delete ? "删除" : "取消";
 				CronEffects::active_log_final("{$action}未付款订单成功 -#Order ID:{$order["id"]} - User ID:{$order["uid"]}", $order["uid"], 5);

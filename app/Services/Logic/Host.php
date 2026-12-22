@@ -374,6 +374,9 @@ class Host
 		} else {
 			$result["status"] = ($module_res["status"] ?? null) === 409 ? 409 : 406;
 			$result["msg"] = $module_res["msg"];
+			if (($module_res["uncertain"] ?? false) === true) {
+				$result["uncertain"] = true;
+			}
 		}
 		return $result;
 	}

@@ -62,7 +62,7 @@ final class PaidRenewalFulfillment
 				return false;
 			}
 			if (!in_array($host["domainstatus"], ["Active", "Suspended"], true)) {
-				if (!$this->recordRenewal($itemId, $renewal, false, "已付款，产品状态已变化，请核查续费")) {
+				if (!self::recordRenewal($itemId, $renewal, false, "已付款，产品状态已变化，请核查续费")) {
 					throw new \RuntimeException("Unable to record blocked paid renewal");
 				}
 				return false;
@@ -73,7 +73,7 @@ final class PaidRenewalFulfillment
 				? 0
 				: $this->context->renewal->renewalEndTime($host, $billingcycle);
 			if ($nextDue === null) {
-				if (!$this->recordRenewal($itemId, $host, false, "已付款，产品续费周期配置无效，请核查续费")) {
+				if (!self::recordRenewal($itemId, $host, false, "已付款，产品续费周期配置无效，请核查续费")) {
 					throw new \RuntimeException("Unable to record invalid paid renewal cycle");
 				}
 				return false;
@@ -90,7 +90,7 @@ final class PaidRenewalFulfillment
 				$binding = HostUpstreamBinding::forHost($hostId);
 				app(PaidUpstreamRenewal::class)->prepare($itemId, $binding, $billingcycle, $nextDue - $host["nextduedate"]);
 			}
-			if (!$this->recordRenewal($itemId, $host, false, "已付款，等待模块续期")) {
+			if (!self::recordRenewal($itemId, $host, false, "已付款，等待模块续期")) {
 				throw new \RuntimeException("Unable to record paid renewal");
 			}
 			return true;
@@ -134,24 +134,38 @@ final class PaidRenewalFulfillment
 			}
 		}
 
+		$upstream = PaidUpstreamRenewal::tracks($host);
+		$record = (new RunMap())->findRecord($hostId, 5, $itemId);
+		$arguments = json_decode($record["active_type_param"] ?? "{}", true)["arguments"] ?? [];
+		if (!empty($arguments["uncertain"])) {
+			return ["status" => 409, "msg" => "模块续期结果待核查", "uncertain" => true];
+		}
+		// Persist uncertainty before calling an untracked module so an interrupted call cannot be replayed.
+		if (!$upstream && !self::recordRenewal($itemId, $host, false, "已付款，模块续期结果待核查", ["uncertain" => true])) {
+			throw new \RuntimeException("Unable to record paid renewal attempt");
+		}
 		$module = app(Host::class);
 		$module->is_admin = $this->context->renewal->is_admin;
 		try {
-			$result = PaidUpstreamRenewal::tracks($host)
+			$result = $upstream
 				? $module->renew($hostId, $itemId, $cycle["new_cycle"])
 				: $module->renew($hostId);
 		} catch (\Throwable $e) {
 			report($e);
-			$result = ["status" => 400, "msg" => "模块结果待确认"];
+			$result = ["status" => 409, "msg" => "模块结果待确认", "uncertain" => true];
 		}
-		$completed = ($result["status"] ?? 400) == 200;
-		DB::transaction(function () use ($itemId, $host, $cycle, $completed, $result) {
+		$uncertain = !$upstream && self::uncertainModuleResult($result);
+		$completed = !$uncertain && ($result["status"] ?? 400) == 200;
+		if ($uncertain) {
+			$result = ["status" => 409, "msg" => "模块续期结果待核查", "uncertain" => true];
+		}
+		DB::transaction(function () use ($itemId, $host, $cycle, $completed, $result, $uncertain) {
 			if ($completed) {
 				ThinkDbBridge::name("renew_cycle")->where("id", $cycle["id"])->update(["status" => "Completed"]);
 			}
-			if (!$this->recordRenewal($itemId, $host, $completed, $completed
+			if (!self::recordRenewal($itemId, $host, $completed, $completed
 				? "账单支付成功 - 模块续期完成"
-				: "已付款，模块续期待处理：" . ($result["msg"] ?? ""))) {
+				: "已付款，模块续期待处理：" . ($result["msg"] ?? ""), $uncertain ? ["uncertain" => true] : [])) {
 				throw new \RuntimeException("Unable to record paid renewal result");
 			}
 		});
@@ -178,11 +192,17 @@ final class PaidRenewalFulfillment
 			->where("a.type", "renew")->where("a.delete_time", 0)->where("a.id", $itemId);
 		return HostUpstreamBinding::project($query, "b", "c", ["api_type"]);
 	}
-	public function recordRenewal(int $itemId, array $host, bool $completed, string $description): bool
+	public static function uncertainModuleResult(array $result): bool
+	{
+		return (int) ($result["status"] ?? 0) === 409 || !empty($result["uncertain"]);
+	}
+
+	public static function recordRenewal(int $itemId, array $host, bool $completed, string $description, array $arguments = []): bool
 	{
 		$hostId = (int) $host["hostid"];
 		return (new RunMap())->saveMap([
-			"host_id" => $hostId, "paid_operation_id" => $itemId, "active_type_param" => [],
+			"host_id" => $hostId, "paid_operation_id" => $itemId,
+			"active_type_param" => $arguments,
 			"description" => $description . " Host ID:" . $hostId,
 		], $completed ? 1 : 0, $host["api_type"] === "zjmf_api" ? 400 : 300, 5);
 	}

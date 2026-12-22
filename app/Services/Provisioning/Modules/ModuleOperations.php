@@ -154,7 +154,9 @@ final class ModuleOperations
 				} elseif ($name == "ChangePackage") {
 					$params["old_configoptions"] = $this->context->otherParameters()["old_config"];
 				}
-				if ($name == "CrackPassword") {
+				if ($module === "bthosts" && $name === "Renew") {
+					$res = (new BthostsRenewal())->renew($params);
+				} elseif ($name == "CrackPassword") {
 					$res = call_user_func($function, $params, $this->context->otherParameters()["new_pass"]);
 				} else {
 					$res = call_user_func($function, $params);

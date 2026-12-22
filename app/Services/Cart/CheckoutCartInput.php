@@ -27,32 +27,30 @@ final class CheckoutCartInput
 
     public function prepare(int $uid, array $params, string $positionKey, bool $includeGuest): array
     {
-        $stored = ThinkDbBridge::name('cart_session')->where('uid', $uid)->find();
-        $direct = array_key_exists('cart_data', $params);
-        $cart = !$direct && $includeGuest
-            ? (new Shop($uid, false))->getShoppingCart()
-            : json_decode($stored['cart_data'] ?? '', true);
+        if (array_key_exists('cart_data', $params)) {
+            return [
+                'cart' => ['products' => [$this->normalizeLine($uid, $params['cart_data'], true)]],
+                'remaining' => false, 'snapshot' => null, 'direct' => true,
+            ];
+        }
+
+        $snapshot = CheckoutCartSnapshot::capture($uid);
+        $cart = $includeGuest
+            ? (new Shop($uid, false, $snapshot->stored ?? []))->getShoppingCart()
+            : json_decode($snapshot->stored['cart_data'] ?? '', true);
         $products = $cart['products'] ?? [];
         $products = is_array($products) ? $products : [];
-        if (!$direct && !$products) {
+        if (!$products) {
             throw new InvalidArgumentException('Cart cannot be empty');
         }
         $remaining = '';
         if (array_key_exists($positionKey, $params)) {
             $selected = self::selectPositions($products, $params[$positionKey]);
-            if (!$selected && !$direct) {
+            if (!$selected) {
                 throw new InvalidArgumentException('No selected cart product is available');
             }
-            if ($selected) {
-                $remaining = json_encode(array_replace($cart, ['products' => array_values(array_diff_key($products, $selected))]), JSON_THROW_ON_ERROR);
-                $products = $selected;
-            }
-        }
-        if ($direct) {
-            return [
-                'cart' => ['products' => [$this->normalizeLine($uid, $params['cart_data'], true)]],
-                'remaining' => $remaining, 'insert' => !$stored, 'direct' => true,
-            ];
+            $remaining = json_encode(array_replace($cart, ['products' => array_values(array_diff_key($products, $selected))]), JSON_THROW_ON_ERROR);
+            $products = $selected;
         }
 
         foreach ($products as $key => $line) {
@@ -60,7 +58,7 @@ final class CheckoutCartInput
         }
         $cart['products'] = $products;
 
-        return ['cart' => $cart, 'remaining' => $remaining, 'insert' => !$stored, 'direct' => false];
+        return ['cart' => $cart, 'remaining' => $remaining, 'snapshot' => $snapshot, 'direct' => false];
     }
 
     public static function selectPositions(array $products, mixed $positions): array

@@ -10,8 +10,8 @@ final class CreditLimitInvoiceCreation
 	 * 作者: xujin
 	 * 时间: 2021-01-12
 	 * 生成信用额账单
-	 * @param  int    $hostid hostid
-	 * @param  int    $pay    是否直接余额支付
+	 * @param  int    $uid    客户 ID
+	 * @param  int    $pay    信用额账单不支持直接余额支付
 	 * @param  int    $is_cron    是否自动任务生成的续费账单:如果是自动任务生成，且未支付，那么就不会删除已存在的续费账单重新生成
 	 * @return array
 	 */
@@ -19,6 +19,9 @@ final class CreditLimitInvoiceCreation
 	{
 		if (empty($uid)) {
 			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		}
+		if ($pay) {
+			return ["status" => 400, "msg" => "信用额账单不支持直接余额支付"];
 		}
 		try {
 			$result = $this->persistCreditLimitInvoice($uid, false);
@@ -41,8 +44,7 @@ final class CreditLimitInvoiceCreation
 			$params = ["invoiceid" => $invoiceId, "total" => $result["amount"] . $suffix];
 			$sms->sendSms($messageType, $client["phone_code"] . $client["phonenumber"], $params, false, $uid);
 		}
-		$payment = $pay ? $this->context->invoices->useCreditPay($invoiceId) : ["status" => 200, "msg" => lang("SUCCESS MESSAGE")];
-		return $payment + ["invoice_id" => $invoiceId];
+		return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "invoice_id" => $invoiceId];
 	}
 
 	public function createCreditLimitPrepayment(int $uid): array
@@ -116,7 +118,12 @@ final class CreditLimitInvoiceCreation
 
 	public function creditLimitDebt(int $uid): \Illuminate\Database\Query\Builder
 	{
-		return \Illuminate\Support\Facades\DB::table("invoices")->where("uid", $uid)->where("status", "Paid")
+		return self::unbilledDebts()->where("uid", $uid);
+	}
+
+	public static function unbilledDebts(): \Illuminate\Database\Query\Builder
+	{
+		return \Illuminate\Support\Facades\DB::table("invoices")->where("status", "Paid")
 			->where("use_credit_limit", 1)->where("invoice_id", 0)->where("delete_time", 0)->where("is_delete", 0);
 	}
 

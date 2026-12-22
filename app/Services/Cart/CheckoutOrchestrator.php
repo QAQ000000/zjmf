@@ -65,12 +65,13 @@ final class CheckoutOrchestrator
                 products: $prepared['products'],
                 promo: $prepared['promo'],
                 cartData: $input['remaining'],
-                insertCart: $input['insert'],
+                insertCart: $input['snapshot'] !== null && $input['snapshot']->stored === null,
                 notes: $params['notes'] ?? null,
                 downstream: $downstream,
                 logFormats: $logFormats(),
                 invoiceErrorMessage: $channel->message('invoice'),
                 stockErrorMessage: $channel->stockError(...),
+                cartSnapshot: $input['snapshot'],
             );
         } catch (\Throwable $error) {
             return ['status' => $channel->errorStatus(), 'msg' => $error->getMessage()];
@@ -78,7 +79,10 @@ final class CheckoutOrchestrator
         if (isset($order['existing_host_id'])) {
             return $channel->existingHost($order['existing_host_id']);
         }
-        if ($input['direct'] || ($channel === CheckoutChannel::Home && !$isDownstream)) {
+        if (isset($order['cart_changed'])) {
+            return $channel->inputError('Cart has changed. Refresh and try again.');
+        }
+        if (!$input['direct'] && $channel === CheckoutChannel::Home && !$isDownstream) {
             ($callbacks->forgetGuestCart)();
         }
         $url = app(CheckoutCompletion::class)->run(

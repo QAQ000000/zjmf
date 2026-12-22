@@ -16,7 +16,7 @@ final class CheckoutOrderWriter
      * Persist a priced cart. A downstream retry returns only its existing host ID.
      *
      * @param array{order: string, invoice: string} $logFormats
-     * @return array{existing_host_id: int|string}|array{
+     * @return array{cart_changed: true}|array{existing_host_id: int|string}|array{
      *     order_id: int, invoice_id: int, hosts: list<array{hid: int, billingcycle: string}>,
      *     create_after_order: list<int>, create_after_payment: list<int>
      * }
@@ -36,7 +36,8 @@ final class CheckoutOrderWriter
         ?array $downstream,
         array $logFormats,
         string $invoiceErrorMessage,
-        Closure $stockErrorMessage
+        Closure $stockErrorMessage,
+        ?CheckoutCartSnapshot $cartSnapshot = null,
     ): array {
         $invoiceData = [
             'uid' => $uid, 'create_time' => time(), 'due_time' => time(), 'paid_time' => 0,
@@ -66,15 +67,24 @@ final class CheckoutOrderWriter
         return DB::transaction(function () use (
             $uid, $invoiceData, $orderData, $createInvoice, $defaultPayment, $productItems, $products,
             $promo, $promoId, $cartData, $insertCart, $notes, $downstream, $logFormats, $invoiceErrorMessage,
-            $stockErrorMessage, $paid,
+            $stockErrorMessage, $paid, $cartSnapshot,
         ): array {
-            if ($downstream !== null) {
-                // Serialize the lookup and insert for this client's downstream orders.
+            if ($downstream !== null || $cartSnapshot !== null) {
+                // The client row also serializes checkout when there is no stored cart yet.
                 DB::table('clients')->where('id', $uid)->lockForUpdate()->first();
+            }
+            if ($downstream !== null) {
                 $existingHost = findDownstreamHostForUser($uid, $downstream);
                 if ($existingHost) {
                     return ['existing_host_id' => $existingHost['id']];
                 }
+            }
+            if ($cartSnapshot !== null) {
+                $stored = CheckoutCartSnapshot::readCart($uid, lock: true);
+                if (!$cartSnapshot->isCurrent($uid, $stored)) {
+                    return ['cart_changed' => true];
+                }
+                $insertCart = $stored === null;
             }
 
             $invoiceId = 0;
@@ -157,13 +167,13 @@ final class CheckoutOrderWriter
                 }
             }
 
-            if ($insertCart) {
+            if ($cartData !== false && $insertCart) {
                 DB::table('cart_session')->insert([
                     'uid' => $uid, 'status' => 1, 'cart_data' => $cartData,
                     'create_time' => time(), 'update_time' => time(), 'expire_time' => strtotime('next year'),
                 ]);
-            } else {
-                DB::table('cart_session')->where('uid', $uid)
+            } elseif ($cartData !== false) {
+                DB::table('cart_session')->where('uid', (string) $uid)
                     ->update(['cart_data' => $cartData, 'update_time' => time()]);
             }
             if ($promo) {
