@@ -4,7 +4,6 @@ namespace App\Services\Products\Home;
 
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\ClientHostModuleDetails;
-use App\Services\Logic\ConfigOptions;
 use App\Services\Logic\HostHeaderUpstream;
 
 final class DedicatedHostDetails
@@ -118,30 +117,17 @@ final class DedicatedHostDetails
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
 		$returndata = [];
-		$grou = \App\Support\ThinkDbBridge::name("nav_group")->where("id", $host_data["groupid"])->find();
-		$host_data["group"] = $grou;
+		$host_data["group"] = $details->navigationGroup($host_data["groupid"]);
 		$domainstatus_config = config("domainstatus");
 		$currency = getUserCurrency($uid);
-		$upgrade_products_data = \App\Support\ThinkDbBridge::name("product_upgrade_products")->where("product_id", $host_data["productid"])->select()->toArray();
+		$hasProductUpgrades = $details->hasProductUpgrades($host_data["productid"]);
 		if ($host_data["domainstatus"] === "Active" && $host_data["config_options_upgrade"]) {
 			$host_data["allow_upgrade_config"] = 1;
 		} else {
 			$host_data["allow_upgrade_config"] = 0;
 		}
-		if ($host_data["domainstatus"] === "Active" && $upgrade_products_data) {
-			$host_data["allow_upgrade_product"] = 1;
-		} else {
-			$host_data["allow_upgrade_product"] = 0;
-		}
-		$code = \App\Support\ThinkDbBridge::name("promo_code")->where("id", $host_data["promoid"])->value("code");
-		$host_data["promo_code"] = $code ?? "";
-		$host_data = $details->display($host_data, $currency, $domainstatus_config);
-		foreach (gateway_list() as $v) {
-			if ($v["name"] == $host_data["payment"]) {
-				$payment_zh = $v["title"];
-			}
-		}
-		$host_data["payment_zh"] = $payment_zh ?? "";
+		$host_data["allow_upgrade_product"] = (int) ($host_data["domainstatus"] === "Active" && $hasProductUpgrades);
+		$host_data = $details->displayHome($host_data, $currency, $domainstatus_config);
 		$returndata["host_data"] = $host_data;
 		$productid = $host_data["productid"];
 		$domainstatus = $host_data["domainstatus"];
@@ -215,105 +201,20 @@ final class DedicatedHostDetails
 				$returndata["host_data"]["disk_num"] = $upstream_data["host_data"]["disk_num"] ?? 1;
 			}
 		} else {
-			if ($host_data["bwlimit"] > 0) {
-				$flowpacket = \App\Support\ThinkDbBridge::name("dcim_flow_packet")->field("id,name,capacity,price,sale_times,stock")->where("status", 1)->whereRaw("FIND_IN_SET('{$host_data["productid"]}', allow_products)")->select()->toArray();
-				if (!empty($flowpacket)) {
-					foreach ($flowpacket as $k => $v) {
-						$flowpacket[$k]["leave"] = 1;
-						if ($v["stock"] > 0 && $v["sale_times"] >= $v["stock"]) {
-							$flowpacket[$k]["leave"] = 0;
-						}
-						unset($flowpacket[$k]["sale_times"]);
-						unset($flowpacket[$k]["stock"]);
-					}
-					$returndata["dcim"]["flowpacket"] = $flowpacket;
-				}
-			}
-			if ($host_data["type"] == "dcim" && $host_data["config_option1"] != "bms") {
-				$server = \App\Support\ThinkDbBridge::name("servers")->alias("a")->field("b.*")->leftJoin("dcim_servers b", "a.id=b.serverid")->where("a.id", $host_data["serverid"])->find();
-				$returndata["dcim"]["auth"] = ClientHostDetails::decodeOptionalArray($server["auth"] ?? "");
-				if ($host_data["bwlimit"] > 0) {
-					$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, $server["bill_type"] ?? "", $host_data["bwusage"], $host_data["bwlimit"]);
-				}
-				$os = ClientHostDetails::decodeOptionalArray($server["os"] ?? "");
-				$os["group"] = is_array($os["group"] ?? null) ? array_filter($os["group"], "is_array") : [];
-				$os["os"] = is_array($os["os"] ?? null) ? array_filter($os["os"], "is_array") : [];
-				$returndata["dcim"]["os_group"] = $os["group"];
-				$returndata["dcim"]["os"] = $os["os"];
-				$returndata["dcim"]["area_code"] = "";
-				$returndata["dcim"]["area_name"] = "";
-				if (!empty($host_data["dcim_area"])) {
-					$area = ClientHostDetails::decodeOptionalArray($server["area"] ?? "");
-					foreach ($area as $v) {
-						if (is_array($v) && ($v["id"] ?? null) == $host_data["dcim_area"]) {
-							$returndata["dcim"]["area_code"] = $v["area"] ?? "";
-							$returndata["dcim"]["area_name"] = $v["name"] ?? "";
-							break;
-						}
-					}
-				} else {
-					$returndata["dcim"]["area_code"] = "";
-					$returndata["dcim"]["area_name"] = "";
-				}
-				$os_info = get_dcim_os_info($host_data["dcim_os"], $os["os"], $os["group"]);
-				$returndata["host_data"]["os_ostype"] = $os_info["ostype"] ?? "";
-				$returndata["host_data"]["os_osname"] = $os_info["os_name"] ?? "";
-				$returndata["host_data"]["disk_num"] = 1;
-				$returndata["dcim"]["svg"] = $os_info["svg"];
-			} else {
-				if ($host_data["bwlimit"] > 0) {
-					$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, "", $host_data["bwusage"], $host_data["bwlimit"]);
-				}
-			}
+			$localDcim = $details->localDcim($host_data, $host_id, $uid);
+			$returndata["dcim"] = array_replace($returndata["dcim"], $localDcim["dcim"]);
+			$returndata["host_data"] = array_replace($returndata["host_data"], $localDcim["host_data"]);
 		}
-		$os_config_option_id = ConfigOptions::osOptionId($host_data["productid"]);
-		$sub = ConfigOptions::visibleOsOptions($os_config_option_id);
-		$cloud_os = [];
-		$cloud_os_group = [];
-		$configoption = $details->optionValues($host_id, $configuration["selections"]);
-		$senior = new \app\common\logic\SeniorConf();
-		$data_config_id = array_column($sub, "id");
-		$senior->aloneCheckConf($host_data["productid"], $configoption, $os_config_option_id, $data_config_id);
-		foreach ($sub as $v) {
-			if (!in_array($v["id"], $data_config_id)) {
-				continue;
-			}
-			$label = explode("|", $v["option_name"])[1] ?? null;
-			if (str_contains((string) $label, "^")) {
-				$arr2 = explode("^", $label);
-				if (empty($arr2[0]) || empty($arr2[1])) {
-					continue;
-				}
-				if (!in_array($arr2[0], $cloud_os_group)) {
-					$cloud_os_group[] = $arr2[0];
-				}
-				$cloud_os[] = ["id" => $v["id"], "name" => $arr2[1], "group" => $arr2[0]];
-			} else {
-				$cloud_os[] = ["id" => $v["id"], "name" => $label];
-			}
-		}
-		if (!empty($cloud_os_group)) {
-			foreach ($cloud_os_group as $k => $v) {
-				$cloud_os_group[$k] = ["id" => $v, "name" => $v];
-			}
-			foreach ($cloud_os as $k => $v) {
-				if (empty($v["group"])) {
-					unset($cloud_os[$k]);
-				}
-			}
-			$cloud_os = array_values($cloud_os);
-		}
-		$returndata["cloud_os"] = $cloud_os;
-		$returndata["cloud_os_group"] = $cloud_os_group;
+		$cloudOs = $details->cloudOs($productid, $host_id, $configuration["selections"]);
+		$os_config_option_id = $cloudOs["os_config_option_id"];
+		$returndata["cloud_os"] = $cloudOs["cloud_os"];
+		$returndata["cloud_os_group"] = $cloudOs["cloud_os_group"];
 		if (empty($returndata["host_data"]["username"])) {
 			$returndata["host_data"]["username"] = $details->defaultUsername($host_id, $os_config_option_id, $configuration["selections"]);
 		}
 		$returndata["system_config"]["company_name"] = configuration("company_name");
 		$returndata["host_data"]["os_config_option_id"] = $os_config_option_id;
-		$cancelist = app(\App\Support\SiteDataCache::class)->remember("cancel_reasons", static fn () => \App\Support\ThinkDbBridge::name("cancel_reason")->field("reason")->select()->toArray());
-		$returndata["cancelist"] = $cancelist;
-		$host_cancel = \App\Support\ThinkDbBridge::name("cancel_requests")->field("type,reason")->where("relid", $host_id)->find();
-		$returndata["host_cancel"] = $host_cancel ?? [];
+		$returndata += $details->cancellation($host_id);
 		unset($returndata["host_data"]["zjmf_api_id"]);
 		unset($returndata["host_data"]["api_type"]);
 		$returndata["second_verify"] = configuration("second_verify") ?? 1;

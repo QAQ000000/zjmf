@@ -2,9 +2,12 @@
 
 namespace App\Services\Logic;
 
+use App\Models\Host;
 use App\Support\ContactPermissions;
+use App\Support\SiteDataCache;
 use App\Support\ThinkDbBridge;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 final class ClientHostDetails
 {
@@ -141,7 +144,7 @@ final class ClientHostDetails
     public function display(array $host, ?array $currency, array $statuses): array
     {
         $reason = explode('-', (string) ($host['suspendreason'] ?? ''));
-        $host['suspendreason_type'] = ($reason[0] ?? '') ?: '';
+        $host['suspendreason_type'] = $reason[0] ?: '';
         $host['suspendreason'] = ($reason[1] ?? '') ?: '';
         $host['assignedips'] = empty($host['assignedips']) ? [] : explode(',', $host['assignedips']);
         $host['domainstatus_desc'] = $statuses[$host['domainstatus']] ?? null;
@@ -156,6 +159,143 @@ final class ClientHostDetails
         $host['remark'] = html_entity_decode((string) ($host['remark'] ?? ''));
 
         return $host;
+    }
+
+    public function navigationGroup(mixed $groupId): ?array
+    {
+        $group = DB::table('nav_group')->where('id', $groupId)->first();
+
+        return $group === null ? null : (array) $group;
+    }
+
+    public function hasProductUpgrades(int $productId): bool
+    {
+        return DB::table('product_upgrade_products')->where('product_id', $productId)->exists();
+    }
+
+    public function displayHome(array $host, ?array $currency, array $statuses): array
+    {
+        $host['promo_code'] = DB::table('promo_code')->where('id', $host['promoid'])->value('code') ?? '';
+        $host = $this->display($host, $currency, $statuses);
+        $paymentTitle = null;
+        foreach (gateway_list1() as $gateway) {
+            if ($gateway['name'] == $host['payment']) {
+                $paymentTitle = $gateway['title'];
+            }
+        }
+        $host['payment_zh'] = $paymentTitle ?? '';
+
+        return $host;
+    }
+
+    public function cancellation(int $hostId): array
+    {
+        $reasons = app(SiteDataCache::class)->remember('cancel_reasons', static fn () =>
+            DB::table('cancel_reason')->get(['reason'])->map(static fn (object $row): array => (array) $row)->all());
+        $request = DB::table('cancel_requests')->where('relid', $hostId)->first(['type', 'reason']);
+
+        return ['cancelist' => $reasons, 'host_cancel' => (array) $request];
+    }
+
+    public function cloudOs(int $productId, int $hostId, array $selections, ?callable $upstreamOptions = null): array
+    {
+        $optionId = ConfigOptions::osOptionId($productId);
+        $options = ConfigOptions::visibleOsOptions($optionId);
+        $values = $this->optionValues($hostId, $selections);
+        $allowedIds = array_column($options, 'id');
+        (new SeniorConf())->aloneCheckConf($productId, $values, $optionId, $allowedIds);
+
+        if ($upstreamOptions !== null) {
+            $options = $upstreamOptions();
+            $allowedIds = array_column($options, 'id');
+        }
+
+        $systems = [];
+        $groups = [];
+        foreach ($options as $option) {
+            if (!in_array($option['id'], $allowedIds)) {
+                continue;
+            }
+            $label = explode('|', $option['option_name'])[1] ?? null;
+            if (!str_contains((string) $label, '^')) {
+                $systems[] = ['id' => $option['id'], 'name' => $label];
+                continue;
+            }
+            [$group, $name] = explode('^', $label);
+            if (empty($group) || empty($name)) {
+                continue;
+            }
+            if (!in_array($group, $groups)) {
+                $groups[] = $group;
+            }
+            $systems[] = ['id' => $option['id'], 'name' => $name, 'group' => $group];
+        }
+        if ($groups !== []) {
+            $groups = array_map(static fn (string $group): array => ['id' => $group, 'name' => $group], $groups);
+            $systems = array_values(array_filter($systems, static fn (array $system): bool => !empty($system['group'])));
+        }
+
+        return ['cloud_os' => $systems, 'cloud_os_group' => $groups, 'os_config_option_id' => $optionId];
+    }
+
+    public function localDcim(array $host, int $hostId, int $uid, bool $forHeader = false): array
+    {
+        $hasBandwidthLimit = $host['bwlimit'] > 0;
+        $dcim = [
+            'flowpacket' => $hasBandwidthLimit ? $this->flowPackets($host['productid']) : [],
+            'flow_packet_use_list' => [],
+        ];
+        $hostFields = [];
+        $billType = '';
+
+        if ($host['type'] == 'dcim' && $host['config_option1'] != 'bms') {
+            $server = DB::table('servers as s')->leftJoin('dcim_servers as d', 's.id', '=', 'd.serverid')
+                ->where('s.id', $host['serverid'])->first(['d.auth', 'd.bill_type', 'd.os', 'd.area']);
+            $billType = $server->bill_type ?? '';
+            $dcim['auth'] = $forHeader && $host['api_type'] == 'whmcs' && $host['domainstatus'] == 'Active'
+                ? array_fill_keys(['on', 'off', 'reboot', 'bmc', 'novnc', 'reinstall', 'crack_pass', 'traffic'], 'on')
+                : self::decodeOptionalArray($server->auth ?? '');
+            $os = self::decodeOptionalArray($server->os ?? '');
+            $dcim['os_group'] = is_array($os['group'] ?? null) ? array_filter($os['group'], 'is_array') : [];
+            $dcim['os'] = is_array($os['os'] ?? null) ? array_filter($os['os'], 'is_array') : [];
+            $dcim['area_code'] = '';
+            $dcim['area_name'] = '';
+            if (!empty($host['dcim_area'])) {
+                foreach (self::decodeOptionalArray($server->area ?? '') as $area) {
+                    if (is_array($area) && ($area['id'] ?? null) == $host['dcim_area']) {
+                        $dcim['area_code'] = $area['area'] ?? '';
+                        $dcim['area_name'] = $area['name'] ?? '';
+                        break;
+                    }
+                }
+            }
+            $osInfo = get_dcim_os_info($host['dcim_os'], $dcim['os'], $dcim['os_group']);
+            $hostFields = ['os_ostype' => $osInfo['ostype'] ?? '', 'os_osname' => $osInfo['os_name'] ?? '', 'disk_num' => 1];
+            $dcim['svg'] = $osInfo['svg'];
+        } elseif ($forHeader && $hasBandwidthLimit && $host['type'] == 'dcimcloud') {
+            $config = (new Host())->getConfigOption($hostId, 'traffic_bill_type');
+            $billType = $config['sub_option_arr'][0] ?? '';
+        }
+
+        if ($hasBandwidthLimit) {
+            $dcim['flow_packet_use_list'] = get_dcim_traffic_usage_table($hostId, $uid, $billType, $host['bwusage'], $host['bwlimit']);
+        }
+
+        return ['dcim' => $dcim, 'host_data' => $hostFields];
+    }
+
+    private function flowPackets(int $productId): array
+    {
+        return DB::table('dcim_flow_packet')->where('status', 1)
+            ->whereRaw('FIND_IN_SET(?, allow_products)', [(string) $productId])
+            ->get(['id', 'name', 'capacity', 'price', 'sale_times', 'stock'])
+            ->map(static function (object $row): array {
+                $packet = (array) $row;
+                $packet['leave'] = $row->stock > 0 && $row->sale_times >= $row->stock ? 0 : 1;
+                unset($packet['sale_times'], $packet['stock']);
+
+                return $packet;
+            })->all();
     }
 
     public function configuration(array $host, int $hostId, ?array $currency): array
