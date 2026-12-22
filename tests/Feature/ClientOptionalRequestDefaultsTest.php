@@ -34,6 +34,54 @@ final class ClientOptionalRequestDefaultsTest extends TestCase
         return [['/start_pay', '406'], ['/openapi/pay', 400]];
     }
 
+    public function test_profile_can_replace_a_missing_gateway_and_log_the_change(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['defaultgateway' => 'Hpjpayy']);
+        DB::table('plugin')->insert(['module' => 'gateways', 'name' => 'HpjAlipayPay', 'title' => '支付宝', 'status' => 1]);
+        $this->putJson('/user_info', ['username' => 'Updated', 'defaultgateway' => 'HpjAlipayPay'], $this->authorization())
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'defaultgateway' => 'HpjAlipayPay']);
+        $this->assertTrue(DB::table('activity_log')->where('description', 'like', '%Hpjpayy改为支付宝%')->exists());
+    }
+
+    public function test_profile_preserves_an_unchanged_legacy_gateway_and_rejects_unavailable_replacements(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['defaultgateway' => 'Hpjpayy']);
+        DB::table('plugin')->insert(['module' => 'gateways', 'name' => 'DisabledPay', 'title' => '停用', 'status' => 0]);
+        $headers = $this->authorization();
+        $this->putJson('/user_info', ['username' => 'Updated', 'defaultgateway' => 'Hpjpayy'], $headers)
+            ->assertOk()->assertJsonPath('status', 200);
+        foreach (['MissingPay', 'DisabledPay', null, ['invalid']] as $invalid) {
+            $this->putJson('/user_info', ['username' => 'Rejected', 'defaultgateway' => $invalid], $headers)
+                ->assertOk()->assertJsonPath('status', 400);
+        }
+        $this->assertDatabaseHas('clients', ['id' => 7, 'username' => 'Updated', 'defaultgateway' => 'Hpjpayy']);
+    }
+
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    public function test_details_does_not_auto_select_a_replacement_for_a_missing_gateway(): void
+    {
+        $this->createProductEditTables(['developer', 'client_groups', 'cart_session', 'friendly_links', 'menu_active',
+            'system_message', 'zjmf_finance_api', 'certifi_person', 'certifi_company']);
+        \Illuminate\Support\Facades\Schema::create('options', static fn ($table) => $table->id());
+        foreach (['clientarea_default_themes' => 'QRuser', 'beta_version' => '1', 'second_verify_action_home' => '', 'second_verify_action_home_type' => ''] as $setting => $value) {
+            DB::table('configuration')->insert(compact('setting', 'value'));
+        }
+        DB::table('clients')->where('id', 7)->update(['defaultgateway' => 'Hpjpayy']);
+        DB::table('plugin')->insert(['module' => 'gateways', 'name' => 'HpjWechatPay', 'title' => '微信支付', 'status' => 1]);
+        $headers = $this->authorization();
+        $this->post('/details', ['username' => 'Updated'], $headers)->assertOk()
+            ->assertSee('<option value="" disabled selected>', false);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'username' => 'Updated', 'defaultgateway' => 'Hpjpayy']);
+        $this->post('/details', ['username' => 'Rejected', 'defaultgateway' => 'MissingPay'], $headers)
+            ->assertOk()->assertSee('无效支付方式');
+        $this->assertDatabaseHas('clients', ['id' => 7, 'username' => 'Updated', 'defaultgateway' => 'Hpjpayy']);
+        $this->post('/details', ['username' => 'Updated', 'defaultgateway' => 'HpjWechatPay'], $headers)
+            ->assertOk()->assertSee('value="HpjWechatPay" selected', false);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'defaultgateway' => 'HpjWechatPay']);
+    }
+
     public function test_profile_preserves_currency_and_preferences_until_explicitly_changed(): void
     {
         DB::table('currencies')->insert(['id' => 2, 'code' => 'USD', 'default' => 0, 'prefix' => '$', 'suffix' => '']);

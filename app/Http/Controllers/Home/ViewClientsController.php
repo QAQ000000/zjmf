@@ -237,7 +237,7 @@ class ViewClientsController extends ViewBaseController
 	public function details(\think\Request $request)
 	{
 		if ($request->isPost()) {
-			$result = (new ProfileUpdates($request, $this->lang))->update($request);
+			$result = (new ProfileUpdates($request, home_system_lang()))->update($request);
 			if ($result["status"] == 200) {
 				$data["SuccessMsg"] = $result["msg"];
 			} else {

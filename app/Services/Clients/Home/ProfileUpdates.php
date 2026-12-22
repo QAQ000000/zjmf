@@ -18,6 +18,13 @@ final class ProfileUpdates
                 $data[$flag] = 0;
             }
         }
+        $resultuid = db("clients")->where("id", $id)->find();
+        $dec = array_key_exists('defaultgateway', $this->request->param())
+            ? $this->gatewayChange($resultuid['defaultgateway'] ?? '', $data['defaultgateway'] ?? null)
+            : '';
+        if ($dec === null) {
+            return json(['status' => 400, 'msg' => lang('无效支付方式')]);
+        }
         $validate = new \app\home\validate\UserValidate();
         if (true !== $validate->remove("country", "require")->check($data)) {
             return json(["status" => 400, "msg" => $validate->getError()]);
@@ -56,8 +63,6 @@ final class ProfileUpdates
         if (empty($data['currency'])) {
             unset($data['currency']);
         }
-        $resultuid = db("clients")->where("id", $id)->find();
-        $dec = "";
         if (!empty($params["username"]) && $params["username"] != $resultuid["username"]) {
             $dec .= "  客户名: " . $resultuid["username"] . "改为" . $params["username"] . " - ";
         }
@@ -112,11 +117,6 @@ final class ProfileUpdates
         if (!empty($params["phonenumber"]) && $params["phonenumber"] != $resultuid["phonenumber"]) {
             $dec .= "  电话: " . $resultuid["phonenumber"] . "改为" . $params["phonenumber"] . " - ";
         }
-        if (!empty($params["defaultgateway"]) && $params["defaultgateway"] != $resultuid["defaultgateway"]) {
-            $arr = gateway_list();
-            $arr = array_column($arr, "title", "name");
-            $dec .= "  选择默认支付接口: " . $arr[$resultuid["defaultgateway"]] . "改为" . $arr[$params["defaultgateway"]];
-        }
         if (!empty($params["notes"]) && $params["notes"] != $resultuid["notes"]) {
             $dec .= "  备注: " . $resultuid["notes"] . "改为" . $params["notes"] . " - ";
         }
@@ -151,6 +151,23 @@ final class ProfileUpdates
             return jsons(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
         }
         return jsons(["status" => 400, "msg" => lang("UPDATE FAIL")]);
+    }
+
+    private function gatewayChange(string $previous, mixed $requested): ?string
+    {
+        if ($requested === '' || $requested === $previous) {
+            return '';
+        }
+        if (!is_string($requested)) {
+            return null;
+        }
+        $titles = array_column(gateway_list1(), 'title', 'name');
+        if (!isset($titles[$requested])) {
+            return null;
+        }
+        $from = $titles[$previous] ?? ($previous === '' ? '未设置' : $previous);
+
+        return "  选择默认支付接口: {$from}改为{$titles[$requested]} - ";
     }
 
     public function setSaler()

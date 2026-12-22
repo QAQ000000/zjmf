@@ -95,6 +95,9 @@
 <label for="formrow-firstname-input">{{ $Lang['default_payment'] ?? '' }}</label>
 @if(($Userinfo['gateways'] ?? null))
 <select class="form-control selectpicker" data-style="btn-default" name="defaultgateway">
+  @if(!in_array($Userinfo['user']['defaultgateway'] ?? null, array_column($Userinfo['gateways'], 'name'), true))
+  <option value="" disabled selected>{{ $Lang['please_select'] ?? '请选择' }}</option>
+  @endif
   @foreach(($Userinfo['gateways'] ?? []) as $gateway)
   <option value="{{ $gateway['name'] ?? '' }}" @selected(($Userinfo['user']['defaultgateway'] ?? null)==($gateway['name'] ?? null))>
 {{ $gateway['title'] ?? '' }}</option>
