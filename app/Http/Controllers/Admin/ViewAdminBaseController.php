@@ -23,13 +23,19 @@ class ViewAdminBaseController extends BaseController
 	protected function ajaxPages($showdata = [], $listRow = 10, $curpage = 1, $total = 0)
 	{
 		$url = "/" . adminAddress() . "/" . request()->action();
-		$p = \think\paginator\driver\Bootstrap::make($showdata, $listRow, $curpage, $total, false, ["var_page" => "page", "path" => $url, "fragment" => "", "query" => $_GET]);
+		$p = \think\paginator\driver\Bootstrap::make($showdata, $listRow, $curpage, $total, false, ["var_page" => "page", "path" => $url, "fragment" => "", "query" => $this->originalQuery()]);
 		$pages = $p->render();
 		$default_pages = "<li class=\"page-item disabled\"><a class=\"page-link\" href=\"#\">&laquo;</a></li>
 	<li class=\"page-item active\"><a class=\"page-link\" href=\"#\">1</a></li>
 	<li class=\"page-item disabled\"><a class=\"page-link\" href=\"#\">&raquo;</a></li>";
 		$pages = !empty($pages) ? $pages : $default_pages;
 		return $pages;
+	}
+	protected function originalQuery(): array
+	{
+		// 保留原始 URL 查询参数，包括未裁剪的值，避开控制器补入的内部筛选项。
+		parse_str((string) request()->server("QUERY_STRING", ""), $query);
+		return $query;
 	}
 	protected function view($tplName, $data = [])
 	{

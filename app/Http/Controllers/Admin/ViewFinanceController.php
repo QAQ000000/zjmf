@@ -117,7 +117,7 @@ class ViewFinanceController extends ViewAdminBaseController
 		$result["tip"] = "详细统计收入、支出记录及总额。";
 		$result["btnText"] = "添加交易流水";
 		$param = $request->param();
-		$result["type"] = $_GET["type"] ?? null;
+		$result["type"] = $this->originalQuery()["type"] ?? null;
 		$result["page"] = ($param["page"] ?? null) ?: 1;
 		if ($param) {
 			$result["seachList"] ??= [];
@@ -266,7 +266,7 @@ class ViewFinanceController extends ViewAdminBaseController
 		$result["tip"] = "在这里查看所有订单，生成新订单。<a href='#'>帮助文档</a>";
 		$result["btnText"] = "添加新订单";
 		$result["modalTitle"] = $result["btnText"];
-		$result["page"] = ($_GET["page"] ?? "") ?: 1;
+		$result["page"] = ($this->originalQuery()["page"] ?? "") ?: 1;
 		return $this->display($result);
 	}
 	/**
@@ -290,7 +290,7 @@ class ViewFinanceController extends ViewAdminBaseController
 	{
 		$result["navTabs"] = [["label" => "充值", "name" => "cz"], ["label" => "财务", "name" => "cw"]];
 		$result["modalList"] = [["type" => "checkbox", "label" => "是否启用充值", "name" => "addfunds_enabled", "content" => "", "tip" => "选中择,客户可以在用户中心添加余额至账户中"], ["type" => "text", "label" => "最小金额", "name" => "addfunds_minimum", "content" => "", "tip" => "单笔充值的最小金额"], ["type" => "text", "label" => "最大金额", "name" => "addfunds_maximum", "content" => "", "tip" => "单笔充值的最大金额"], ["type" => "text", "label" => "最高余额", "name" => "addfunds_maximum_balance", "content" => "", "tip" => "输入客户可以添加进余额的最大金额"], ["type" => "checkbox", "label" => "需要已激活的订单", "name" => "addfunds_enabled", "content" => "", "tip" => "允许添加余额之前必须有一个已激活的订单(用于防止欺诈，意味着在允许添加余额之前管理员必须手动审核用户并批准订单)"]];
-		$result["seleTab"] = ($_GET["seleTab"] ?? "") ?: "cz";
+		$result["seleTab"] = ($this->originalQuery()["seleTab"] ?? "") ?: "cz";
 		if ($result["seleTab"] == "cw") {
 			$result["modalList"] = [["type" => "checkbox", "label" => "降级退款至余额", "name" => "upgrade_down_product_config", "content" => ""], ["type" => "checkbox", "label" => "起始账单号自定义", "name" => "allow_custom_invoice_id", "content" => ""]];
 		}

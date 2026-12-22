@@ -105,9 +105,10 @@ class ViewWorkorderController extends ViewAdminBaseController
 	{
 		$TicketDepartment = controller("TicketDepartment");
 		$result["editData"] = null;
-		if (!empty($_GET["id"])) {
+		$id = $this->originalQuery()["id"] ?? null;
+		if (!empty($id)) {
 			$result["tip"] = "编辑部门";
-			$detailRes = $TicketDepartment->getDetail($_GET["id"]);
+			$detailRes = $TicketDepartment->getDetail($id);
 			if ($detailRes["status"] === 200 && $detailRes["data"]) {
 				$result["editData"] = $detailRes["data"];
 			}

@@ -27,7 +27,7 @@ class ViewResourceController extends ViewAdminBaseController
 	{
 		$param = $request->param();
 		$result["navTabs"] = [["label" => "资源管理", "name" => "zy"], ["label" => "上游设置", "name" => "sy"]];
-		$result["seleTab"] = ($_GET["seleTab"] ?? null) ?: "zy";
+		$result["seleTab"] = ($this->originalQuery()["seleTab"] ?? null) ?: "zy";
 		$result["tip"] = "详细统计收入、支出记录及总额。<a href='https://bbs.idcsmart.com/forum.php?mod=viewthread&tid=354&fromuid=39' target='_blank'>帮助文档</a>";
 		if ($result["seleTab"] == "zy") {
 			$result["btnText"] = "添加资源";

@@ -26,12 +26,12 @@ class ViewSystemController extends ViewAdminBaseController
 		$result["formList"] = [["type" => "text", "label" => "帮助标题", "name" => "title", "content" => "", "tip" => "请填写帮助标题", "required" => true], ["type" => "select", "label" => "分类", "name" => "sort", "content" => "", "list" => [["label" => "选项一", "value" => "1"], ["label" => "选项二", "value" => "2"], ["label" => "选项三", "value" => "3"]]], ["type" => "checkbox", "label" => "是否隐藏", "name" => "isShow", "content" => ""], ["type" => "date", "label" => "日期选择", "name" => "helpDate", "content" => ""], ["type" => "text", "label" => "标签", "name" => "helpLabel", "content" => "", "tip" => "请填写标签"], ["type" => "text", "label" => "描述", "name" => "description", "content" => "", "tip" => "请填写描述"], ["type" => "textarea", "label" => "文章内容", "name" => "content", "content" => ""]];
 		$result["success"] = "保存更改";
 		$result["cancel"] = "取消更改";
-		$data = $_GET;
+		$data = $this->originalQuery();
 		if ($data) {
 			foreach ($result["formList"] as &$item) {
-				$content = $data[$item["name"]];
+				$content = $data[$item["name"]] ?? "";
 				$item["content"] = $content;
-				if ($item["required"]) {
+				if (!empty($item["required"])) {
 					if (!$content) {
 						$result["errorMsg"] = "请填写" . $item["label"];
 						return $this->display($result);
@@ -77,7 +77,7 @@ class ViewSystemController extends ViewAdminBaseController
 			if (($res["status"] ?? 400) !== 200) {
 				return $this->display($res);
 			}
-			$result["sms_operator"] = ($_GET["sms_operator"] ?? "") ?: $sms_operator;
+			$result["sms_operator"] = ($this->originalQuery()["sms_operator"] ?? "") ?: $sms_operator;
 			$result["total"] = $res["total"] ?? 0;
 			$pageSize = \intval($result["total"] / 10) + ($result["total"] % 10 == 0 ? 0 : 1);
 			for ($i = 1; $i <= $pageSize; $i++) {
