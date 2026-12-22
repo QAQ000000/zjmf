@@ -2,12 +2,14 @@
 
 namespace App\Services\Notifications\Email;
 
+use App\Services\Notifications\HostPasswordRedaction;
+
 /** Preserves the stored {TOKEN} syntax and its ordered regular-expression replacements. */
 final class LegacyContentRenderer
 {
-    public function renderForService($content = "", $client = [])
+    public function renderForService($content = "", $client = [], ?HostPasswordRedaction $redaction = null)
     {
-        return $this->render($content, $client, true);
+        return $this->render($content, $client, true, $redaction);
     }
 
     public function renderForBulk($content = "", $client = [])
@@ -15,13 +17,11 @@ final class LegacyContentRenderer
         return $this->render($content, $client, false);
     }
 
-    private function render($email_content, $client, bool $extendedContext)
+    private function render($email_content, $client, bool $extendedContext, ?HostPasswordRedaction $redaction = null)
     {
         $client_info = \App\Support\ThinkDbBridge::name("clients")->where("id", $client["id"])->find();
-        $host = [];
-        $product = [];
-        $order = [];
-        $server = [];
+        $host = $product = $order = $server = [];
+        $password = null;
         if ($client["host_id"]) {
             $host = \App\Support\ThinkDbBridge::name("host")->where("id", $client["host_id"])->find();
             $order = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftJoin("invoices i", "i.id = o.invoiceid")->leftJoin("invoice_items im", "i.id = im.invoice_id")->where("im.rel_id", $host["id"])->field("o.*,i.paid_time")->find();
@@ -38,9 +38,9 @@ final class LegacyContentRenderer
         if ($extendedContext && $client["invoiceid"]) {
             $invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $client["invoiceid"])->find();
         }
+
         preg_match_all("/(?<=\\{)[^\\}]+/", $email_content, $matches);
-        $var = $matches[0];
-        foreach ($var as $key => $value) {
+        foreach ($matches[0] as $value) {
             switch ($value) {
                 case "SYSTEM_COMPANYNAME":
                     $email_content = preg_replace("/\\{SYSTEM_COMPANYNAME\\}/", configuration("company_name"), $email_content);
@@ -148,8 +148,10 @@ final class LegacyContentRenderer
                     $email_content = preg_replace("/\\{PRODUCT_USER\\}/", $PRODUCT_USER, $email_content);
                     break;
                 case "PRODUCT_PASSWD":
-                    $PRODUCT_PASSWD = $host["password"] ? cmf_decrypt($host["password"]) : "";
-                    $email_content = preg_replace("/\\{PRODUCT_PASSWD\\}/", $PRODUCT_PASSWD, $email_content);
+                    $password = !empty($host["password"]) ? cmf_decrypt($host["password"]) : "";
+                    if ($redaction === null) {
+                        $email_content = str_replace("{PRODUCT_PASSWD}", $password, $email_content);
+                    }
                     break;
                 case "PRODUCT_TERMINATE_TIME":
                     $PRODUCT_TERMINATE_TIME = date("Y-m-d H:i:s", $host["nextduedate"]) ?? "";
@@ -243,6 +245,13 @@ final class LegacyContentRenderer
                     break;
             }
         }
-        return $email_content;
+        return $redaction === null ? $email_content : $this->renderForDelivery($email_content, $password ?? "", $redaction);
+    }
+
+    private function renderForDelivery(string $content, string $password, HostPasswordRedaction $redaction): string
+    {
+        $redaction->remember($password);
+
+        return str_replace("{PRODUCT_PASSWD}", $password, htmlspecialchars_decode($content));
     }
 }

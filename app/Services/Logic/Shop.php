@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Cart\CartCredentials;
 use App\Services\Cart\CartQuantityChange;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Cart\CartQuoteInput;
@@ -25,70 +26,61 @@ class Shop
 	private function _init(bool $persist, ?array $storedCart)
 	{
 		$uid = $this->uid;
-		$shop_cookie = think_cookie("shop_cookie");
-		$shop_cookie_array = [];
-		if (!empty($shop_cookie)) {
-			$shop_cookie_array = json_decode($shop_cookie, true);
+		$guest = CartCredentials::decodeGuest(think_cookie("shop_cookie"));
+		if (!$uid) {
+			$this->cart_data = $guest;
+			return;
 		}
-		if (!empty($uid)) {
-			$data = $storedCart ?? \App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->find();
-			if (!empty($data)) {
-				$cart_data = json_decode($data["cart_data"] ?? "", true) ?? [];
-				if (!empty($shop_cookie_array)) {
-					if (!empty($shop_cookie_array["promo"])) {
-						$cart_data["promo"] = $shop_cookie_array["promo"];
-					}
-					if (!empty($shop_cookie_array["products"])) {
-						if (!empty($cart_data["products"])) {
-							$have_ids_arr = array_unique(array_column($cart_data["products"], "pid"));
-							foreach ($shop_cookie_array["products"] as $key => $value) {
-								array_push($cart_data["products"], $value);
-							}
-						} else {
-							$cart_data["products"] = $shop_cookie_array["products"];
-						}
-					}
-				}
+
+		$data = $storedCart ?? ThinkDbBridge::name("cart_session")->where("uid", $uid)->find();
+		$cart = $data
+			? CartCredentials::decodeAccount($data["cart_data"] ?? "", $uid)
+			: ["uid" => $uid, "products" => [], "promo" => $guest["promo"] ?? ""];
+		if (!empty($guest["promo"])) {
+			$cart["promo"] = $guest["promo"];
+		}
+		$guestProducts = $guest["products"] ?? [];
+		if (is_array($guestProducts) && $guestProducts) {
+			if (empty($cart["products"])) {
+				$cart["products"] = $guestProducts;
 			} else {
-				$idata = [];
-				$idata["uid"] = $uid;
-				$cart_data = ["uid" => $uid, "products" => [], "promo" => ""];
-				$idata["status"] = 1;
-				$idata["create_time"] = time();
-				$idata["expire_time"] = strtotime("next year");
-				if (!empty($shop_cookie_array)) {
-					$cart_data["products"] = $shop_cookie_array["products"];
-					$cart_data["promo"] = $shop_cookie_array["promo"] ?? "";
-				}
-				$idata["cart_data"] = json_encode($cart_data);
-				if ($persist) {
-					\App\Support\ThinkDbBridge::name("cart_session")->insert($idata);
+				foreach ($guestProducts as $line) {
+					$cart["products"][] = $line;
 				}
 			}
-			$this->cart_data = $cart_data;
-			if ($persist) {
-				think_cookie("shop_cookie", null);
-				$this->save();
-			}
+		}
+		$this->cart_data = $cart;
+		if (!$persist) {
+			return;
+		}
+		if (!$data) {
+			ThinkDbBridge::name("cart_session")->insert([
+				"uid" => $uid, "cart_data" => CartCredentials::encodeAccount($cart, $uid), "status" => 1,
+				"create_time" => time(), "expire_time" => strtotime("next year"), "update_time" => time(),
+			]);
+		} elseif ($cart === [] || !empty($guest["promo"]) || (is_array($guestProducts) && $guestProducts)) {
+			$this->save();
 		} else {
-			if (!empty($shop_cookie_array)) {
-				$this->cart_data = $shop_cookie_array;
-			} else {
-				$this->cart_data = [];
-			}
+			// Keep the stored bytes stable for checkout snapshots and retry fingerprints.
+			$this->updateAccountCart(null);
+		}
+		CartCredentials::forgetGuest();
+	}
+	private function save(): void
+	{
+		if ($this->uid) {
+			$this->updateAccountCart(CartCredentials::encodeAccount($this->cart_data, $this->uid));
+		} else {
+			think_cookie("shop_cookie", CartCredentials::encodeGuest($this->cart_data), 2592000);
 		}
 	}
-	private function save($status = 1)
+	private function updateAccountCart(?string $json): void
 	{
-		$cart_data = $this->cart_data;
-		$cart_data_json = json_encode($cart_data);
-		$uid = $this->uid;
-		if (!empty($uid)) {
-			$udata = ["cart_data" => $cart_data_json, "status" => $status, "expire_time" => strtotime("next year"), "update_time" => time()];
-			\App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->update($udata);
-		} else {
-			think_cookie("shop_cookie", $cart_data_json, 2592000);
+		$values = ["status" => 1, "expire_time" => strtotime("next year"), "update_time" => time()];
+		if ($json !== null) {
+			$values["cart_data"] = $json;
 		}
+		ThinkDbBridge::name("cart_session")->where("uid", $this->uid)->update($values);
 	}
 	public static function customFieldError(array $fields, array $values): ?string
 	{

@@ -6,14 +6,16 @@ source scripts/php-cli.sh
 export APP_ENV=testing APP_DEBUG=false CACHE_STORE=array SESSION_DRIVER=array QUEUE_CONNECTION=sync MAIL_MAILER=array
 export APP_KEY="base64:$("$APP_PHP" -r 'echo base64_encode(random_bytes(32));')"
 export DB_URL='' DB_PREFIX=''
-shared=(OpenApiGateway CatalogueCurrencyAndGateway ClientOptionalRequestDefaults ContactRoutePermissions
+shared=(ServerCredentialMigration AdminServerCredentialPersistence NotificationHostCredential HostPasswordWrite
+    OpenApiGateway CatalogueCurrencyAndGateway ClientOptionalRequestDefaults ContactRoutePermissions
     GatewayCallbackRouting AdminEmptyPluginLists AddonRetirementNavigation SecurityHardening
     ClientStatusDisplay TicketAttachmentWorkflow ResourceOperationAuthorization UploadValidationBoundary
     HomeHostDetailReadProjection AdminListQueryBudget)
 case ${1:-} in
     sqlite)
         export ZJMF_TEST_MYSQL=0 DB_CONNECTION=sqlite DB_DATABASE=:memory:
-        suite=(AppFileSize AdminHostDetailProjection AdminTicketHostMissingDefaults AdminBusinessMissingDefaults
+        suite=(AppFileSize CartCredentials HostNotes UpstreamProvisioningState ManualResourceSaveCompatibility
+            OpenApiHostModuleProjection HostUpstreamDispatch AdminHostDetailProjection AdminTicketHostMissingDefaults AdminBusinessMissingDefaults
             SecurityHeaders LegacyAdminQuerySource LegacyDebugOutput HpjGatewayReceipt
             UpstreamHostHeaderCompatibility HomeHostHeaderRegression OpenApiDocumentSignatureCompatibility
             ClientHostDetailsWorkflow InvoiceBalanceWorkflow BalanceRenewalFulfillment PaidRenewalRecovery "${shared[@]}")

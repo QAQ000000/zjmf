@@ -279,7 +279,8 @@ class AppFileSizeTest extends TestCase
     private function runGate(string $root, int $exit, bool $update = false, array $arguments = []): string
     {
         $process = new Process([
-            PHP_BINARY, '-n', $root.'/scripts/check-app-file-size.php', ...($update ? ['--update-baseline'] : []), ...$arguments,
+            // Keep CLI extensions loaded for builds that provide PhpToken through tokenizer.so.
+            PHP_BINARY, '-d', 'opcache.enable_cli=0', $root.'/scripts/check-app-file-size.php', ...($update ? ['--update-baseline'] : []), ...$arguments,
         ], $root);
         $process->run();
 

@@ -45,7 +45,7 @@ final class HostUpdate
 			$log_desc .= "产品/服务由“" . ($product_info["name"] ?? "") . "”更改为“" . $target["name"] . "”，";
 			$productChanges = ["productid" => $productid] + HostUpstreamBinding::snapshot($target);
 		}
-		$udata = ["regdate" => $param["regdate"], "firstpaymentamount" => $param["firstpaymentamount"], "amount" => $param["amount"], "nextduedate" => $param["nextduedate"], "termination_date" => $param["termination_date"] ?? 0, "username" => $param["username"] ?? "", "password" => $param["password"] ? cmf_encrypt($param["password"]) : "", "billingcycle" => $param["billingcycle"], "payment" => $param["payment"], "domain" => $param["domain"], "domainstatus" => $param["domainstatus"], "promoid" => $param["promoid"] ?? 0, "dedicatedip" => $param["dedicatedip"] ?? "", "assignedips" => $param["assignedips"] ?? "", "overideautosuspend" => $param["overideautosuspend"] ?? 0, "overidesuspenduntil" => $param["overidesuspenduntil"] ?? 0, "auto_terminate_end_cycle" => $param["auto_terminate_end_cycle"] == "false" ? 0 : 1, "auto_terminate_reason" => $param["auto_terminate_reason"] ?? "", "notes" => $param["notes"] ?? "", "port" => $param["port"] ?? 0, "initiative_renew" => $param["initiative_renew"] ?? 0, "upstream_cost" => $param["upstream_cost"] ?? 0] + $productChanges;
+		$udata = ["regdate" => $param["regdate"], "firstpaymentamount" => $param["firstpaymentamount"], "amount" => $param["amount"], "nextduedate" => $param["nextduedate"], "termination_date" => $param["termination_date"] ?? 0, "username" => $param["username"] ?? "", "password" => $param["password"] ? cmf_encrypt($param["password"]) : "", "billingcycle" => $param["billingcycle"], "payment" => $param["payment"], "domain" => $param["domain"], "domainstatus" => $param["domainstatus"], "promoid" => $param["promoid"] ?? 0, "dedicatedip" => $param["dedicatedip"] ?? "", "assignedips" => $param["assignedips"] ?? "", "overideautosuspend" => $param["overideautosuspend"] ?? 0, "overidesuspenduntil" => $param["overidesuspenduntil"] ?? 0, "auto_terminate_end_cycle" => $param["auto_terminate_end_cycle"] == "false" ? 0 : 1, "auto_terminate_reason" => $param["auto_terminate_reason"] ?? "", "notes" => \App\Support\Credentials\HostNotes::redact((string) ($param["notes"] ?? "")), "port" => $param["port"] ?? 0, "initiative_renew" => $param["initiative_renew"] ?? 0, "upstream_cost" => $param["upstream_cost"] ?? 0] + $productChanges;
 
 		$product_type = $binding["type"];
 		if ($binding["api_type"] === "normal" && ($product_type == "dcimcloud" || $product_type == "dcim")) {
@@ -158,8 +158,8 @@ final class HostUpdate
 		if ($host_data["auto_terminate_reason"] != $param["auto_terminate_reason"]) {
 			$log_desc .= "到期自动删除原因由“" . $host_data["auto_terminate_reason"] . "”更改为“" . $param["auto_terminate_reason"] . "”，";
 		}
-		if ($host_data["notes"] != $param["notes"]) {
-			$log_desc .= "管理员备注由“" . $host_data["notes"] . "”更改为“" . $param["notes"] . "”，";
+		if ((string) ($host_data["notes"] ?? "") !== $udata["notes"]) {
+			$log_desc .= "管理员备注发生修改，";
 		}
 		if ($binding["api_type"] !== "normal") {
 			$udata["serverid"] = 0;

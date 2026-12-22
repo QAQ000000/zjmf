@@ -15,6 +15,9 @@ final class CartProductInput
 		if (empty($pid)) {
 			return ["status" => "error", "msg" => "产品ID不存在"];
 		}
+		if (!is_string($password ?? "")) {
+			return ["status" => "error", "msg" => "密码必须为字符串"];
+		}
 		// Forms omit optional configuration maps when there are no submitted controls.
 		$configoption = $configoption ?? [];
 		$customfield = $customfield ?? [];
@@ -138,6 +141,9 @@ final class CartProductInput
 	}
 	public function checkHostPassword1($password, $pid)
 	{
+		if (!is_string($password ?? "")) {
+			return ["status" => 400, "msg" => "密码必须为字符串"];
+		}
 		if (empty($pid)) {
 			return ["status" => 400, "msg" => "产品id不能为空"];
 		}
@@ -177,6 +183,9 @@ final class CartProductInput
 	}
 	public function checkHostPassword($password, $pid)
 	{
+		if (!is_string($password ?? "")) {
+			return ["status" => 400, "msg" => "密码必须为字符串"];
+		}
 		if (empty($pid)) {
 			return ["status" => 400, "msg" => "产品id不能为空"];
 		}

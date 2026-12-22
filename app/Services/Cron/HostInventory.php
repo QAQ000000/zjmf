@@ -4,28 +4,44 @@ namespace App\Services\Cron;
 
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Upstream\UpstreamProbeFailures;
+use App\Support\Credentials\CredentialCipher;
 use App\Support\HostSyncSignature;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 final class HostInventory
 {
     public function __construct(private readonly CronTaskContext $context) {}
+
+	private function decodePushData(#[\SensitiveParameter] string $storedData): ?array
+	{
+		if (CredentialCipher::isEncrypted($storedData)) {
+			try {
+				$storedData = CredentialCipher::decrypt($storedData, 'pushhost');
+			} catch (RuntimeException $error) {
+				CronEffects::report($error);
+				return null;
+			}
+		}
+		$data = json_decode($storedData, true);
+		return is_array($data) ? $data : null;
+	}
 
 	public function hostInfo()
 	{
 		$pushes = CandidateSnapshot::capture(ThinkDbBridge::name("zjmf_pushhost")->field("id,host_id,num,url,post_data")
 			->where("status", 0)->where("num", "<", 5));
 		foreach ($pushes as $push) {
+			$data = $this->decodePushData($push["post_data"] ?? "");
+			if ($data === null) {
+				continue;
+			}
 			$attempt = (int) $push["num"] + 1;
 			$claimed = ThinkDbBridge::name("zjmf_pushhost")->where("id", $push["id"])
 				->where("status", 0)->where("num", $push["num"])
 				->update(["time" => CronEffects::time(), "num" => $attempt]);
 			if ($claimed !== 1) {
-				continue;
-			}
-			$data = json_decode($push["post_data"] ?? "", true);
-			if (!is_array($data)) {
 				continue;
 			}
 			if (HostSyncSignature::hasEnvelope($data)) {

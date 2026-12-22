@@ -2,6 +2,7 @@
 
 namespace App\Services\Cart\Home;
 
+use App\Services\Cart\CartCredentials;
 use App\Services\Cart\CheckoutCallbacks;
 use App\Services\Cart\CheckoutChannel;
 use App\Services\Cart\CheckoutOrchestrator;
@@ -23,7 +24,7 @@ final class HomeCheckout
                 upstream: static fn (...$arguments) => zjmfCurl(...$arguments),
                 certified: static fn (...$arguments) => checkCertify(...$arguments),
                 trialAllowed: static fn (...$arguments) => judgeOntrialNum(...$arguments),
-                forgetGuestCart: static fn () => think_cookie('shop_cookie', null),
+                forgetGuestCart: CartCredentials::forgetGuest(...),
             ),
         );
     }

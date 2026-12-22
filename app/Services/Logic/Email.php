@@ -8,6 +8,8 @@ use App\Services\Notifications\Email\NotificationTemplateRenderer;
 use App\Services\Notifications\Email\TemplateRecipients;
 use App\Services\Notifications\Email\TemplateRepository;
 use App\Services\Notifications\Email\TemplateVariables;
+use App\Services\Notifications\HostPasswordRedaction;
+use Closure;
 
 class Email
 {
@@ -16,6 +18,7 @@ class Email
 	public $mail;
 	public $is_admin = false;
 	public bool $reportDeliveryStatus = false;
+	private ?HostPasswordRedaction $passwordRedaction = null;
 	public function __construct()
 	{
 		$this->mail = new \PHPMailer\PHPMailer\PHPMailer();
@@ -106,12 +109,7 @@ class Email
 			$param["message"] = $message;
 			$param["attachments"] = $attachments;
 			$param["queue_type"] = "email_queue";
-			$isPushed = \think\Queue::later($delay_time, "app\\common\\job\\SendActivationMarketing", json_encode($param), "SendActivationMarketing");
-			if ($isPushed !== false) {
-				\think\facade\Log::record("email_queue_start" . json_encode($param), "info");
-			} else {
-				\think\facade\Log::record("email_queue_start" . json_encode($param), "info");
-			}
+			\think\Queue::later($delay_time, "app\\common\\job\\SendActivationMarketing", json_encode($param), "SendActivationMarketing");
 			return true;
 		}
 		$uid = $this->getUid($type, $relid);
@@ -122,9 +120,9 @@ class Email
 		$server_ip = get_client_ip6(1);
 		$clients = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		$subject = str_replace(["{SYSTEM_COMPANYNAME}", "{ACTION_IP}", "{USERNAME}"], [configuration("company_name") ?? "智简魔方", $server_ip, $clients["username"] ?: ""], $subject);
-		$subject = $this->replaceArg($subject, $uid, $type, $relid);
+		$redaction = $this->passwordRedaction ?? new HostPasswordRedaction();
+		[$subject, $body] = $this->renderForDelivery($subject, $message, $uid, $type, $relid, $redaction);
 		$this->mail->Subject = $subject;
-		$body = $this->replaceArg($message, $uid, $type, $relid);
 		$_data["email"] = $email;
 		$_data["attachments"] = $attachments;
 		$_data["content"] = $body;
@@ -134,19 +132,9 @@ class Email
 			return false;
 		}
 		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
-		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
-		if ($result["status"] == "success") {
-			if ($this->is_admin) {
-				email_log($uid, $subject, $body, $email, $cc, $bcc, 1, "", 1, $attachments);
-			} else {
-				email_log($uid, $subject, $body, $email, $cc, $bcc, 1, "", 0, $attachments);
-			}
-		} else {
-			if ($this->is_admin) {
-				email_log($uid, $subject, $body, $email, $cc, $bcc, 0, $result["msg"], 1, $attachments);
-			} else {
-				email_log($uid, $subject, $body, $email, $cc, $bcc, 0, $result["msg"], 0, $attachments);
-			}
+		$result = $redaction->send(static fn () => zjmfhook(ucfirst($email_operator), "mail", $_data, "send"));
+		$this->logRenderedMail($redaction, $result, $uid, $subject, $body, $email, $cc, $bcc, $attachments);
+		if ($result["status"] != "success") {
 			$result["error"] = $result["msg"];
 		}
 		return $result;
@@ -206,9 +194,9 @@ class Email
 			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.name")->leftJoin("products b", "a.productid = b.id")->where("a.id", $relid)->find();
 			$subject = str_replace(["{PRODUCT_NAME}"], [$host["name"] ?? ""], $subject);
 		}
-		$subject = $this->replaceArg($subject, $uid, $type, $relid);
+		$redaction = new HostPasswordRedaction(hideContent: $message !== "" && in_array($type, ["product", "invoice"], true));
 		$message = empty($message) ? $template["message"] : $message;
-		$body = $this->replaceArg($message, $uid, $type, $relid);
+		[$subject, $body] = $this->renderForDelivery($subject, $message, $uid, $type, $relid, $redaction);
 		if ($type == "admin" || $admin) {
 			$body = str_replace(["{ADMIN_ACCOUNT_NAME}"], [$admin["user_login"] ?? "admin"], $body);
 		}
@@ -221,23 +209,11 @@ class Email
 			return $this->reportDeliveryStatus ? ["status" => "skipped"] : false;
 		}
 		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
-		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
+		$result = $redaction->send(static fn () => zjmfhook(ucfirst($email_operator), "mail", $_data, "send"));
 		if (!is_array($result) || !isset($result["status"])) {
 			return false;
 		}
-		if ($result["status"] == "success") {
-			if ($this->is_admin) {
-				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 1, "", 1, "", $ip);
-			} else {
-				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 1, "", 0, "", $ip);
-			}
-		} else {
-			if ($this->is_admin) {
-				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 0, $result["msg"] ?? "", 1, "", $ip);
-			} else {
-				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 0, $result["msg"] ?? "", 0, "", $ip);
-			}
-		}
+		$this->logRenderedMail($redaction, $result, $uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], "", $ip);
 		return $result;
 	}
 	public function sendEmail($templateId, $relid, $ip = "")
@@ -269,8 +245,8 @@ class Email
 		}
 		$clients = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		$subject = str_replace(["{SYSTEM_COMPANYNAME}", "{PRODUCT_NAME}", "{USERNAME}"], [configuration("company_name") ?? "智简魔方", $host["name"] ?? "", $clients["username"] ?: ""], $template["subject"]);
-		$subject = $this->replaceArg($subject, $uid, $type, $relid);
-		$body = $this->replaceArg($template["message"], $uid, $type, $relid);
+		$redaction = new HostPasswordRedaction();
+		[$subject, $body] = $this->renderForDelivery($subject, $template["message"], $uid, $type, $relid, $redaction);
 		$_data["email"] = $email;
 		$_data["attachments"] = $template["attachments"];
 		$_data["content"] = $body;
@@ -280,20 +256,8 @@ class Email
 			return false;
 		}
 		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
-		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
-		if ($result["status"] == "success") {
-			if ($this->is_admin) {
-				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 1, "", 1, "", $ip);
-			} else {
-				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 1, "", 0, "", $ip);
-			}
-		} else {
-			if ($this->is_admin) {
-				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 0, $result["msg"], 1, "", $ip);
-			} else {
-				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 0, $result["msg"], 0, "", $ip);
-			}
-		}
+		$result = $redaction->send(static fn () => zjmfhook(ucfirst($email_operator), "mail", $_data, "send"));
+		$this->logRenderedMail($redaction, $result, $uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], "", $ip);
 		return $result;
 	}
 	public function sendEmailCode($email, $code, $admin = false, $admin_id = 0, $action = "verification code")
@@ -550,6 +514,31 @@ class Email
 	{
 		return app(TemplateVariables::class)->forType($type);
 	}
+	public function withHostPasswordRedaction(HostPasswordRedaction $redaction, Closure $send): mixed
+	{
+		$previous = $this->passwordRedaction;
+		$this->passwordRedaction = $redaction;
+		try {
+			return $send();
+		} finally {
+			$this->passwordRedaction = $previous;
+		}
+	}
+
+	private function renderForDelivery($subject, $message, $uid, $type, $relid, HostPasswordRedaction $redaction): array
+	{
+		return $this->withHostPasswordRedaction($redaction, fn () => [
+			$this->replaceArg($subject, $uid, $type, $relid), $this->replaceArg($message, $uid, $type, $relid),
+		]);
+	}
+
+	private function logRenderedMail(HostPasswordRedaction $redaction, $result, $uid, $subject, $body, $email, $cc, $bcc, $attachments, $ip = ""): void
+	{
+		$sent = $result["status"] == "success";
+		email_log($uid, $redaction->redact($subject), $redaction->redact($body), $email, $cc, $bcc, (int) $sent,
+			$sent ? "" : $redaction->failure($result["msg"] ?? ""), (int) $this->is_admin, $attachments, $ip);
+	}
+
 	protected function replaceArg($content, $uid, $type, $relid)
 	{
 		$content = app(\App\Services\Notifications\Email\TemplateMessageRenderer::class)->base($content, $uid, $type);
@@ -557,12 +546,12 @@ class Email
 	}
 	protected function getContent($content, $type, $relid)
 	{
-		return app(NotificationTemplateRenderer::class)->renderContext($content, $type, $relid, array_column($this->getReplaceArg($type), "arg"));
+		return app(NotificationTemplateRenderer::class)->renderContext($content, $type, $relid, array_column($this->getReplaceArg($type), "arg"), $this->passwordRedaction);
 	}
 
 	public function replaceEmailContentParams($email_content = "", $client = [])
 	{
-		return app(LegacyContentRenderer::class)->renderForService($email_content, $client);
+		return app(LegacyContentRenderer::class)->renderForService($email_content, $client, $this->passwordRedaction);
 	}
 	public function replaceEmailTpl($table_name = "email_tpl_replace")
 	{

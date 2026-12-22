@@ -19,19 +19,12 @@ class SendActivationMailBase
 		$bcc = $data["bcc"];
 		$message = $data["message"];
 		$attachments = $data["attachments"];
-		$isJobDone = $emailObject->sendEmailBase($relid, $subject, $type, $cc, $bcc, $message, $attachments);
-		if ($isJobDone) {
+		// Deliver here. Requeueing with the old positional signature placed the body in the CC field.
+		$result = $emailObject->sendEmailBaseFinal($relid, $subject, $type, true, false, $cc, $bcc, $message, $attachments);
+		if (($result["status"] ?? null) === "success" || $job->attempts() > 3) {
 			$job->delete();
-			\think\facade\Log::log(2, date("Y-m-d H:i:s") . "任务执行成功,,已经删除!结果：" . $isJobDone);
 		} else {
-			\think\facade\Log::log(2, date("Y-m-d H:i:s") . "任务执行失败!");
-			if ($job->attempts() > 3) {
-				\think\facade\Log::log(2, date("Y-m-d H:i:s") . "删除任务!");
-				$job->delete();
-			} else {
-				$job->release();
-				\think\facade\Log::log(2, date("Y-m-d H:i:s") . "<info>重新执行!第" . $job->attempts() . "次重新执行!</info>\n");
-			}
+			$job->release();
 		}
 	}
 }

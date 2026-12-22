@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Services\Logic\DcimCloud;
 use App\Services\Logic\DcimCloudCreationPayload;
+use App\Support\Credentials\CredentialCipher;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -107,6 +108,9 @@ class DcimCloudCreationPayloadTest extends TestCase
             'id' => 41, 'domainstatus' => 'Active', 'dcimid' => 501,
             'dedicatedip' => '192.0.2.90', 'assignedips' => '',
         ]);
+        $ciphertext = DB::table('host')->where('id', 41)->value('password');
+        $this->assertTrue(CredentialCipher::isEncrypted($ciphertext));
+        $this->assertSame('fixture-password', CredentialCipher::decrypt($ciphertext, 'host'));
     }
 
     public function test_creation_only_fields_use_explicit_day_and_preserve_port_precedence(): void

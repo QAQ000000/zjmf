@@ -539,7 +539,7 @@ class UpperReaches
 			}
 			if (!empty($res["sales"]["ospassword"])) {
 				\App\Support\ThinkDbBridge::name("host")->where("id", $re["hid"])->update(["password" => cmf_encrypt($res["sales"]["ospassword"])]);
-				\App\Support\ThinkDbBridge::name("upper_reaches_res")->where("id", $re["id"])->update(["password" => $res["sales"]["ospassword"]]);
+				\App\Support\ThinkDbBridge::name("upper_reaches_res")->where("id", $re["id"])->update(["password" => \App\Support\Credentials\CredentialCipher::encrypt($res["sales"]["ospassword"], 'manual')]);
 			}
 		} else {
 			$result["status"] = 400;

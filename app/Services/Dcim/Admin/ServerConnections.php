@@ -2,6 +2,8 @@
 
 namespace App\Services\Dcim\Admin;
 
+use App\Services\Servers\ServerPassword;
+
 final class ServerConnections
 {
 	private const CERTIFICATION_DEFAULTS = ["traffic" => 0, "kvm" => 0, "ikvm" => 0, "bmc" => 0, "reinstall" => 0, "reboot" => 0, "on" => 0, "off" => 0, "novnc" => 0, "rescue" => 0, "crack_pass" => 0, "enable_ip_custom" => 0];
@@ -31,7 +33,11 @@ final class ServerConnections
 		if (!$validate_result) {
 			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 		}
-		$insert = ["name" => $params["name"], "hostname" => $params["hostname"] ?? "", "username" => $params["username"] ?? "", "password" => aesPasswordEncode(html_entity_decode($params["password"], ENT_QUOTES)), "port" => $params["port"] ?? 0, "secure" => $params["secure"] ?? 0, "disabled" => $params["disabled"] ?? 0, "server_type" => "dcim"];
+		$password = ServerPassword::encrypt(ServerPassword::fromDcimInput($params["password"] ?? ""));
+		if ($password === null) {
+			return jsonrule(["status" => 406, "msg" => ServerPassword::INVALID]);
+		}
+		$insert = ["name" => $params["name"], "hostname" => $params["hostname"] ?? "", "username" => $params["username"] ?? "", "password" => $password, "port" => $params["port"] ?? 0, "secure" => $params["secure"] ?? 0, "disabled" => $params["disabled"] ?? 0, "server_type" => "dcim"];
 		if (!empty($params["user_prefix"])) {
 			$insert["accesshash"] = "user_prefix:" . $params["user_prefix"];
 		} else {
@@ -130,11 +136,15 @@ final class ServerConnections
 			$dec .= "用户名由“" . $server_info["username"] . "”改为“" . $params["username"] . "”，";
 		}
 		if (isset($params["password"])) {
-			$update_server["password"] = aesPasswordEncode(html_entity_decode($params["password"], ENT_QUOTES));
-			$params["password"] = $update_server["password"];
-		}
-		if (isset($params["password"]) && $params["password"] != $server_info["password"]) {
-			$dec .= "密码有修改，";
+			$password = ServerPassword::fromDcimInput($params["password"]);
+			$update_server["password"] = ServerPassword::encrypt($password);
+			if ($update_server["password"] === null) {
+				return jsonrule(["status" => 406, "msg" => ServerPassword::INVALID]);
+			}
+
+			if ($password !== ServerPassword::decode($server_info["password"])) {
+				$dec .= "密码有修改，";
+			}
 		}
 		if (isset($params["port"])) {
 			$update_server["port"] = $params["port"] ?? 0;
@@ -268,11 +278,7 @@ final class ServerConnections
 				}
 			}
 			\App\Support\ThinkDbBridge::commit();
-			if (empty($dec)) {
-				$dec .= "没有任何修改";
-			}
-			active_log(sprintf($messages["Dcim_admin_editServer"], $id, $dec));
-			unset($dec);
+			active_log(sprintf($messages["Dcim_admin_editServer"], $id, $dec ?: "没有任何修改"));
 			$result["status"] = 200;
 			$result["msg"] = lang("UPDATE SUCCESS");
 			$dcim = new \app\common\logic\Dcim($id);
@@ -339,7 +345,7 @@ final class ServerConnections
 		if (empty($data)) {
 			return jsonrule(["status" => "error", "msg" => lang("ID_ERROR")]);
 		}
-		$data["password"] = aesPasswordDecode($data["password"]);
+		$data["password"] = ServerPassword::decode($data["password"]);
 		$data["area"] = json_decode($data["area"], true) ?: [];
 		$data["flow_remind"] = json_decode($data["flow_remind"], true) ?: [];
 		$data["bill_type"] = $data["bill_type"] ?: "month";
@@ -554,7 +560,7 @@ final class ServerConnections
 			if (!empty($v["port"])) {
 				$url .= ":" . $v["port"];
 			}
-			$data[$v["id"]] = ["url" => $url . "/index.php?m=api&a=getHouse", "data" => ["username" => $v["username"], "password" => aesPasswordDecode($v["password"]) ?? ""]];
+			$data[$v["id"]] = ["url" => $url . "/index.php?m=api&a=getHouse", "data" => ["username" => $v["username"], "password" => ServerPassword::decode($v["password"]) ?? ""]];
 		}
 		$res = batch_curl_post($data, 3);
 		$result["data"] = [];

@@ -37,7 +37,7 @@ final class CheckoutCartInput
         $snapshot = CheckoutCartSnapshot::capture($uid);
         $cart = $includeGuest
             ? (new Shop($uid, false, $snapshot->stored ?? []))->getShoppingCart()
-            : json_decode($snapshot->stored['cart_data'] ?? '', true);
+            : CartCredentials::decodeAccount($snapshot->stored['cart_data'] ?? '', $uid);
         $products = $cart['products'] ?? [];
         $products = is_array($products) ? $products : [];
         if (!$products) {
@@ -49,7 +49,9 @@ final class CheckoutCartInput
             if (!$selected) {
                 throw new InvalidArgumentException('No selected cart product is available');
             }
-            $remaining = json_encode(array_replace($cart, ['products' => array_values(array_diff_key($products, $selected))]), JSON_THROW_ON_ERROR);
+            $remaining = CartCredentials::encodeAccount(
+                array_replace($cart, ['products' => array_values(array_diff_key($products, $selected))]), $uid,
+            );
             $products = $selected;
         }
 
@@ -79,6 +81,9 @@ final class CheckoutCartInput
     {
         if (!is_array($line) || !$line) {
             throw new InvalidArgumentException('Cart product data is invalid');
+        }
+        if ($direct && !is_string($line['password'] ?? '')) {
+            throw new InvalidArgumentException('Product password must be a string');
         }
         foreach (['configoptions', 'customfield', 'os'] as $field) {
             $values = $line[$field] ?? [];

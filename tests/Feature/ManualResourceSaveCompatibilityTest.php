@@ -3,16 +3,22 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\UpperReachesController;
+use App\Services\Http\LegacyHttpClient;
+use App\Services\Logic\UpperReaches;
+use App\Support\Credentials\CredentialCipher;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 use think\Request as ThinkRequest;
 
 class ManualResourceSaveCompatibilityTest extends TestCase
 {
+    use ProductEditDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -116,7 +122,8 @@ class ManualResourceSaveCompatibilityTest extends TestCase
         $this->assertSame(73, $resource->pid);
         $this->assertSame('192.0.2.42', $resource->in_ip);
         $this->assertSame($payload['username'], $resource->username);
-        $this->assertSame($payload['password'], $resource->password);
+        $this->assertTrue(CredentialCipher::isEncrypted($resource->password));
+        $this->assertSame($payload['password'], CredentialCipher::decrypt($resource->password, 'manual'));
         if ($mode === 'ipmi') {
             $this->assertSame('192.0.2.99', $resource->ipmi);
             $this->assertSame('2.0', $resource->ipmi_version);
@@ -242,11 +249,79 @@ class ManualResourceSaveCompatibilityTest extends TestCase
         $this->assertSame($payload['in_ip'], $host->dedicatedip);
         $this->assertSame('192.0.2.52,192.0.2.53', $host->assignedips);
         $this->assertSame($payload['username'], $host->username);
-        $this->assertNotSame($payload['password'], $host->password);
+        $this->assertTrue(CredentialCipher::isEncrypted($host->password));
+        $this->assertSame($payload['password'], CredentialCipher::decrypt($host->password, 'host'));
         $this->assertSame($payload['password'], cmf_decrypt($host->password));
         $payload['ip'] = [];
         $this->save('edit', $payload)->assertOk()->assertJsonPath('status', 200);
         $this->assertSame('', DB::table('host')->where('id', 77)->value('assignedips'));
+    }
+
+    public function test_admin_resource_list_and_edit_form_display_legacy_and_current_passwords(): void
+    {
+        $this->createProductEditTables(['clients', 'products']);
+        $resourceId = $this->save('add', $this->payload())->assertOk()->assertJsonPath('status', 200)->json('id');
+        $this->app['session']->flush();
+        $path = '/admin/upper/editupperpage?id='.$resourceId;
+        $this->getJson($path)->assertOk()->assertJsonPath('status', 405)->assertJsonMissingPath('res.password');
+        $this->getJson('/admin/upper/upperindex?type=all')
+            ->assertOk()->assertJsonPath('status', 405)->assertJsonMissingPath('data');
+
+        $this->withSession(['ADMIN_ID' => 1]);
+        foreach ([41 => 'previous-fixture-secret', $resourceId => $this->payload()['password']] as $id => $password) {
+            $this->getJson('/admin/upper/editupperpage?id='.$id)
+                ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('res.password', $password);
+            foreach (['type=all', 'page=1&limit=10'] as $query) {
+                $this->getJson('/admin/upper/upperindex?id='.$id.'&'.$query)
+                    ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.0.password', $password);
+            }
+        }
+    }
+
+    public static function storedResourcePasswordFormats(): iterable
+    {
+        yield 'legacy plaintext' => [false];
+        yield 'manual ciphertext' => [true];
+    }
+
+    #[DataProvider('storedResourcePasswordFormats')]
+    public function test_allocating_a_resource_writes_the_plain_password_with_the_host_purpose(bool $encrypted): void
+    {
+        $this->createProductEditTables(['products']);
+        DB::table('products')->insert(['id' => 17, 'api_type' => 'manual']);
+        DB::table('host')->insert(['id' => 77, 'productid' => 17]);
+        $plain = 'previous-fixture-secret';
+        $stored = $encrypted ? CredentialCipher::encrypt($plain, 'manual') : $plain;
+        DB::table('upper_reaches_res')->where('id', 41)->update(['password' => $stored]);
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/upper/allotupper', ['id' => 41, 'hid' => 77])
+            ->assertOk()->assertJsonPath('status', 200);
+
+        $this->assertDatabaseHas('upper_reaches_res', ['id' => 41, 'hid' => 77, 'password' => $stored]);
+        $this->assertDatabaseHas('host', ['id' => 77, 'dedicatedip' => '192.0.2.41', 'username' => 'previous-user']);
+        $this->assertSame($plain, CredentialCipher::decrypt(DB::table('host')->where('id', 77)->value('password'), 'host'));
+    }
+
+    public function test_manual_dcim_reinstall_status_encrypts_both_password_copies(): void
+    {
+        DB::table('host')->insert(['id' => 77]);
+        $response = ['status' => 'success', 'data' => [], 'sales' => ['osusername' => 'new-user', 'ospassword' => 'Synthetic<&密码']];
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()->with(
+            'https://dcim.example.invalid/index.php?a=api&id=25',
+            ['func' => 'getReinstallList', 'api_user' => 'fixture-control-user', 'api_pass' => 'fixture-control-pass'],
+            30, 'POST', [],
+        )->andReturn($response);
+
+        $result = (new UpperReaches())->dcimClientReinstallStatus([
+            'hid' => 77, 'id' => 41, 'dcim_client_id' => 25, 'dcim_client_url' => 'https://dcim.example.invalid',
+            'root' => 'fixture-control-user', 'pwd' => 'fixture-control-pass',
+        ]);
+
+        $this->assertSame(['status' => 200, 'data' => []], $result);
+        $this->assertDatabaseHas('host', ['id' => 77, 'username' => 'new-user']);
+        $this->assertDatabaseHas('upper_reaches_res', ['id' => 41, 'username' => 'new-user']);
+        $this->assertSame($response['sales']['ospassword'], CredentialCipher::decrypt(DB::table('host')->where('id', 77)->value('password'), 'host'));
+        $this->assertSame($response['sales']['ospassword'], CredentialCipher::decrypt(DB::table('upper_reaches_res')->where('id', 41)->value('password'), 'manual'));
     }
 
     private function save(string $action, array $payload): TestResponse
@@ -333,6 +408,9 @@ class ManualResourceSaveCompatibilityTest extends TestCase
             $table->integer('id')->primary();
             $table->string('name');
             $table->integer('is_resource')->default(0);
+            $table->string('type')->default('manual');
+            $table->string('contact_way')->default('');
+            $table->string('des')->default('');
         });
         Schema::create('upper_reaches_res', function (Blueprint $table) {
             $table->increments('id');
@@ -354,6 +432,10 @@ class ManualResourceSaveCompatibilityTest extends TestCase
         });
         Schema::create('host', function (Blueprint $table) {
             $table->integer('id')->primary();
+            foreach (['uid', 'productid', 'nextduedate'] as $field) {
+                $table->integer($field)->default(0);
+            }
+            $table->string('domainstatus')->default('Pending');
             foreach (['dedicatedip', 'assignedips', 'username', 'password'] as $field) {
                 $table->text($field)->default('');
             }

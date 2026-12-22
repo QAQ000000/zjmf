@@ -465,7 +465,7 @@ class DcimController extends CommonController
 		$url = base64_decode($url);
 		$host_token = input("get.host_token");
 		$type = input("get.type");
-		$data = ["url" => $url, "password" => $password, "host_token" => !empty($host_token) ? aesPasswordDecode($host_token) : "", "restart_vnc" => "", "id" => input("get.id", 0, "intval")];
+		$data = ["url" => $url, "password" => $password, "host_token" => !empty($host_token) ? legacyPasswordDecode($host_token) : "", "restart_vnc" => "", "id" => input("get.id", 0, "intval")];
 		if (!empty($host_token)) {
 			$data["paste_button"] = "<div id=\"pastePassword\">粘贴密码</div>";
 		} else {

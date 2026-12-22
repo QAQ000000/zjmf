@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'credential_key' => env('ZJMF_CREDENTIAL_KEY'),
     'version' => '3.5.8',
     'admin_prefix' => env('ADMIN_PATH', 'admin'),
     'agent_origin' => env('ZJMF_AGENT_ORIGIN'),

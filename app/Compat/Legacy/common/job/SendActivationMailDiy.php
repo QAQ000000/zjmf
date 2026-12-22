@@ -2,6 +2,8 @@
 
 namespace app\common\job;
 
+use App\Services\Notifications\HostPasswordRedaction;
+
 class SendActivationMailDiy
 {
 	/**
@@ -18,19 +20,20 @@ class SendActivationMailDiy
 		$type = $data["type"];
 		$message = $data["message"];
 		$attachments = $data["attachments"];
-		$isJobDone = $emailObject->sendEmailDiy($relid, $subject, $message, $attachments, $type, false);
-		\think\facade\Log::log(2, "执行结果：" . $isJobDone);
+		$result = $emailObject->withHostPasswordRedaction(new HostPasswordRedaction(hideContent: true),
+			static fn () => $emailObject->sendEmailDiy($relid, $subject, $message, $attachments, $type, false));
+		$isJobDone = ($result["status"] ?? null) === "success";
 		if ($isJobDone) {
 			$job->delete();
-			\think\facade\Log::log(2, date("Y-m-d H:i:s") . "任务执行成功,,已经删除!结果：" . $isJobDone);
+			\think\facade\Log::info(date("Y-m-d H:i:s") . "任务执行成功,,已经删除!结果：" . $isJobDone);
 		} else {
-			\think\facade\Log::log(2, date("Y-m-d H:i:s") . "任务执行失败!");
+			\think\facade\Log::info(date("Y-m-d H:i:s") . "任务执行失败!");
 			if ($job->attempts() > 3) {
-				\think\facade\Log::log(2, date("Y-m-d H:i:s") . "删除任务!");
+				\think\facade\Log::info(date("Y-m-d H:i:s") . "删除任务!");
 				$job->delete();
 			} else {
 				$job->release();
-				\think\facade\Log::log(2, date("Y-m-d H:i:s") . "<info>重新执行!第" . $job->attempts() . "次重新执行!</info>\n");
+				\think\facade\Log::info(date("Y-m-d H:i:s") . "<info>重新执行!第" . $job->attempts() . "次重新执行!</info>\n");
 			}
 		}
 	}

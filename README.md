@@ -15,6 +15,7 @@ Composer 锁定 Laravel 13.46.0，PHP 最低版本为 8.4.1。已验证 PHP 8.4.
 
 - 空库安装使用 `zjmf:install`，按部署指南配置依赖、`.env`、Nginx、定时任务与队列。 [部署指南](docs/deployment.md)
 - 已部署实例按发布要求应用 Laravel 迁移。需要升级历史业务库结构时，先预检、备份并停写。 [原库升级指南](docs/database-upgrade-script.md)
+- 首次启用服务器密码加密前，按[密钥备份与存量转换指南](docs/server-credentials.md)停写并扩容字段。新站安装后也需单独备份密钥。
 - 新站由管理员按需安装、配置并启用支付方式。未配置时，客户和 OpenAPI 的支付方式列表为空。
 - 独立测试实例安装完成后，可运行 `zjmf:seed-demo` 导入测试数据。 [可选测试数据](docs/demo-test-data.md)
 

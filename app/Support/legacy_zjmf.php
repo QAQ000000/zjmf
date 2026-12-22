@@ -146,14 +146,15 @@ function pushHostInfo($id, $other_field = "", $type = "", ?string $streamOverrid
 			$host["type"] = $type;
 		}
 		$post_data = \App\Support\HostSyncSignature::sign($host, $stream_info["downstream_token"]);
+		$storedData = $type == "create"
+			? \App\Support\Credentials\CredentialCipher::encrypt(json_encode($post_data, JSON_THROW_ON_ERROR), 'pushhost')
+			: null;
 		$res = app(\App\Services\Http\LegacyHttpClient::class)->downstreamRequest($url, $post_data);
 		if ($type == "create") {
-			if (in_array((int) ($res["status"] ?? 0), [200, 400], true)) {
-				$zjmf_pushhost = ["host_id" => $id, "url" => $url, "status" => 1, "post_data" => json_encode($post_data), "time" => time(), "num" => 1];
-			} else {
-				$zjmf_pushhost = ["host_id" => $id, "url" => $url, "status" => 0, "post_data" => json_encode($post_data), "time" => time(), "num" => 1];
-			}
-			\App\Support\ThinkDbBridge::name("zjmf_pushhost")->insert($zjmf_pushhost);
+			$status = in_array((int) ($res["status"] ?? 0), [200, 400], true) ? 1 : 0;
+			\App\Support\ThinkDbBridge::name("zjmf_pushhost")->insert([
+				"host_id" => $id, "url" => $url, "status" => $status, "post_data" => $storedData, "time" => time(), "num" => 1,
+			]);
 		}
 		return $res;
 	}

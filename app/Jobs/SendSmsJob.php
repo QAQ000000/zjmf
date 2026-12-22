@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Services\Logic\Sms;
+use App\Services\Notifications\NotificationQueueCredentials;
 use App\Support\QueueRequestContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -13,9 +14,9 @@ class SendSmsJob implements ShouldQueue
     use Queueable;
 
     public function __construct(
-        public array $payload = []
+        #[\SensitiveParameter] public array $payload = []
     ) {
-        $this->payload = QueueRequestContext::capture($payload);
+        $this->payload = NotificationQueueCredentials::smsJob(QueueRequestContext::capture($payload), true);
     }
 
     public function handle(): void
@@ -25,7 +26,7 @@ class SendSmsJob implements ShouldQueue
 
     public function deliver(): bool
     {
-        $d = $this->payload;
+        $d = NotificationQueueCredentials::smsJob($this->payload, false);
         return QueueRequestContext::run($d, static function () use ($d): bool {
             $sms = app(Sms::class);
             $phone = $d['phone'] ?? '';

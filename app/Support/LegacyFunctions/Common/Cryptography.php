@@ -11,6 +11,14 @@ function aesPasswordEncode($data)
 
 function aesPasswordDecode($data)
 {
+	if (is_string($data) && \App\Support\Credentials\CredentialCipher::isEncrypted($data)) {
+		return \App\Support\Credentials\CredentialCipher::decrypt($data, 'server');
+	}
+	return legacyPasswordDecode($data);
+}
+
+function legacyPasswordDecode($data)
+{
 	$data = base64_decode($data ?? "");
 	$key = md5("shundai");
 	$v = substr($key, 0, 8);

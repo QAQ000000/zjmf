@@ -18,7 +18,7 @@ final class DcimCatalogue
 			if (!empty($v["port"])) {
 				$url .= ":" . $v["port"];
 			}
-			$data[$v["id"]] = ["url" => $url . "/index.php?m=api&a=getAllMirrorOs", "data" => ["username" => $v["username"], "password" => CronEffects::aesPasswordDecode($v["password"]) ?? ""]];
+			$data[$v["id"]] = ["url" => $url . "/index.php?m=api&a=getAllMirrorOs", "data" => ["username" => $v["username"], "password" => $v["password"] === "" ? "" : (CronEffects::aesPasswordDecode($v["password"]) ?? "")]];
 		}
 		if (!empty($data)) {
 			$res = CronEffects::batch_curl_post($data, 15);
@@ -39,7 +39,7 @@ final class DcimCatalogue
 			if (!empty($v["port"])) {
 				$url .= ":" . $v["port"];
 			}
-			$data[$v["id"]] = ["url" => $url . "/index.php?m=api&a=getArea", "data" => ["username" => $v["username"], "password" => CronEffects::aesPasswordDecode($v["password"]) ?? ""]];
+			$data[$v["id"]] = ["url" => $url . "/index.php?m=api&a=getArea", "data" => ["username" => $v["username"], "password" => $v["password"] === "" ? "" : (CronEffects::aesPasswordDecode($v["password"]) ?? "")]];
 		}
 		if (!empty($data)) {
 			$res = CronEffects::batch_curl_post($data, 15);
