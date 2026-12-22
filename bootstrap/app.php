@@ -8,6 +8,7 @@ use App\Http\Middleware\Check;
 use App\Http\Middleware\CrossDomain;
 use App\Http\Middleware\DebugPagePerformance;
 use App\Http\Middleware\PreventBrowserRequestForgery;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\UserCheck;
 use App\Server\CustomException;
 use App\Server\MaintainException;
@@ -67,7 +68,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->trimStrings(except: [static fn (Request $request) => $request->is('api/host/sync', 'api/ticket_reply/sync', AuthenticateAgent::PATH)]);
         HandleCors::skipWhen(static fn (Request $request) => $request->is(AuthenticateAgent::PATH));
 
-        $middleware->prepend(DebugPagePerformance::class);
+        $middleware->prepend([SecurityHeaders::class, DebugPagePerformance::class]);
         $middleware->append(AppCheck::class);
 
         $middleware->alias([
@@ -103,7 +104,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
                 $response->headers->set('X-Trace-Id', $id);
             }
 
-            return $response;
+            return SecurityHeaders::apply($response);
         });
 
         $exceptions->render(function (MaintainException $e) {

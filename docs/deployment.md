@@ -62,6 +62,8 @@ location ~* ^/plugins/.*\.php$ {
 
 ## 3. Nginx 配置
 
+Laravel 响应默认只允许同源页面嵌入 iframe，并设置 `nosniff` 和 `strict-origin-when-cross-origin`。使用第三方门户或不同子域嵌入时请先验证兼容性。Nginx 直接返回的静态文件和错误页需要单独配置响应头。
+
 站点根目录必须指向 `public/`，并配置 Laravel 伪静态规则（否则 `/login`、`/admin/*`、`/openapi/*` 会返回 Nginx 404）：
 
 ```nginx
