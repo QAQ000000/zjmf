@@ -3,7 +3,6 @@ namespace certification\ali;
 
 use app\admin\lib\Plugin;
 use certification\ali\logic\Ali;
-use cmf\phpqrcode\QRcode;
 
 class AliPlugin extends Plugin
 {
@@ -64,14 +63,6 @@ class AliPlugin extends Plugin
             $time = date('Y-m-d H:i:s',time());
             $data['notes'] = "支付宝记录号:{$certify_id};\r\n"."实名认证方式:{$this->info['title']};\r\n"."实名认证接口提交时间:{$time}\r\n";
 
-            $uid = \request()->uid;
-            $filename = md5($uid . '_zjmf_' . time()) . '.png';
-            $file = WEB_ROOT . "upload/{$filename}"; # 临时存放二维码图片
-            QRcode::png($url,$file);
-            $base64 = base64EncodeImage($file);
-            unlink($file);# 删除临时文件
-            updatePersonalCertifiStatus($data);
-            return "<h5 class=\"pt-2 font-weight-bold h5 py-4\">请使用支付宝扫描二维码</h5><img height='200' width='200' src=\"{$base64}\" alt=\"\">";
             updatePersonalCertifiStatus($data);
             return [
                 'type' => 'html',
@@ -105,15 +96,6 @@ class AliPlugin extends Plugin
             # 其他信息
             $time = date('Y-m-d H:i:s',time());
             $data['notes'] = "支付宝记录号:{$certify_id};\r\n"."实名认证方式:{$this->info['title']};\r\n"."实名认证接口提交时间:{$time}\r\n";
-            $uid = \request()->uid;
-            $filename = md5($uid . '_zjmf_' . time()) . '.png';
-            $file = WEB_ROOT . "upload/{$filename}"; # 临时存放二维码图片
-            QRcode::png($url,$file); # 使用phpqrcode扩展
-            $base64 = base64EncodeImage($file); # 图片文件转base64
-            unlink($file);# 删除临时文件
-            updateCompanyCertifiStatus($data);
-            return "<h5 class=\"pt-2 font-weight-bold h5 py-4\">请使用支付宝扫描二维码</h5><img height='200' width='200' src=\"{$base64}\" alt=\"\">";
-
             updateCompanyCertifiStatus($data);
             # 阿里此处做特殊处理
             return [

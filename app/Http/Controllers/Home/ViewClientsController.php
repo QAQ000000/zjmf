@@ -258,7 +258,7 @@ class ViewClientsController extends ViewBaseController
 		try {
 			$auth_path = configuration("certifi_business_author_path");
 			if (!$auth_path) {
-				throw new Exception("文件资源不存在");
+				throw new \Exception("文件资源不存在");
 			}
 			return download(config("author_attachments") . $auth_path, "shouQuan");
 		} catch (\Throwable $e) {

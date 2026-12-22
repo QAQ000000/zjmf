@@ -6,6 +6,7 @@ use App\Services\Clients\OpenApi\SecuritySettings;
 use App\Services\Clients\OpenApi\CertificationApplications;
 
 use App\Services\Logic\CertificationSubmission;
+use Exception;
 use Illuminate\Support\Facades\Cache;
 
 /**

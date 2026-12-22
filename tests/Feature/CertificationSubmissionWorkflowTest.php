@@ -166,6 +166,61 @@ class CertificationSubmissionWorkflowTest extends TestCase
         $this->assertDatabaseEmpty('invoices');
     }
 
+    public static function scanPages(): iterable
+    {
+        foreach (['Ali', 'Idcsmartali'] as $provider) {
+            foreach (self::verificationPages() as $kind => [$action, $table]) {
+                yield "$provider $kind" => [$provider, $action, $table];
+            }
+        }
+    }
+
+    #[DataProvider('scanPages')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_scan_page_saves_the_provider_reference_and_renders_the_scan_link(string $provider, string $action, string $table): void
+    {
+        $this->prepareClientArea();
+        $logic = 'certification\\'.strtolower($provider).'\\logic\\'.$provider;
+        $this->assertTrue(class_alias(CertificationScanFixture::class, $logic));
+        DB::table('plugin')->insert([
+            'module' => 'certification', 'name' => $provider, 'status' => 1,
+            'config' => '{"free":0,"amount":"0","biz_code":"SMART_FACE"}',
+        ]);
+        $url = "/verified?action={$action}&step=authstart&plugin={$provider}";
+        $this->post("/verified?action={$action}&step=info", $this->submission($provider) + ['cert_type' => 'IDENTITY_CARD'])
+            ->assertRedirect($url);
+        $this->get($url)->assertOk()->assertSee('请使用支付宝扫描二维码')
+            ->assertSee('id="qrcode"', false)->assertSee('scan.example.invalid');
+        $this->assertDatabaseHas($table, ['auth_user_id' => 7, 'status' => 4, 'certify_id' => 'fixture-scan-id']);
+        $this->assertDatabaseCount('certifi_log', 1);
+        $this->assertStringContainsString('fixture-scan-id', DB::table('certifi_log')->value('notes'));
+        $this->assertDatabaseEmpty('invoices');
+    }
+
+    public static function requiredCompanyDocuments(): iterable
+    {
+        yield 'business license' => ['certifi_business_is_upload', '请上传营业执照扫描件'];
+        yield 'authorization letter' => ['certifi_business_is_author', '请上传授权书扫描件'];
+    }
+
+    #[DataProvider('requiredCompanyDocuments')]
+    public function test_openapi_reports_missing_company_documents_without_writes(string $setting, string $message): void
+    {
+        DB::table('configuration')->where('setting', $setting)->update(['value' => '1']);
+        $this->postJson('/openapi/real_name_auth/company', $this->submission('artificial'))
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', $message);
+        $this->assertNoCertificationWrites();
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_missing_authorization_template_returns_a_business_error(): void
+    {
+        $this->prepareClientArea();
+        $this->getJson('/authorDown')->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '文件资源不存在');
+    }
+
     public static function homeRoutes(): iterable
     {
         yield 'personal' => ['/person_certifi_post', 'certifi_person'];
@@ -408,5 +463,18 @@ class CertificationBillingFixture
     public function company(): array
     {
         return [];
+    }
+}
+
+final class CertificationScanFixture
+{
+    public function getCertifyId(string $name, string $card, ?string $type = null): array
+    {
+        return ['status' => 200, 'certify_id' => 'fixture-scan-id'];
+    }
+
+    public function generateScanForm(string $id): array
+    {
+        return ['url' => 'https://scan.example.invalid/'.$id];
     }
 }
