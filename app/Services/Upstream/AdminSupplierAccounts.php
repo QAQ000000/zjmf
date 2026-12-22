@@ -30,7 +30,9 @@ final class AdminSupplierAccounts
 	 */
 	public function createApi(array $params)
 	{
-		$type = ["zjmf_api" => "智简魔方", "manual" => "手动"];
+		if (!in_array($params["type"] ?? null, ["manual", "zjmf_api", "whmcs"], true)) {
+			return jsonrule(["status" => 400, "msg" => "接口类型错误"]);
+		}
 		if ($params["type"] == "manual") {
 			if (empty($params["name"])) {
 				return jsonrule(["status" => 400, "msg" => "名称不能为空"]);
@@ -63,11 +65,11 @@ final class AdminSupplierAccounts
 			$insert = ["name" => $params["name"], "hostname" => $params["hostname"] ?? "", "des" => $params["des"] ?? "", "username" => $params["username"] ?? "", "password" => aesPasswordEncode(html_entity_decode($params["password"], ENT_QUOTES)), "create_time" => time(), "contact_way" => $params["contact_way"] ?? "", "auto_update" => 1, "type" => $params["type"]];
 			ThinkDbBridge::name("zjmf_finance_api")->insertGetId($insert);
 		}
-		$description = sprintf("添加魔方财务API成功,名称:%s,接口地址:%s", $params["name"], $params["hostname"] ?: "");
+		$description = sprintf("添加魔方财务API成功,名称:%s,接口地址:%s", $params["name"], $params["hostname"] ?? "");
 		active_log($description);
 		$result["status"] = 200;
 		$result["msg"] = lang("ADD SUCCESS");
-		$result["data"] = $data ?: [];
+		$result["data"] = $data ?? [];
 		return jsonrule($result);
 	}
 

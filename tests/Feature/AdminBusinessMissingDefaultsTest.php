@@ -115,6 +115,27 @@ namespace Tests\Feature {
                 ->assertJsonPath('data.free_product.ontrial', 2)->assertJsonPath('data.free_product.qty', 3);
         }
 
+        public function test_supplier_creation_rejects_missing_and_unknown_types_without_writes(): void
+        {
+            MissingBusinessDefaultsTransport::install();
+            foreach ([[], ['type' => 'other']] as $input) {
+                $this->postJson('/admin/zjmf_finance_api', $input + ['name' => 'No supplier'])
+                    ->assertOk()->assertJsonPath('status', 400);
+            }
+            $this->assertDatabaseEmpty('zjmf_finance_api');
+            $this->assertSame([], MissingBusinessDefaultsTransport::$requests);
+        }
+
+        public function test_manual_supplier_creation_without_a_hostname_returns_an_empty_payload(): void
+        {
+            MissingBusinessDefaultsTransport::install();
+            $this->postJson('/admin/zjmf_finance_api', ['type' => 'manual', 'name' => 'Manual fixture'])
+                ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data', []);
+            $this->assertDatabaseHas('zjmf_finance_api', ['type' => 'manual', 'name' => 'Manual fixture']);
+            $this->assertDatabaseCount('zjmf_finance_api', 1);
+            $this->assertSame([], MissingBusinessDefaultsTransport::$requests);
+        }
+
         public function test_manual_supplier_summary_keeps_supplier_counts_isolated(): void
         {
             DB::table('zjmf_finance_api')->insert(['id' => 11, 'type' => 'manual']);
