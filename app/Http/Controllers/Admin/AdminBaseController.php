@@ -28,11 +28,11 @@ class AdminBaseController extends BaseController
 			if ($sessionAdminId) {
 				AdminSession::clear(request(), (int) $sessionAdminId);
 			}
-			throw new HttpResponseException(json(["status" => 405, "msg" => "您还没有登录"]));
+			throw new HttpResponseException(response()->json(["status" => 405, "msg" => "您还没有登录"]));
 		}
 		if (time() - $user["last_login_time"] >= $cancellation_time * 24 * 60 * 60) {
 			AdminSession::logout(request());
-			throw new HttpResponseException(json(["status" => 405, "msg" => "您还没有登录"]));
+			throw new HttpResponseException(response()->json(["status" => 405, "msg" => "您还没有登录"]));
 		}
 		$ip = md5(get_client_ip(0, true));
 		$login_ip = session("admin_login_info");
@@ -51,7 +51,7 @@ class AdminBaseController extends BaseController
 			$auth_role_id = session("AUTH_ROLE_IDS_" . $sessionAdminId);
 			$data["rule"] = json_decode((string) $auth_id);
 			$data["auth"] = $auth_role_id;
-			throw new HttpResponseException(json(["status" => 401, "msg" => "您没有访问" . $name . "页面权限！", "name" => $name, "rule" => $data["rule"], "auth" => $data["auth"], "identify" => sub_strs(request()->url())]));
+			throw new HttpResponseException(response()->json(["status" => 401, "msg" => "您没有访问" . $name . "页面权限！", "name" => $name, "rule" => $data["rule"], "auth" => $data["auth"], "identify" => sub_strs(request()->url())]));
 		}
 		$this->assign("admin", $user);
 		$this->authenticatedAdmin = $user;

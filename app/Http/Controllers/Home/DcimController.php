@@ -36,7 +36,7 @@ class DcimController extends CommonController
 		if ($managesHost || in_array($action, ["getReinstallStatus", "refreshServerPowerStatus"], true)) {
 			ContactPermissions::require(request(), $managesHost ? 'manageproducts' : 'products');
 			if (!HostOperationRequest::owns(request(), $id)) {
-				throw new HttpResponseException(json(["status" => 400, "msg" => lang("ID_ERROR")]));
+				throw new HttpResponseException(response()->json(["status" => 400, "msg" => lang("ID_ERROR")]));
 			}
 		}
 		if (!intval(request()->is_api)) {
@@ -47,10 +47,10 @@ class DcimController extends CommonController
 				$action = cmf_parse_name($action, 0);
 				$code = request()->code;
 				if (empty($code)) {
-					throw new HttpResponseException(json(["status" => 400, "msg" => lang("DCIM_CODE_REQUIRE")]));
+					throw new HttpResponseException(response()->json(["status" => 400, "msg" => lang("DCIM_CODE_REQUIRE")]));
 				}
 				if (!is_scalar($code) || ($code != tp_cache($action . "_" . $mobile) && $code != tp_cache($action . "_" . $email))) {
-					throw new HttpResponseException(json(["status" => 400, "msg" => "验证码错误"]));
+					throw new HttpResponseException(response()->json(["status" => 400, "msg" => "验证码错误"]));
 				}
 			}
 			tp_cache($action . "_" . $mobile, null);
@@ -61,7 +61,7 @@ class DcimController extends CommonController
 				->where("a.uid", request()->uid)->where("a.id", $id)->value("c.is_certifi");
 			$is_certifi = json_decode((string) $is_certifi, true) ?: [];
 			if (($is_certifi[$action] ?? 0) == 1 && !checkCertify(request()->uid)) {
-				throw new HttpResponseException(json(["status" => 400, "msg" => lang("DCIM_CHECK_CERTIFY_ERROR")]));
+				throw new HttpResponseException(response()->json(["status" => 400, "msg" => lang("DCIM_CHECK_CERTIFY_ERROR")]));
 			}
 		}
 	}

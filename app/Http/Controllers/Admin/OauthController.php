@@ -288,7 +288,7 @@ class OauthController extends AdminBaseController
 	{
 		$adminId = (int) request()->attributes->get('admin_id');
 		if (!cmf_auth_check($adminId, 'app\\admin\\controller\\oauthcontroller::' . $action)) {
-			throw new \Illuminate\Http\Exceptions\HttpResponseException(json(["status" => 401, "msg" => "您没有访问此页面的权限"]));
+			throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json(["status" => 401, "msg" => "您没有访问此页面的权限"]));
 		}
 	}
 

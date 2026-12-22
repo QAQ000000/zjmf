@@ -39,7 +39,7 @@ class HostController extends \cmf\controller\HomeBaseController
 				$dedicatedAction = in_array($action, ["bmc", "kvm", "ikvm", "rescue", "getReinstall", "reinstallBuy", "flowPacketBuy"], true)
 					|| ($action === "status" && $this->request->get("type") !== "host");
 				$status = $dedicatedAction ? 400 : 406;
-				throw new HttpResponseException(json(["status" => $status, "msg" => lang("ID_ERROR")]));
+				throw new HttpResponseException(response()->json(["status" => $status, "msg" => lang("ID_ERROR")]));
 			}
 		}
 		if ($needsVerification) {
@@ -71,14 +71,14 @@ class HostController extends \cmf\controller\HomeBaseController
 						}
 					}
 					$result["second_verify"] = $second_verify;
-					throw new HttpResponseException(json(["status" => 400, "data" => $result, "msg" => "This operation requires secondary verification"]));
+					throw new HttpResponseException(response()->json(["status" => 400, "data" => $result, "msg" => "This operation requires secondary verification"]));
 				}
 			}
 			$is_certifi = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", request()->uid)->where("a.id", $id)->value("c.is_certifi");
 			$is_certifi = json_decode((string) $is_certifi, true) ?: [];
 			if (!empty($is_certifi)) {
 				if (($is_certifi[$action] ?? 0) == 1 && !checkCertify(request()->uid)) {
-					throw new HttpResponseException(json(["status" => 400, "msg" => lang("DCIM_CHECK_CERTIFY_ERROR")]));
+					throw new HttpResponseException(response()->json(["status" => 400, "msg" => lang("DCIM_CHECK_CERTIFY_ERROR")]));
 				}
 			}
 		}
