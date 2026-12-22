@@ -113,7 +113,7 @@
         "App\\Services\\Renewals\\SingleRenewal::persistSingleRenewal": 109,
         "App\\Services\\Settings\\AffiliateSettings::postAffiliate": 265,
         "App\\Services\\Settings\\LegacyGeneralSettingsWriter::postGeneral": 225,
-        "App\\Services\\Theme\\Clientarea\\CertificationPage::verified": 218,
+        "App\\Services\\Theme\\Clientarea\\CertificationPage::verified": 196,
         "App\\Services\\Theme\\Clientarea\\HostPages::servicedetail": 253,
         "App\\Services\\Theme\\WebSolutions::all": 244,
         "App\\Services\\Tickets\\Admin\\TicketDetail::ticketDetail": 160,

@@ -289,12 +289,20 @@ class ViewBaseController extends CommonController
 	}
 	public function ticketUploadImage()
 	{
+		return $this->uploadPageImages("attachment");
+	}
+	public function verifiedUploadImage()
+	{
+		return $this->uploadPageImages("idimage");
+	}
+	private function uploadPageImages(string $field): array
+	{
 		$attachments = request()->file("attachments") ?? [];
 		$attachments = is_array($attachments) ? $attachments : [$attachments];
 		$attachments = array_filter($attachments, static function ($image) {
 			return $image !== null && $image->getError() !== UPLOAD_ERR_NO_FILE;
 		});
-		$result = ["status" => 200, "attachment" => []];
+		$result = ["status" => 200, $field => []];
 		if (!$attachments) {
 			return $result;
 		}
@@ -305,43 +313,15 @@ class ViewBaseController extends CommonController
 			}
 		}
 		$upload = app(\App\Services\Logic\Upload::class);
-		foreach ($attachments as $image) {
+		foreach ($attachments as $index => $image) {
 			$resultUpload = $upload->uploadHandle($image);
 			if (!$resultUpload || $resultUpload["status"] !== 200) {
 				return ["status" => 400, "msg" => $resultUpload["msg"] ?? lang("ERROR MESSAGE")];
 			}
-			$result["attachment"][] = $resultUpload["savename"];
+			$result[$field][$index] = $resultUpload["savename"];
 		}
-		return $result;
-	}
-	public function verifiedUploadImage()
-	{
-		if (empty($_FILES["attachments"]["name"][0])) {
-			return ["status" => 200];
-		}
-		$attachments = request()->file("attachments");
-		foreach ($attachments as $image) {
-			$str = explode(pathinfo($image->getInfo()["name"])["extension"], $image->getInfo()["name"])[0];
-			if (preg_match("/[ ',:;*?~`!@#\$%^&+=)(<>{}]|\\]|\\[|\\/|\\\\|\"|\\|/", substr($str, 0, strlen($str) - 1))) {
-				$resultCheck["status"] = 400;
-				$resultCheck["msg"] = "文件名只允许数字，字母，还有汉字";
-			}
-		}
-		if ($resultCheck["status"] == 400) {
-			return $resultCheck;
-		}
-		$upload = new \app\common\logic\Upload();
-		foreach ($attachments as $image) {
-			$resultUpload = $upload->uploadHandle($image);
-			if (!$resultUpload) {
-				$result = ["status" => 400, "msg" => $resultUpload["msg"] ?: lang("ERROR MESSAGE")];
-			}
-			if ($resultUpload["status"] == 200) {
-				$result["status"] = 200;
-				$result["idimage"][] = $resultUpload["savename"];
-			} else {
-				$result = ["status" => 400, "msg" => $result["msg"]];
-			}
+		if ($field === "attachment") {
+			$result[$field] = array_values($result[$field]);
 		}
 		return $result;
 	}

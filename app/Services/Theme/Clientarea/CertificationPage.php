@@ -70,48 +70,26 @@ final class CertificationPage
             $data["Verified"]["phonenumber"] = $phone;
             $data["Verified"]["disabled"] = "readonly";
         }
-        if ($request->isPost() && empty($error)) {
+        if ($request->isPost() && $step === "info" && in_array($action, ["personal", "enterprises"], true)) {
+            if (!empty($error)) {
+                return ($this->view)("verified", $data);
+            }
+            $uploadImage = ($this->verifiedUploadImage)();
+            if ($uploadImage["status"] !== 200) {
+                $data["ErrorMsg"] = $uploadImage["msg"];
+                return ($this->view)("verified", $data);
+            }
+            if (!empty($uploadImage["idimage"])) {
+                $request->idimage = $uploadImage["idimage"];
+            }
             $type = 1;
             $applications = new CertificationApplications($request, home_system_lang(), $type);
-            if ($action == "personal") {
-                if ($step == "info") {
-                    $uploadImage = ($this->verifiedUploadImage)();
-                    if ($uploadImage["status"] !== 200) {
-                        $data["ErrorMsg"] = $uploadImage["msg"];
-                    } else {
-                        if ($uploadImage["idimage"]) {
-                            $request->idimage = $uploadImage["idimage"];
-                        }
-                        $result = $applications->personCertifiPost();
-                        if ($result["status"] == 200) {
-                            $certifi_type = $param["certifi_type"];
-                            header("location:{$this->ViewModel->domain}/verified?action={$action}&step=authstart&plugin={$certifi_type}");
-                            exit;
-                        } else {
-                            $data["ErrorMsg"] = $result["msg"];
-                        }
-                    }
-                }
-            } elseif ($action == "enterprises") {
-                if ($step == "info") {
-                    $uploadImage = ($this->verifiedUploadImage)();
-                    if ($uploadImage["status"] !== 200) {
-                        $data["ErrorMsg"] = $uploadImage["msg"];
-                    } else {
-                        if ($uploadImage["idimage"]) {
-                            $request->idimage = $uploadImage["idimage"];
-                        }
-                        $result = $applications->companyCertifiPost();
-                        if ($result["status"] == 200) {
-                            $certifi_type = $param["certifi_type"];
-                            header("location:{$this->ViewModel->domain}/verified?action={$action}&step=authstart&plugin={$certifi_type}");
-                            exit;
-                        } else {
-                            $data["ErrorMsg"] = $result["msg"];
-                        }
-                    }
-                }
+            $result = $action === "personal" ? $applications->personCertifiPost() : $applications->companyCertifiPost();
+            if ($result["status"] == 200) {
+                return redirect()->to("/verified?action={$action}&step=authstart&plugin=" . rawurlencode($param["certifi_type"]));
             }
+            $data["ErrorMsg"] = $result["msg"];
+            return ($this->view)("verified", $data);
         }
         if ($plugin != "artificial" && in_array($action, ["personal", "enterprises"], true)) {
             $_config = \App\Support\ThinkDbBridge::name("plugin")->where("module", "certification")->where("status", 1)->where("name", $plugin)->value("config");

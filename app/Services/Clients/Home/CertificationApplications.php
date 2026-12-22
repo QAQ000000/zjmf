@@ -90,7 +90,7 @@ final class CertificationApplications
                         }
                         $data[$customfield["field"]] = $avatar;
                     } else {
-                        if ($customfield["type"] == "select" && !in_array($data[$customfield["field"]], array_keys($customfield["options"]))) {
+                        if ($customfield["type"] == "select" && (!isset($data[$customfield["field"]]) || !in_array($data[$customfield["field"]], array_keys($customfield["options"])))) {
                             return json(["status" => 400, "msg" => $customfield["title"] . "在" . implode(",", array_values($customfield["options"])) . "之中"]);
                         }
                     }
@@ -297,7 +297,7 @@ final class CertificationApplications
                             }
                             $data[$customfield["field"]] = $avatar;
                         } else {
-                            if ($customfield["type"] == "select" && !in_array($data[$customfield["field"]], array_keys($customfield["options"]))) {
+                            if ($customfield["type"] == "select" && (!isset($data[$customfield["field"]]) || !in_array($data[$customfield["field"]], array_keys($customfield["options"])))) {
                                 return json(["status" => 400, "msg" => $customfield["title"] . "在" . implode(",", array_values($customfield["options"])) . "之中"]);
                             }
                         }
@@ -312,10 +312,10 @@ final class CertificationApplications
             $certifi["bank"] = !empty($data["bank"]) ? $data["bank"] : "";
             $certifi["phone"] = !empty($data["phone"]) ? $data["phone"] : "";
             $certifi["auth_user_id"] = $clientid;
-            $certifi["company_name"] = $data["company_name"];
-            $certifi["company_organ_code"] = $data["company_organ_code"];
-            $certifi["auth_real_name"] = $data["real_name"];
-            $certifi["auth_card_number"] = $data["idcard"];
+            $certifi["company_name"] = $data["company_name"] ?? "";
+            $certifi["company_organ_code"] = $data["company_organ_code"] ?? "";
+            $certifi["auth_real_name"] = $data["real_name"] ?? "";
+            $certifi["auth_card_number"] = $data["idcard"] ?? "";
             $certifi["idimage"] = $data["idimage"] ?? [];
             $certifimodel = new \app\home\model\CertificationModel();
             $idcard = $certifi["auth_card_number"];
@@ -332,7 +332,7 @@ final class CertificationApplications
                     return $re;
                 }
                 $res = $this->checkCompanyUpload($certifi);
-                if ($res["status"] === 400) {
+                if (($res["status"] ?? null) === 400) {
                     return $res;
                 }
                 unset($certifi["idimage"]);

@@ -82,6 +82,90 @@ class CertificationSubmissionWorkflowTest extends TestCase
         $this->assertNoCertificationWrites();
     }
 
+    public static function verificationPages(): iterable
+    {
+        yield 'personal' => ['personal', 'certifi_person'];
+        yield 'company' => ['enterprises', 'certifi_company'];
+    }
+
+    #[DataProvider('verificationPages')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_verified_page_accepts_manual_review_without_optional_images(string $action, string $table): void
+    {
+        $this->prepareClientArea();
+        $this->post("/verified?action={$action}&step=info", $this->submission('artificial'))
+            ->assertRedirect("/verified?action={$action}&step=authstart&plugin=artificial");
+        $this->assertDatabaseHas($table, ['auth_user_id' => 7, 'status' => 3]);
+        $this->assertDatabaseCount('certifi_log', 1);
+        $this->assertDatabaseEmpty('invoices');
+    }
+
+    #[DataProvider('verificationPages')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_verified_page_requires_images_when_enabled(string $action, string $table): void
+    {
+        $this->prepareClientArea();
+        DB::table('configuration')->where('setting', 'certifi_is_upload')->update(['value' => '1']);
+        $this->post("/verified?action={$action}&step=info", $this->submission('artificial'))
+            ->assertOk()->assertSee('请提供证件正面照');
+        $this->assertNoCertificationWrites();
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_verified_page_shows_missing_company_fields_without_creating_an_invoice(): void
+    {
+        $this->prepareClientArea();
+        $this->registerPaidProvider();
+        $this->post('/verified?action=enterprises&step=info', ['certifi_type' => 'BillingFixture'])
+            ->assertOk()->assertSee('身份证必填');
+        $this->assertNoCertificationWrites();
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_verified_page_preserves_the_back_image_slot_when_the_front_is_missing(): void
+    {
+        $this->prepareClientArea();
+        DB::table('configuration')->where('setting', 'certifi_is_upload')->update(['value' => '1']);
+        $directory = sys_get_temp_dir().'/verified-'.bin2hex(random_bytes(8));
+        try {
+            $this->app->instance(\App\Services\Logic\Upload::class, new \App\Services\Logic\Upload($directory));
+            $image = \Illuminate\Http\UploadedFile::fake()->createWithContent('back.png', base64_decode(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWtQAAAAASUVORK5CYII='
+            ));
+            $this->post('/verified?action=enterprises&step=info', $this->submission('artificial') + [
+                'attachments' => [1 => $image],
+            ])->assertOk()->assertSee('请提供证件正面照');
+            $this->assertCount(1, glob($directory.'/*'));
+            $this->assertNoCertificationWrites();
+        } finally {
+            (new \Illuminate\Filesystem\Filesystem())->deleteDirectory($directory);
+        }
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_verified_page_validates_the_provider_document_type_before_redirecting(): void
+    {
+        $this->prepareClientArea();
+        DB::table('plugin')->insert([
+            'module' => 'certification', 'name' => 'Idcsmartali', 'status' => 1,
+            'config' => '{"free":0,"amount":"0"}',
+        ]);
+        $url = '/verified?action=enterprises&step=info';
+        $fields = $this->submission('Idcsmartali');
+        $this->post($url, $fields)->assertOk()->assertSee('证件类型在');
+        $this->assertNoCertificationWrites();
+        $this->post($url, $fields + ['cert_type' => 'IDENTITY_CARD'])
+            ->assertRedirect('/verified?action=enterprises&step=authstart&plugin=Idcsmartali');
+        $this->assertDatabaseHas('certifi_company', ['auth_user_id' => 7, 'status' => 4, 'custom_fields1' => 'IDENTITY_CARD']);
+        $this->assertDatabaseCount('certifi_log', 1);
+        $this->assertDatabaseEmpty('invoices');
+    }
+
     public static function homeRoutes(): iterable
     {
         yield 'personal' => ['/person_certifi_post', 'certifi_person'];
