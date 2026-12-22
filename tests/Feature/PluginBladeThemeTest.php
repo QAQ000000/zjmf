@@ -58,6 +58,34 @@ final class PluginBladeThemeTest extends TestCase
         $this->assertBladeContract($path, $results[0]);
     }
 
+    public static function kanglePanelEndpoints(): array
+    {
+        return [
+            ['1', 443, 'https://panel.test:443'],
+            ['1', 8443, 'https://panel.test:8443'],
+            ['0', 8080, 'http://panel.test:8080'],
+            ['1', 0, 'https://panel.test'],
+            ['0', 0, 'http://panel.test'],
+        ];
+    }
+
+    #[DataProvider('kanglePanelEndpoints')]
+    public function test_kangle_panel_login_uses_server_transport(string $secure, int $port, string $endpoint): void
+    {
+        $html = PluginBladeView::renderModule([public_path('plugins/servers/kanglehost')], [
+            'template' => 'templates/information.html',
+            'vars' => ['info' => ['result' => 200], 'params' => [
+                'secure' => $secure, 'port' => $port, 'server_ip' => 'panel.test',
+                'domain' => 'fixture.test', 'password' => 'demo&pass',
+            ]],
+        ], '/provision/custom/123');
+
+        $this->assertNotNull($html);
+        $this->assertStringContainsString('<form action="'.$endpoint.'/vhost/index.php?c=session&a=login" method="post" target="_blank">', $html);
+        $this->assertStringContainsString('name="username" value="fixture.test"', $html);
+        $this->assertStringContainsString('name="passwd" value="demo&amp;pass"', $html);
+    }
+
     public function test_native_plugin_templates_compile_and_static_sms_descriptions_are_still_present(): void
     {
         $files = [];

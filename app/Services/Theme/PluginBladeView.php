@@ -37,6 +37,11 @@ final class PluginBladeView
         return Blade::render($content, $this->variables($vars, $replace));
     }
 
+    public static function hasTemplate(string $root, string $template): bool
+    {
+        return self::find($root, $template) !== null;
+    }
+
     public static function renderModule(array $roots, array $result, string $apiUrl): ?string
     {
         if (!is_string($result['template'] ?? null)) {

@@ -32,12 +32,16 @@ final class ModuleViews
 				if (is_array($data)) {
 					foreach ($data as $k => $v) {
 						if (is_array($v)) {
-							if (file_exists($this->context->primaryDirectory() . $module . "/" . $v["template"]) || file_exists($this->context->publicDirectory() . $module . "/" . $v["template"])) {
+							$template = $v["template"] ?? null;
+							$hasTemplate = is_string($template) && (
+								PluginBladeView::hasTemplate($this->context->primaryDirectory() . $module, $template)
+								|| PluginBladeView::hasTemplate($this->context->publicDirectory() . $module, $template)
+							);
+							// Some drivers declare only the tab name and select a template in ClientAreaOutput.
+							$deferred = $template === null && !isset($v["html"])
+								&& is_string($v["name"] ?? null) && function_exists($module . "_ClientAreaOutput");
+							if ($hasTemplate || is_string($v["html"] ?? null) || $deferred) {
 								$html[] = ["key" => $k, "name" => $v["name"] ?? $k];
-							} else {
-								if (is_string($v["html"])) {
-									$html[] = ["key" => $k, "name" => $v["name"] ?? $k];
-								}
 							}
 						} else {
 							$html[] = ["key" => $k, "name" => $k];
