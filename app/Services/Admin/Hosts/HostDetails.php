@@ -42,136 +42,188 @@ final class HostDetails
 		$user_currcy = getUserCurrency($uid);
 		$user_currcy_id = $user_currcy["id"];
 		$productid = $param["productid"] ?? $host_data["productid"];
-		$billing_cycle = config("billing_cycle");
-		foreach ($billing_cycle as $k => $v) {
-			$cycle_cmp["billingcycle"] = $k;
-			$cycle_cmp["billingcycle_zh"] = $v;
-			$cycle_filter[] = $cycle_cmp;
+		$cycle_filter = [];
+		foreach (config("billing_cycle") as $cycle => $label) {
+			$cycle_filter[] = ["billingcycle" => $cycle, "billingcycle_zh" => $label];
 		}
 		$returndata["billing_cycle"] = $cycle_filter;
 		$billingcycle = $host_data["billingcycle"];
-		if ($host_data["billingcycle"] == "ontrial") {
+		if ($billingcycle == "ontrial") {
 			$host_data["amount"] = 0;
 		}
 		$returndata["uid"] = $uid;
 		$returndata["hostid"] = $hostid = $host_data["id"];
 		$host_data["suspendreason"] = explode("-", (string) ($host_data["suspendreason"] ?? ""))[1] ?? "";
 		$returndata["host_data"] = array_diff_key($host_data, array_flip(HostUpstreamBinding::FIELDS));
-		$cancel_data = ThinkDbBridge::name("cancel_requests")->where("relid", $hostid)->find();
-		if (!empty($cancel_data)) {
-			$info = "注意：客户申请了取消此服务" . PHP_EOL . "注意：客户申请了取消此服务，所以不会在到期后再产生续费账单。" . PHP_EOL . "原因: " . $cancel_data["reason"];
-			if ($cancel_data["type"] == "Endofbilling") {
-				$host_data["auto_terminate_end_cycle"] = 1;
-				$host_data["auto_terminate_reason"] = $cancel_data["reason"];
-				$msg_timeing = "等待账单周期结束";
-			} else {
-				$host_data["auto_terminate_end_cycle"] = 0;
-				$host_data["auto_terminate_reason"] = $cancel_data["reason"];
-				$msg_timeing = "立即";
-			}
-			$msg_time = date("Y-m-d H:i", $cancel_data["create_time"]);
-			$info_msg = "客户于 {$msg_time} 提交了删除产品请求，原因：{$cancel_data["reason"]}，时间：{$msg_timeing}";
-		}
-		$returndata["info_msg"] = $info_msg ?? "";
+		[$info, $returndata["info_msg"]] = $this->cancellationNotice($hostid);
 		$hostProduct = $this->getProductData($host_data["productid"]);
 		if (empty($hostProduct)) {
 			return ["status" => 400, "msg" => "产品未找到"];
 		}
 		$binding = HostUpstreamBinding::apply($host_data, $hostProduct);
-		$product_data = $hostProduct;
-		if ((int) $productid === (int) $host_data["productid"]) {
-			$product_data = array_replace($product_data ?? [], array_intersect_key($binding, HostUpstreamBinding::FIELDS));
-		} else {
-			$product_data = $this->getProductData($productid);
-		}
-		if (empty($product_data)) {
+		$product = array_replace($hostProduct, array_intersect_key($binding, HostUpstreamBinding::FIELDS));
+		$selectedProduct = (int) $productid === (int) $host_data["productid"]
+			? $product
+			: $this->getProductData($productid);
+		if (empty($selectedProduct)) {
 			return ["status" => 400, "msg" => "产品未找到"];
 		}
-		$returndata["host_data"]["product_type"] = $product_data["type"];
-		if (!empty($product_data["server_group"])) {
-			$returndata["server_list"] = $this->getServerList($product_data["server_group"]);
+		$returndata["host_data"]["product_type"] = $selectedProduct["type"];
+		if (!empty($selectedProduct["server_group"])) {
+			$returndata["server_list"] = $this->getServerList($selectedProduct["server_group"]);
 			array_unshift($returndata["server_list"], ["id" => 0, "name" => lang("NULL")]);
 		} else {
 			$returndata["server_list"][] = ["id" => 0, "name" => lang("NULL")];
 		}
-		$host_option_config = ThinkDbBridge::name("host_config_options")->where("relid", $hostid)->select()->toArray();
-		$returndata["host_option_config"] = $host_option_config;
-		$config_option_logic = new \app\common\logic\ConfigOptions();
-		$configInfo = $config_option_logic->getConfigInfo($productid, true);
-		$config_array = $config_option_logic->configShow($configInfo, $user_currcy_id, $billingcycle);
-		$returndata["config_array"] = $config_array;
-		$product = array_replace($hostProduct ?? [], array_intersect_key($binding, HostUpstreamBinding::FIELDS));
-		$config_array_ids = $returndata["config_array"] ? array_column($returndata["config_array"], "id") : [];
-		$host_config_ids = $host_option_config ? array_column($host_option_config, "configid") : [];
-		if (array_intersect($host_config_ids, $config_array_ids)) {
-			foreach ($returndata["config_array"] as $key => $val) {
-				if (!judgeYesNo($val["option_type"]) && !in_array($val["id"], $host_config_ids)) {
-					unset($returndata["config_array"][$key]);
-				}
-			}
-		}
-		$configOption = new \app\common\logic\ConfigOptions();
-		$returndata["config_array"] = $configOption->getTree($returndata["config_array"]);
-		$returndata["config_array"] = $this->handleTreeArr($returndata["config_array"]);
+		[$returndata["host_option_config"], $returndata["config_array"]] = $this->configurationProjection($hostid, $productid, $user_currcy_id, $billingcycle);
 		$currencyid = priorityCurrency($uid);
 		$cycle_product = (new \app\common\logic\Cart())->getProductCycle($host_data["productid"], $currencyid);
 		$product["cycle"] = $cycle_product["cycle"] ?? [];
 		$returndata["product"] = $product;
-		$upstream_data = [];
-		if ($product["api_type"] == "zjmf_api") {
-			$zjmf_api = ThinkDbBridge::name("zjmf_finance_api")->where("id", $product["zjmf_api_id"])->find();
+		[$upstream_data, $zjmf_api] = $this->projectUpstream($returndata, $product, $host_data, $binding);
+		$this->projectModuleActions($returndata, $product, $selectedProduct, $host_data, $upstream_data);
+		[$returndata["custom_field"], $returndata["custom_field_value"]] = $this->customFieldProjection($hostid, $productid);
+		$returndata["info"] = $info;
+		$returndata["domain_status_list"] = $product["type"] == "ssl" ? config("public.sslDomainStatus") : config("public.domainstatus");
+		$this->projectDcim($returndata, $product, $selectedProduct, $host_data, $zjmf_api);
+		$show_os_svg = false;
+		foreach ($returndata["config_array"] as $v) {
+			if ($v["option_type"] == 5) {
+				$show_os_svg = true;
+				break;
+			}
 		}
-		if ($product["api_type"] == "zjmf_api" && $product["upstream_pid"] > 0) {
-			$returndata["zjmf_api"] = $zjmf_api["name"] ?? "无";
-			$result = zjmfCurl($product["zjmf_api_id"], "host/header", ["host_id" => $host_data["dcimid"]], 30, "GET");
-			if (($result["status"] ?? 400) == 200) {
-				$upstream_data = is_array($result["data"] ?? null) ? $result["data"] : [];
-				unset($result);
-			}
-			$res = is_array($upstream_data["host_data"] ?? null) ? $upstream_data["host_data"] : [];
-			if (!empty($res)) {
-				$returndata["upstream_host"] = ["domain" => ($res["domain"] ?? ""), "regdate" => ($res["regdate"] ?? ""), "nextduedate" => ($res["nextduedate"] ?? ""), "domainstatus" => ($res["domainstatus"] ?? ""), "domainstatus_desc" => ($res["domainstatus_desc"] ?? ""), "firstpaymentamount" => ($res["firstpaymentamount"] ?? ""), "firstpaymentamount_desc" => ($res["firstpaymentamount_desc"] ?? ""), "amount" => $host_data["upstream_cost"] != "-" ? $host_data["upstream_cost"] : ($res["amount"] ?? ""), "amount_desc" => ($res["amount_desc"] ?? ""), "promo_code" => ($res["promo_code"] ?? ""), "payment" => ($res["payment"] ?? ""), "payment_zh" => ($res["payment_zh"] ?? ""), "billingcycle" => ($res["billingcycle"] ?? ""), "billingcycle_desc" => ($res["billingcycle_desc"] ?? "")];
-			} else {
-				$returndata["upstream_host"] = ["amount" => $host_data["upstream_cost"] ?: "-", "amount_desc" => "-", "firstpaymentamount" => "-", "firstpaymentamount_desc" => "-"];
-			}
-		} else {
-			if ($product["api_type"] == "manual" || $product["api_type"] == "whmcs") {
-				$returndata["upstream_host"] = ["amount" => $host_data["upstream_cost"] ?: "-", "amount_desc" => "-", "firstpaymentamount" => "-", "firstpaymentamount_desc" => "-"];
-			} else {
-				if ($product["api_type"] == "resource") {
-					if (function_exists("resourceCurl")) {
-						$result = HostUpstreamBinding::resourceCall($binding, "/host/header", ["host_id" => $host_data["dcimid"]], 30, "GET");
-						if (($result["status"] ?? 400) == 200) {
-							$upstream_data = is_array($result["data"] ?? null) ? $result["data"] : [];
-							unset($result);
-						}
-						$res = is_array($upstream_data["host_data"] ?? null) ? $upstream_data["host_data"] : [];
-						if (!empty($res)) {
-							$returndata["upstream_host"] = ["domain" => ($res["domain"] ?? ""), "regdate" => ($res["regdate"] ?? ""), "nextduedate" => ($res["nextduedate"] ?? ""), "domainstatus" => ($res["domainstatus"] ?? ""), "domainstatus_desc" => ($res["domainstatus_desc"] ?? ""), "firstpaymentamount" => ($res["firstpaymentamount"] ?? ""), "firstpaymentamount_desc" => ($res["firstpaymentamount_desc"] ?? ""), "amount" => ($res["amount"] ?? ""), "amount_desc" => ($res["amount_desc"] ?? ""), "promo_code" => ($res["promo_code"] ?? ""), "payment" => ($res["payment"] ?? ""), "payment_zh" => ($res["payment_zh"] ?? ""), "billingcycle" => ($res["billingcycle"] ?? ""), "billingcycle_desc" => ($res["billingcycle_desc"] ?? "")];
-						} else {
-							$returndata["upstream_host"] = [];
-						}
-					}
+		if (!$show_os_svg) {
+			$returndata["host_data"]["os_url"] = "none";
+		}
+		unset($returndata["host_data"]["stream_info"]);
+		$credit = ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
+		$returndata["credit"] = $credit;
+		return ["status" => 200, "data" => $returndata];
+	}
+
+	private function cancellationNotice($hostid): array
+	{
+		$cancel = ThinkDbBridge::name("cancel_requests")->where("relid", $hostid)->find();
+		if (empty($cancel)) {
+			return ["", ""];
+		}
+		$reason = $cancel["reason"];
+		$time = date("Y-m-d H:i", $cancel["create_time"]);
+		$timing = $cancel["type"] == "Endofbilling" ? "等待账单周期结束" : "立即";
+		$info = "注意：客户申请了取消此服务" . PHP_EOL . "注意：客户申请了取消此服务，所以不会在到期后再产生续费账单。" . PHP_EOL . "原因: " . $reason;
+
+		return [$info, "客户于 {$time} 提交了删除产品请求，原因：{$reason}，时间：{$timing}"];
+	}
+
+	private function configurationProjection($hostid, $productid, $currencyId, $billingcycle): array
+	{
+		$hostOptions = ThinkDbBridge::name("host_config_options")->where("relid", $hostid)->select()->toArray();
+		$logic = new \app\common\logic\ConfigOptions();
+		$options = $logic->configShow($logic->getConfigInfo($productid, true), $currencyId, $billingcycle);
+		$hostConfigIds = array_column($hostOptions, "configid");
+		if (array_intersect($hostConfigIds, array_column($options, "id"))) {
+			foreach ($options as $key => $option) {
+				if (!judgeYesNo($option["option_type"]) && !in_array($option["id"], $hostConfigIds)) {
+					unset($options[$key]);
 				}
 			}
 		}
-		if ($product["api_type"] == "zjmf_api") {
-			$upstream_product = zjmfCurl($product["zjmf_api_id"], "/cart/get_product_config", ["pid" => $product["upstream_pid"]], 15, "GET");
-			$returndata["zjmf_api"] = ["id" => $product["zjmf_api_id"], "name" => ($zjmf_api["name"] ?? "") . "-" . ($upstream_product["data"]["products"]["name"] ?? "")];
-		} elseif ($product["api_type"] == "resource") {
-		} elseif ($product["api_type"] == "whmcs") {
-			$upper_reaches = ThinkDbBridge::name("zjmf_finance_api")->where("type", "whmcs")->where("id", $product["zjmf_api_id"])->find();
-			$returndata["manual"] = ["id" => $product["zjmf_api_id"], "name" => $upper_reaches["name"]];
-			$returndata["product"]["api_type"] = "manual";
-		} elseif ($product["api_type"] == "manual") {
-			$upper_reaches = ThinkDbBridge::name("zjmf_finance_api")->where("type", "manual")->where("id", $product["upper_reaches_id"])->find();
-			$returndata["manual"] = ["id" => $product["upper_reaches_id"], "name" => $upper_reaches["name"]];
-			$upper_reaches_res = ThinkDbBridge::name("upper_reaches_res")->where("hid", $host_data["id"])->find();
-			$returndata["host_data"]["upper_reaches_res"] = $upper_reaches_res["id"] ?? "";
-			$returndata["host_data"]["upper_reaches_control_mode"] = $upper_reaches_res["control_mode"] ?? "";
+
+		return [$hostOptions, $this->handleTreeArr($logic->getTree($options))];
+	}
+
+	private function customFieldProjection($hostid, $productid): array
+	{
+		$fields = (new \app\common\logic\Customfields())->getCustomField($productid);
+		$values = [];
+		if ($fields) {
+			$rows = ThinkDbBridge::name("customfieldsvalues")->field("fieldid,value")
+				->whereIn("fieldid", array_column($fields, "id"))->where("relid", $hostid)->select()->toArray();
+			foreach ($rows as $row) {
+				$values[$row["fieldid"]] = $row["value"];
+			}
 		}
+
+		return [$fields, $values];
+	}
+
+	private function projectUpstream(array &$returndata, array $product, array $host, array $binding): array
+	{
+		$upstream = [];
+		$supplier = null;
+		$driver = $product["api_type"];
+		if ($driver === "zjmf_api") {
+			$supplierId = $product["zjmf_api_id"];
+			$supplier = ThinkDbBridge::name("zjmf_finance_api")->where("id", $supplierId)->find();
+			if ($product["upstream_pid"] > 0) {
+				$returndata["zjmf_api"] = $supplier["name"] ?? "无";
+				$header = zjmfCurl($supplierId, "host/header", ["host_id" => $host["dcimid"]], 30, "GET");
+				$upstream = $this->upstreamHeaderData($header);
+				$display = $this->upstreamHostFields($upstream);
+				if (!$display) {
+					$display = $this->storedUpstreamCostFields($host);
+				} elseif ($host["upstream_cost"] != "-") {
+					$display["amount"] = $host["upstream_cost"];
+				}
+				$returndata["upstream_host"] = $display;
+			}
+			$remoteProduct = zjmfCurl($supplierId, "/cart/get_product_config", ["pid" => $product["upstream_pid"]], 15, "GET");
+			$returndata["zjmf_api"] = ["id" => $supplierId, "name" => ($supplier["name"] ?? "") . "-" . ($remoteProduct["data"]["products"]["name"] ?? "")];
+		} elseif ($driver === "resource" && function_exists("resourceCurl")) {
+			$header = HostUpstreamBinding::resourceCall($binding, "/host/header", ["host_id" => $host["dcimid"]], 30, "GET");
+			$upstream = $this->upstreamHeaderData($header);
+			$returndata["upstream_host"] = $this->upstreamHostFields($upstream);
+		} elseif ($driver === "manual" || $driver === "whmcs") {
+			$returndata["upstream_host"] = $this->storedUpstreamCostFields($host);
+			$supplierId = $driver === "manual" ? $product["upper_reaches_id"] : $product["zjmf_api_id"];
+			$upperReaches = ThinkDbBridge::name("zjmf_finance_api")->where("type", $driver)->where("id", $supplierId)->find();
+			$returndata["manual"] = ["id" => $supplierId, "name" => $upperReaches["name"] ?? ""];
+			if ($driver === "whmcs") {
+				$returndata["product"]["api_type"] = "manual";
+			} else {
+				$resource = ThinkDbBridge::name("upper_reaches_res")->where("hid", $host["id"])->find();
+				$returndata["host_data"]["upper_reaches_res"] = $resource["id"] ?? "";
+				$returndata["host_data"]["upper_reaches_control_mode"] = $resource["control_mode"] ?? "";
+			}
+		}
+
+		return [$upstream, $supplier];
+	}
+
+	private function upstreamHeaderData($response): array
+	{
+		return ($response["status"] ?? 400) == 200 && is_array($response["data"] ?? null) ? $response["data"] : [];
+	}
+
+	private function upstreamHostFields(array $upstream): array
+	{
+		$host = $upstream["host_data"] ?? null;
+		if (!is_array($host) || !$host) {
+			return [];
+		}
+		$fields = [
+			"domain", "regdate", "nextduedate", "domainstatus", "domainstatus_desc", "firstpaymentamount",
+			"firstpaymentamount_desc", "amount", "amount_desc", "promo_code", "payment", "payment_zh",
+			"billingcycle", "billingcycle_desc",
+		];
+		$display = [];
+		foreach ($fields as $field) {
+			$display[$field] = $host[$field] ?? "";
+		}
+
+		return $display;
+	}
+
+	private function storedUpstreamCostFields(array $host): array
+	{
+		return ["amount" => $host["upstream_cost"] ?: "-", "amount_desc" => "-", "firstpaymentamount" => "-", "firstpaymentamount_desc" => "-"];
+	}
+
+	private function projectModuleActions(array &$returndata, array $product, array $selectedProduct, array $host_data, array $upstream_data): void
+	{
+		$hostid = $host_data["id"];
 		$returndata["reinstall_random_port"] = false;
-		$Stime = microtime(true);
 		$provision_logic = new \app\common\logic\Provision();
 		if ($product["api_type"] == "zjmf_api" || $product["api_type"] == "resource") {
 			if (!empty($host_data["dcimid"])) {
@@ -218,7 +270,7 @@ final class HostDetails
 				$returndata["module_power_status"] = false;
 			}
 			$returndata["module_admin_main_area"] = [];
-			if ($product_data["config_option1"] == "bms") {
+			if ($selectedProduct["config_option1"] == "bms") {
 				$dcim = new \app\common\logic\Dcim();
 				$returndata["module_button"] = $dcim->moduleAdminButton($host_data["dcimid"]);
 			}
@@ -228,7 +280,7 @@ final class HostDetails
 			$returndata["module_power_status"] = $provision_logic->checkDefineFunc($hostid, "Status");
 			$returndata["module_admin_main_area"] = $provision_logic->adminAreaMainOutput($hostid);
 		}
-		$this->addPushInfoBtn($product, $host_data, $returndata["module_button"]);
+		$this->addPushInfoBtn($host_data, $returndata["module_button"]);
 		$returndata["module_upgrade"] = false;
 		$upgrade_logic = new \app\common\logic\Upgrade();
 		if ($upgrade_logic->judgeUpgradeConfig($hostid)) {
@@ -238,21 +290,10 @@ final class HostDetails
 				$returndata["module_upgrade"] = $provision_logic->checkDefineFunc($hostid, "ChangePackage");
 			}
 		}
-		$customfiles_logic = new \app\common\logic\Customfields();
-		$custom_field = $customfiles_logic->getCustomField($productid);
-		$custom_field_value = [];
-		if (!empty($custom_field)) {
-			$custom_field_ids = array_column($custom_field, "id");
-			$user_custom_field_value = ThinkDbBridge::name("customfieldsvalues")->field("fieldid,value")->whereIn("fieldid", $custom_field_ids)->where("relid", $hostid)->select()->toArray();
-			$custom_field_value = [];
-			foreach ($user_custom_field_value as $key => $value) {
-				$custom_field_value[$value["fieldid"]] = $value["value"];
-			}
-		}
-		$returndata["custom_field"] = $custom_field;
-		$returndata["custom_field_value"] = $custom_field_value;
-		$returndata["info"] = $info ?? "";
-		$returndata["domain_status_list"] = $product["type"] == "ssl" ? config("public.sslDomainStatus") : config("public.domainstatus");
+	}
+
+	private function projectDcim(array &$returndata, array $product, array $selectedProduct, array $host_data, ?array $zjmf_api): void
+	{
 		$admin_auth = ["create" => "on", "suspend" => "on", "unsuspend" => "on", "terminate" => "on", "on" => "on", "off" => "on", "reboot" => "on", "bmc" => "on", "kvm" => "on", "ikvm" => "on", "vnc" => "on", "reinstall" => "on", "rescue" => "on", "crack_pass" => "on", "sync" => "on"];
 		if ($product["type"] == "dcim") {
 			if ($product["api_type"] == "whmcs") {
@@ -276,16 +317,12 @@ final class HostDetails
 						}
 					}
 				} else {
-					if ($product_data["api_type"] == "zjmf_api") {
-						if (!empty($zjmf_api)) {
-							$returndata["dcim"]["url"] = trim($zjmf_api["hostname"], "/") . "/#/server/billing?id=" . $host_data["dcimid"];
-						} else {
-							$returndata["dcim"]["url"] = "";
-						}
+					if ($selectedProduct["api_type"] == "zjmf_api") {
+						$returndata["dcim"]["url"] = $this->supplierDcimUrl($zjmf_api, "/#/server/billing?id=", $host_data["dcimid"]);
 					} else {
 						$admin_auth["create"] = "off";
 						$dcim = new \app\common\logic\Dcim($host_data["serverid"]);
-						if ($product_data["config_option1"] == "bms") {
+						if ($selectedProduct["config_option1"] == "bms") {
 							$returndata["dcim"]["url"] = $dcim->url . "/bare/#/business/details?id=" . $host_data["dcimid"];
 						} else {
 							$url = $dcim->url . "/index.php?a=server&m=detailed&id=" . $host_data["dcimid"];
@@ -297,36 +334,23 @@ final class HostDetails
 			$returndata["dcim"]["auth"] = $admin_auth;
 			$returndata["host_data"]["disk_num"] = 1;
 			$dcim_server_group = ThinkDbBridge::name("host_config_options")->field("a.id,a.qty,b.option_name,b.option_type,c.option_name sub_option")->alias("a")->leftJoin("product_config_options b", "a.configid=b.id")->leftJoin("product_config_options_sub c", "a.configid=c.config_id and a.optionid=c.id")->where("a.relid", $host_data["id"])->whereLike("b.option_name", "server_group|%")->find();
-			$returndata["dcim"]["server_group"] = explode("|", $dcim_server_group["sub_option"])[0];
+			$returndata["dcim"]["server_group"] = explode("|", (string) ($dcim_server_group["sub_option"] ?? ""))[0];
 		}
 		if ($product["type"] == "dcimcloud") {
 			if ($host_data["dcimid"] > 0) {
-				if ($product_data["api_type"] == "zjmf_api") {
-					if (!empty($zjmf_api)) {
-						$returndata["dcim"]["url"] = trim($zjmf_api["hostname"], "/") . "/#/cloud-server-info?id=" . $host_data["dcimid"];
-					} else {
-						$returndata["dcim"]["url"] = "";
-					}
+				if ($selectedProduct["api_type"] == "zjmf_api") {
+					$returndata["dcim"]["url"] = $this->supplierDcimUrl($zjmf_api, "/#/cloud-server-info?id=", $host_data["dcimid"]);
 				} else {
 					$dcimcloud = new \app\common\logic\DcimCloud($host_data["serverid"]);
 					$returndata["dcim"]["url"] = $dcimcloud->url . "/#/cloudsHome?id=" . $host_data["dcimid"];
 				}
 			}
 		}
-		$show_os_svg = false;
-		foreach ($returndata["config_array"] as $v) {
-			if ($v["option_type"] == 5) {
-				$show_os_svg = true;
-				break;
-			}
-		}
-		if (!$show_os_svg) {
-			$returndata["host_data"]["os_url"] = "none";
-		}
-		unset($returndata["host_data"]["stream_info"]);
-		$credit = ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
-		$returndata["credit"] = $credit;
-		return ["status" => 200, "data" => $returndata];
+	}
+
+	private function supplierDcimUrl(?array $supplier, string $path, $dcimId): string
+	{
+		return empty($supplier) ? "" : trim($supplier["hostname"], "/") . $path . $dcimId;
 	}
 
 	public function linkedOptions(\think\Request $req, array $admin): array
@@ -393,7 +417,7 @@ final class HostDetails
 		return $this->handleTreeArr($list);
 	}
 
-	private function addPushInfoBtn($product, $host_data, &$btn)
+	private function addPushInfoBtn($host_data, &$btn)
 	{
 		if (!$host_data["stream_info"]) {
 			return null;

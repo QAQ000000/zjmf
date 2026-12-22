@@ -167,7 +167,12 @@ namespace Tests\Feature {
         {
             $this->getJson('/admin/clients_services?uid=7')->assertOk()->assertJsonPath('status', 200)
                 ->assertJsonPath('data.hostid', 51)->assertJsonPath('data.host_data.uid', 7)
-                ->assertJsonPath('data.host_data.amount', 13.55)->assertJsonPath('data.host_data.firstpaymentamount', 15.75);
+                ->assertJsonPath('data.host_data.amount', $this->localDecimal('13.55'))->assertJsonPath('data.host_data.firstpaymentamount', $this->localDecimal('15.75'));
+        }
+
+        private function localDecimal(string $amount): string|float
+        {
+            return DB::connection()->getDriverName() === 'mysql' ? $amount : (float) $amount;
         }
 
         public static function upstreamResponses(): iterable
@@ -199,7 +204,7 @@ namespace Tests\Feature {
                 $this->mock(LegacyHttpClient::class)->shouldReceive('request')->twice()->andReturn($response, ['status' => 200, 'data' => ['products' => ['name' => 'Supplier']]]);
             }
             $result = $this->getJson('/admin/clients_services?uid=7')->assertOk()->assertJsonPath('status', 200)
-                ->assertJsonPath('data.host_data.amount', 13.55)->assertJsonPath('data.module_power_status', false)
+                ->assertJsonPath('data.host_data.amount', $this->localDecimal('13.55'))->assertJsonPath('data.module_power_status', false)
                 ->assertJsonPath('data.module_admin_main_area', []);
             if ($driver === 'zjmf_api') {
                 $result->assertJsonPath('data.upstream_host.amount', '12.34');
