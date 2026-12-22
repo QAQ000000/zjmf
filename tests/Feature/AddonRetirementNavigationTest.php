@@ -25,7 +25,6 @@ final class AddonRetirementNavigationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
         $this->createProductEditTables([
             'configuration', 'option', 'user', 'role', 'role_user', 'user_token', 'auth_rule',
             'clients', 'nav', 'menus', 'menu_active', 'plugin',

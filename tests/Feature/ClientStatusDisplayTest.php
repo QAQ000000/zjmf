@@ -16,14 +16,15 @@ class ClientStatusDisplayTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         $this->assertSame('sync', config('queue.default'));
         $this->assertSame('array', config('mail.default'));
         $this->createTables();
-        DB::connection()->getPdo()->sqliteCreateFunction('concat', fn (...$parts) => implode('', $parts));
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('concat', fn (...$parts) => implode('', $parts));
+        }
         DB::table('user')->insert(['id' => 1]);
         DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'prefix' => '￥', 'suffix' => '元', 'default' => 1]);
         DB::table('invoices')->insert(['id' => 1, 'uid' => 7, 'status' => 'Unpaid', 'delete_time' => 0, 'subtotal' => 10]);
@@ -107,7 +108,7 @@ class ClientStatusDisplayTest extends TestCase
             ->assertJsonPath('invoices.unpaid.num', 1)
             ->assertJsonPath('invoices.unpaid.total', '￥10.00');
         $dueQueries = array_filter(DB::getQueryLog(), static fn (array $query): bool =>
-            str_contains($query['query'], 'from "host"') && str_contains($query['query'], 'nextduedate'));
+            preg_match('/\bfrom\s+[`"]host[`"]\s/i', $query['query']) === 1 && str_contains($query['query'], 'nextduedate'));
         $this->assertCount(1, $dueQueries);
     }
 

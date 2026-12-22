@@ -37,7 +37,7 @@ final class CatalogueCurrencyAndGatewayTest extends TestCase
         ]);
         foreach ([1 => 'CNY', 2 => 'USD'] as $id => $code) {
             DB::table('currencies')->insert([
-                'id' => $id, 'code' => $code, 'prefix' => '&quot;', 'suffix' => '&lt;amount&gt;',
+                'id' => $id, 'code' => $code, 'prefix' => '&quot;', 'suffix' => '&lt;¥&gt;',
                 'default' => $id === 1 ? 1 : 0, 'display_note' => 'Buyer &amp; seller',
             ]);
         }
@@ -89,7 +89,7 @@ final class CatalogueCurrencyAndGatewayTest extends TestCase
             $this->assertSame($expectedId, $currency['id']);
             $this->assertSame($expectedId === 1 ? 'CNY' : 'USD', $currency['code']);
             $this->assertSame('"', $currency['prefix']);
-            $this->assertSame('<amount>', $currency['suffix']);
+            $this->assertSame('<¥>', $currency['suffix']);
             $this->assertSame('Buyer & seller', $currency['display_note']);
             foreach (['format', 'rate', 'default'] as $hidden) {
                 $this->assertArrayNotHasKey($hidden, $currency);
@@ -112,8 +112,8 @@ final class CatalogueCurrencyAndGatewayTest extends TestCase
             DB::disableQueryLog();
         }
 
-        DB::table('currencies')->where('id', 2)->update(['prefix' => '&lt;updated&gt;']);
-        $this->assertSame('<updated>', $theme->currencyPriority('', 7)['prefix']);
+        DB::table('currencies')->where('id', 2)->update(['prefix' => '&lt;v2&gt;']);
+        $this->assertSame('<v2>', $theme->currencyPriority('', 7)['prefix']);
         DB::table('clients')->where('id', 7)->update(['currency' => 1]);
         $this->assertSame(1, $cart->currencyPriority('', 7)['id']);
     }

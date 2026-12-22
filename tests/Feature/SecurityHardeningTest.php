@@ -14,7 +14,6 @@ use App\Services\Logic\ClientActivityLog;
 use App\Services\Logic\DcimCloud;
 use App\Services\Logic\Renew;
 use App\Services\Logic\Upgrade;
-use App\Support\ThinkDbBridge;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,10 +21,19 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 
 class SecurityHardeningTest extends TestCase
 {
+    use ProductEditDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->assertIsolatedTestDatabase();
+    }
+
     public function test_all_registered_routes_resolve_and_disabled_legacy_endpoints_are_removed(): void
     {
         $broken = [];
@@ -56,91 +64,16 @@ class SecurityHardeningTest extends TestCase
             $matched->getActionName()
         );
 
+        $tables = [
+            'configuration', 'product_first_groups', 'product_groups', 'products', 'currencies',
+            'product_upgrade_products', 'pricing', 'product_config_groups', 'product_config_links',
+            'product_config_options', 'user_product_bates', 'user_products', 'clients',
+        ];
+        $this->createProductEditTables($tables);
+        foreach ($tables as $table) {
+            Schema::rename($table, 'catalogue_'.$table);
+        }
         DB::connection()->setTablePrefix('catalogue_');
-        Schema::create('configuration', function (Blueprint $table) {
-            $table->string('setting');
-            $table->text('value');
-        });
-        Schema::create('product_first_groups', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('hidden')->default(0);
-        });
-        Schema::create('product_groups', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('gid')->default(1);
-            $table->integer('hidden')->default(0);
-        });
-        Schema::create('products', function (Blueprint $table) {
-            $table->increments('id');
-            $table->string('type')->default('dcimcloud');
-            $table->integer('gid')->default(1);
-            $table->string('name')->default('');
-            $table->string('description')->default('');
-            $table->string('pay_method')->default('prepayment');
-            $table->integer('tax')->default(0);
-            $table->integer('order')->default(0);
-            $table->string('pay_type')->default('');
-            $table->string('api_type')->default('normal');
-            $table->integer('upstream_version')->default(0);
-            $table->string('upstream_price_type')->default('');
-            $table->string('upstream_price_value')->default('0');
-            $table->integer('stock_control')->default(0);
-            $table->integer('qty')->default(0);
-            $table->integer('hidden')->default(0);
-        });
-        Schema::create('currencies', function (Blueprint $table) {
-            $table->string('code');
-            $table->boolean('default');
-        });
-        Schema::create('product_upgrade_products', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('product_id');
-            $table->integer('upgrade_product_id');
-        });
-        Schema::create('pricing', function (Blueprint $table) {
-            $table->increments('id');
-            $table->string('type')->default('product');
-            $table->integer('currency')->default(1);
-            $table->integer('relid');
-            $table->decimal('hour', 10, 2)->default(-1);
-            $table->decimal('day', 10, 2)->default(-1);
-            $table->decimal('monthly', 10, 2)->default(-1);
-            $table->decimal('msetupfee', 10, 2)->default(0);
-        });
-        Schema::create('product_config_groups', function (Blueprint $table) {
-            $table->increments('id');
-        });
-        Schema::create('product_config_links', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('gid')->default(0);
-            $table->integer('pid')->default(0);
-        });
-        Schema::create('product_config_options', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('gid')->default(0);
-            $table->integer('option_type')->default(1);
-            $table->integer('qty_minimum')->default(0);
-            $table->integer('is_discount')->default(0);
-            $table->string('option_name')->default('');
-            $table->integer('is_rebate')->default(0);
-            $table->integer('hidden')->default(0);
-        });
-        Schema::create('user_product_bates', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('products')->default(0);
-            $table->integer('user')->default(0);
-            $table->integer('type')->default(1);
-            $table->decimal('bates', 10, 2)->default(0);
-        });
-        Schema::create('user_products', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('gid')->default(0);
-            $table->integer('pid')->default(0);
-        });
-        Schema::create('clients', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('groupid')->default(0);
-        });
 
         DB::table('product_first_groups')->insert(['id' => 1, 'hidden' => 0]);
         DB::table('product_groups')->insert(['id' => 1, 'gid' => 1, 'hidden' => 0]);
@@ -154,12 +87,14 @@ class SecurityHardeningTest extends TestCase
             'hidden' => 0,
         ]);
         DB::table('product_upgrade_products')->insert(['product_id' => 10, 'upgrade_product_id' => 11]);
-        DB::table('currencies')->insert(['code' => 'CNY', 'default' => true]);
+        DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'default' => 1]);
         DB::table('pricing')->insert([
             'type' => 'product',
             'currency' => 1,
             'relid' => 11,
-            'monthly' => 120.00,
+            'hour' => -1,
+            'day' => -1,
+            'monthly' => '120.00',
             'msetupfee' => 0.00,
         ]);
 
@@ -507,52 +442,8 @@ class SecurityHardeningTest extends TestCase
 
     public function test_credit_limit_ignores_forged_uid_parameter(): void
     {
-        Schema::create('configuration', function (Blueprint $table) {
-            $table->string('setting');
-            $table->text('value');
-        });
-        Schema::create('currencies', function (Blueprint $table) {
-            $table->increments('id');
-            $table->string('prefix')->default('¥');
-            $table->string('suffix')->default('');
-        });
+        $this->createProductEditTables(['configuration', 'currencies', 'clients', 'invoices', 'certifi_person', 'certifi_company']);
         DB::table('currencies')->insert(['id' => 1, 'prefix' => '¥', 'suffix' => '']);
-        Schema::create('clients', function (Blueprint $table) {
-            $table->increments('id');
-            $table->string('username')->default('');
-            $table->string('phonenumber')->default('');
-            $table->string('email')->default('');
-            $table->integer('currency')->default(1);
-            $table->integer('is_open_credit_limit')->default(0);
-            $table->decimal('credit_limit', 10, 2)->default(0);
-            $table->integer('repayment_date')->default(1);
-            $table->integer('bill_generation_date')->default(1);
-            $table->integer('bill_repayment_period')->default(1);
-            $table->integer('credit_limit_create_time')->default(0);
-        });
-        Schema::create('credit_limit_invoice_payment_log', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('uid');
-            $table->decimal('amount', 10, 2)->default(0);
-        });
-        Schema::create('invoices', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('uid');
-            $table->string('type')->default('credit_limit');
-            $table->string('status')->default('Unpaid');
-            $table->decimal('total', 10, 2)->default(0);
-            $table->integer('delete_time')->default(0);
-        });
-        Schema::create('certifi_person', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('auth_user_id');
-            $table->integer('status')->default(1);
-        });
-        Schema::create('certifi_company', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('auth_user_id');
-            $table->integer('status')->default(1);
-        });
         DB::table('clients')->insert([
             ['id' => 7, 'username' => 'auth-user', 'currency' => 1],
             ['id' => 8, 'username' => 'victim-user', 'currency' => 1],
@@ -567,7 +458,9 @@ class SecurityHardeningTest extends TestCase
 
     private function createBillingTables(): void
     {
-        DB::connection()->getPdo()->sqliteCreateFunction('concat', fn (...$args) => implode('', array_map('strval', $args)));
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('concat', fn (...$args) => implode('', array_map('strval', $args)));
+        }
         Schema::create('configuration', function (Blueprint $table) {
             $table->string('setting');
             $table->text('value');

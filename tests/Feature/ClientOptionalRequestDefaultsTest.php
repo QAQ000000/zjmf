@@ -186,6 +186,7 @@ final class ClientOptionalRequestDefaultsTest extends TestCase
 
     public function test_credit_statement_details_keep_the_parent_record_and_tolerate_removed_hosts(): void
     {
+        $this->registerSqliteSubstringIndex();
         DB::table('invoices')->insert([
             ['id' => 200, 'uid' => 7, 'status' => 'Unpaid', 'type' => 'credit_limit', 'invoice_id' => 0, 'subtotal' => '10.00', 'total' => '10.00'],
             ['id' => 201, 'uid' => 7, 'status' => 'Paid', 'type' => 'product', 'invoice_id' => 200, 'subtotal' => '10.00', 'total' => '10.00'],
@@ -208,6 +209,7 @@ final class ClientOptionalRequestDefaultsTest extends TestCase
 
     public function test_credit_item_projection_has_an_explicit_empty_detail_and_unknown_type_fallback(): void
     {
+        $this->registerSqliteSubstringIndex();
         $request = Request::create('/credit-item-fixture');
         $request->attributes->set('uid', 7);
         $this->app->instance('request', $request);
@@ -223,6 +225,21 @@ final class ClientOptionalRequestDefaultsTest extends TestCase
         $this->assertSame([
             ['i.delete_time', '=', 0], ['i.is_delete', '=', 0], ['i.subtotal', '<=', '25.50'],
         ], (new CreditLimitController())->get_search(['subtotal_big' => '25.50']));
+    }
+
+    private function registerSqliteSubstringIndex(): void
+    {
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('substring_index', static function (?string $value, string $delimiter, int $count): ?string {
+                if ($value === null || $delimiter === '' || $count === 0) {
+                    return $value === null ? null : '';
+                }
+
+                $parts = explode($delimiter, $value);
+
+                return implode($delimiter, $count > 0 ? array_slice($parts, 0, $count) : array_slice($parts, $count));
+            }, 3);
+        }
     }
 
     private function authorization(): array

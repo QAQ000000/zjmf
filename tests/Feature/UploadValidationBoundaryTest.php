@@ -25,8 +25,7 @@ class UploadValidationBoundaryTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('session.driver'));
         $this->assertSame('array', config('cache.default'));
 

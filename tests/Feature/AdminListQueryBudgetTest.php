@@ -261,10 +261,12 @@ final class AdminListQueryBudgetTest extends TestCase
     #[PreserveGlobalState(false)]
     public function test_order_and_invoice_associations_use_the_active_table_prefix(): void
     {
-        foreach (Schema::getTableListing(schemaQualified: false) as $table) {
+        $connection = DB::connection();
+        $schema = $connection->getDriverName() === 'sqlite' ? 'main' : $connection->getDatabaseName();
+        foreach (Schema::getTableListing($schema, schemaQualified: false) as $table) {
             Schema::rename($table, 'fixture_'.$table);
         }
-        DB::connection()->setTablePrefix('fixture_');
+        $connection->setTablePrefix('fixture_');
 
         $this->adminGet('/admin/order/search?limit=20&pay_status=&order=id&product_name=Query%20Fixture')
             ->assertJsonPath('status', 200)->assertJsonPath('list.0.hosts.0.hostid', 20)
@@ -277,6 +279,8 @@ final class AdminListQueryBudgetTest extends TestCase
     private function assertListResult(string $url, TestResponse $response): void
     {
         $path = parse_url($url, PHP_URL_PATH);
+        // MySQL preserves the DECIMAL scale when legacy responses concatenate currency symbols.
+        $fraction = DB::connection()->getDriverName() === 'mysql' ? '50' : '5';
         if ($path === '/admin/list_ticket') {
             $response->assertJsonCount(20, 'data.list')->assertJsonPath('data.sum', 20)
                 ->assertJsonPath('data.list.0.title', 'Ticket & 20')->assertJsonMissingPath('data.list.0.deliver_status')
@@ -288,13 +292,13 @@ final class AdminListQueryBudgetTest extends TestCase
             $orders = array_column($rows, null, 'id');
             $this->assertSame([20, 19], array_column($orders[20]['hosts'], 'hostid'));
             $this->assertSame(['upgrade', 'upgrade'], array_column($orders[20]['hosts'], 'invoice_type'));
-            $this->assertSame(['¥15.5元', '¥15.5元'], array_column($orders[20]['hosts'], 'firstpaymentamount'));
+            $this->assertSame(["¥15.{$fraction}元", "¥15.{$fraction}元"], array_column($orders[20]['hosts'], 'firstpaymentamount'));
             $this->assertSame('', $orders[19]['hosts'][0]['invoice_type']);
         } elseif ($path === '/admin/invoice/index') {
             $filtered = str_contains($url, 'lineitem_desc=');
             $response->assertJsonPath('page.total', $filtered ? 1 : 21)
                 ->assertJsonPath('totalprice', $filtered ? '12.50' : '256.25')
-                ->assertJsonPath('data.0.subtotal', $filtered ? '¥12.5元' : '¥6.25元');
+                ->assertJsonPath('data.0.subtotal', $filtered ? "¥12.{$fraction}元" : '¥6.25元');
         } elseif ($path === '/admin/client_list') {
             $response->assertJsonCount(20, 'list')->assertJsonPath('list.0.id', 20)
                 ->assertJsonPath('list.0.amount_in', 4.35)->assertJsonPath('list.0.amount_out', 1.75)
@@ -302,7 +306,7 @@ final class AdminListQueryBudgetTest extends TestCase
                 ->assertJsonPath('list.0.amount_to_be_settled', 12.5)->assertJsonPath('list.0.credit_limit_used', 18.75);
         } elseif ($path === '/admin/host/list') {
             $response->assertJsonCount(20, 'data.list')->assertJsonPath('data.total', '¥250.00元')
-                ->assertJsonPath('data.list.0.amount', '¥12.5元')->assertJsonPath('data.list.0.assignedips', []);
+                ->assertJsonPath('data.list.0.amount', "¥12.{$fraction}元")->assertJsonPath('data.list.0.assignedips', []);
         } elseif ($path === '/admin/clients_services/productlist') {
             $response->assertJsonCount(20, 'data.product_list')->assertJsonPath('data.product_list.0.product.0.id', 5)
                 ->assertJsonPath('data.product_list.19.product.0.id', 120)->assertJsonMissingPath('data.product_list.0.product.0.gid');

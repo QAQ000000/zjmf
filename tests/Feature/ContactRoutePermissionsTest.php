@@ -100,7 +100,9 @@ final class ContactRoutePermissionsTest extends TestCase
 
     public function test_orders_permission_allows_upgrade_selection_and_quote_without_management_permission(): void
     {
-        DB::connection()->getPdo()->sqliteCreateFunction('concat', fn (...$parts) => implode('', $parts));
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('concat', fn (...$parts) => implode('', $parts));
+        }
         $this->createProductEditTables([
             'host_config_options', 'product_config_options', 'product_config_options_sub', 'product_groups',
             'product_upgrade_products', 'promo_code',
