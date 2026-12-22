@@ -64,6 +64,7 @@ class ConfigServersController extends AdminBaseController
 		$counts = $servers === [] ? [] : \Illuminate\Support\Facades\DB::table('host')->whereIn('serverid', array_column($servers, 'id'))
 			->select('serverid')->selectRaw('COUNT(*) AS used')->groupBy('serverid')->pluck('used', 'serverid')->all();
 		$servers = array_map(function ($v) use($server_groups, $provision, $counts) {
+			unset($v["password"], $v["accesshash"]);
 			$v["gname"] = $server_groups[$v["gid"]] ?? "";
 			$v["type"] = $provision[$v["type"]] ?? "";
 			$v["open_num"] = ($counts[$v['id']] ?? 0) . "/" . $v["max_accounts"];
@@ -217,7 +218,7 @@ class ConfigServersController extends AdminBaseController
 		if (!$server) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$server["password"] = ServerPassword::decode($server["password"]);
+		unset($server["password"], $server["accesshash"]);
 		$server["noc"] = isset($server["noc"][0]) ? base64EncodeImage(config("servers") . $server["noc"]) : "";
 		$server = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
@@ -290,6 +291,13 @@ class ConfigServersController extends AdminBaseController
 				}
 			}
 			$data = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $params);
+			// Blank secret fields mean "keep the existing value" when editing.
+			if (($data["password"] ?? "") === "") {
+				unset($data["password"]);
+			}
+			if (($data["accesshash"] ?? "") === "") {
+				unset($data["accesshash"]);
+			}
 			$dec = "";
 			if (isset($data["password"])) {
 				$password = $data["password"];

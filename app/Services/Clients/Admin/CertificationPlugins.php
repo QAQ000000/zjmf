@@ -73,6 +73,18 @@ final class CertificationPlugins
             if (!$user_info) {
                 throw new \Exception("用户信息不存在");
             }
+            $table = (int) ($param["type"] ?? 0) === 2 ? "certifi_company" : "certifi_person";
+            $existing = ThinkDbBridge::name($table)->where("auth_user_id", $param["uid"])->find();
+            if (is_array($existing)) {
+                foreach (["idcard" => "auth_card_number", "auth_real_name" => "auth_real_name"] as $input => $column) {
+                    if (!isset($param[$input]) || trim((string) $param[$input]) === "") {
+                        $param[$input] = $existing[$column] ?? "";
+                    }
+                }
+            }
+            if (trim((string) ($param["idcard"] ?? "")) === "") {
+                throw new \think\Exception("身份证必填");
+            }
             ($this->context->callbacks["checkOtherUsed"])($param["idcard"], $param["uid"]);
             if (!$param["certifi_type"]) {
                 throw new \think\Exception("认证方式不能为空!");

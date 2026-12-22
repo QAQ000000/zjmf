@@ -75,6 +75,9 @@ final class CertificationApplications
                             return json(["status" => 400, "msg" => $customfield["title"] . "必须上传"]);
                         }
                         $image = request()->file($customfield["field"]);
+                        if ($image === null) {
+                            continue;
+                        }
                         $str = explode(pathinfo($image->getInfo()["name"])["extension"], $image->getInfo()["name"])[0];
                         if (preg_match("/[ ',:;*?~`!@#\$%^&+=)(<>{}]|\\]|\\[|\\/|\\\\|\"|\\|/", substr($str, 0, strlen($str) - 1))) {
                             return json(["status" => 400, "msg" => "文件名只允许数字，字母，还有汉字"]);
@@ -282,6 +285,9 @@ final class CertificationApplications
                                 return json(["status" => 400, "msg" => $customfield["title"] . "必须上传"]);
                             }
                             $image = request()->file($customfield["field"]);
+                            if ($image === null) {
+                                continue;
+                            }
                             $str = explode(pathinfo($image->getInfo()["name"])["extension"], $image->getInfo()["name"])[0];
                             if (preg_match("/[ ',:;*?~`!@#\$%^&+=)(<>{}]|\\]|\\[|\\/|\\\\|\"|\\|/", substr($str, 0, strlen($str) - 1))) {
                                 return json(["status" => 400, "msg" => "文件名只允许数字，字母，还有汉字"]);

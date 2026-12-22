@@ -158,6 +158,25 @@ final class AdminCertificationInfoDefaultsTest extends TestCase
         $this->assertDatabaseCount('certifi_log', 3);
     }
 
+    public function test_manual_edit_preserves_existing_identity_when_frontend_sends_blank_identity_fields(): void
+    {
+        $this->createProductEditTables(['certifi_person', 'certifi_company', 'host']);
+        DB::table('certifi_person')->insert([
+            'auth_user_id' => 7, 'auth_real_name' => 'Original Name', 'auth_card_number' => 'fixture-id',
+            'auth_card_type' => 1, 'status' => 2, 'img_one' => '', 'img_two' => '',
+            'create_time' => 1, 'update_time' => 1,
+        ]);
+
+        $this->postJson('/admin/authorSubmit', [
+            'uid' => 7, 'type' => 1, 'certifi_type' => 'artificial', 'idcard' => '',
+            'auth_real_name' => '', 'auth_card_type' => 1, 'status' => 2,
+        ])->assertOk()->assertJsonPath('status', 200);
+
+        $this->assertDatabaseHas('certifi_person', [
+            'auth_user_id' => 7, 'auth_card_number' => 'fixture-id', 'auth_real_name' => 'Original Name',
+        ]);
+    }
+
     private function enabledConfig(): array
     {
         return [

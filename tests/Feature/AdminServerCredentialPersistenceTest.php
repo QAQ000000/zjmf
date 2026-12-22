@@ -98,8 +98,8 @@ final class AdminServerCredentialPersistenceTest extends TestCase
         $this->assertLog(false, [$replacement]);
 
         $this->edit($type, $payload + ['password' => '']);
-        $this->assertSame($type === 'dcimcloud' ? $replacement : '', $this->stored($server->id));
-        $this->assertLog($type !== 'dcimcloud', [$replacement]);
+        $this->assertSame(in_array($type, ['normal', 'dcimcloud'], true) ? $replacement : '', $this->stored($server->id));
+        $this->assertLog($type === 'dcim', [$replacement]);
     }
 
     #[DataProvider('serverTypes')]
@@ -163,7 +163,9 @@ final class AdminServerCredentialPersistenceTest extends TestCase
     {
         $url = 'https://'.self::HOSTNAME.':8443';
         if ($type === 'normal') {
-            $this->getJson('/admin/edit_servers/'.$id)->assertOk()->assertJsonPath('server.password', htmlspecialchars_decode($expected, ENT_QUOTES));
+            $response = $this->getJson('/admin/edit_servers/'.$id)->assertOk();
+            $this->assertArrayNotHasKey('password', $response->json('server'));
+            $this->assertArrayNotHasKey('accesshash', $response->json('server'));
         } elseif ($type === 'dcim') {
             $this->getJson($this->endpoint($type).'/'.$id)->assertOk()->assertJsonPath('data.password', $expected);
             $driver = new Dcim($id);

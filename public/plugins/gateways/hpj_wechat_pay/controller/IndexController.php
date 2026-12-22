@@ -30,8 +30,6 @@ class IndexController extends Controller
         }
         
         if($_POST['status']=='OD'){
-            echo "success";
-
             $data = array(
                 'invoice_id' =>  $_POST['trade_order_id'],
                 'trans_id' => $_POST['transaction_id'],
@@ -42,7 +40,7 @@ class IndexController extends Controller
             );
 
             $Order = new OrderController();
-            $Order->orderPayHandle($data);
+            echo $Order->orderPayHandle($data) ? "success" : "fail";
 
             exit;
         }
