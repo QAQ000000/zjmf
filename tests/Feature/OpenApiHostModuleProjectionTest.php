@@ -47,6 +47,24 @@ final class OpenApiHostModuleProjectionTest extends TestCase
         ]);
     }
 
+    public function test_custom_module_preserves_expiry_and_hides_token_decoding_errors(): void
+    {
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+        $invalid = 'Token verification fails, the user does not exist';
+        $module = new \App\Services\Products\OpenApi\HostModule(new \think\Request());
+        foreach ([
+            'invalid.token.fixture' => $invalid,
+            JWT::encode(['exp' => time() + 600], str_repeat('x', 32), 'HS256') => $invalid,
+            JWT::encode(['exp' => time() - 600], self::JWT_KEY, 'HS256') => 'Login expired',
+        ] as $token => $message) {
+            Cache::put('client_user_login_token_'.$token, 7);
+            request()->headers->set('Authorization', 'Bearer '.$token);
+            $response = $module->custom();
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertSame($message, $response->getContent());
+        }
+    }
+
     public function test_denied_contact_or_account_has_no_upstream_call_or_write(): void
     {
         $this->useZjmf();
