@@ -6,6 +6,12 @@ use Illuminate\Http\Request as LaravelRequest;
 
 /**
  * ThinkPHP 5.1 Request compatibility shim delegating to Laravel's current Request.
+ *
+ * @property mixed $uid Trusted identity from the authentication middleware.
+ * @property mixed $host_id
+ * @property mixed $source
+ * @property mixed $nat
+ * @property mixed $tplcloud
  */
 #[\AllowDynamicProperties]
 class Request

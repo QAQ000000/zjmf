@@ -1,0 +1,67 @@
+parameters:
+    level: 5
+    rememberPossiblyImpureFunctionValues: false
+    bootstrapFiles:
+        - scripts/phpstan-bootstrap.php
+    paths:
+        - app/Http/Middleware/SecurityHeaders.php
+        - app/Http/Controllers/OpenApi/PublicController.php
+        - app/Services/Admin/Hosts/HostDetails.php
+        - app/Services/Billing/Core/RenewalBalancePayment.php
+        - app/Services/Logic/PaidUpstreamRenewal.php
+        - app/Services/Renewals/PaidRenewalFulfillment.php
+        - app/Services/Logic/ClientHostDetails.php
+        - app/Services/Logic/HostHeaderUpstream.php
+        - app/Services/Logic/BillingCycleTiming.php
+        - app/Services/Logic/GatewayDirectory.php
+        - app/Services/Products/Home/HostHeader.php
+        - app/Services/Products/Home/DedicatedHostDetails.php
+        - app/Services/Cart/CheckoutCartInput.php
+        - app/Services/Cart/CheckoutCartSnapshot.php
+        - app/Services/Pricing/PriceDecimal.php
+        - app/Services/Upstream/ExpiryMonitor.php
+        - app/Services/Upstream/ExpiryMonitorSettings.php
+        - app/Services/Upstream/ExpiryUpstream.php
+        - app/Services/Upstream/UpstreamProbeFailures.php
+        - app/Services/Upstream/AdminAlertContact.php
+        - app/Services/Upstream/AdminSupplierAccounts.php
+        - app/Support/ContactPermissions.php
+        - scripts/check-app-file-size.php
+    scanDirectories:
+        - app/Support/LegacyFunctions
+    scanFiles:
+        - scripts/app-method-lines.php
+        - app/Support/cmf_helpers.php
+    # The legacy API renderer reads HTTP verbs and response fields from PHPDoc tags.
+    ignoreErrors:
+        -
+            identifier: phpDoc.parseError
+            message: '#^PHPDoc tag @(method|param|return) has invalid value #'
+            count: 4
+            path: app/Http/Controllers/OpenApi/PublicController.php
+        -
+            identifier: phpDoc.parseError
+            message: '#^PHPDoc tag @return has invalid value \(\[type\] \[description\]\)#'
+            count: 1
+            path: app/Services/Billing/Core/RenewalBalancePayment.php
+        -
+            identifier: phpDoc.parseError
+            message: '#^PHPDoc tag @(method|param|return) has invalid value #'
+            count: 21
+            path: app/Services/Products/Home/DedicatedHostDetails.php
+        -
+            identifier: phpDoc.parseError
+            message: '#^PHPDoc tag @(method|param|return) has invalid value #'
+            count: 21
+            path: app/Services/Products/Home/HostHeader.php
+        -
+            identifier: phpDoc.parseError
+            message: '#^PHPDoc tag @(method|param|return) has invalid value #'
+            count: 43
+            path: app/Services/Upstream/AdminSupplierAccounts.php
+        # Laravel accepts numeric strings here. Converting the decimal charge to float loses precision.
+        -
+            identifier: argument.type
+            message: '#Builder::decrement\(\) expects float\|int, string given#'
+            count: 1
+            path: app/Services/Billing/Core/RenewalBalancePayment.php

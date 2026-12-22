@@ -11,41 +11,51 @@ ZJMF 是基于 **Laravel 13** 的云主机销售与账务管理系统，提供�
 
 ## 安装与升级
 
-Composer 锁定 Laravel 13.46.0，PHP 最低版本为 8.4.1。已验证 PHP 8.4.21，隔离数据库验收使用 MySQL 5.7.44。
+Composer 锁定 Laravel 13.46.0，PHP 最低版本为 8.4.1。已验证 PHP 8.4.21。`zjmf:install` 空库安装已验证 MySQL 5.7.44、8.0.35 和 8.4.13。存量库升级验收范围为 MySQL 5.7.44，MySQL 8 升级与 MariaDB 尚未验证。
 
 - 空库安装使用 `zjmf:install`，按部署指南配置依赖、`.env`、Nginx、定时任务与队列。 [部署指南](docs/deployment.md)
 - 已部署实例按发布要求应用 Laravel 迁移。需要升级历史业务库结构时，先预检、备份并停写。 [原库升级指南](docs/database-upgrade-script.md)
+- 新站由管理员按需安装、配置并启用支付方式。未配置时，客户和 OpenAPI 的支付方式列表为空。
 - 独立测试实例安装完成后，可运行 `zjmf:seed-demo` 导入测试数据。 [可选测试数据](docs/demo-test-data.md)
 
 ## 开发与验证
 
-在隔离检出中安装 Composer 开发依赖，再执行以下命令。将 `APP_PHP` 指向项目配置的 PHP CLI。验证已安装页面时可用 `touch data/install.lock` 准备安装状态。空库安装回归使用独立目录。
+在隔离检出中使用 PHP 8.4 和 Node.js 24。脚本优先使用 `APP_PHP`，未设置时依次尝试 `/www/server/php/84/bin/php` 和 `PATH` 中的 PHP。验证已安装页面需要安装锁，空库安装测试会另建临时目录。
 
 ```bash
-export APP_PHP=/www/server/php/84/bin/php
-
-# 同时检查源码回归和文件行数，需已安装 resources/admin 的开发依赖，不启动 Laravel
+export APP_PHP="$(command -v php)"  # 多版本环境改为指定的 PHP 8.4 CLI 绝对路径
+composer install --no-scripts
+npm ci --ignore-scripts --prefix resources/admin
+touch data/install.lock
 bash scripts/check-source.sh
+bash scripts/check-style.sh HEAD
+# PHPStan 2.3.7 使用独立 CLI，CI 自动准备该工具
+phpstan analyse --no-progress --memory-limit=1G
+bash scripts/test-regression.sh sqlite
 ```
+
+GitHub Actions 对推送和拉取请求执行源码检查、Pint、PHPStan 和两组精选回归。PHPStan 使用 Level 5，检查范围见 `phpstan.neon`，包括主机详情、网关、购物车、续费和到期监控。`check-style.sh` 检查相对指定基准提交新增的 PHP 源文件和未跟踪文件。两个回归入口共用跨库用例，独立运行各自的驱动专用用例。空测试集或跳过用例会使检查失败。
 
 只查一项时可单独运行对应命令。
 
-- `"$APP_PHP" scripts/check-app-file-size.php` 检查 `app/` 的 PHP、后台源码和 Blade 模板行数。
+- `"$APP_PHP" scripts/check-app-file-size.php` 检查 `app/` 的 PHP、后台源码和 Blade 模板，每个文件上限 600 行。`app/` 新方法上限 100 行，已有超限方法只允许缩短或保持原长度。
 - `node scripts/check-source-regressions.cjs` 检查 BCMath 默认精度写入、缺少显式精度的调用及后台新增的 `regeneratorRuntime` 引用。
 
 清理已有违规项后，只给对应的单项命令追加 `--update-baseline` 收紧基线，复查差异并重新运行普通检查。
 
-默认 PHPUnit 配置使用 SQLite。验证指定用例时在命令末尾加测试文件路径。
+单独运行 PHPUnit 默认使用内存 SQLite。MySQL 安装、并发和锁行为使用专用隔离库验证。
 
 ```bash
 "$APP_PHP" -d disable_functions= -d opcache.enable_cli=0 -d opcache.jit=0 \
-  -d memory_limit=1G vendor/bin/phpunit
+  -d memory_limit=1G vendor/bin/phpunit tests/Feature/OpenApiGatewayTest.php
 ```
 
 需要 [MySQL 5.7 隔离回归](docs/database-refactor-mysql57.md#隔离测试)时先确认测试连接，已有测试容器可复用。
 
 ```bash
 docker compose -p zjmf-tests -f tests/docker/mysql57.compose.yml up -d --wait
+bash scripts/test-regression.sh mysql
+# 也可以单独选择测试文件
 bash scripts/test-mysql57.sh tests/Feature/PublicCatalogPagesTest.php
 ```
 

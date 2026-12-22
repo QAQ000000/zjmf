@@ -1,11 +1,21 @@
 const {execFileSync} = require('node:child_process');
-const {readFileSync, lstatSync, writeFileSync} = require('node:fs');
+const {existsSync, readFileSync, lstatSync, writeFileSync} = require('node:fs');
 const path = require('node:path');
 const {parseArgs} = require('node:util');
-const {tokenizer} = require('../resources/admin/node_modules/acorn');
-const {parse} = require('../resources/admin/node_modules/@babel/parser');
-const {default: traverse} = require('../resources/admin/node_modules/@babel/traverse');
-const {compile, parseComponent} = require('../resources/admin/node_modules/vue-template-compiler');
+function adminDependency(name) {
+    try {
+        return require(`../resources/admin/node_modules/${name}`);
+    } catch (error) {
+        if (error.code !== 'MODULE_NOT_FOUND') throw error;
+        console.error(`Missing admin dependency ${name}. Run (cd resources/admin && npm ci --ignore-scripts).`);
+        process.exit(2);
+    }
+}
+
+const {tokenizer} = adminDependency('acorn');
+const {parse} = adminDependency('@babel/parser');
+const {default: traverse} = adminDependency('@babel/traverse');
+const {compile, parseComponent} = adminDependency('vue-template-compiler');
 
 const repo = path.resolve(__dirname, '..');
 const baselinePath = path.join(__dirname, 'source-regression-baseline.json');
@@ -75,7 +85,9 @@ function jsFindings(file, source) {
 
 function phpFindings(sources) {
     if (!Object.keys(sources).length) return {};
-    const php = process.env.APP_PHP || '/www/server/php/84/bin/php';
+    if (!existsSync(path.join(repo, 'vendor/autoload.php'))) throw new Error('Run composer install with development dependencies.');
+    const local = '/www/server/php/84/bin/php';
+    const php = process.env.APP_PHP || (existsSync(local) ? local : 'php');
     const result = execFileSync(php, ['-d', 'opcache.enable_cli=0', '-d', 'opcache.jit=0',
         path.join(repo, 'scripts/check-bcmath-source.php')], {
         input: JSON.stringify(sources), encoding: 'utf8', maxBuffer: buffer,

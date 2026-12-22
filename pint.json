@@ -1,0 +1,6 @@
+{
+    "preset": "laravel",
+    "rules": {
+        "indentation_type": true
+    }
+}

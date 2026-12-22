@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export APP_PHP="${APP_PHP:-/www/server/php/84/bin/php}"
+source scripts/php-cli.sh
 export ZJMF_TEST_MYSQL=1
 export APP_ENV=testing APP_DEBUG=false DB_CONNECTION=mysql DB_DATABASE=zjmf_test_sentinel DB_PREFIX=
 export DB_HOST="${ZJMF_TEST_MYSQL_HOST:-127.0.0.1}" DB_PORT="${ZJMF_TEST_MYSQL_PORT:-15357}"

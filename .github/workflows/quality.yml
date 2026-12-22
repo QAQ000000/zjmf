@@ -1,0 +1,43 @@
+name: Project checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, curl, gd, mbstring, pdo_mysql, pdo_sqlite, redis, zip
+          coverage: none
+          tools: composer:v2, phpstan:2.3.7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.16.0'
+      - name: Prepare isolated checkout
+        run: |
+          echo "APP_PHP=$(command -v php)" >> "$GITHUB_ENV"
+          composer install --prefer-dist --no-interaction --no-progress --no-scripts
+          npm ci --ignore-scripts --prefix resources/admin
+          touch data/install.lock
+      - run: bash scripts/check-source.sh
+      - run: phpstan analyse --no-progress --memory-limit=1G
+      - name: Check new PHP files with Pint
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git rev-parse --verify --quiet "${BASE_SHA}^{commit}" >/dev/null; then
+            BASE_SHA=$(git merge-base HEAD "origin/$DEFAULT_BRANCH")
+          fi
+          bash scripts/check-style.sh "$BASE_SHA"
+      - run: bash scripts/test-regression.sh sqlite
+      - run: docker compose -p zjmf-tests -f tests/docker/mysql57.compose.yml up -d --wait
+      - run: bash scripts/test-regression.sh mysql
+      - if: always()
+        run: docker compose -p zjmf-tests -f tests/docker/mysql57.compose.yml down -v

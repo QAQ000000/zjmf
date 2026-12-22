@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export APP_PHP="${APP_PHP:-/www/server/php/84/bin/php}"
+source scripts/php-cli.sh
 
 if [[ $# -ne 0 ]]; then
     echo 'Usage: bash scripts/check-source.sh' >&2
