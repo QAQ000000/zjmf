@@ -237,7 +237,7 @@ CREATE TABLE `shd_certifi_company` (
   `create_time` int(11) NOT NULL,
   `update_time` int(11) NOT NULL,
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=COMPACT COMMENT='公司认证';
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC COMMENT='公司认证';
 
 /*Data for the table `shd_certifi_company` */
 
@@ -283,7 +283,7 @@ CREATE TABLE `shd_certifi_person` (
   `create_time` int(11) NOT NULL,
   `update_time` int(11) NOT NULL,
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=COMPACT COMMENT='个人认证';
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC COMMENT='个人认证';
 
 /*Data for the table `shd_certifi_person` */
 
@@ -464,7 +464,7 @@ CREATE TABLE `shd_clients` (
   UNIQUE KEY `wechat_id` (`wechat_id`) USING BTREE,
   KEY `sale_id` (`sale_id`),
   KEY `phonenumber` (`phonenumber`)
-) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=COMPACT;
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC;
 
 /*Data for the table `shd_clients` */
 
@@ -521,7 +521,7 @@ CREATE TABLE `shd_contacts` (
   `update_time` int(10) unsigned zerofill NOT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE KEY `wechat_id` (`wechat_id`) USING BTREE
-) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=COMPACT;
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC;
 
 /*Data for the table `shd_contacts` */
 
@@ -932,7 +932,7 @@ CREATE TABLE `shd_host` (
   KEY `serverid` (`serverid`) USING BTREE,
   KEY `domain` (`domain`(64)) USING BTREE,
   KEY `domainstatus` (`domainstatus`) USING BTREE
-) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=COMPACT;
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC;
 
 /*Data for the table `shd_host` */
 
@@ -1620,7 +1620,7 @@ CREATE TABLE `shd_products` (
   `auto_create_config_options` tinyint(3) NOT NULL DEFAULT '0' COMMENT '0未创建 1已创建',
   PRIMARY KEY (`id`) USING BTREE,
   KEY `gid` (`gid`) USING BTREE
-) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=COMPACT;
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC;
 
 /*Data for the table `shd_products` */
 
@@ -1810,7 +1810,7 @@ CREATE TABLE `shd_servers` (
   `disabled` tinyint(1) NOT NULL COMMENT '1勾选禁用，0使用(默认)(单选框)',
   `server_type` enum('normal','dcim') NOT NULL DEFAULT 'normal' COMMENT '服务器类型',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=COMPACT;
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC;
 
 /*Data for the table `shd_servers` */
 

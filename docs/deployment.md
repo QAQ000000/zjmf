@@ -3,7 +3,7 @@
 ## 1. 运行环境要求
 
 - **PHP**：使用 PHP 8.4 系列，锁文件最低要求 `8.4.1`，已验证 `8.4.21`。需开启 `pdo_mysql`、`redis`、`gd`、`mbstring`、`bcmath`、`curl`、`openssl`、`zip` 扩展。
-- **数据库**：默认表前缀 `DB_PREFIX=shd_`。隔离安装与升级验收使用 MySQL `5.7.44`。部署 MariaDB 前，在目标版本的隔离库验证历史宽表导入与迁移。见 [MariaDB 说明](fresh-install-configuration-baseline-fix.md#mariadb-说明)。
+- **数据库**使用默认表前缀 `DB_PREFIX=shd_`。隔离空库安装已验证 MySQL `5.7.44`、`8.0.35` 和 `8.4.13`。已有业务库升级的验收范围为 MySQL `5.7.44`。MySQL 8 的已有库升级与 MariaDB 的安装和升级需在目标版本的隔离库验证。见 [MariaDB 说明](fresh-install-configuration-baseline-fix.md#mariadb-说明)。
 - **缓存**：Redis（`CACHE_STORE=redis`）
 - **Composer**：安装 `composer.json` 依赖（`composer install --no-dev --optimize-autoloader`）
 
@@ -169,6 +169,8 @@ chmod -R 775 storage bootstrap/cache
 ```bash
 /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:install --admin=admin --site-name='Your Company' --domain='https://your-domain'
 ```
+
+安装基线的七张 InnoDB 宽表显式使用 `ROW_FORMAT=DYNAMIC`。MySQL 8 的空库验收开启 `innodb_strict_mode`，使用 16 KiB InnoDB 页及项目默认的连接 SQL 模式 `NO_ENGINE_SUBSTITUTION`。请通过安装命令导入。直接用 MySQL 8 客户端以默认 SQL 模式导入时，历史权限数据会触发 `Data too long for column 'title'`。
 
 如果当前表前缀下已有表，但缺少 `configuration` 或 `user`，安装命令会拒绝导入。请先恢复缺失表，或改用空库。即使指定 `--force` 也会执行这个检查。独立测试实例安装后可运行 `zjmf:seed-demo` 生成[可选测试数据](demo-test-data.md)，正式安装与升级不会加载这些数据。
 

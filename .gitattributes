@@ -1,0 +1,2 @@
+database/legacy/mysql-schema.sql whitespace=cr-at-eol
+resources/openapi_documents/json/*.php whitespace=cr-at-eol

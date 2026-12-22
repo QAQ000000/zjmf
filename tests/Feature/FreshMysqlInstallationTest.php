@@ -21,7 +21,7 @@ final class FreshMysqlInstallationTest extends TestCase
         parent::setUp();
         $this->assertSame('1', getenv('ZJMF_TEST_MYSQL'));
         $this->assertIsolatedTestDatabase();
-        $this->assertStringStartsWith('5.7.', DB::selectOne('SELECT VERSION() AS version')->version);
+        $this->assertSame('mysql', DB::connection()->getDriverName());
         $this->originalRoot = base_path();
         $this->originalDatabase = database_path();
         $this->originalStorage = storage_path();
@@ -51,6 +51,7 @@ final class FreshMysqlInstallationTest extends TestCase
     public function test_empty_database_installs_with_all_migrations_without_normalization_or_maintenance(string $prefix): void
     {
         DB::connection()->setTablePrefix($prefix);
+        $this->assertSame(1, (int) DB::selectOne('SELECT @@SESSION.innodb_strict_mode AS enabled')->enabled);
         $this->assertSame([], Schema::getTableListing(DB::connection()->getDatabaseName()));
         $this->app->setBasePath($this->root);
         $this->app->useDatabasePath($this->originalDatabase);
@@ -62,6 +63,10 @@ final class FreshMysqlInstallationTest extends TestCase
         ]), Artisan::output());
         $this->assertFileExists($this->root.'/data/install.lock');
         $this->assertFalse($this->app->isDownForMaintenance());
+        $rowFormats = collect(DB::select('SHOW TABLE STATUS'))->pluck('Row_format', 'Name');
+        foreach (['certifi_company', 'certifi_person', 'clients', 'contacts', 'host', 'products', 'servers'] as $table) {
+            $this->assertSame('Dynamic', $rowFormats->get($prefix.$table), $prefix.$table);
+        }
         $this->assertSame(0, DB::table('configuration')->select('setting')->groupBy('setting')->havingRaw('COUNT(*) > 1')->count());
         foreach (['allow_resource_api_phone', 'allow_resource_api_realname', 'login_error_max_num'] as $key) {
             $this->assertSame(1, DB::table('configuration')->where('setting', $key)->count());
