@@ -2,6 +2,7 @@
 
 namespace App\Services\Content;
 
+use App\Services\Theme\ThemeOutput;
 use Illuminate\Support\Facades\DB;
 
 final class ArticleWriter
@@ -28,6 +29,18 @@ final class ArticleWriter
 
     public static function decodeBody(?string $value): string
     {
-        return htmlspecialchars_decode($value ?? '', ENT_QUOTES);
+        $html = htmlspecialchars_decode($value ?? '', ENT_QUOTES);
+
+        // TP5 stored complete editor documents twice escaped. Leave literal code in fragments alone.
+        if (! str_starts_with(ltrim($html), '&lt;!DOCTYPE html&gt;')) {
+            return $html;
+        }
+
+        $document = htmlspecialchars_decode($html, ENT_QUOTES);
+        if (preg_match('~^\s*<!DOCTYPE html>\s*<html\b[^>]*>.*?<body\b[^>]*>(.*)</body>\s*</html>\s*$~is', $document, $matches)) {
+            return ThemeOutput::html($matches[1]);
+        }
+
+        return $html;
     }
 }

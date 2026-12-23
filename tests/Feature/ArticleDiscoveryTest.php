@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Content\ArticleWriter;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
@@ -74,14 +75,7 @@ final class ArticleDiscoveryTest extends TestCase
 
     public function test_discovery_uses_clientarea_canonical_when_the_website_is_disabled(): void
     {
-        $this->createProductEditTables(['system_message', 'clients', 'currencies', 'customfields', 'customfieldsvalues',
-            'menu_active', 'menus', 'nav', 'friendly_links', 'user', 'products', 'product_groups', 'product_first_groups']);
-        DB::table('configuration')->insert([
-            ['setting' => 'clientarea_default_themes', 'value' => 'QRuser'],
-            ['setting' => 'beta_version', 'value' => 'fixture'],
-        ]);
-        DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'default' => 1]);
-        DB::table('configuration')->where('setting', 'is_themes')->update(['value' => '0']);
+        $this->enableClientArea();
         $this->article(21, 11, 'News');
         $this->article(22, 12, 'Help');
 
@@ -107,6 +101,51 @@ final class ArticleDiscoveryTest extends TestCase
         foreach (['/sitemap.xml', '/catalog/sitemap/news-1.xml', '/llms.txt', '/articles/index.md', '/newscontent/21.md'] as $path) {
             $this->get($path)->assertServiceUnavailable();
         }
+    }
+
+    public function test_legacy_documents_render_safe_body_and_plain_metadata_without_rewriting_storage(): void
+    {
+        $this->enableClientArea();
+        $document = '<!DOCTYPE html><html><head><title>Old wrapper</title></head><body>'
+            .'<p onclick="badClick()">选购指南</p><p><strong>精品区</strong></p>'
+            .'<script>badScript()</script><a href="javascript:badLink()">链接</a></body></html>';
+        $stored = ArticleWriter::encodeBody(ArticleWriter::encodeBody($document));
+        $body = ArticleWriter::decodeBody($stored);
+        $this->assertStringContainsString('<p>选购指南</p>', $body);
+        $this->assertStringNotContainsString('bad', $body);
+        $this->assertSame($body, ArticleWriter::decodeBody(ArticleWriter::encodeBody($body)));
+
+        foreach ([[21, 11, 'newsview', 'newscontent'], [22, 12, 'knowledgebaseview', 'helpcontent']] as [$id, $category, $page, $path]) {
+            $this->article($id, $category, 'Guide');
+            DB::table('news')->insert(['relid' => $id, 'content' => $stored]);
+            $this->get("/$page?id=$id")->assertOk()->assertSee('<p>选购指南</p>', false)
+                ->assertSee('<meta name="description" content="选购指南 精品区 链接"', false)
+                ->assertDontSee('Old wrapper')->assertDontSee('badClick')->assertDontSee('badScript');
+            $this->get("/$path/$id.md")->assertOk()->assertSee('**精品区**', false)
+                ->assertDontSee('&lt;', false)->assertDontSee('Old wrapper')->assertDontSee('badLink');
+            $this->assertSame($stored, DB::table('news')->where('relid', $id)->value('content'));
+        }
+    }
+
+    public function test_current_article_html_and_literal_code_are_decoded_only_once(): void
+    {
+        foreach (['<pre><code>&lt;p&gt;示例&lt;/p&gt;</code></pre>', '&lt;p&gt;原样显示&lt;/p&gt;',
+            '<p>A &amp; B</p>', '&lt;!DOCTYPE html&gt; 示例', ''] as $value) {
+            $this->assertSame($value, ArticleWriter::decodeBody(ArticleWriter::encodeBody($value)));
+        }
+        $this->assertSame('', ArticleWriter::decodeBody(null));
+    }
+
+    private function enableClientArea(): void
+    {
+        $this->createProductEditTables(['system_message', 'clients', 'currencies', 'customfields', 'customfieldsvalues',
+            'menu_active', 'menus', 'nav', 'friendly_links', 'user', 'products', 'product_groups', 'product_first_groups']);
+        DB::table('configuration')->insert([
+            ['setting' => 'clientarea_default_themes', 'value' => 'QRuser'],
+            ['setting' => 'beta_version', 'value' => 'fixture'],
+        ]);
+        DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'default' => 1]);
+        DB::table('configuration')->where('setting', 'is_themes')->update(['value' => '0']);
     }
 
     private function article(int $id, int $category, string $title, string $hidden = '0'): void
