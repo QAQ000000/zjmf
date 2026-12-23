@@ -193,7 +193,7 @@ trait HostCreation
 	{
 		return DB::transaction(function () use ($id, $host, $binding, $remoteId, $active): bool {
 			$current = (array) DB::table("host")->where("id", $id)
-				->where("productid", $host["productid"])->lockForUpdate()->first();
+				->where("productid", $host["productid"])->where("uid", $host["uid"])->where("orderid", $host["orderid"])->lockForUpdate()->first();
 			$allowedStatus = $host["domainstatus"] === "Pending" ? ["Pending", "Active"] : [$host["domainstatus"]];
 			if (!$current || !in_array($current["domainstatus"], $allowedStatus, true)
 				|| !in_array((int) $current["dcimid"], [0, $remoteId], true)) {

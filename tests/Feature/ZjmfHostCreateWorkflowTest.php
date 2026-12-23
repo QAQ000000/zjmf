@@ -11,11 +11,13 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\FinancePurchaseCases;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 
 class ZjmfHostCreateWorkflowTest extends TestCase
 {
+    use FinancePurchaseCases;
     use ProductEditDatabase;
 
     private array $events = [];
@@ -232,11 +234,18 @@ class ZjmfHostCreateWorkflowTest extends TestCase
     {
         $this->mock(LegacyHttpClient::class)->shouldReceive('request')->times(count($steps))->andReturnUsing(
             function (string $url, array $data, int $timeout, string $method, array $headers) use (&$steps): mixed {
-                $path = array_key_first($steps);
+                $path = explode('#', array_key_first($steps))[0];
                 $this->assertSame('https://supplier.example.invalid/'.$path, $url);
                 $this->assertContains('Authorization: Bearer fixture-provider-token', $headers);
-                $this->assertSame($path === '/user_info' ? 'GET' : 'POST', $method);
-                if ($path !== '/user_info') {
+                $read = in_array($path, ['/user_info', '/get_invoices_detail'], true);
+                $this->assertSame($read ? 'GET' : 'POST', $method);
+                if ($path === '/get_invoices_detail') {
+                    $this->assertSame(['id' => 73], $data);
+                }
+                if (in_array($path, ['/apply_credit', '/apply_credit_limit'], true)) {
+                    $this->assertSame(73, $data['invoiceid']);
+                }
+                if (!$read && ($data['use_credit'] ?? 1) !== 0) {
                     $this->assertSame(42, $data['downstream_id']);
                     $this->assertSame('https://customer.example.invalid', $data['downstream_url']);
                 }

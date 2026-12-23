@@ -48,23 +48,23 @@
 
 **验收**　丢失回调后，上游 `Active` 能补齐资料并激活一次。上游仍在开通、查询失败、无绑定或中途换绑均不激活。补查与回调并发时不重复通知、下单或付款。
 
-定位　[新购绑定](../app/Services/Logic/ZjmfHostProvisioning.php#L143) · [定时补查](../app/Services/Cron/HostInventory.php#L73) · [现有手动同步](../app/Services/Logic/Host.php#L76)
+定位　[新购绑定](../app/Services/Logic/ZjmfHostProvisioning.php#L279) · [定时补查](../app/Services/Cron/HostInventory.php#L73) · [现有手动同步](../app/Services/Logic/Host.php#L76)
 
-### U03　重复结算与原单恢复 · 待处理
+### U03　重复结算与原单恢复 · 待验收
 
-`/cart/settle` 查重时可能返回 `1001`、`data.hostid[]`、`data.paid=0`。`/cart/clear` 也可能返回顶层 `400`、`code=Paid`、`paid=1`、`domainstatus=Pending`。当前前者可能跳过付款，后者只识别 `Active`。分别解析两种结构，核实原订单后继续原步骤。
+`/cart/settle` 查重时可能返回 `1001`、`data.hostid[]`、`data.paid=0`。`/cart/clear` 也可能返回顶层 `400`、`code=Paid`、`paid=1`、`domainstatus=Pending`。审查基线下前者可能跳过付款，后者只识别 `Active`。分别解析两种结构，核实原订单后继续原步骤。
 
 **验收**　未付原单只支付该单，已付待开通只查状态，已激活直接恢复。缺少新字段的旧版正常结算仍能处理。字段矛盾、订单身份不明时停止写操作。同一供应商账号并发采购两台主机时核对购物车与订单归属。
 
-定位　`380/app/home/controller/CartController.php:3692–3707,4940–4950` · [购物车与结算](../app/Services/Logic/ZjmfHostProvisioning.php#L21) · [成功判断](../app/Services/Logic/ZjmfHostProvisioning.php#L169)
+定位　`380/app/home/controller/CartController.php:3692–3707,4940–4950` · [购物车与结算](../app/Services/Logic/ZjmfHostProvisioning.php#L21) · [成功判断](../app/Services/Logic/ZjmfHostProvisioning.php#L107)
 
-### U04　付款异常后核账 · 待处理
+### U04　付款异常后核账 · 待验收
 
-3.8.0 在扣款提交后若业务处理失败仍可返回 `400`。本地传输异常也可能被包装为 `400`。新购流程在部分失败后继续尝试授信或撤销余额。应先查原账单，区分明确未结清、已付待交付和结果未知。
+3.8.0 在扣款提交后若业务处理失败仍可返回 `400`。本地传输异常也可能被包装为 `400`。审查基线下新购流程在部分失败后继续尝试授信或撤销余额。应先查原账单，区分明确未结清、已付待交付和结果未知。
 
 **验收**　模拟已扣款后 `400`、`406 + Paid`、超时、部分抵扣和查账失败。已付或不确定时不再发起余额支付、授信、撤销或新购。明确未结清时保留既有允许的支付路径。查询到账单已付时仍核对交付。
 
-定位　`380/app/home/controller/PayController.php:588–615,767–794,897` · [新购支付](../app/Services/Logic/ZjmfHostProvisioning.php#L110) · [传输错误](../app/Services/Http/LegacyHttpClient.php#L141)
+定位　`380/app/home/controller/PayController.php:588–615,767–794,897` · [新购支付](../app/Services/Logic/ZjmfHostProvisioning.php#L194) · [传输错误](../app/Services/Http/LegacyHttpClient.php#L141)
 
 ### U05　主机释放异步受理 · 待处理
 
@@ -223,4 +223,5 @@
 | 日期 | 编号 | 修改或决策 | 提交 | 验收证据与待办 |
 |---|---|---|---|---|
 | 2026-12-23 | U01–U20 | 建立源码对照基线 | `5f1aa3a2`（被审查版本） | 仅静态核对，业务代码未改，未执行测试或联调 |
-| 2026-12-23 | U01、U02 | 兼容 3.8 完整签名。对注册超过五分钟且已保存供应商及远端主机 ID 的待开通实例只读补查。回调和补查共用一次开通通知 | `git log --grep=U01` | [新增场景](../tests/Support/FinanceHostSyncCases.php)在 SQLite 与隔离 MySQL 5.7 各通过 15 项，另核对资源池与到期保护。待联调真实表单及主机详情。无实例绑定快照的旧主机需人工核查 |
+| 2026-12-23 | U01、U02 | 兼容 3.8 完整签名。对注册超过五分钟且已保存供应商及远端主机 ID 的待开通实例只读补查。回调和补查共用一次开通通知 | `979af71f` | [新增场景](../tests/Support/FinanceHostSyncCases.php)在 SQLite 与隔离 MySQL 5.7 各通过 15 项，另核对资源池与到期保护。待联调真实表单及主机详情。无实例绑定快照的旧主机需人工核查 |
+| 2026-12-23 | U03、U04 | 按供应商账号串行操作购物车，识别重复结算、已付待开通及免单。付款异常只查原单，匹配账单号和唯一主机明细后再判断。明确余额不足或确认部分抵扣仍未付时保留新单授信 | `git log --grep=U03` | [新购测试](../tests/Feature/ZjmfHostCreateWorkflowTest.php)含[补充场景](../tests/Support/FinancePurchaseCases.php)，SQLite 与隔离 MySQL 5.7 各通过 43 项。两个独立进程使用共享文件锁、独立测试库及同一模拟购物车，均绑定正确主机并支付各自原单。待联调实际账单明细和交付回调 |
