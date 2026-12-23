@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Logic\HostUpstreamBinding;
+use App\Services\Servers\ServerAccessHash;
 use App\Services\Servers\ServerPassword;
 use App\Support\ClientRequestRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -46,6 +47,7 @@ class Host extends Model
 		} else {
 			$data["server_http_prefix"] = "http";
 		}
+		$data["accesshash"] = ServerAccessHash::decode($data["accesshash"]);
 		$data["server_password"] = ServerPassword::decode($data["server_password"]);
 		$data["password"] = cmf_decrypt($data["host_password"]);
 		$data["user_info"] = ClientRequestRecord::read((int) $data["uid"]);

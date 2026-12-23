@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Services\Servers\Admin\ServerGroups;
+use App\Services\Servers\ServerAccessHash;
 use App\Services\Servers\ServerPassword;
 
 /**
@@ -191,6 +192,10 @@ class ConfigServersController extends AdminBaseController
 				return jsonrule(["status" => 400, "msg" => ServerPassword::INVALID]);
 			}
 			$data = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $params);
+			$data["accesshash"] = ServerAccessHash::encrypt($data["accesshash"] ?? "");
+			if ($data["accesshash"] === null) {
+				return jsonrule(["status" => 400, "msg" => ServerAccessHash::INVALID]);
+			}
 			$serverid = \App\Support\ThinkDbBridge::name("servers")->insertGetId($data);
 			if ($serverid) {
 				active_log(sprintf($this->lang["Configserver_admin_addServersPost"], $serverid));
@@ -291,23 +296,10 @@ class ConfigServersController extends AdminBaseController
 				}
 			}
 			$data = array_map(static fn ($value) => is_string($value) ? trim($value) : $value, $params);
-			// Blank secret fields mean "keep the existing value" when editing.
-			if (($data["password"] ?? "") === "") {
-				unset($data["password"]);
-			}
-			if (($data["accesshash"] ?? "") === "") {
-				unset($data["accesshash"]);
-			}
 			$dec = "";
-			if (isset($data["password"])) {
-				$password = $data["password"];
-				$data["password"] = ServerPassword::encrypt($password);
-				if ($data["password"] === null) {
-					return jsonrule(["status" => 400, "msg" => ServerPassword::INVALID]);
-				}
-				if ((string) $password !== ServerPassword::decode($server["password"])) {
-					$dec .= "密码有修改，";
-				}
+			$error = $this->prepareServerSecrets($data, $server, $dec);
+			if ($error !== null) {
+				return jsonrule(["status" => 400, "msg" => $error]);
 			}
 			$noc = $server["noc"];
 			if (isset($params["noc"][0]) && is_string($params["noc"]) && $params["noc"] !== $noc) {
@@ -344,9 +336,6 @@ class ConfigServersController extends AdminBaseController
 			if (!empty($data["username"]) && $data["username"] != $server["username"]) {
 				$dec .= "用户名由“" . $server["username"] . "”改为“" . $data["username"] . "”，";
 			}
-			if (isset($data["accesshash"]) && $data["accesshash"] !== $server["accesshash"]) {
-				$dec .= "访问散列值有修改，";
-			}
 			if (isset($data["secure"]) && $data["secure"] != $server["secure"]) {
 				if ($data["secure"] == 1) {
 					$dec .= "使用SSL连接模式“关闭”改为“开启”，";
@@ -374,6 +363,25 @@ class ConfigServersController extends AdminBaseController
 			return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
 		}
 		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+	}
+
+	private function prepareServerSecrets(#[\SensitiveParameter] array &$data, #[\SensitiveParameter] array $server, string &$changes): ?string
+	{
+		foreach (["password" => ServerPassword::class, "accesshash" => ServerAccessHash::class] as $field => $codec) {
+			$input = $data[$field] ?? "";
+			if ($input === "") {
+				unset($data[$field]);
+				continue;
+			}
+			$data[$field] = $codec::encrypt($input);
+			if ($data[$field] === null) {
+				return $codec::INVALID;
+			}
+			if ((string) $input !== $codec::decode($server[$field])) {
+				$changes .= $field === "password" ? "密码有修改，" : "访问散列值有修改，";
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -551,6 +559,7 @@ class ConfigServersController extends AdminBaseController
 				if (!empty($data["server_module_type"])) {
 					$data["server_ip"] = $data["ip_address"];
 					$data["server_host"] = $data["hostname"];
+					$data["accesshash"] = ServerAccessHash::decode($data["accesshash"]);
 					$data["server_password"] = $data["password"] = ServerPassword::decode($data["password"]);
 					$data["server_username"] = $data["username"];
 					$module = $data["server_module_type"];

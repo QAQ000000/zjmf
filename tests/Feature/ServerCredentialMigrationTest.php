@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Services\Cart\CartCredentials;
 use App\Services\Security\ServerCredentialMigration;
+use App\Services\Servers\ServerAccessHash;
 use App\Support\Credentials\CredentialCipher;
 use App\Support\Credentials\CredentialKey;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -140,6 +141,48 @@ final class ServerCredentialMigrationTest extends TestCase
         config(['zjmf.credential_key' => $original]);
         $this->assertSame(1, $migration->run(true)['changes']['host.password']);
         $this->assertSame(self::PLAIN, cmf_decrypt(DB::table('host')->value('password')));
+    }
+
+    public function test_access_hash_upgrade_preserves_settings_and_verifies_existing_ciphertexts(): void
+    {
+        $this->fixtures();
+        Schema::table('servers', static function (Blueprint $table): void {
+            $table->string('accesshash', 256)->default('');
+            $table->string('server_type')->default('normal');
+        });
+        $plain = "  legacy\nkey  ";
+        DB::table('servers')->insert(['accesshash' => $plain]);
+        $mysql = DB::connection()->getDriverName() === 'mysql';
+        if ($mysql) {
+            $this->assertNull(ServerAccessHash::encrypt($plain));
+        }
+        $migration = require database_path('migrations/2026_12_23_000001_expand_server_accesshash.php');
+        $migration->up();
+        $migration->up();
+        if ($mysql) {
+            $this->assertSame('mediumtext', Schema::getColumnType('servers', 'accesshash'));
+        }
+        $long = str_repeat('测', 5000);
+        DB::table('servers')->insert(['accesshash' => $long]);
+        DB::table('servers')->insert(['accesshash' => '']);
+        foreach (['dcim', 'dcimcloud'] as $type) {
+            DB::table('servers')->insert(['server_type' => $type, 'accesshash' => 'user_prefix:fixture']);
+        }
+        $service = app(ServerCredentialMigration::class);
+        $this->assertSame(2, $service->run(false)['changes']['servers.accesshash']);
+        $this->assertSame($plain, DB::table('servers')->where('id', 1)->value('accesshash'));
+        $this->assertSame(2, $service->run(true)['changes']['servers.accesshash']);
+        $values = DB::table('servers')->orderBy('id')->pluck('accesshash')->all();
+        $this->assertSame([$plain, $long, '', 'user_prefix:fixture', 'user_prefix:fixture'], array_map(ServerAccessHash::decode(...), $values));
+        $this->assertTrue(CredentialCipher::isEncrypted($values[0]));
+        $this->assertTrue(CredentialCipher::isEncrypted($values[1]));
+        $this->assertSame(0, array_sum($service->run(true)['changes']));
+        DB::table('servers')->where('id', 1)->update(['accesshash' => CredentialCipher::encrypt($plain, 'server')]);
+        DB::table('servers')->where('id', 2)->update(['accesshash' => $long]);
+        $report = $service->run(true);
+        $this->assertFalse($report['applied']);
+        $this->assertSame(1, $report['invalid_current']);
+        $this->assertSame($long, DB::table('servers')->where('id', 2)->value('accesshash'));
     }
 
     private function fixtures(): void

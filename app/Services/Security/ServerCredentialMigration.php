@@ -3,6 +3,7 @@
 namespace App\Services\Security;
 
 use App\Services\Cart\CartCredentials;
+use App\Services\Servers\ServerAccessHash;
 use App\Support\Credentials\CredentialCipher;
 use App\Support\Credentials\CredentialKey;
 use App\Support\Credentials\HostNotes;
@@ -21,7 +22,7 @@ final class ServerCredentialMigration
 {
     private const FIELDS = [
         'host' => ['password', 'notes'],
-        'servers' => ['password'],
+        'servers' => ['password', 'accesshash'],
         'upper_reaches_res' => ['password'],
         'cart_session' => ['cart_data'],
         'zjmf_pushhost' => ['post_data'],
@@ -52,7 +53,9 @@ final class ServerCredentialMigration
             foreach ($columns as $field) {
                 $name = $table.'.'.$field;
                 $result['changes'][$name] = $result['unreadable'][$name] = 0;
-                DB::table($table)->whereNotNull($field)->whereRaw('LENGTH('.DB::connection()->getQueryGrammar()->wrap($field).') > 0')
+                // DCIM variants use this column for account settings, not a module secret.
+                DB::table($table)->when($field === 'accesshash', fn ($query) => $query->where('server_type', 'normal'))
+                    ->whereNotNull($field)->whereRaw('LENGTH('.DB::connection()->getQueryGrammar()->wrap($field).') > 0')
                     ->select($field === 'cart_data' ? ['id', 'uid', $field] : ['id', $field])
                     ->chunkById(100, function ($rows) use ($apply, $table, $field, $name, &$result): void {
                         foreach ($rows as $row) {
@@ -92,7 +95,7 @@ final class ServerCredentialMigration
         }
         $purpose = match ($table) {
             'host' => 'host',
-            'servers' => 'server',
+            'servers' => $field === 'accesshash' ? ServerAccessHash::PURPOSE : 'server',
             'upper_reaches_res' => 'manual',
             'zjmf_pushhost' => 'pushhost',
             default => throw new LogicException('Unsupported credential table.'),

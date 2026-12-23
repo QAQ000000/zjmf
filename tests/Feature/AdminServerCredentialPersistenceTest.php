@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\DcimController;
 use App\Models\Host;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
+use App\Services\Servers\ServerAccessHash;
 use App\Services\Servers\ServerPassword;
 use App\Support\Credentials\CredentialCipher;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,7 @@ final class AdminServerCredentialPersistenceTest extends TestCase
             'servers', 'server_groups', 'dcim_servers', 'api', 'configuration', 'user', 'activity_log', 'admin_log',
         ]);
         (require database_path('migrations/2026_12_22_000001_prepare_server_credentials.php'))->up();
+        (require database_path('migrations/2026_12_23_000001_expand_server_accesshash.php'))->up();
         DB::table('user')->insert(['id' => 1, 'user_status' => 1]);
         // DCIM add/edit finds this local API and returns before any remote request.
         DB::table('api')->insert(['ip' => self::HOSTNAME, 'is_auto' => 1]);
@@ -136,9 +138,40 @@ final class AdminServerCredentialPersistenceTest extends TestCase
         $newHash = 'synthetic-new-access-credential';
         $this->postJson($this->endpoint('normal'), $payload + ['accesshash' => $oldHash])
             ->assertOk()->assertJsonPath('status', 200);
-        $this->edit('normal', $payload + ['id' => DB::table('servers')->sole()->id, 'accesshash' => $newHash]);
+        $server = DB::table('servers')->sole();
+        $this->assertTrue(CredentialCipher::isEncrypted($server->accesshash));
+        $this->assertSame($oldHash, ServerAccessHash::decode($server->accesshash));
+        $payload['id'] = $server->id;
+        foreach ([[], ['accesshash' => '']] as $input) {
+            $this->edit('normal', array_replace($payload, $input, ['name' => 'Renamed Server']));
+            $this->assertSame($server->accesshash, DB::table('servers')->value('accesshash'));
+        }
+        $this->edit('normal', $payload + ['accesshash' => $oldHash]);
+        $this->assertStringNotContainsString('访问散列值有修改', DB::table('activity_log')->latest('id')->value('description'));
+        $this->edit('normal', $payload + ['accesshash' => $newHash]);
+        $stored = DB::table('servers')->value('accesshash');
+        $this->assertTrue(CredentialCipher::isEncrypted($stored));
+        $this->assertSame($newHash, ServerAccessHash::decode($stored));
         $this->assertStringContainsString('访问散列值有修改', DB::table('activity_log')->latest('id')->value('description'));
-        $this->assertLog(false, [$oldHash, $newHash]);
+        $this->assertLog(false, [$oldHash, $newHash, $stored, $server->accesshash]);
+        $this->assertConnectionReader('normal', $server->id, '');
+    }
+
+    public function test_module_connection_test_receives_the_original_access_key(): void
+    {
+        $dir = sys_get_temp_dir().'/accesshash-'.bin2hex(random_bytes(8));
+        $module = 'synthetic'.bin2hex(random_bytes(6));
+        $path = $dir.'/servers/'.$module;
+        mkdir($path, 0700, true);
+        config(['zjmf.paths.plugins' => $dir]);
+        try {
+            file_put_contents($path.'/'.$module.'.php', '<?php function '.$module.'_TestLink($params) { return $params["accesshash"] === "synthetic-token" ? "ok" : "failed"; }');
+            $id = DB::table('servers')->insertGetId(['type' => $module, 'server_type' => 'normal',
+                'accesshash' => ServerAccessHash::encrypt('synthetic-token')]);
+            $this->postJson('/admin/server_test_link/'.$id)->assertOk()->assertJsonPath('data.server_status', 1);
+        } finally {
+            (new \Illuminate\Filesystem\Filesystem)->deleteDirectory($dir);
+        }
     }
 
     public function test_normal_module_provision_parameters_keep_the_decoded_server_credential(): void
@@ -152,10 +185,13 @@ final class AdminServerCredentialPersistenceTest extends TestCase
         DB::table('host')->insert(['id' => 12, 'productid' => 10, 'serverid' => 11]);
         $password = 'synthetic&provision+secret';
         foreach ([aesPasswordEncode($password), CredentialCipher::encrypt($password, 'server'), ''] as $value) {
-            DB::table('servers')->where('id', 11)->update(['password' => $value]);
+            $hash = $value === '' ? '' : 'synthetic-access-credential';
+            $storedHash = CredentialCipher::isEncrypted($value) ? ServerAccessHash::encrypt($hash) : $hash;
+            DB::table('servers')->where('id', 11)->update(['password' => $value, 'accesshash' => $storedHash]);
             $parameters = (new Host)->getProvisionParams(12);
             $this->assertSame($value === '' ? '' : $password, $parameters['server_password']);
             $this->assertSame(self::USERNAME, $parameters['server_username']);
+            $this->assertSame($hash, $parameters['accesshash']);
         }
     }
 
