@@ -56,7 +56,7 @@ class RunMapController extends AdminBaseController
 	public function repeatTask(\think\Request $request)
 	{
 		$param = $request->param();
-		$ID = $param["rm_id"];
+		$ID = $param["rm_id"] ?? null;
 		if (empty($ID)) {
 			return jsonrule(["status" => 400, "msg" => "未找到有效记录", "data" => []]);
 		}
@@ -101,7 +101,58 @@ class RunMapController extends AdminBaseController
 			}
 			return jsonrule(["status" => $result["status"] == 200 ? 200 : 400, "msg" => $result["msg"], "data" => []]);
 		}
-		$host_logic = new \app\common\logic\Host();
+		$result = $this->repeatLegacyTask($res_data, $active_type_param);
+		$cron_type = null;
+		$type_data = $this->CRON_TYPE_DATE;
+		foreach ($type_data as $k => $v) {
+			if (empty($v["keywords"])) {
+				continue;
+			}
+			$res_check = strpos($res_data["description"], $v["keywords"]);
+			if ($res_check !== false) {
+				$cron_type = $v["type"];
+				break;
+			}
+		}
+		if ($result["status"] == 200) {
+			$model_run_map->editStatus($ID, 1);
+			$logic_run = new \app\common\logic\RunMap();
+			$logic_run->cronSuccess($res_data["last_execute_time"], $cron_type, $res_data["host_id"]);
+			return jsonrule(["status" => 200, "msg" => $result["msg"], "data" => []]);
+		} else {
+			$model_run_map->editStatus($ID, 0);
+			return jsonrule(["status" => 400, "msg" => $result["msg"], "data" => []]);
+		}
+	}
+
+	private function repeatLegacyTask(array $res_data, array $active_type_param): array
+	{
+		$type = (int) $res_data["active_type"];
+		if (in_array($type, [2, 4], true)) {
+			$hostId = (int) $res_data["host_id"];
+			if ($hostId <= 0 || (int) ($active_type_param[0] ?? 0) !== $hostId) {
+				return ["status" => 400, "msg" => "任务与产品不匹配"];
+			}
+			$description = trim($res_data["description"]);
+			$terminate = $type === 4;
+			$reason = $active_type_param[1] ?? null;
+			if (str_starts_with($description, "产品到期")) {
+				if (!str_starts_with($description, $terminate ? "产品到期删除" : "产品到期暂停")
+					|| $reason !== ($terminate ? "cron" : "due")) {
+					return ["status" => 400, "msg" => "到期任务参数不匹配，请人工核查"];
+				}
+				return (new \app\admin\command\Cron())->retryHostExpiry($hostId, (int) $res_data["user_id"], $terminate);
+			}
+			// Manual commands and other policies also stored cron/due in positional arguments.
+			$knownPolicy = $terminate ? str_starts_with($description, "用户提交 - 删除")
+				: str_starts_with($description, "强制合同未签订暂停") || str_starts_with($description, "信用额账单未支付")
+					|| str_starts_with($description, "模块命令 - 暂停");
+			if (!is_string($reason) || (!$knownPolicy && in_array($reason, ["due", "cron"], true))
+				|| (!$terminate && !isset($active_type_param[2], $active_type_param[3]))) {
+				return ["status" => 400, "msg" => "任务来源或参数不明确，请人工核查"];
+			}
+		}
+		$host_logic = app(\App\Services\Logic\Host::class);
 		$host_logic->is_admin = true;
 		switch ($res_data["active_type"]) {
 			case 1:
@@ -131,7 +182,7 @@ class RunMapController extends AdminBaseController
 				$domainstatus = $active_type_param[4] ?? $active_type_param[0]["domainstatus"]
 					?? \App\Support\ThinkDbBridge::name("host")->where("id", $active_type_param[1])->value("domainstatus");
 				if ($domainstatus === null) {
-					return jsonrule(["status" => 400, "msg" => "未找到有效记录", "data" => []]);
+					return ["status" => 400, "msg" => "未找到有效记录"];
 				}
 				$dcimcloud = new \app\common\logic\DcimCloud();
 				$dcimcloud->is_admin = true;
@@ -141,26 +192,7 @@ class RunMapController extends AdminBaseController
 			default:
 				$result = ["status" => 400, "msg" => "无效记录", "data" => []];
 		}
-		$type_data = $this->CRON_TYPE_DATE;
-		foreach ($type_data as $k => $v) {
-			if (empty($v["keywords"])) {
-				continue;
-			}
-			$res_check = strpos($res_data["description"], $v["keywords"]);
-			if ($res_check !== false) {
-				$cron_type = $v["type"];
-				break;
-			}
-		}
-		if ($result["status"] == 200) {
-			$model_run_map->editStatus($ID, 1);
-			$logic_run = new \app\common\logic\RunMap();
-			$logic_run->cronSuccess($res_data["last_execute_time"], $cron_type, $res_data["host_id"]);
-			return jsonrule(["status" => 200, "msg" => $result["msg"], "data" => []]);
-		} else {
-			$model_run_map->editStatus($ID, 0);
-			return jsonrule(["status" => 400, "msg" => $result["msg"], "data" => []]);
-		}
+		return $result;
 	}
 	/**
 	 * @title 定时任务执行,曲线趋势图
