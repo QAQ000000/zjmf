@@ -82,9 +82,30 @@ final class ClientTicketDetailQueryBudgetTest extends TestCase
         }
         $writes = array_values(array_filter($queries, static fn ($query) => !preg_match('/^select\b/i', $query['query'])));
         $this->assertCount(1, $writes);
-        $this->assertMatchesRegularExpression('/^update `shd_ticket` set `client_unread` = \? where `id` = \?$/i', $writes[0]['query']);
-        $this->assertEquals([0, 101], $writes[0]['bindings']);
+        $scope = $channel === 'openapi' ? ' and `uid` = ?' : '';
+        $this->assertSame('update `shd_ticket` set `client_unread` = ? where `id` = ?'.$scope, strtolower($writes[0]['query']));
+        $this->assertEquals($channel === 'openapi' ? [0, 101, 7] : [0, 101], $writes[0]['bindings']);
         return [$response, $queries];
+    }
+
+    public function test_public_number_matching_another_primary_key_cannot_mix_histories_or_mark_it_read(): void
+    {
+        DB::table('ticket')->where('id', 101)->update(['tid' => '901', 'host_id' => 999]);
+        DB::table('ticket')->insert(['id' => 901, 'tid' => '902', 'uid' => 8, 'dptid' => 1, 'client_unread' => 1]);
+        foreach ([101 => 'owned', 901 => 'unrelated'] as $id => $label) {
+            $uid = $id === 101 ? 7 : 8;
+            DB::table('ticket_reply')->insert(['tid' => $id, 'uid' => $uid, 'content' => $label.' reply', 'create_time' => 12]);
+            DB::table('ticket')->insert(['tid' => (string) ($id + 10), 'uid' => $uid, 'merged_ticket_id' => $id,
+                'content' => $label.' merge', 'create_time' => 18]);
+        }
+        $response = $this->getJson('/openapi/tickets/901')->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonCount(2, 'data.reply')->assertJsonPath('data.ticket.host', '');
+        $this->assertSame('901', (string) $response->json('data.ticket.id'));
+        $this->assertArrayNotHasKey('internal_id', $response->json('data.ticket'));
+        $this->assertSame(['<p>owned reply</p>', '<p>owned merge</p>'], array_column($response->json('data.reply'), 'content'));
+        $this->getJson('/openapi/tickets/902')->assertJsonPath('status', 400);
+        $this->assertDatabaseHas('ticket', ['id' => 101, 'client_unread' => 0]);
+        $this->assertDatabaseHas('ticket', ['id' => 901, 'client_unread' => 1]);
     }
 
     #[DataProvider('channels')]

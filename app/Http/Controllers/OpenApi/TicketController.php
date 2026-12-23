@@ -233,15 +233,18 @@ class TicketController extends \cmf\controller\HomeBaseController
 	public function ticketDetail($id = 0)
 	{
 		$uid = request()->uid;
-		$ticket = \App\Support\ThinkDbBridge::name("ticket")->alias("t")->field("t.tid id,t.dptid department_id,t.uid,t.host_id,t.name,t.email,t.create_time,t.title,t.content,t.status,t.priority,t.admin,t.attachment,t.last_reply_time,t.update_time,td.name department_name")->leftJoin("ticket_department td", "t.dptid=td.id")->where("t.tid", $id)->where("t.uid", $uid)->where("t.merged_ticket_id", 0)->where("td.hidden", 0)->find();
+		$ticket = \App\Support\ThinkDbBridge::name("ticket")->alias("t")->field("t.id internal_id,t.tid id,t.dptid department_id,t.uid,t.host_id,t.name,t.email,t.create_time,t.title,t.content,t.status,t.priority,t.admin,t.attachment,t.last_reply_time,t.update_time,td.name department_name")->leftJoin("ticket_department td", "t.dptid=td.id")->where("t.tid", $id)->where("t.uid", $uid)->where("t.merged_ticket_id", 0)->where("td.hidden", 0)->find();
 		if (empty($ticket)) {
 			$result["status"] = 400;
 			$result["msg"] = "ID error";
 			return json($result);
 		}
-		\App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->update(["client_unread" => 0]);
-		$replies = \App\Support\ThinkDbBridge::name("ticket_reply")->field("content,admin,admin_id,attachment,create_time")->order("create_time", "DESC")->where("tid", $id)->select()->toArray();
-		$mergedTickets = \App\Support\ThinkDbBridge::name("ticket")->order("id", "DESC")->where("merged_ticket_id", $id)->select()->toArray();
+		// The public ticket number is not the foreign key used by replies and merges.
+		$ticketId = (int) $ticket['internal_id'];
+		unset($ticket['internal_id']);
+		\App\Support\ThinkDbBridge::name("ticket")->where("id", $ticketId)->where("uid", $uid)->update(["client_unread" => 0]);
+		$replies = \App\Support\ThinkDbBridge::name("ticket_reply")->field("content,admin,admin_id,attachment,create_time")->order("create_time", "DESC")->where("tid", $ticketId)->select()->toArray();
+		$mergedTickets = \App\Support\ThinkDbBridge::name("ticket")->order("id", "DESC")->where("merged_ticket_id", $ticketId)->select()->toArray();
 		$authors = array_merge([$ticket], $replies, $mergedTickets);
 		$adminNames = \App\Support\ThinkDbBridge::name("user")->whereIn("id", array_unique(array_column($authors, "admin_id")))->column("user_nickname", "id");
 		$clientNames = \App\Support\ThinkDbBridge::name("clients")->whereIn("id", array_unique(array_column($authors, "uid")))->column("username", "id");
@@ -303,8 +306,10 @@ class TicketController extends \cmf\controller\HomeBaseController
 		$ticket["host"] = "";
 		$ticket["product"] = "";
 		if ($ticket["host_id"] > 0) {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.name,a.domain,a.id")->leftJoin("products b", "a.productid = b.id")->where("a.id", $ticket["host_id"])->find();
-			$ticket["host"] = $host["name"] . "-" . $host["domain"];
+			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.name,a.domain,a.id")->leftJoin("products b", "a.productid = b.id")->where("a.id", $ticket["host_id"])->where("a.uid", $uid)->find();
+			if ($host) {
+				$ticket["host"] = $host["name"] . "-" . $host["domain"];
+			}
 		}
 		$result["status"] = 200;
 		$result["data"] = ["reply" => $list, "ticket" => $ticket];
