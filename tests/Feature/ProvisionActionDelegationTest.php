@@ -11,6 +11,31 @@ use Tests\TestCase;
 #[PreserveGlobalState(false)]
 final class ProvisionActionDelegationTest extends TestCase
 {
+    public function test_custom_buttons_use_the_current_role_and_keep_standard_actions_separate(): void
+    {
+        require __DIR__.'/../Fixtures/provision_custom_actions.php';
+        $module = new class extends Provision {
+            public string $driver = 'nokvm';
+            public function __construct() {}
+            public function getParams($hostid = 0) { return ['module_type' => $this->driver, 'hostid' => $hostid]; }
+            public function checkAndRequire($module = '') { return true; }
+        };
+        $this->assertSame('snapshot 71', $module->execCustomFunc('CreateSnap', 71)['msg']);
+        $this->assertSame('error', $module->execCustomFunc('CreateSnap', 71, 'admin')['status']);
+        $this->assertSame('error', $module->execCustomFunc('createsnap', 71)['status']);
+        $this->assertSame('error', $module->execCustomFunc(['CreateSnap'], 71)['status']);
+        $module->driver = 'bthosts';
+        $this->assertSame(['status' => 'success', 'msg' => ''], $module->execCustomFunc('Sync', 71));
+        $this->assertSame('success', $module->execCustomFunc('Resource', 71, 'admin')['status']);
+        $this->assertSame('error', $module->execCustomFunc('Resource', 71)['status']);
+        $this->assertSame('error', $module->execCustomFunc('Sync', 71, 'admin')['status']);
+        $module->driver = 'certificatefixture';
+        $this->assertSame('error', $module->execCustomFunc('terminateaccount', 71)['status']);
+        $this->assertSame('error', $module->execCustomFunc('Sync', 71)['status']);
+        $this->assertSame('error', $module->execCustomFunc('Download', 71, 'admin')['status']);
+        $this->assertSame('certificate', $module->sslCertCustomButton('Download', ['key' => 'certificate'], 71)['msg']);
+    }
+
     public function test_magic_actions_keep_mutable_module_parameters_and_admin_error_formatting(): void
     {
         eval('namespace App\Services\Logic; function active_log_final(...$arguments) { $GLOBALS["provision_action_logs"][] = $arguments; }');

@@ -217,94 +217,47 @@ final class ModuleOperations
 	 */
 	public function execCustomFunc($name, $hostid = 0, $type = "client")
 	{
-		$params = $this->context->provision->getParams($hostid);
-		$module = $params["module_type"];
-		$define = false;
-		if ($this->context->provision->checkAndRequire($module)) {
-			if (function_exists($module . "_idcsmartauthorize")) {
-				$res = $this->context->authorize($module);
-				if ($res["status"] != 200) {
-					$result["status"] = "error";
-					$result["msg"] = "插件未授权";
-					return $result;
-				}
-			}
-			$allow_func = $module . "_AllowFunction";
-			if (function_exists($allow_func)) {
-				$allow = call_user_func($allow_func);
-				$default = array_keys($this->context->support());
-				$allow = array_diff($allow, $default);
-				$function = $module . "_" . $name;
-				if (is_array($allow[$type]) && in_array($name, $allow[$type]) && function_exists($function)) {
-					$res = call_user_func($function, $params);
-					if (is_array($res)) {
-						$result = $res;
-					} else {
-						if ($res == "success" || $res == "ok") {
-							$result["status"] = "success";
-						} else {
-							$result = ["status" => "error", "msg" => \strval($res)];
-						}
-					}
-					$define = true;
-				} else {
-					$result["status"] = "error";
-					$result["msg"] = lang("NO_SUPPORT_FUNCTION");
-				}
-			} else {
-				$result["status"] = "error";
-				$result["msg"] = lang("NO_SUPPORT_FUNCTION");
-			}
-		} else {
-			$result["status"] = "error";
-			$result["msg"] = lang("NO_SUPPORT_FUNCTION");
-		}
-		return $result;
+		return $this->customAction($name, $hostid, $type);
 	}
+
 	public function sslCertCustomButton($name, $req, $hostid = 0, $type = "client")
 	{
-		$params = $this->context->provision->getParams($hostid);
-		$module = $params["module_type"];
-		$define = false;
-		if ($this->context->provision->checkAndRequire($module)) {
-			if (function_exists($module . "_idcsmartauthorize")) {
-				$res = $this->context->authorize($module);
-				if ($res["status"] != 200) {
-					$result["status"] = "error";
-					$result["msg"] = "插件未授权";
-					return $result;
-				}
-			}
-			$allow_func = $module . "_AllowFunction";
-			if (function_exists($allow_func)) {
-				$allow = call_user_func($allow_func);
-				$default = array_keys($this->context->support());
-				$allow = array_diff($allow, $default);
-				$function = $module . "_" . $name;
-				if (is_array($allow[$type]) && in_array($name, $allow[$type]) && function_exists($function)) {
-					$res = call_user_func($function, $params, $req);
-					if (is_array($res)) {
-						$result = $res;
-					} else {
-						if ($res == "success" || $res == "ok") {
-							$result["status"] = "success";
-						} else {
-							$result = ["status" => "error", "msg" => \strval($res)];
-						}
-					}
-					$define = true;
-				} else {
-					$result["status"] = "error";
-					$result["msg"] = lang("NO_SUPPORT_FUNCTION");
-				}
-			} else {
-				$result["status"] = "error";
-				$result["msg"] = lang("NO_SUPPORT_FUNCTION");
-			}
-		} else {
-			$result["status"] = "error";
-			$result["msg"] = lang("NO_SUPPORT_FUNCTION");
+		return $this->customAction($name, $hostid, $type, $req);
+	}
+
+	private function customAction($name, $hostid, $type, ...$arguments): array
+	{
+		$unsupported = ["status" => "error", "msg" => lang("NO_SUPPORT_FUNCTION")];
+		if (!is_string($name) || $name === "" || !in_array($type, ["client", "admin"], true)) {
+			return $unsupported;
 		}
-		return $result;
+		$params = $this->context->provision->getParams($hostid);
+		$module = $params["module_type"] ?? null;
+		if (!is_string($module) || $module === "" || !$this->context->provision->checkAndRequire($module)) {
+			return $unsupported;
+		}
+		if (function_exists($module . "_idcsmartauthorize") && ($this->context->authorize($module)["status"] ?? null) != 200) {
+			return ["status" => "error", "msg" => "插件未授权"];
+		}
+		$allowFunction = $module . "_AllowFunction";
+		$allow = function_exists($allowFunction) ? $allowFunction() : [];
+		$actions = is_array($allow) ? ($allow[$type] ?? null) : null;
+		$function = $module . "_" . $name;
+		if (!is_array($actions) || !in_array($name, $actions, true) || !function_exists($function)) {
+			return $unsupported;
+		}
+		// 宝塔显式将 Sync 注册为客户自定义按钮，其他标准动作需走各自的权限检查。
+		$clientSync = $module === "bthosts" && $type === "client" && $name === "Sync";
+		if (!$clientSync && isset(array_change_key_case($this->context->support())[strtolower($name)])) {
+			return $unsupported;
+		}
+		$result = $function($params, ...$arguments);
+		if (is_array($result)) {
+			return $result + ["status" => "error", "msg" => ""];
+		}
+		if (in_array($result, ["success", "ok"], true)) {
+			return ["status" => "success", "msg" => ""];
+		}
+		return is_string($result) ? ["status" => "error", "msg" => $result] : $unsupported;
 	}
 }
