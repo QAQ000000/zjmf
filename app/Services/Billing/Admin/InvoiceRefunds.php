@@ -107,6 +107,9 @@ final class InvoiceRefunds
 					}
 				}
 
+				if ($type === "addascredit" && $this->containsRecharge($invoice)) {
+					return ["status" => 400, "msg" => "充值已计入余额，不能再次退至余额，请核对原充值流水"];
+				}
 				$available = InvoiceRefundAmount::remainingByReceipt([$id => $account["amount_in"]], lock: true)[$id];
 				$amount = bccomp($requestedAmount, "0", 2) === 0 ? $available : $requestedAmount;
 				if (bccomp($amount, "0", 2) <= 0 || bccomp($available, $amount, 2) < 0) {
@@ -123,14 +126,7 @@ final class InvoiceRefunds
 				if ($type === "addascredit") {
 					$ledger["gateway"] = "退款至余额";
 					$res = \App\Support\ThinkDbBridge::name("accounts")->insertGetId($ledger + $requestAttributes);
-					\App\Support\ThinkDbBridge::name("accounts")->insertGetId([
-						"uid" => $uid, "currency" => $account["currency"], "create_time" => $time, "pay_time" => $time,
-						"description" => "退款至余额入账 Invoice ID {$invoice_id}", "amount_in" => $amount,
-					]);
-					if (\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $amount) !== 1) {
-						throw new \RuntimeException("Refund customer not found");
-					}
-					$this->context->credit_log(["uid" => $uid, "desc" => "Credit from Refund of Invoice ID {$invoice_id}", "amount" => $amount, "operation_type" => "refund_to_credit", "invoice_id" => $invoice_id]);
+					$this->creditWallet($ledger);
 				} else {
 					$ledger["gateway"] = "退款至接口";
 					$ledger["trans_id"] = $transId;
@@ -163,6 +159,41 @@ final class InvoiceRefunds
 		}
 		$this->afterRefund($result, $invoice_id, $email);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+	}
+
+	private function creditWallet(array $ledger): void
+	{
+		$uid = $ledger['uid'];
+		$invoiceId = $ledger['invoice_id'];
+		$amount = $ledger['amount_out'];
+		\App\Support\ThinkDbBridge::name('accounts')->insertGetId([
+			'uid' => $uid, 'currency' => $ledger['currency'], 'create_time' => $ledger['create_time'], 'pay_time' => $ledger['pay_time'],
+			'description' => "退款至余额入账 Invoice ID {$invoiceId}", 'amount_in' => $amount,
+		]);
+		if (\App\Support\ThinkDbBridge::name('clients')->where('id', $uid)->setInc('credit', $amount) !== 1
+			|| !$this->context->credit_log(['uid' => $uid, 'desc' => "Credit from Refund of Invoice ID {$invoiceId}",
+				'amount' => $amount, 'operation_type' => 'refund_to_credit', 'invoice_id' => $invoiceId])) {
+			throw new \RuntimeException('Could not post refund to wallet');
+		}
+	}
+
+	private function containsRecharge(array $invoice): bool
+	{
+		$types = ['recharge', 'addfunds'];
+		if (in_array($invoice['type'], $types, true)) {
+			return true;
+		}
+		$ids = [(int) $invoice['id']];
+		if ($invoice['type'] === 'combine') {
+			$children = DB::table('invoice_items')->where('invoice_id', $invoice['id'])->where('type', 'combine')
+				->where('delete_time', 0)->pluck('rel_id');
+			if (DB::table('invoices')->whereIn('id', $children)->whereIn('type', $types)->exists()) {
+				return true;
+			}
+			$ids = array_merge($ids, $children->all());
+		}
+		return DB::table('invoice_items')->whereIn('invoice_id', $ids)->whereIn('type', $types)
+			->where('delete_time', 0)->exists();
 	}
 
 	public static function statusAfterRefund(array $invoice, string $remainingCredit): string

@@ -8,6 +8,12 @@ final class InvoiceRefundAmount
 {
     public const ACTIVE = 0;
 
+    /** The caller holds the receipt lock, just as the refund writer does. */
+    public static function protectsEntry(int $id, int $refund): bool
+    {
+        return $refund > 0 || DB::table('accounts')->where('refund', $id)->lockForUpdate()->first(['id']) !== null;
+    }
+
     public static function remainingByReceipt(array $amounts, bool $lock = false): array
     {
         if ($amounts === []) {

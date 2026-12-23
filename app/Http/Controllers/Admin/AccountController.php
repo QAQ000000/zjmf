@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Billing\Admin\InvoiceRefundAmount;
 use App\Services\Logic\AdminClientService;
 use App\Support\ThinkDbBridge;
 use Illuminate\Database\Query\Builder;
@@ -363,9 +364,16 @@ class AccountController extends GetUserController
 			return jsonrule($validate->getError(), 400);
 		}
 		$data["update_time"] = time();
-		$resaccounts = db("accounts")->where("id", $id)->find();
-		$res = db("accounts")->where("id", $id)->update($data);
-		if ($res) {
+		$resaccounts = DB::transaction(function () use ($id, $data) {
+			$entry = DB::table('accounts')->where('id', $id)->lockForUpdate()->first();
+			if (!$entry || !$this->mayAccessClientIds([$entry->uid, $data['uid'] ?? $entry->uid])
+				|| InvoiceRefundAmount::protectsEntry((int) $entry->id, (int) $entry->refund)) {
+				return null;
+			}
+			DB::table('accounts')->where('id', $entry->id)->update($data);
+			return (array) $entry;
+		});
+		if ($resaccounts !== null) {
 			$data += array_intersect_key($resaccounts, array_flip(["uid", "gateway", "pay_time", "description", "amount_in", "fees", "amount_out", "invoice_id", "trans_id"]));
 			$dec = "";
 			if ($data["invoice_id"] != $resaccounts["invoice_id"]) {
@@ -416,17 +424,32 @@ class AccountController extends GetUserController
 	 */
 	public function delete($id)
 	{
-		if (input("?ids")) {
-			$id = input("ids/a");
+		$ids = request()->input('ids', [$id]);
+		if (!is_array($ids) || !$ids) {
+			return jsonrule(['status' => 400, 'msg' => lang('ID_ERROR')]);
 		}
-		$accont = db("accounts")->find($id);
-		$res = db("accounts")->delete($id);
-		if ($res) {
-			active_log_final(sprintf($this->lang["Account_admin_delete"], $id, $accont["uid"], $accont["invoice_id"], $accont["trans_id"]), $accont["uid"]);
-			return jsonrule(["status" => 200, "msg" => \lang("DELETE SUCCESS")]);
-		} else {
-			return jsonrule(["status" => 400, "msg" => \lang("DELETE FAIL")]);
+		foreach ($ids as $entryId) {
+			if ((!is_int($entryId) && !is_string($entryId)) || !ctype_digit((string) $entryId) || (int) $entryId <= 0) {
+				return jsonrule(['status' => 400, 'msg' => lang('ID_ERROR')]);
+			}
 		}
+		$ids = array_unique(array_map('intval', $ids));
+		return DB::transaction(function () use ($ids) {
+			$entries = DB::table('accounts')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+			if ($entries->count() !== count($ids) || !$this->mayAccessClientIds($entries->pluck('uid')->all())) {
+				return jsonrule(['status' => 400, 'msg' => lang('DELETE FAIL')]);
+			}
+			foreach ($entries as $entry) {
+				if (InvoiceRefundAmount::protectsEntry((int) $entry->id, (int) $entry->refund)) {
+					return jsonrule(['status' => 400, 'msg' => '退款流水及关联收款流水不可删除']);
+				}
+			}
+			DB::table('accounts')->whereIn('id', $ids)->delete();
+			foreach ($entries as $entry) {
+				active_log_final(sprintf($this->lang['Account_admin_delete'], $entry->id, $entry->uid, $entry->invoice_id, $entry->trans_id), $entry->uid);
+			}
+			return jsonrule(['status' => 200, 'msg' => lang('DELETE SUCCESS')]);
+		});
 	}
 
 	/**

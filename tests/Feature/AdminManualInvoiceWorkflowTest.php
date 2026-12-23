@@ -335,6 +335,54 @@ class AdminManualInvoiceWorkflowTest extends TestCase
         $this->assertSame(0, $receipt['is_refund']);
     }
 
+    public function test_recharge_and_mixed_invoices_cannot_credit_the_wallet_again(): void
+    {
+        $this->asAdmin(1);
+        DB::table('accounts')->insert(['id' => 101, 'uid' => 7, 'invoice_id' => 71, 'amount_in' => 10]);
+        foreach (['recharge', 'addfunds', 'product', 'combine'] as $type) {
+            DB::table('invoices')->where('id', 71)->update(['type' => $type, 'status' => 'Paid']);
+            if ($type === 'product') {
+                DB::table('invoice_items')->insert(['invoice_id' => 71, 'uid' => 7, 'type' => 'recharge']);
+            } elseif ($type === 'combine') {
+                DB::table('invoice_items')->where('invoice_id', 71)->update(['type' => 'combine', 'rel_id' => 81]);
+                DB::table('invoices')->where('id', 81)->update(['uid' => 7, 'type' => 'addfunds']);
+            }
+            foreach ([['id' => 101], ['id' => 101, 'amount' => '2.00', 'type' => 'addascredit']] as $payload) {
+                $this->postJson('/admin/invoice/refund', $payload)->assertJsonPath('status', 400);
+            }
+            $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid']);
+        }
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 20]);
+        $this->assertDatabaseCount('credit', 0);
+        $this->assertDatabaseCount('accounts', 1);
+        DB::table('invoices')->where('id', 71)->update(['type' => 'recharge']);
+        $this->postJson('/admin/invoice/refund', ['id' => 101, 'type' => 'only'])->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('accounts', ['refund' => 101, 'amount_out' => 10]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 20]);
+        $this->assertDatabaseCount('credit', 0);
+    }
+
+    public function test_both_account_endpoints_keep_refund_history_and_remaining_amount_intact(): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['status' => 'Paid']);
+        DB::table('accounts')->insert(['id' => 101, 'uid' => 7, 'invoice_id' => 71, 'amount_in' => 10]);
+        $this->asAdmin(1)->postJson('/admin/invoice/refund', ['id' => 101, 'amount' => '6.00'])->assertJsonPath('status', 200);
+        $refund = DB::table('accounts')->where('refund', 101)->sole();
+        DB::table('accounts')->insert(['id' => 200, 'uid' => 7, 'invoice_id' => 0, 'amount_in' => 1]);
+        foreach ([101, $refund->id] as $id) {
+            $this->deleteJson('/admin/invoice/delete_account/'.$id)->assertJsonPath('status', 400);
+            $this->deleteJson('/admin/accounts/'.$id)->assertJsonPath('status', 400);
+            $this->deleteJson('/admin/accounts/200', ['ids' => [200, $id]])->assertJsonPath('status', 400);
+            $this->putJson('/admin/accounts/'.$id, ['amount_out' => 0])->assertJsonPath('status', 400);
+        }
+        $this->assertDatabaseHas('accounts', ['id' => 200]);
+        $this->deleteJson('/admin/accounts/200')->assertJsonPath('status', 200);
+        $this->postJson('/admin/invoice/refund', ['id' => 101, 'amount' => '4.01'])->assertJsonPath('status', 400);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 26]);
+        $this->assertDatabaseHas('accounts', ['id' => $refund->id, 'refund' => 101, 'amount_out' => 6]);
+        $this->assertDatabaseCount('credit', 1);
+    }
+
     private function asAdmin(int $id): self
     {
         return $this->withSession(['ADMIN_ID' => $id, 'AUTH_ROLE_IDS_'.$id => [1]]);

@@ -179,6 +179,9 @@ final class InvoiceAccountingItems
 					|| (!$invoice && !$this->context->mayAccessClientId((int) $account["uid"]))) {
 					throw new \DomainException("账单不存在或不可修改");
 				}
+				if (InvoiceRefundAmount::protectsEntry($id, (int) $account['refund'])) {
+					throw new \DomainException('退款流水及关联收款流水不可删除');
+				}
 				if ($ledger->delete() !== 1) {
 					throw new \RuntimeException("Invoice receipt could not be deleted");
 				}
