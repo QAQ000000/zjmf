@@ -335,6 +335,108 @@ final class BalanceRenewalFulfillmentTest extends TestCase
         $this->assertDatabaseHas('run_maping', ['id' => $task['id'], 'status' => 0]);
     }
 
+    public function test_interrupted_before_supplier_call_can_resume_without_a_second_local_debit(): void
+    {
+        Cache::lock('zjmf:upstream-renew-host:51', 300)->get(fn () => $this->assertSame(400, $this->pay(true)));
+        $this->assertSame([], $this->calls);
+        $this->assertDatabaseHas('paid_upstream_renewals', ['state' => 'pending']);
+        $this->paidTime = (int) DB::table('invoices')->find(71)->paid_time;
+        DB::table('paid_invoice_effects')->where('action', 'balance_renewal')->update(['status' => 'running']);
+        $this->supplierFunded = true;
+        $this->assertTrue($this->recoverDispatch());
+        $this->assertLocal('Completed');
+        $this->assertSame(1, $this->remoteDebits);
+        $this->assertSame(1, $this->countCalls('/host/renew'));
+        $this->assertSame(1, $this->countCalls('/apply_credit'));
+    }
+
+    public static function interruptedRemote(): array
+    {
+        return [[true, 'paid_after_timeout', 'running'], [true, 'timeout', 'unknown'],
+            [true, 'rejected', 'running'], [false, 'paid_after_timeout', 'running']];
+    }
+
+    #[DataProvider('interruptedRemote')]
+    public function test_interrupted_remote_checks_original_purchase(bool $auto, string $response, string $state): void
+    {
+        $this->response = $response;
+        $this->assertSame($auto ? 400 : 1001, $this->pay($auto));
+        $this->paidTime = (int) DB::table('invoices')->find(71)->paid_time;
+        $this->assertLocal('Pending');
+        DB::table('paid_invoice_effects')->where('action', $auto ? 'balance_renewal' : 'renew')->update(['status' => $state]);
+        $this->supplierFunded = true;
+        $task = $this->failedTasks()[0];
+        if ($response === 'timeout') {
+            $this->assertSame(400, $this->repeat($task['id']));
+            $this->assertSame(1, $this->countCalls('/apply_credit'));
+            $this->assertLocal('Pending');
+            $this->remoteSettle();
+        }
+        if ($auto) {
+            $this->assertSame(200, $this->repeat($task['id']));
+        } else {
+            $this->assertTrue($this->recoverDispatch());
+        }
+        $this->assertLocal('Completed');
+        $this->assertSame(1, $this->remoteDebits);
+        $this->assertSame(1, $this->countCalls('/host/renew'));
+        $this->assertSame($response === 'rejected' ? 2 : 1, $this->countCalls('/apply_credit'));
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['status' => 'completed']);
+    }
+
+    public function test_resume_requires_a_stale_original_payment_and_invalidates_old_job(): void
+    {
+        $this->response = 'paid_after_timeout';
+        $this->assertSame(400, $this->pay(true));
+        $this->paidTime = (int) DB::table('invoices')->find(71)->paid_time;
+        $dispatch = DB::table('paid_invoice_dispatches')->sole();
+        DB::table('paid_invoice_dispatches')->update(['status' => 'queued']);
+        DB::table('paid_invoice_effects')->update(['status' => 'running']);
+        $command = 'zjmf:dispatch-paid-invoices';
+        $args = ['invoice' => 71, '--resume' => $dispatch->id];
+        $this->artisan($command, $args)->assertFailed();
+        $this->travel(301)->seconds();
+        $this->artisan($command, ['invoice' => 71, '--diagnose' => true])->expectsOutputToContain('balance_renewal')->assertSuccessful();
+        $this->artisan($command, $args + ['--local-renewal' => 'applied'])->assertFailed();
+        DB::table('invoices')->update(['paid_time' => $this->paidTime + 1]);
+        $this->artisan($command, $args)->assertFailed();
+        DB::table('invoices')->update(['paid_time' => $this->paidTime]);
+        app(InvoiceFulfillmentLock::class)->effect(71, fn () => $this->artisan($command, $args)->assertFailed()->run());
+        $this->artisan($command, $args)->assertSuccessful();
+        $this->artisan($command, $args)->assertFailed();
+        $this->assertNull(app(PaidInvoiceDispatches::class)->start($dispatch->id, $dispatch->dispatch_token));
+        $this->assertLocal('Completed');
+        $this->assertSame(1, $this->countCalls('/apply_credit'));
+    }
+
+    public static function localOutcomes(): array
+    {
+        return [['applied', 1], ['not-applied', 2]];
+    }
+
+    #[DataProvider('localOutcomes')]
+    public function test_interrupted_local_driver_requires_explicit_verification(string $outcome, int $expected): void
+    {
+        $this->useLocalProduct('normal', 1);
+        $calls = 0;
+        app(HostDriverDispatcher::class)->register('normal', ['renew'], function () use (&$calls) {
+            return ++$calls === 1 ? ['status' => 409, 'uncertain' => true] : ['status' => 200];
+        });
+        $this->assertSame(400, $this->pay(true));
+        $this->paidTime = (int) DB::table('invoices')->find(71)->paid_time;
+        $dispatch = DB::table('paid_invoice_dispatches')->sole();
+        $this->travel(301)->seconds();
+        $args = ['invoice' => 71, '--resume' => $dispatch->id];
+        $command = 'zjmf:dispatch-paid-invoices';
+        $this->artisan($command, $args)->assertFailed();
+        $this->assertSame(1, $calls);
+        $this->assertLocal('Pending');
+        $this->artisan($command, $args + ['--local-renewal' => $outcome])->assertSuccessful();
+        $this->assertSame($expected, $calls);
+        $this->assertLocal('Completed');
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['status' => 'completed']);
+    }
+
     private function useLocalProduct(string $driver, int $serverGroup): void
     {
         DB::table('products')->where('id', 11)->update(['api_type' => $driver, 'server_group' => $serverGroup]);

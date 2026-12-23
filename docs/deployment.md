@@ -294,5 +294,10 @@ runuser -u www -- env APP_ENV=testing APP_DEBUG=false \
 
   若已入队任务疑似丢失，先用 `"$APP_PHP" artisan zjmf:dispatch-paid-invoices 123 --diagnose` 查看账单 123 的派发记录。核实队列、运行中的 Worker、失败任务和远端账单或实例，确认原任务丢失且没有执行动作后，才可用 `"$APP_PHP" artisan zjmf:dispatch-paid-invoices 123 --retry-lost=456` 补投派发 456。仅接受超时仍为 queued、仍匹配原支付且无履约步骤记录的派发。补投会使迟到的原任务失效。已有履约记录、支付结果未知或仅上游余额不足时，先核对原操作，不能据排队时长重新采购。
 
+  同一条 `--diagnose` 命令也会列出超过 5 分钟仍为 `running` 或 `unknown` 的履约步骤。先核对账单、队列、原任务和供应商记录。`balance_renewal` 的 Item 列是主机 ID。上游余额不足时保留本地新期限，补足后优先在后台重试原任务。已扣款且回执丢失时只核对原账单，结果未明时不要另下新单。
+
+  原任务已中断且无法从后台恢复时，可用 `"$APP_PHP" artisan zjmf:dispatch-paid-invoices 123 --resume=456` 重新派发有独立业务记录的续费、升级或 DCIM 增值服务。沿用原操作记录，旧队列令牌失效。命令成功仅表示已交付给派发流程，需复查履约和远端结果。开通、通知等结果未知时不得据超时重放。
+
+  对没有上游账单跟踪的本地模块余额续费，必须先查驱动日志和实际到期日。确认模块已续期，在上面的 `--resume` 命令附加 `--local-renewal=applied`，仅补完后续步骤。确认未执行才可附加 `--local-renewal=not-applied` 允许再次调用驱动。结果不明时保留待核查状态。
 
   后台退款和账单余额退回与同一账单的已付履约互斥。履约仍在执行时，后台接口返回业务状态 `409`，可稍后重试。异步 worker 遇到该锁争用时会把派发交回待投递状态，15 秒后具备补投资格。

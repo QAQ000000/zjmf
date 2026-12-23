@@ -87,8 +87,9 @@ final class PaidInvoiceFulfillment
 		}
 
 		$steps = new PaidInvoiceEffects($dispatchId);
-		$upstream = PaidUpstreamRenewal::tracks($host)
-			|| DB::table("paid_upstream_renewals")->where("invoice_item_id", $itemId)->exists();
+		$purchase = DB::table("paid_upstream_renewals")->where("invoice_item_id", $itemId)->first(["host_id"]);
+		$upstream = PaidUpstreamRenewal::tracks($host) || $purchase !== null;
+		$tracked = PaidUpstreamRenewal::tracks($host) && (int) ($purchase->host_id ?? 0) === $hostId;
 		$needsModule = $upstream || (!HostDriverCapabilities::isLocalOnly($host, "renew") && HostDriverDispatcher::supports($host, "renew"));
 		$recordHost = ["hostid" => $hostId, "api_type" => $host["api_type"]];
 		$record = (new RunMap())->findRecord($hostId, 5, $itemId);
@@ -133,7 +134,7 @@ final class PaidInvoiceFulfillment
 				}
 			}
 			return HostDriverDispatcher::succeeded($result);
-		});
+		}, reconcile: $tracked || (!$needsModule && !$record));
 		if (!$completed) {
 			if ($needsTask) {
 				$this->recordBalanceRenewal($itemId, $recordHost, false, "已付款，模块续期待处理：" . $result["msg"], $arguments);
@@ -294,7 +295,8 @@ final class PaidInvoiceFulfillment
 		if ($steps === null) {
 			$operation();
 		} else {
-			$steps->run($itemId, $action, $operation, $atomic);
+			// These operations atomically claim their own business record before calling a driver.
+			$steps->run($itemId, $action, $operation, $atomic, reconcile: in_array($action, ["renew", "upgrade", "dcim_add_on"], true));
 		}
 	}
 

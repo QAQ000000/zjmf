@@ -14,16 +14,21 @@ final class PaidInvoiceEffects
 {
     public function __construct(private readonly int $dispatchId) {}
 
-    public function run(int $itemId, string $action, callable $operation, bool $atomic = false): bool
+    public function run(int $itemId, string $action, callable $operation, bool $atomic = false, bool $reconcile = false): bool
     {
-        $execute = function () use ($itemId, $action, $operation, $atomic): bool {
+        $execute = function () use ($itemId, $action, $operation, $atomic, $reconcile): bool {
             $now = time();
             $this->prepare($itemId, $action);
             $effect = $this->effect($itemId, $action);
             if ((clone $effect)->whereIn('status', ['pending', 'failed'])->update([
                 'status' => 'running', 'last_error' => '', 'updated_at' => $now,
             ]) !== 1) {
-                return $effect->value('status') === 'completed';
+                $status = $effect->value('status');
+                // Only the invoice lock holder may re-enter a separately journaled operation.
+                // Keep the interrupted marker until that operation returns a definite result.
+                if (!$reconcile || !in_array($status, ['running', 'unknown'], true)) {
+                    return $status === 'completed';
+                }
             }
 
             try {
