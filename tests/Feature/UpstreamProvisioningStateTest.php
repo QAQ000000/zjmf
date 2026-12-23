@@ -25,14 +25,15 @@ use Tests\TestCase;
 
 class UpstreamProvisioningStateTest extends TestCase
 {
+    use \Tests\Support\FinanceHostSyncCases;
+
     private const LOCAL_DUE = 1800000000;
     private const UPSTREAM_DUE = 1797321600;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         $this->createTables();
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'synthetic-upstream-user']);
         DB::table('products')->insert(['id' => 3, 'name' => 'Synthetic product', 'type' => 'dcim', 'config_option1' => 'rent']);

@@ -2,12 +2,16 @@
 
 namespace App\Services\Cron;
 
+use App\Services\Logic\ClientHostDetails;
+use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Logic\HostUpstreamBinding;
+use App\Services\Logic\UpstreamHostActivation;
 use App\Services\Upstream\UpstreamProbeFailures;
 use App\Support\Credentials\CredentialCipher;
 use App\Support\HostSyncSignature;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 final class HostInventory
@@ -70,6 +74,12 @@ final class HostInventory
 		}
 
 		unset($pushes);
+		$this->pendingResources();
+		$this->pendingFinance();
+	}
+
+	private function pendingResources(): void
+	{
 		$hostQuery = ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcimid")
 			->leftJoin("products b", "a.productid=b.id")->where("a.domainstatus", "Pending")
 			->where("a.regdate", "<", CronEffects::time() - 300);
@@ -103,27 +113,7 @@ final class HostInventory
 			if (!is_array($detail) || ($detail["domainstatus"] ?? null) !== "Active") {
 				continue;
 			}
-			$update = ["domainstatus" => "Active"] + HostUpstreamBinding::snapshot($host);
-			foreach (["dedicatedip", "domain", "username", "os"] as $field) {
-				if (is_string($detail[$field] ?? null)) {
-					$update[$field] = $detail[$field];
-				}
-			}
-			if (is_array($detail["assignedips"] ?? null)) {
-				$update["assignedips"] = implode(",", array_filter($detail["assignedips"], "is_string"));
-			} elseif (is_string($detail["assignedips"] ?? null)) {
-				$update["assignedips"] = $detail["assignedips"];
-			}
-			if (is_string($detail["password"] ?? null)) {
-				$update["password"] = CronEffects::cmf_encrypt($detail["password"]);
-			}
-			if (is_numeric($detail["port"] ?? null)) {
-				$update["port"] = (int) $detail["port"];
-			}
-			if (is_numeric($detail["nextduedate"] ?? null) && $detail["nextduedate"] > 0) {
-				$nextDue = (int) $detail["nextduedate"];
-				$update["nextduedate"] = DB::raw("CASE WHEN nextduedate > {$nextDue} THEN nextduedate ELSE {$nextDue} END");
-			}
+			$update = $this->activationFields($detail) + HostUpstreamBinding::snapshot($host);
 			$updated = ThinkDbBridge::name("host")->where("id", $host["id"])->where("dcimid", $host["dcimid"])
 				->where("domainstatus", "Pending")->update($update);
 			if ($updated === 1) {
@@ -146,5 +136,70 @@ final class HostInventory
 		if ($batch) {
 			CronEffects::asyncCurlMulti($batch);
 		}
+	}
+
+	private function pendingFinance(): void
+	{
+		// Only a saved instance binding identifies the supplier that accepted this purchase.
+		if (!Schema::hasColumn('host', 'binding_api_type')) {
+			return;
+		}
+		$query = ThinkDbBridge::name('host')->field('id,uid,productid,orderid,dcimid,domainstatus,binding_api_type,binding_zjmf_api_id,binding_upstream_pid')
+			->where('domainstatus', 'Pending')->where('regdate', '<', CronEffects::time() - 300)
+			->where('binding_api_type', 'zjmf_api')->where('binding_zjmf_api_id', '>', 0)->where('dcimid', '>', 0);
+		$failures = new UpstreamProbeFailures('pending-finance-host');
+		foreach (CandidateSnapshot::capture($query) as $host) {
+			$supplier = (int) $host['binding_zjmf_api_id'];
+			if ($failures->isOpen($supplier)) {
+				continue;
+			}
+			$detail = HostHeaderUpstream::zjmf(['zjmf_api_id' => $supplier, 'dcimid' => $host['dcimid']])['host_data'] ?? [];
+			$failures->record($supplier, $detail !== []);
+			if (($detail['domainstatus'] ?? null) !== 'Active' || !$this->matchesFinanceHost($host, $detail)) {
+				continue;
+			}
+			// Compare every captured identity field and Pending in the same write as activation.
+			if (DB::table('host')->where($host)->update($this->activationFields($detail)) === 1) {
+				UpstreamHostActivation::completed($host);
+			}
+		}
+	}
+
+	private function matchesFinanceHost(array $host, array $detail): bool
+	{
+		// Finance 3.8 may omit the remote instance ID in /host/header.
+		foreach (['id', 'host_id'] as $field) {
+			if (array_key_exists($field, $detail) && ClientHostDetails::positiveId($detail[$field]) !== (int) $host['dcimid']) {
+				return false;
+			}
+		}
+		return (int) $host['binding_upstream_pid'] <= 0 || !array_key_exists('productid', $detail)
+			|| ClientHostDetails::positiveId($detail['productid']) === (int) $host['binding_upstream_pid'];
+	}
+
+	private function activationFields(array $detail): array
+	{
+		$update = ['domainstatus' => 'Active'];
+		foreach (["dedicatedip", "domain", "username", "os"] as $field) {
+			if (is_string($detail[$field] ?? null)) {
+				$update[$field] = $detail[$field];
+			}
+		}
+		if (is_array($detail["assignedips"] ?? null)) {
+			$update["assignedips"] = implode(",", array_filter($detail["assignedips"], "is_string"));
+		} elseif (is_string($detail["assignedips"] ?? null)) {
+			$update["assignedips"] = $detail["assignedips"];
+		}
+		if (is_string($detail["password"] ?? null)) {
+			$update["password"] = CronEffects::cmf_encrypt($detail["password"]);
+		}
+		if (is_numeric($detail["port"] ?? null)) {
+			$update["port"] = (int) $detail["port"];
+		}
+		if (is_numeric($detail["nextduedate"] ?? null) && $detail["nextduedate"] > 0) {
+			$nextDue = (int) $detail["nextduedate"];
+			$update["nextduedate"] = DB::raw("CASE WHEN nextduedate > {$nextDue} THEN nextduedate ELSE {$nextDue} END");
+		}
+		return $update;
 	}
 }

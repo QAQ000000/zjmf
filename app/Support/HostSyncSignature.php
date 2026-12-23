@@ -29,6 +29,11 @@ final class HostSyncSignature
 
     public static function hasEnvelope(array $params): bool
     {
+        return array_key_exists('signature_version', $params) || self::hasLocalEnvelope($params);
+    }
+
+    private static function hasLocalEnvelope(array $params): bool
+    {
         return array_intersect_key($params, array_flip(['signed_at', 'sync_nonce', 'payload_signature'])) !== [];
     }
 
@@ -40,10 +45,43 @@ final class HostSyncSignature
     /** @return array<string, string>|null */
     public static function verify(array $params, string $token): ?array
     {
+        if (array_key_exists('signature_version', $params)) {
+            return self::verifyFinance($params, $token);
+        }
         $now = now()->timestamp;
         $timestamp = self::timestamp($params);
         if ($timestamp === null || $timestamp < $now - self::FRESHNESS_SECONDS || $timestamp > $now + self::FRESHNESS_SECONDS
             || !self::matches($params, $token)) {
+            return null;
+        }
+
+        return self::payload($params);
+    }
+
+    /** Finance 3.8 signs the full, sorted form before the host field allowlist is applied. */
+    private static function verifyFinance(array $params, string $token): ?array
+    {
+        $signature = $params['signature'] ?? null;
+        $nonce = $params['nonce'] ?? null;
+        $timestamp = self::timestamp($params, 'timestamp');
+        if (!in_array($params['signature_version'], ['2', 2], true) || self::hasLocalEnvelope($params)
+            || $token === '' || !is_string($signature) || !is_string($nonce) || !preg_match('/\A[a-f0-9]{32}\z/', $nonce)
+            || !is_string($params['rand_str'] ?? null) || $params['rand_str'] === ''
+            || $timestamp === null || abs(now()->timestamp - $timestamp) > self::FRESHNESS_SECONDS
+            || !isset($params['id'], $params['host_id'])) {
+            return null;
+        }
+
+        unset($params['signature'], $params['token']);
+        foreach ($params as $key => $value) {
+            if (!is_int($value) && !is_string($value)) {
+                return null;
+            }
+            $params[$key] = (string) $value;
+        }
+        ksort($params, SORT_STRING);
+        $json = json_encode($params, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (!is_string($json) || !hash_equals(hash_hmac('sha256', $json, $token), strtolower($signature))) {
             return null;
         }
 
@@ -81,9 +119,9 @@ final class HostSyncSignature
         return $params;
     }
 
-    private static function timestamp(array $params): ?int
+    private static function timestamp(array $params, string $field = 'signed_at'): ?int
     {
-        $value = $params['signed_at'] ?? null;
+        $value = $params[$field] ?? null;
         if (!is_int($value) && !is_string($value)) {
             return null;
         }

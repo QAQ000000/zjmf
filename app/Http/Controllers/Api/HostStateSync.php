@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Services\Logic\HostUpstreamBinding;
+use App\Services\Logic\UpstreamHostActivation;
 use App\Support\HostSyncSignature;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -25,9 +26,7 @@ trait HostStateSync
 	 * @param   .name:dedicatedip type:string require:1 desc:主IP
 	 * @param   .name:assignedips type:string require:1 desc:分配IP
 	 * @param   .name:port type:int require:1 desc:端口
-	 * @param   .name:payload_signature type:string require:1 desc:同步内容签名
-	 * @param   .name:signed_at type:int require:1 desc:签名时间戳
-	 * @param   .name:sync_nonce type:string require:1 desc:同步通知唯一标识
+	 * @desc 本地使用 payload_signature、signed_at、sync_nonce，财务 3.8 使用 signature_version=2、signature、timestamp、nonce、rand_str。
 	 */
 	public function syncInfo()
 	{
@@ -39,7 +38,7 @@ trait HostStateSync
 			$result["msg"] = "签名错误";
 			return json($result);
 		}
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.port,a.stream_info,a.serverid,a.dcimid,a.domain,a.os_url,a.suspendreason")->field("a.id,a.uid,a.productid,a.domainstatus,a.regdate,b.welcome_email,b.type,b.server_group,c.email,a.billingcycle,b.pay_type,b.name,a.nextduedate,a.billingcycle,a.dedicatedip,a.username,a.password,a.os,a.assignedips,a.create_time")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = \App\Support\ThinkDbBridge::name('host')->where('id', $id)->find();
 		$stream_info = json_decode($host["stream_info"] ?? "", true);
 		$token = $stream_info["token"] ?? "";
 		if (!is_string($token) || $token === "") {
@@ -57,7 +56,11 @@ trait HostStateSync
 		if ($verified === null) {
 			return json(["status" => 400, "msg" => "签名验证失败"]);
 		}
-		$nonceKey = HostSyncSignature::nonceKey($id, $token, $params["sync_nonce"]);
+		$finance = isset($params['signature_version']);
+		if ($finance && ((int) $host['dcimid'] <= 0 || $verified['host_id'] !== (string) $host['dcimid'])) {
+			return json(['status' => 409, 'msg' => '上游主机绑定尚未确认或已变更']);
+		}
+		$nonceKey = HostSyncSignature::nonceKey($id, $token, $finance ? $params['nonce'] : $params['sync_nonce']);
 		$params = $verified;
 		$isCreate = ($params["type"] ?? "") === "create";
 		if ($isCreate && ($host["domainstatus"] !== "Pending" || ((int) $host["dcimid"] > 0
@@ -68,29 +71,14 @@ trait HostStateSync
 			return json(["status" => 400, "msg" => "开通状态无效"]);
 		}
 
-		$update = [];
-		foreach (["domain", "username", "os", "os_url", "dedicatedip", "assignedips", "suspendreason"] as $field) {
-			if (is_string($params[$field] ?? null)) {
-				$update[$field] = $params[$field];
+		$update = $this->hostStateUpdate($params, $finance);
+		$target = \App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("stream_info", $host["stream_info"]);
+		if ($finance) {
+			$target->where('dcimid', $host['dcimid'])->where('productid', $host['productid'])->where('uid', $host['uid']);
+			foreach (array_intersect_key($host, array_flip(HostUpstreamBinding::FIELDS)) as $column => $value) {
+				$target->where($column, $value);
 			}
 		}
-		if (is_string($params["password"] ?? null)) {
-			$params["password"] = html_entity_decode($params["password"], ENT_QUOTES);
-			$update["password"] = cmf_encrypt($params["password"]);
-		}
-		if (is_numeric($params["port"] ?? null)) {
-			$update["port"] = (int) $params["port"];
-		}
-		if (is_numeric($params["nextduedate"] ?? null) && $params["nextduedate"] > 0) {
-			$nextDue = (int) $params["nextduedate"];
-			// Payment can set the local expiry before activation, and later pushes can change status.
-			// Compare at write time so a concurrent renewal or status change cannot permit a shorter expiry.
-			$update["nextduedate"] = DB::raw("CASE WHEN nextduedate > {$nextDue} THEN nextduedate ELSE {$nextDue} END");
-		}
-		if (in_array($params["domainstatus"] ?? null, ["Pending", "Active", "Cancelled", "Fraud", "Deleted", "Suspended"], true)) {
-			$update["domainstatus"] = $params["domainstatus"];
-		}
-		$target = \App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("stream_info", $host["stream_info"]);
 		if ($isCreate) {
 			$target->where("domainstatus", "Pending")->where("dcimid", $host["dcimid"]);
 			if ($params["domainstatus"] === "Active") {
@@ -118,60 +106,57 @@ trait HostStateSync
 			throw $exception;
 		}
 		HostSyncSignature::finish($nonceKey);
+		return $this->afterHostSync($host, $params, $update, $r, $matches, $stream_info);
+	}
+
+	private function hostStateUpdate(array &$params, bool $finance): array
+	{
+		$update = [];
+		foreach (["domain", "username", "os", "os_url", "dedicatedip", "assignedips", "suspendreason"] as $field) {
+			if (is_string($params[$field] ?? null)) {
+				$update[$field] = $params[$field];
+			}
+		}
+		if (is_string($params["password"] ?? null)) {
+			if (!$finance) {
+				$params["password"] = html_entity_decode($params["password"], ENT_QUOTES);
+			}
+			$update["password"] = cmf_encrypt($params["password"]);
+		}
+		if (is_numeric($params["port"] ?? null)) {
+			$update["port"] = (int) $params["port"];
+		}
+		if (is_numeric($params["nextduedate"] ?? null) && $params["nextduedate"] > 0) {
+			$nextDue = (int) $params["nextduedate"];
+			// Payment can set the local expiry before activation, and later pushes can change status.
+			// Compare at write time so a concurrent renewal or status change cannot permit a shorter expiry.
+			$update["nextduedate"] = DB::raw("CASE WHEN nextduedate > {$nextDue} THEN nextduedate ELSE {$nextDue} END");
+		}
+		if (in_array($params["domainstatus"] ?? null, ["Pending", "Active", "Cancelled", "Fraud", "Deleted", "Suspended"], true)) {
+			$update["domainstatus"] = $params["domainstatus"];
+		}
+		return $update;
+	}
+
+	private function afterHostSync(array $host, array $params, array $update, int $r, bool $matches, array $stream_info)
+	{
+		$id = (int) $host['id'];
+		$isCreate = ($params['type'] ?? '') === 'create';
 		if ($isCreate) {
 			if ($r !== 1 && ($params["domainstatus"] === "Active" || !$matches)) {
 				return json(["status" => 200, "msg" => "已忽略过期的开通通知"]);
 			}
-			$logic_run_map = new \app\common\logic\RunMap();
-			$data_i = [];
-			$data_i["host_id"] = $params["id"];
-			$data_i["active_type_param"] = [$params["id"], ""];
-			$server_groups = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $host["server_group"] ?? 0)->find();
-			$servers = \App\Support\ThinkDbBridge::name("servers")->where("id", $host["serverid"])->find();
-			if ($params["domainstatus"] == "Active" && $host["domainstatus"] == "Pending") {
-				app(\App\Services\Bots\BotNotifications::class)->hostChanged((int) $id, 'created', 'host:callback:'.$id, $host);
-				$message_template_type = array_column(config("message_template_type"), "id", "name");
-				$sms = new \app\common\logic\Sms();
-				$client = check_type_is_use($message_template_type[strtolower("Default_Product_Welcome")], $host["uid"], $sms);
-				if ($client) {
-					$billing_cycle = config("billing_cycle");
-					if ($billing_cycle[$host["billingcycle"]] == "免费" || $billing_cycle[$host["billingcycle"]] == "一次性") {
-						$time = "不到期";
-					} else {
-						$time = date("Y-m-d H:i:s", $host["nextduedate"]);
-					}
-					$smsParams = ["product_name" => $host["name"], "product_mainip" => $host["dedicatedip"], "product_user" => $host["username"], "product_passwd" => cmf_decrypt($host["password"]), "product_dcimbms_os" => $host["os"], "product_addonip" => $host["assignedips"], "product_first_time" => date("Y-m-d H:i:s", $host["create_time"]), "product_end_time" => $time, "product_binlly_cycle" => $billing_cycle[$host["billingcycle"]]];
-					$smsParams["product_mainip"] .= $host["port"] ? ":" . $host["port"] : "";
-					$sms->sendSms($message_template_type[strtolower("Default_Product_Welcome")], $client["phone_code"] . $client["phonenumber"], $smsParams, false, $host["uid"]);
-				}
-				if ($host["welcome_email"] > 0) {
-					$email = new \app\common\logic\Email();
-					$email->sendEmail($host["welcome_email"], $id, get_client_ip6());
-				}
-				active_log_final(sprintf("开通host - User ID:%d - Host ID:%d - 服务器模块:%s - 接口:%s - IP:%s - 成功", $host["uid"], $id, $server_groups["name"] ?? "", $servers["name"] ?? "", $host["dedicatedip"]), $host["uid"], 2, $id);
-				$data_i["description"] = "订单 - 开通 Host ID:{$data_i["host_id"]}的产品成功";
-				$logic_run_map->saveMap($data_i, 1, 400, 1);
-			} else {
-				if ($params["domainstatus"] == "Pending") {
-					active_log_final(sprintf("模块命令:开通host - User ID:%d - Host ID:%d - 失败 - 原因：%s", $host["uid"], $id, "上游开通失败"), $host["uid"], 2, $id);
-					$data_i["description"] = "订单 - 开通 Host ID:{$data_i["host_id"]}的产品失败。原因:上游开通失败";
-					$logic_run_map->saveMap($data_i, 0, 400, 1);
-					$result["status"] = 200;
-					$result["msg"] = "更新成功";
-					return json($result);
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = "更新失败";
-					return json($result);
-				}
+			if ($params['domainstatus'] === 'Pending') {
+				active_log_final(sprintf('模块命令:开通host - User ID:%d - Host ID:%d - 失败 - 原因：上游开通失败', $host['uid'], $id), $host['uid'], 2, $id);
+				app(\App\Services\Logic\RunMap::class)->saveMap([
+					'host_id' => $id, 'active_type_param' => [$params['id'], ''],
+					'description' => "订单 - 开通 Host ID:{$id}的产品失败。原因:上游开通失败",
+				], 0, 400, 1);
+				return json(['status' => 200, 'msg' => '更新成功']);
 			}
-		}
-		if ($matches && !empty($stream_info["downstream_url"])) {
-			if ($isCreate && $params["domainstatus"] == "Active") {
-				pushHostInfo($id, "domainstatus", "create");
-			} else {
-				pushHostInfo($id);
-			}
+			UpstreamHostActivation::completed($host);
+		} elseif ($matches && !empty($stream_info['downstream_url'])) {
+			pushHostInfo($id);
 		}
 		if ($r) {
 			$desc = "";
