@@ -87,6 +87,38 @@ class DashboardReportModulesCompatibilityTest extends TestCase
         $this->assertSame(['online_admin'], array_keys($response->json('data.modules')));
     }
 
+    public function test_saves_only_layout_fields_and_accepts_repeated_saves(): void
+    {
+        $this->getReadOnlyDashboard(1)->assertOk();
+        $this->seedModules();
+        $rows = [
+            ['id' => 2, 'sort' => 0, 'enable' => 1, 'show_more' => false],
+            ['id' => '1', 'sort' => 1, 'enable' => 0, 'name' => 'changed', 'delete_time' => 7],
+        ];
+        for ($i = 0; $i < 2; ++$i) {
+            $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/report/update_base_module', ['modules' => $rows])
+                ->assertOk()->assertJsonPath('status', 200);
+        }
+        $this->assertDatabaseHas('base_info', ['id' => 1, 'sort' => 1, 'enable' => 0, 'name' => 'online_admin', 'delete_time' => 0]);
+        $this->assertDatabaseHas('base_info', ['id' => 2, 'sort' => 0, 'enable' => 1]);
+    }
+
+    public function test_rejects_invalid_and_hidden_modules_before_writing_any_layout_change(): void
+    {
+        $this->seedModules();
+        DB::table('auth_access')->insert(['role_id' => 3, 'rule_name' => 'app\\admin\\controller\\ReportController::get_online_admin']);
+        $this->getReadOnlyDashboard(21)->assertOk();
+        $row = ['id' => 1, 'sort' => 3, 'enable' => 0];
+        foreach ([[$row, ['id' => 2] + $row], [$row, $row], [['enable' => 2] + $row], [['sort' => -1] + $row]] as $rows) {
+            $this->withSession(['ADMIN_ID' => 21])->postJson('/admin/report/update_base_module', ['modules' => $rows])
+                ->assertOk()->assertJsonPath('status', 400);
+            $this->assertDatabaseHas('base_info', ['id' => 1, 'sort' => 0, 'enable' => 1]);
+        }
+        $this->withSession(['ADMIN_ID' => 21])->postJson('/admin/report/update_base_module', ['modules' => [$row]])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('base_info', $row);
+    }
+
     private function getReadOnlyDashboard(int $adminId): TestResponse
     {
         DB::flushQueryLog();

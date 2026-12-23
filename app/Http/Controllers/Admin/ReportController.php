@@ -74,10 +74,20 @@ class ReportController extends AdminBaseController
 		$return_array_param = $this->return_array_param;
 		$return_array = $this->request->param("return_array");
 		$return_array = $return_array_param ?? intval($return_array);
+		$lists = $this->visibleModules();
+		if ($return_array) {
+			return $lists;
+		} else {
+			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $lists]);
+		}
+	}
+
+	private function visibleModules(): array
+	{
 		$lists = \App\Support\ThinkDbBridge::name("base_info")->field("id,name,desc,enable,sort")->where("delete_time", 0)->order("sort", "asc")->order("id", "asc")->select()->toArray();
 		$admin_id = cmf_get_current_admin_id();
 		$user = \App\Support\ThinkDbBridge::name("role_user")->where("user_id", $admin_id)->field("role_id")->find();
-		if ($admin_id != 1 && $user["role_id"] != 1) {
+		if ($admin_id != 1 && ($user["role_id"] ?? null) != 1) {
 			$accesses = \App\Support\ThinkDbBridge::name("auth_access")->alias("a")->field("a.rule_name")->leftJoin("role_user b", "a.role_id = b.role_id")->where("b.user_id", $admin_id)->select()->toArray();
 			$accesses = array_column($accesses, "rule_name");
 			$lists_filter = [];
@@ -92,11 +102,7 @@ class ReportController extends AdminBaseController
 			}
 			$lists = $lists_filter;
 		}
-		if ($return_array) {
-			return $lists;
-		} else {
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $lists]);
-		}
+		return $lists;
 	}
 	/**
 	 * @title 修改信息系统展示模块顺序
@@ -107,18 +113,29 @@ class ReportController extends AdminBaseController
 	public function updateSystemInfoModulesSort()
 	{
 		$input = $this->request->param("modules");
-		$result = false;
-		if ($input) {
-			$base_info_model = new \app\admin\model\BaseInfoModel();
-			$result = $base_info_model->saveAll($input);
-		} else {
-			$result = true;
+		if (!is_array($input) || !array_is_list($input)) {
+			return jsonrule(["status" => 400, "msg" => "首页模块参数无效"]);
 		}
-		if ($result === false) {
-			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
-		} else {
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => []]);
+		$visible = array_column($this->visibleModules(), null, "id");
+		$updates = [];
+		foreach ($input as $row) {
+			$id = $row["id"] ?? null;
+			$sort = $row["sort"] ?? null;
+			$enable = $row["enable"] ?? null;
+			if ((!is_int($id) && !is_string($id)) || !isset($visible[$id]) || isset($updates[$id])
+				|| (!is_int($sort) && !is_string($sort)) || !ctype_digit((string) $sort) || $sort > 2147483647
+				|| !in_array($enable, [0, 1, "0", "1"], true)) {
+				return jsonrule(["status" => 400, "msg" => "首页模块不可用或参数无效"]);
+			}
+			$updates[$id] = ["sort" => (int) $sort, "enable" => (int) $enable];
 		}
+		ksort($updates);
+		\Illuminate\Support\Facades\DB::transaction(function () use ($updates) {
+			foreach ($updates as $id => $values) {
+				\Illuminate\Support\Facades\DB::table("base_info")->where("id", $id)->where("delete_time", 0)->update($values);
+			}
+		});
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => []]);
 	}
 	/**
 	 * 获取 待处理工单 数据
