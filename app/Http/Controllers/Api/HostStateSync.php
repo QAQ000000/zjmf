@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Services\Logic\Host;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\UpstreamHostActivation;
 use App\Support\HostSyncSignature;
@@ -92,6 +93,15 @@ trait HostStateSync
 				: json(["status" => 409, "msg" => "正在处理该同步通知"]);
 		}
 		try {
+			if ($finance && !$isCreate && ($params['domainstatus'] ?? null) === 'Deleted') {
+				$result = app(Host::class)->confirmUpstreamDeletion($host);
+				if ($result['status'] === 200) {
+					HostSyncSignature::finish($nonceKey);
+				} else {
+					Cache::forget($nonceKey);
+				}
+				return json($result);
+			}
 			[$r, $matches] = DB::transaction(function () use ($target, $update, $params, $id, $host, $isCreate): array {
 				$changed = $update ? $target->update($update) : 0;
 				$matches = $changed === 1 || $target->lock()->value("id") !== null;

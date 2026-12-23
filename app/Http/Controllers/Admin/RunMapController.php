@@ -102,6 +102,14 @@ class RunMapController extends AdminBaseController
 			return jsonrule(["status" => $result["status"] == 200 ? 200 : 400, "msg" => $result["msg"], "data" => []]);
 		}
 		$result = $this->repeatLegacyTask($res_data, $active_type_param);
+		if ($result['status'] === 202 && !empty($result['pending']) && (int) $res_data['active_type'] === 4) {
+			$arguments = \App\Services\Logic\UpstreamTermination::arguments((int) $res_data['host_id'], $active_type_param[1], $result + $active_type_param);
+			\Illuminate\Support\Facades\DB::table('run_maping')->where('id', $ID)->where('status', 0)
+				->where('active_type_param', $res_data['active_type_param'])->update([
+					'active_type_param' => json_encode($arguments, JSON_THROW_ON_ERROR), 'last_execute_time' => time(),
+				]);
+			return jsonrule(['status' => 202, 'msg' => $result['msg'], 'data' => ['cancel_request_id' => $result['cancel_request_id']]]);
+		}
 		$cron_type = null;
 		$type_data = $this->CRON_TYPE_DATE;
 		foreach ($type_data as $k => $v) {
@@ -136,12 +144,22 @@ class RunMapController extends AdminBaseController
 			$description = trim($res_data["description"]);
 			$terminate = $type === 4;
 			$reason = $active_type_param[1] ?? null;
+			$binding = $active_type_param['termination_binding'] ?? null;
+			if ($terminate && $binding !== null && !is_array($binding)) {
+				return ['status' => 400, 'msg' => '释放任务绑定无效，请人工核查'];
+			}
 			if (str_starts_with($description, "产品到期")) {
 				if (!str_starts_with($description, $terminate ? "产品到期删除" : "产品到期暂停")
 					|| $reason !== ($terminate ? "cron" : "due")) {
 					return ["status" => 400, "msg" => "到期任务参数不匹配，请人工核查"];
 				}
-				return (new \app\admin\command\Cron())->retryHostExpiry($hostId, (int) $res_data["user_id"], $terminate);
+				return (new \app\admin\command\Cron())->retryHostExpiry($hostId, (int) $res_data["user_id"], $terminate, $terminate ? $binding : null);
+			}
+			if ($terminate && $binding !== null) {
+				$current = \App\Services\Logic\HostUpstreamBinding::forHost($hostId);
+				if (!$current || \App\Services\Logic\UpstreamTermination::binding($current) !== $binding) {
+					return ['status' => 400, 'msg' => '原实例绑定或期限已变更，请人工核查'];
+				}
 			}
 			// Manual commands and other policies also stored cron/due in positional arguments.
 			$knownPolicy = $terminate ? str_starts_with($description, "用户提交 - 删除")

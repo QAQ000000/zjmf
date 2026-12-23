@@ -222,27 +222,13 @@ class ProvisionController extends AdminBaseController
 				break;
 			case "terminate":
 				$result = $host->terminate($id);
-				$data_i = [];
-				$data_i["host_id"] = $id;
-				$data_i["active_type_param"] = [$id, ""];
-				$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-				if ($result["status"] == 200) {
-					$data_i["description"] = " 模块命令 - 删除 Host ID:{$id}的产品成功";
-					if ($is_zjmf) {
-						$logic_run_map->saveMap($data_i, 1, 400, 4, 1);
-					}
-					if (!$is_zjmf) {
-						$logic_run_map->saveMap($data_i, 1, 200, 4, 1);
-					}
-				} else {
-					$data_i["description"] = " 模块命令 - 删除 Host ID:{$id}的产品失败：{$result["msg"]}";
-					if ($is_zjmf) {
-						$logic_run_map->saveMap($data_i, 0, 400, 4, 1);
-					}
-					if (!$is_zjmf) {
-						$logic_run_map->saveMap($data_i, 0, 200, 4, 1);
-					}
-				}
+				$done = $result['status'] == 200;
+				$outcome = $done ? '成功' : (($result['status'] === 202 ? '待确认：' : '失败：') . $result['msg']);
+				$logic_run_map->saveMap([
+					'host_id' => $id, 'description' => " 模块命令 - 删除 Host ID:{$id}的产品{$outcome}",
+					'active_type_param' => \App\Services\Logic\UpstreamTermination::arguments($id, '', $result),
+				], $done, $model_host->isZjmfApi($id) ? 400 : 200, 4, 1);
+				unset($result['termination_binding']);
 				break;
 			case "crack_pass":
 				$password = input("post.password", "");

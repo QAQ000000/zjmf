@@ -15,13 +15,24 @@ final class HostRestrictions
 		foreach ($cancels as $cancel) {
 			$hid = $cancel["relid"];
 			$host = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->find();
-			if ($host["domainstatus"] != "Deleted") {
-				$result = $host_logic->terminate($hid);
+			if ($host && $host["domainstatus"] != "Deleted") {
 				$logic_run_map = new \app\common\logic\RunMap();
+				$task = $logic_run_map->findRecord((int) $hid, 4, 0);
+				$args = json_decode($task['active_type_param'] ?? '', true);
+				if (($task['status'] ?? 1) == 0 && isset($args['termination_binding'])
+					&& \App\Services\Logic\UpstreamTermination::binding(\App\Services\Logic\HostUpstreamBinding::apply($host)) !== $args['termination_binding']) {
+					continue;
+				}
+				$result = $host_logic->terminate($hid);
 				$model_host = new \app\common\model\HostModel();
 				$data_i = [];
 				$data_i["host_id"] = $hid;
-				$data_i["active_type_param"] = [$hid, "cron"];
+				$data_i["active_type_param"] = \App\Services\Logic\UpstreamTermination::arguments($hid, 'cron', $result);
+				if ($result['status'] === 202) {
+					$data_i['description'] = " 用户提交 - 删除 Host ID:{$hid}的产品待确认：{$result['msg']}";
+					$logic_run_map->saveMap($data_i, 0, 400, 4);
+					continue;
+				}
 				$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
 				if ($result["status"] == 200) {
 					$data_i["description"] = " 用户提交 - 删除 Host ID:{$data_i["host_id"]}的产品成功";

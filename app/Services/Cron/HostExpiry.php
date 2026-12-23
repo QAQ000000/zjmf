@@ -3,6 +3,8 @@
 namespace App\Services\Cron;
 
 use App\Services\Logic\Host;
+use App\Services\Logic\HostUpstreamBinding;
+use App\Services\Logic\UpstreamTermination;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
 use App\Support\ThinkDbBridge;
@@ -67,7 +69,6 @@ final class HostExpiry
 				CronEffects::active_log_final("产品到期暂停 - 无到期产品", 0, 5);
 			}
 		}
-		$invoice_logic = new \app\common\logic\Invoices();
 		if (!empty($config["cron_host_terminate"])) {
 			$product_type = array_keys(CronEffects::config("product_type"));
 			if ($config["cron_host_terminate_high"]) {
@@ -82,38 +83,8 @@ final class HostExpiry
 								$time = intval($config[$cron_name]);
 								if ($v["nextduedate"] <= CronEffects::time() - $time * 24 * 3600) {
 									$result1 = $this->runHostExpiry($v, $config, $logic_host, true);
-									if ($result1 === null) {
-										continue;
-									}
-									if ($result1["status"] == 200) {
-										$invoice_logic->cancelInvoices($v["id"]);
-										\App\Support\ThinkDbBridge::name("cancel_requests")->where("relid", $v["id"])->update(["delete_time" => CronEffects::time(), "status" => 1]);
-										CronEffects::active_log_final("产品到期后删除 - 删除到期产品 Host ID:" . $v["id"] . "成功", $v["uid"], 5);
-										$data_i["host_id"] = $v["id"];
-										$data_i["description"] = "产品到期删除 Host ID:{$v["id"]}成功";
-										$data_i["active_type_param"] = [$v["id"], "cron"];
-										$is_zjmf = $model_host->isZjmfApi($v["id"]);
-										if ($is_zjmf) {
-											$logic_run_map->saveMap($data_i, 1, 400, 4);
-										}
-										if (!$is_zjmf) {
-											$logic_run_map->saveMap($data_i, 1, 100, 4);
-										}
-										$this->context->audit(4, 4, 1, $v["id"]);
-										$logic_run_map->cronSuccess(CronEffects::time(), 4, $v["id"]);
-									} else {
-										CronEffects::active_log_final("产品到期后删除 - 删除到期产品 Host ID:" . $v["id"] . "失败,失败原因:" . $result1["msg"], $v["uid"], 5);
-										$data_i["host_id"] = $v["id"];
-										$data_i["description"] = "产品到期删除 Host ID:{$v["id"]}失败。原因:{$result1["msg"]}";
-										$data_i["active_type_param"] = [$v["id"], "cron"];
-										$is_zjmf = $model_host->isZjmfApi($v["id"]);
-										if ($is_zjmf) {
-											$logic_run_map->saveMap($data_i, 0, 400, 4);
-										}
-										if (!$is_zjmf) {
-											$logic_run_map->saveMap($data_i, 0, 100, 4);
-										}
-										$this->context->audit(4, 4, 0, $v["id"]);
+									if ($result1 !== null) {
+										$this->recordTermination($v, $result1, $logic_run_map, $model_host);
 									}
 								}
 							}
@@ -130,38 +101,8 @@ final class HostExpiry
 				if (!empty($host[0])) {
 					foreach ($host as $v) {
 						$result1 = $this->runHostExpiry($v, $config, $logic_host, true);
-						if ($result1 === null) {
-							continue;
-						}
-						if ($result1["status"] == 200) {
-							$invoice_logic->cancelInvoices($v["id"]);
-							\App\Support\ThinkDbBridge::name("cancel_requests")->where("relid", $v["id"])->update(["delete_time" => CronEffects::time(), "status" => 1]);
-							CronEffects::active_log_final("产品到期后删除 - 删除到期产品 Host ID:" . $v["id"] . "成功", $v["uid"], 5);
-							$data_i["host_id"] = $v["id"];
-							$data_i["description"] = "产品到期删除 Host ID:{$v["id"]}成功";
-							$data_i["active_type_param"] = [$v["id"], "cron"];
-							$is_zjmf = $model_host->isZjmfApi($v["id"]);
-							if ($is_zjmf) {
-								$logic_run_map->saveMap($data_i, 1, 400, 4);
-							}
-							if (!$is_zjmf) {
-								$logic_run_map->saveMap($data_i, 1, 100, 4);
-							}
-							$this->context->audit(4, 4, 1, $v["id"]);
-							$logic_run_map->cronSuccess(CronEffects::time(), 4, $v["id"]);
-						} else {
-							CronEffects::active_log_final("产品到期后删除 - 删除到期产品 Host ID:" . $v["id"] . "失败,失败原因:" . $result1["msg"], $v["uid"], 5);
-							$data_i["host_id"] = $v["id"];
-							$data_i["description"] = "产品到期删除 Host ID:{$v["id"]}失败。原因:{$result1["msg"]}";
-							$data_i["active_type_param"] = [$v["id"], "cron"];
-							$is_zjmf = $model_host->isZjmfApi($v["id"]);
-							if ($is_zjmf) {
-								$logic_run_map->saveMap($data_i, 0, 400, 4);
-							}
-							if (!$is_zjmf) {
-								$logic_run_map->saveMap($data_i, 0, 100, 4);
-							}
-							$this->context->audit(4, 4, 0, $v["id"]);
+						if ($result1 !== null) {
+							$this->recordTermination($v, $result1, $logic_run_map, $model_host);
 						}
 					}
 				} else {
@@ -170,6 +111,30 @@ final class HostExpiry
 			}
 		}
 	}
+
+	private function recordTermination(array $candidate, array $result, $tasks, $model): void
+	{
+		$id = $candidate['id'];
+		$done = $result['status'] == 200;
+		$pending = $result['status'] === 202 && !empty($result['pending']);
+		if ($done) {
+			(new \app\common\logic\Invoices())->cancelInvoices($id);
+			ThinkDbBridge::name('cancel_requests')->where('relid', $id)->update(['delete_time' => CronEffects::time(), 'status' => 1]);
+		}
+		$outcome = $done ? '成功' : (($pending ? '待确认：' : '失败。原因:') . $result['msg']);
+		CronEffects::active_log_final("产品到期后删除 - 删除到期产品 Host ID:{$id}{$outcome}", $candidate['uid'], 5);
+		$tasks->saveMap([
+			'host_id' => $id, 'description' => "产品到期删除 Host ID:{$id}{$outcome}",
+			'active_type_param' => UpstreamTermination::arguments($id, 'cron', $result),
+		], $done, $model->isZjmfApi($id) ? 400 : 100, 4);
+		if (!$pending) {
+			$this->context->audit(4, 4, (int) $done, $id);
+		}
+		if ($done) {
+			$tasks->cronSuccess(CronEffects::time(), 4, $id);
+		}
+	}
+
 	public function runHostExpiry(array $candidate, array $config, Host $module, bool $terminate, string $reason = "", $send = 0): ?array
 	{
 		$hostId = (int) $candidate["id"];
@@ -178,12 +143,16 @@ final class HostExpiry
 		$declined = null;
 
 		try {
-			return ThinkDbBridge::transaction(function () use ($hostId, $uid, $invoiceIds, $config, $module, $terminate, $reason, $send, &$declined) {
+			return ThinkDbBridge::transaction(function () use ($candidate, $hostId, $uid, $invoiceIds, $config, $module, $terminate, $reason, $send, &$declined) {
 				// Payment and renewal take the invoice lock before the host lock.
 				$invoices = ThinkDbBridge::name("invoices")
 					->whereIn("id", $invoiceIds)->where("uid", $uid)->where("delete_time", 0)->order("id", "asc")->lock()->select()->toArray();
 				$host = ThinkDbBridge::name("host")->where("id", $hostId)->lock()->find();
 				if (!$host || (int) $host["uid"] !== $uid || !$this->hostStillExpired($host, $config, $terminate)) {
+					return null;
+				}
+				if ($terminate && array_key_exists('retry_binding', $candidate)
+					&& UpstreamTermination::binding(HostUpstreamBinding::apply($host)) !== $candidate['retry_binding']) {
 					return null;
 				}
 				// A newly linked invoice can be checked on the next pass with the correct lock order.

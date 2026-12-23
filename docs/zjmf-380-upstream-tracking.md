@@ -17,7 +17,7 @@
 3. 上游较早的到期时间不得缩短客户已购买的期限。保留现有到期差异巡检、方向、阈值及管理员通知设置。定时巡检不改写客户期限。
 4. 兼容已有上游。普通财务商品、资源池、本地服务器模块和直连 V10 各自遵守对应协议。新响应只在相应接口中解释，避免全局改变成功判断。
 
-依据见 [已付款续费](../app/Services/Renewals/PaidRenewalFulfillment.php#L44)、[原账单恢复](../app/Services/Logic/PaidUpstreamRenewal.php#L72)、[回调期限保护](../app/Http/Controllers/Api/HostStateSync.php#L84)和[差异巡检](../app/Services/Upstream/ExpiryMonitor.php#L162)。
+依据见 [已付款续费](../app/Services/Renewals/PaidRenewalFulfillment.php#L44)、[原账单恢复](../app/Services/Logic/PaidUpstreamRenewal.php#L72)、[回调期限保护](../app/Http/Controllers/Api/HostStateSync.php#L143)和[差异巡检](../app/Services/Upstream/ExpiryMonitor.php#L162)。
 
 ## 原生接口速查
 
@@ -36,19 +36,19 @@
 
 ### U01　开通回调签名兼容 · 待验收
 
-3.8.0 发送 `signature_version=2`、`timestamp`、`nonce`、`signature`、`rand_str`。当前带状态的通知要求 `signed_at`、`sync_nonce`、`payload_signature`。上游收到特定签名错误后可能回退旧格式，最终 `400` 也可能记为已处理。按协议分别校验完整载荷，保留时效、防重放和绑定检查。
+3.8.0 发送 `signature_version=2`、`timestamp`、`nonce`、`signature`、`rand_str`。审查基线下带状态的通知要求 `signed_at`、`sync_nonce`、`payload_signature`。上游收到特定签名错误后可能回退旧格式，最终 `400` 也可能记为已处理。按协议分别校验完整载荷，保留时效、防重放和绑定检查。
 
 **验收**　两种受支持的完整签名各能开通一次。重复通知不重发欢迎消息，过期、字段被改、绑定不符及只签身份的旧通知均不能写入主机状态。
 
-定位　`380/app/zjmf.php:138–225` · [签名验证](../app/Support/HostSyncSignature.php#L17) · [接收入口](../app/Http/Controllers/Api/HostStateSync.php#L49)
+定位　`380/app/zjmf.php:138–225` · [签名验证](../app/Support/HostSyncSignature.php#L62) · [接收入口](../app/Http/Controllers/Api/HostStateSync.php#L32)
 
 ### U02　普通财务主机开通补查 · 待验收
 
-已付款并记录 `dcimid` 后，本地可能仍为 `Pending`。现有待开通补查只筛选 `resource`。对普通财务已绑定实例补查 `/host/header`，在写入前复核绑定和本地状态。
+已付款并记录 `dcimid` 后，本地可能仍为 `Pending`。审查基线下待开通补查只筛选 `resource`。对普通财务已绑定实例补查 `/host/header`，在写入前复核绑定和本地状态。
 
 **验收**　丢失回调后，上游 `Active` 能补齐资料并激活一次。上游仍在开通、查询失败、无绑定或中途换绑均不激活。补查与回调并发时不重复通知、下单或付款。
 
-定位　[新购绑定](../app/Services/Logic/ZjmfHostProvisioning.php#L279) · [定时补查](../app/Services/Cron/HostInventory.php#L73) · [现有手动同步](../app/Services/Logic/Host.php#L76)
+定位　[新购绑定](../app/Services/Logic/ZjmfHostProvisioning.php#L279) · [定时补查](../app/Services/Cron/HostInventory.php#L141) · [现有手动同步](../app/Services/Logic/Host.php#L76)
 
 ### U03　重复结算与原单恢复 · 待验收
 
@@ -66,13 +66,15 @@
 
 定位　`380/app/home/controller/PayController.php:588–615,767–794,897` · [新购支付](../app/Services/Logic/ZjmfHostProvisioning.php#L194) · [传输错误](../app/Services/Http/LegacyHttpClient.php#L141)
 
-### U05　主机释放异步受理 · 待处理
+### U05　主机释放异步受理 · 待验收
 
-3.8.0 的 `POST /host/cancel` 在首次及重复申请时设计为 `202`、`pending=true`、`data.cancel_request_id`。已删除或查询不到时可返回 `200`、`completed=true`。当前只认 `200/success`。为释放操作单独处理受理状态，先实测解码样本中数据库分支的实际响应。
+3.8.0 的 `POST /host/cancel` 在首次及重复申请时设计为 `202`、`pending=true`、`data.cancel_request_id`。已删除或查询不到时可返回 `200`、`completed=true`。仅普通财务释放识别这组字段。任务保留原实例、到期时间和受理号，复用现有未完成状态，描述标记为「待确认」。收到匹配原任务的签名 `Deleted` 推送或确认删除的释放响应后才清理。保留旧版无扩展字段的同步成功响应。旧财务到期任务缺少绑定快照时需人工核查。
+
+**样本实测**　用项目的 ThinkPHP 数据库兼容层在隔离 MySQL 5.7 运行解码样本 `HostCancellation::request()`。首次、重复、已删除三个数据库分支均返回 `null`，取消申请只写入一条。注入自定义读取逻辑时重复申请返回 `202`。该差异可能来自解码缺失，无法据此推定实际发行版 HTTP 响应。空响应须核对原申请，不能按完成处理。
 
 **验收**　首次及重复 `202` 保留 IP、凭据、绑定和库存。核对原实例并确认删除后只清理一次。旧到期任务遇本地已续费或换绑时不发起释放。其他操作的 `202` 不自动视为成功。
 
-定位　`380/app/common/logic/HostCancellation.php:65–158,186–188` · [释放请求](../app/Services/Logic/HostDriverDispatcher.php#L150) · [本地清理](../app/Services/Logic/HostLifecycle.php#L214)
+定位　`380/app/common/logic/HostCancellation.php:65–158,186–188` · [释放请求](../app/Services/Logic/HostDriverDispatcher.php#L150) · [本地清理](../app/Services/Logic/HostLifecycle.php#L257)
 
 ### U06　异常商品明细保护 · 待处理
 
@@ -224,4 +226,5 @@
 |---|---|---|---|---|
 | 2026-12-23 | U01–U20 | 建立源码对照基线 | `5f1aa3a2`（被审查版本） | 仅静态核对，业务代码未改，未执行测试或联调 |
 | 2026-12-23 | U01、U02 | 兼容 3.8 完整签名。对注册超过五分钟且已保存供应商及远端主机 ID 的待开通实例只读补查。回调和补查共用一次开通通知 | `979af71f` | [新增场景](../tests/Support/FinanceHostSyncCases.php)在 SQLite 与隔离 MySQL 5.7 各通过 15 项，另核对资源池与到期保护。待联调真实表单及主机详情。无实例绑定快照的旧主机需人工核查 |
-| 2026-12-23 | U03、U04 | 按供应商账号串行操作购物车，识别重复结算、已付待开通及免单。付款异常只查原单，匹配账单号和唯一主机明细后再判断。明确余额不足或确认部分抵扣仍未付时保留新单授信 | `git log --grep=U03` | [新购测试](../tests/Feature/ZjmfHostCreateWorkflowTest.php)含[补充场景](../tests/Support/FinancePurchaseCases.php)，SQLite 与隔离 MySQL 5.7 各通过 43 项。两个独立进程使用共享文件锁、独立测试库及同一模拟购物车，均绑定正确主机并支付各自原单。待联调实际账单明细和交付回调 |
+| 2026-12-23 | U03、U04 | 按供应商账号串行操作购物车，识别重复结算、已付待开通及免单。付款异常只查原单，匹配账单号和唯一主机明细后再判断。明确余额不足或确认部分抵扣仍未付时保留新单授信 | `2154916e` | [新购测试](../tests/Feature/ZjmfHostCreateWorkflowTest.php)含[补充场景](../tests/Support/FinancePurchaseCases.php)，SQLite 与隔离 MySQL 5.7 各通过 43 项。两个独立进程使用共享文件锁、独立测试库及同一模拟购物车，均绑定正确主机并支付各自原单。待联调实际账单明细和交付回调 |
+| 2026-12-23 | U05 | [释放受理与完成判定](../app/Services/Logic/UpstreamTermination.php)、[签名删除回调](../app/Services/Logic/HostLifecycle.php#L225)、[到期任务复核](../app/Services/Cron/HostExpiry.php#L138) | `git log --grep=U05` | [释放用例](../tests/Support/FinanceTerminationCases.php)及生命周期共 13 项在隔离 MySQL 5.7 通过。SQLite 组合回归 195 项通过，包括到期重试、未付账单回滚、后台受理和换绑。待核对实际供应商回包以及异步删除回调的先后顺序 |

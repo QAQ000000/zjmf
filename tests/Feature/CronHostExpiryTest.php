@@ -31,11 +31,11 @@ class CronHostExpiryTest extends TestCase
         DB::table('clients')->insert(['id' => 7, 'username' => 'Customer']);
     }
 
-    private function retry(int $type, string $description, string $source, int $owner = 7): int
+    private function retry(int $type, string $description, string $source, int $owner = 7, ?array $binding = null): int
     {
         $id = DB::table('run_maping')->insertGetId([
             'host_id' => 5, 'user_id' => $owner, 'active_type' => $type, 'description' => $description,
-            'from_type' => 400, 'active_type_param' => json_encode([5, $source, 'expired', 0]),
+            'from_type' => 400, 'active_type_param' => json_encode([5, $source, 'expired', 0] + ($binding ? ['termination_binding' => $binding] : [])),
         ]);
         $request = \App\Http\LegacyRequest::create('/admin/run_map/repeat_task', 'POST', ['rm_id' => $id]);
         $this->app->instance('request', $request);
@@ -68,6 +68,48 @@ class CronHostExpiryTest extends TestCase
         $this->assertSame(400, $this->retry(4, '产品到期删除', 'cron'));
         $this->assertSame(400, $this->retry(2, '产品到期暂停', 'due'));
         $this->assertSame(0, DB::table('run_maping')->sum('status'));
+    }
+
+    public function test_finance_expiry_retry_requires_the_original_instance_and_due_date(): void
+    {
+        $this->enableExpiry();
+        Schema::table('host', fn (Blueprint $table) => $table->integer('dcimid')->default(70));
+        Schema::table('products', fn (Blueprint $table) => $table->integer('zjmf_api_id')->default(5));
+        DB::table('products')->update(['api_type' => 'zjmf_api']);
+        $binding = \App\Services\Logic\UpstreamTermination::binding(\App\Services\Logic\HostUpstreamBinding::forHost(5));
+        $module = Mockery::mock(Host::class);
+        $module->shouldReceive('terminate')->with(5, 'cron')->once()->andReturn(['status' => 202, 'pending' => true, 'cancel_request_id' => 51, 'msg' => '等待上游删除']);
+        $this->app->instance(Host::class, $module);
+        $this->assertSame(400, $this->retry(4, '产品到期删除', 'cron'));
+        foreach (['supplier', 'remote', 'due'] as $field) {
+            $changed = $binding;
+            $changed[$field]++;
+            $this->assertSame(400, $this->retry(4, '产品到期删除', 'cron', 7, $changed));
+        }
+        $this->assertSame(202, $this->retry(4, '产品到期删除', 'cron', 7, $binding));
+        $this->assertSame(0, DB::table('run_maping')->sum('status'));
+    }
+
+    public function test_accepted_termination_keeps_the_invoice_and_saves_the_request_for_review(): void
+    {
+        $this->addRenewal(72, 'Overdue');
+        DB::table('cancel_requests')->insert(['relid' => 5]);
+        $module = Mockery::mock(Host::class);
+        $module->shouldReceive('terminate')->with(5, 'cron')->once()->andReturn([
+            'status' => 202, 'pending' => true, 'cancel_request_id' => 51, 'msg' => '等待上游删除',
+            'termination_binding' => ['remote' => 70],
+        ]);
+        $this->app->instance(Host::class, $module);
+        (new Cron())->host($this->config(terminate: true));
+        $task = DB::table('run_maping')->where('host_id', 5)->first();
+        $params = json_decode($task->active_type_param, true);
+        $this->assertSame(51, $params['cancel_request_id']);
+        $this->assertSame(70, $params['termination_binding']['remote']);
+        $this->assertSame(0, (int) $task->status);
+        $this->assertStringContainsString('待确认', $task->description);
+        $this->assertDatabaseHas('invoices', ['id' => 72, 'status' => 'Overdue']);
+        $this->assertDatabaseHas('cancel_requests', ['relid' => 5, 'status' => 0]);
+        $this->assertDatabaseCount('run_croning', 0);
     }
 
     public function test_due_retry_uses_expiry_transaction_and_preserves_manual_operations(): void
@@ -425,7 +467,7 @@ class CronHostExpiryTest extends TestCase
         });
         Schema::create('run_maping', function (Blueprint $table): void {
             $table->id();
-            foreach (['user_id', 'host_id', 'from_type', 'active_type', 'status', 'update_time', 'last_execute_time'] as $field) {
+            foreach (['user_id', 'host_id', 'from_type', 'active_type', 'status', 'create_time', 'update_time', 'last_execute_time'] as $field) {
                 $table->integer($field)->default(0);
             }
             foreach (['user', 'description', 'active_user', 'active_type_param'] as $field) {

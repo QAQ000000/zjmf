@@ -20,11 +20,13 @@ use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use Tests\Support\FinanceTerminationCases;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 
 class HostUpstreamDispatchTest extends TestCase
 {
+    use FinanceTerminationCases;
     use ProductEditDatabase;
 
     private const MIGRATION = 'database/migrations/2026_11_28_000005_add_upstream_binding_to_host.php';

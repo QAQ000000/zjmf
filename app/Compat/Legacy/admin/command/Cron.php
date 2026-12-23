@@ -239,7 +239,7 @@ class Cron extends \think\console\Command
 		return (new \App\Services\Cron\HostExpiry($this->taskContext()))->host($config);
 	}
 
-	public function retryHostExpiry(int $hostId, int $uid, bool $terminate): array
+	public function retryHostExpiry(int $hostId, int $uid, bool $terminate, ?array $binding = null): array
 	{
 		$config = $this->getCronConfig();
 		$skip = ["status" => 409, "msg" => "产品不再符合到期处理条件，请核查当前状态及续费记录"];
@@ -249,7 +249,7 @@ class Cron extends \think\console\Command
 		$module = app(\App\Services\Logic\Host::class);
 		$module->is_admin = true;
 		$expiry = new \App\Services\Cron\HostExpiry($this->taskContext());
-		return $expiry->runHostExpiry(["id" => $hostId, "uid" => $uid], $config, $module, $terminate,
+		return $expiry->runHostExpiry(["id" => $hostId, "uid" => $uid, "retry_binding" => $binding], $config, $module, $terminate,
 			lang("SERVICE_HAS_EXPIRED"), $config["cron_host_suspend_send"] ?? 0) ?? $skip;
 	}
 	/** @see \App\Services\Cron\InvoiceReminders::invoice() */
