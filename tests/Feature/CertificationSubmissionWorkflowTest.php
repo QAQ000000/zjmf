@@ -70,6 +70,27 @@ class CertificationSubmissionWorkflowTest extends TestCase
         $this->assertDatabaseCount('invoices', 0);
     }
 
+    #[DataProvider('homeRoutes')]
+    public function test_home_skips_an_optional_file_and_records_the_next_custom_field(string $route, string $table): void
+    {
+        $class = 'certification\\upload_fixture\\UploadFixturePlugin';
+        if (!class_exists($class, false)) {
+            class_alias(CertificationUploadFixture::class, $class);
+        }
+        DB::table('plugin')->insert([
+            'module' => 'certification', 'name' => 'UploadFixture', 'status' => 1,
+            'config' => '{"free":0,"amount":"0.00"}',
+        ]);
+
+        $data = $this->submission('UploadFixture');
+        $this->postJson($route, $data)->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '备注必须填写');
+        $this->assertNoCertificationWrites();
+
+        $this->postJson($route, $data + ['remark' => 'fixture'])->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas($table, ['auth_user_id' => 7, 'custom_fields1' => 'fixture']);
+        $this->assertDatabaseHas('certifi_log', ['uid' => 7, 'custom_fields_log' => '{"custom_fields1":"fixture"}']);
+    }
+
     public function test_certification_form_lists_manual_review_when_the_configured_plugin_is_unavailable(): void
     {
         DB::table('plugin')->insert([
@@ -463,6 +484,17 @@ class CertificationBillingFixture
     public function company(): array
     {
         return [];
+    }
+}
+
+final class CertificationUploadFixture extends CertificationBillingFixture
+{
+    public function collectionInfo(): array
+    {
+        return [
+            'attachment' => ['type' => 'file', 'required' => false, 'title' => '附件'],
+            'remark' => ['type' => 'text', 'required' => true, 'title' => '备注'],
+        ];
     }
 }
 

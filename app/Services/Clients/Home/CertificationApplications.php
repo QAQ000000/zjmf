@@ -59,52 +59,11 @@ final class CertificationApplications
         if ($certifimodel->checkOtherUsed($idcard, $clientid)) {
             return json(["status" => 400, "msg" => lang("CERTIFI_CARD_HAS_USED_BY_OTHER")]);
         }
-        $custom_fields_log = [];
-        if ($certifi_type != "artificial") {
-            $cname = cmf_parse_name($certifi_type);
-            $customfields = getCertificationCustomFields($cname, "certification");
-            if (!empty($customfields[0])) {
-                $i = 0;
-                foreach ($customfields as $customfield) {
-                    if ($customfield["type"] == "text") {
-                        if ($customfield["required"] && empty($data[$customfield["field"]])) {
-                            return json(["status" => 400, "msg" => $customfield["title"] . "必须填写"]);
-                        }
-                    } elseif ($customfield["type"] == "file") {
-                        if ($customfield["required"] && empty($_FILES[$customfield["field"]]["name"])) {
-                            return json(["status" => 400, "msg" => $customfield["title"] . "必须上传"]);
-                        }
-                        $image = request()->file($customfield["field"]);
-                        if ($image === null) {
-                            continue;
-                        }
-                        $str = explode(pathinfo($image->getInfo()["name"])["extension"], $image->getInfo()["name"])[0];
-                        if (preg_match("/[ ',:;*?~`!@#\$%^&+=)(<>{}]|\\]|\\[|\\/|\\\\|\"|\\|/", substr($str, 0, strlen($str) - 1))) {
-                            return json(["status" => 400, "msg" => "文件名只允许数字，字母，还有汉字"]);
-                        }
-                        $upload = new \app\common\logic\Upload();
-                        $resultUpload = $upload->uploadHandle($image);
-                        if ($resultUpload["status"] != 200) {
-                            return json(["status" => 400, "msg" => $resultUpload["msg"]]);
-                        }
-                        $avatar = $upload->moveTo($resultUpload["savename"], config("certificate"));
-                        if (isset($avatar["error"])) {
-                            return json(["status" => 400, "msg" => $avatar["error"]]);
-                        }
-                        $data[$customfield["field"]] = $avatar;
-                    } else {
-                        if ($customfield["type"] == "select" && (!isset($data[$customfield["field"]]) || !in_array($data[$customfield["field"]], array_keys($customfield["options"])))) {
-                            return json(["status" => 400, "msg" => $customfield["title"] . "在" . implode(",", array_values($customfield["options"])) . "之中"]);
-                        }
-                    }
-                    $i++;
-                    if ($i <= 10) {
-                        $certifi["custom_fields" . $i] = $data[$customfield["field"]];
-                        $custom_fields_log["custom_fields" . $i] = $data[$customfield["field"]];
-                    }
-                }
-            }
+        $custom = $this->collectCustomFields($certifi_type, $data);
+        if (array_key_exists('error', $custom)) {
+            return json(['status' => 400, 'msg' => $custom['error']]);
         }
+        $certifi = $custom_fields_log = $custom['fields'];
         if (configuration("certifi_isbindphone") == 1 && !empty($data["phone"])) {
             $id = \App\Support\ThinkDbBridge::name("clients")->field("phonenumber")->where("id", $clientid)->find();
             if (!empty($id["phonenumber"]) && $id["phonenumber"] != $data["phone"]) {
@@ -269,52 +228,11 @@ final class CertificationApplications
             } catch (\Throwable $e) {
                 return json(["status" => 400, "msg" => $e->getMessage()]);
             }
-            $custom_fields_log = [];
-            if ($certifi_type != "artificial") {
-                $cname = cmf_parse_name($certifi_type);
-                $customfields = getCertificationCustomFields($cname, "certification");
-                if (!empty($customfields[0])) {
-                    $i = 0;
-                    foreach ($customfields as $customfield) {
-                        if ($customfield["type"] == "text") {
-                            if ($customfield["required"] && empty($data[$customfield["field"]])) {
-                                return json(["status" => 400, "msg" => $customfield["title"] . "必须填写"]);
-                            }
-                        } elseif ($customfield["type"] == "file") {
-                            if ($customfield["required"] && empty($_FILES[$customfield["field"]]["name"])) {
-                                return json(["status" => 400, "msg" => $customfield["title"] . "必须上传"]);
-                            }
-                            $image = request()->file($customfield["field"]);
-                            if ($image === null) {
-                                continue;
-                            }
-                            $str = explode(pathinfo($image->getInfo()["name"])["extension"], $image->getInfo()["name"])[0];
-                            if (preg_match("/[ ',:;*?~`!@#\$%^&+=)(<>{}]|\\]|\\[|\\/|\\\\|\"|\\|/", substr($str, 0, strlen($str) - 1))) {
-                                return json(["status" => 400, "msg" => "文件名只允许数字，字母，还有汉字"]);
-                            }
-                            $upload = new \app\common\logic\Upload();
-                            $resultUpload = $upload->uploadHandle($image);
-                            if ($resultUpload["status"] != 200) {
-                                return json(["status" => 400, "msg" => $resultUpload["msg"]]);
-                            }
-                            $avatar = $upload->moveTo($resultUpload["savename"], config("certificate"));
-                            if (isset($avatar["error"])) {
-                                return json(["status" => 400, "msg" => $avatar["error"]]);
-                            }
-                            $data[$customfield["field"]] = $avatar;
-                        } else {
-                            if ($customfield["type"] == "select" && (!isset($data[$customfield["field"]]) || !in_array($data[$customfield["field"]], array_keys($customfield["options"])))) {
-                                return json(["status" => 400, "msg" => $customfield["title"] . "在" . implode(",", array_values($customfield["options"])) . "之中"]);
-                            }
-                        }
-                        $i++;
-                        if ($i <= 10) {
-                            $certifi["custom_fields" . $i] = $data[$customfield["field"]];
-                            $custom_fields_log["custom_fields" . $i] = $data[$customfield["field"]];
-                        }
-                    }
-                }
+            $custom = $this->collectCustomFields($certifi_type, $data);
+            if (array_key_exists('error', $custom)) {
+                return json(['status' => 400, 'msg' => $custom['error']]);
             }
+            $certifi = $custom_fields_log = $custom['fields'];
             $certifi["bank"] = !empty($data["bank"]) ? $data["bank"] : "";
             $certifi["phone"] = !empty($data["phone"]) ? $data["phone"] : "";
             $certifi["auth_user_id"] = $clientid;
@@ -426,6 +344,54 @@ final class CertificationApplications
             active_logs(sprintf($this->lang["Certification_home_companyCertifiPost"], $certifi["company_name"]), $clientid, "");
         }
         return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data_re]);
+    }
+
+    private function collectCustomFields(string $method, array &$data): array
+    {
+        if ($method === 'artificial') {
+            return ['fields' => []];
+        }
+
+        $fields = [];
+        foreach (getCertificationCustomFields(cmf_parse_name($method), 'certification') as $custom) {
+            $key = $custom['field'];
+            if ($custom['type'] === 'text') {
+                if ($custom['required'] && empty($data[$key])) {
+                    return ['error' => $custom['title'].'必须填写'];
+                }
+            } elseif ($custom['type'] === 'file') {
+                if ($custom['required'] && empty($_FILES[$key]['name'])) {
+                    return ['error' => $custom['title'].'必须上传'];
+                }
+                $image = request()->file($key);
+                if ($image === null) {
+                    continue;
+                }
+                $name = $image->getInfo()['name'];
+                $str = explode(pathinfo($name)['extension'], $name)[0];
+                if (preg_match("/[ ',:;*?~`!@#\$%^&+=)(<>{}]|\\]|\\[|\\/|\\\\|\"|\\|/", substr($str, 0, strlen($str) - 1))) {
+                    return ['error' => '文件名只允许数字，字母，还有汉字'];
+                }
+                $upload = new \app\common\logic\Upload();
+                $result = $upload->uploadHandle($image);
+                if ($result['status'] != 200) {
+                    return ['error' => $result['msg']];
+                }
+                $file = $upload->moveTo($result['savename'], config('certificate'));
+                if (isset($file['error'])) {
+                    return $file;
+                }
+                $data[$key] = $file;
+            } elseif ($custom['type'] === 'select' && (!isset($data[$key]) || !in_array($data[$key], array_keys($custom['options'])))) {
+                return ['error' => $custom['title'].'在'.implode(',', array_values($custom['options'])).'之中'];
+            }
+
+            if (count($fields) < 10) {
+                $fields['custom_fields'.(count($fields) + 1)] = $data[$key];
+            }
+        }
+
+        return ['fields' => $fields];
     }
 
     protected function companyBusinessUpload()
