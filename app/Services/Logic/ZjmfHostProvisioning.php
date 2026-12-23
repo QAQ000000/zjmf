@@ -282,7 +282,8 @@ final class ZjmfHostProvisioning
             return $this->bindingChanged();
         }
 
-        return ['status' => 200, 'msg' => is_string($message) ? $message : lang('MODULE_CREATE_SUCCESS')];
+        return ['status' => 200, 'msg' => is_string($message) && $message !== '' ? $message : lang('MODULE_CREATE_SUCCESS')]
+            + ($active ? [] : ['pending_finance_id' => $id]);
     }
 
     private function responseHostId(array $response): int

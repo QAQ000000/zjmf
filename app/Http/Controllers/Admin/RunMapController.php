@@ -87,6 +87,14 @@ class RunMapController extends AdminBaseController
 			return jsonrule(["status" => $result["status"] == 200 ? 200 : 400, "msg" => $result["msg"], "data" => []]);
 		}
 		$result = $this->repeatLegacyTask($res_data, $active_type_param);
+		if ((int) $res_data['active_type'] === 1 && !empty($result['pending'])) {
+			\Illuminate\Support\Facades\DB::table('run_maping')->where('id', $ID)->where('status', 0)
+				->where('description', $res_data['description'])->update([
+					'status' => 1, 'last_execute_time' => time(),
+					'description' => "开通 Host ID:{$res_data['host_id']}，{$result['msg']}",
+				]);
+			return jsonrule(['status' => 200, 'msg' => $result['msg'], 'data' => ['pending' => true]]);
+		}
 		if ($result['status'] === 202 && !empty($result['pending']) && (int) $res_data['active_type'] === 4) {
 			$arguments = \App\Services\Logic\UpstreamTermination::arguments((int) $res_data['host_id'], $active_type_param[1], $result + $active_type_param);
 			\Illuminate\Support\Facades\DB::table('run_maping')->where('id', $ID)->where('status', 0)
@@ -159,7 +167,11 @@ class RunMapController extends AdminBaseController
 		$host_logic->is_admin = true;
 		switch ($res_data["active_type"]) {
 			case 1:
-				$result = $host_logic->create($active_type_param[0], $active_type_param[1]);
+				$id = (int) $res_data['host_id'];
+				if ($id <= 0 || (int) ($active_type_param[0] ?? 0) !== $id || !is_string($active_type_param[1] ?? null)) {
+					return ['status' => 400, 'msg' => '开通任务参数无效'];
+				}
+				$result = $host_logic->retryCreation($id, $active_type_param[1], (int) $res_data['user_id']);
 				break;
 			case 2:
 				$result = $host_logic->suspend($active_type_param[0], $active_type_param[1], $active_type_param[2], $active_type_param[3]);

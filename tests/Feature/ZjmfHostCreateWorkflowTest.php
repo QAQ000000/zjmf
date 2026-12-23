@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Admin\RunMapController;
 use App\Http\LegacyRequest;
 use App\Services\Http\LegacyHttpClient;
+use App\Services\Logic\ClientNotifications;
+use App\Services\Logic\Email;
 use App\Services\Logic\Host;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -230,6 +233,155 @@ class ZjmfHostCreateWorkflowTest extends TestCase
         ];
     }
 
+    private function retryTask(): array
+    {
+        $this->createProductEditTables(['run_maping', 'server_groups']);
+        DB::table('run_maping')->insert([
+            'id' => 81, 'host_id' => 42, 'user_id' => 7, 'active_type' => 1, 'from_type' => 400,
+            'active_type_param' => '[42,""]', 'status' => 0, 'description' => '上游连接超时',
+        ]);
+        DB::table('host')->where('id', 42)->update(['regdate' => time(), 'nextduedate' => 1900000000]);
+        $request = LegacyRequest::create('https://customer.example.invalid/admin/run_map/repeat_task', 'POST', ['rm_id' => 81]);
+        $this->app->instance('request', $request);
+        $controller = (new \ReflectionClass(RunMapController::class))->newInstanceWithoutConstructor();
+
+        return $controller->repeatTask(new \think\Request($request))->getData(true);
+    }
+
+    private function paidRetrySteps(mixed $header): array
+    {
+        return [
+            '/user_info' => ['status' => 200],
+            '/cart/clear' => ['status' => 400, 'code' => 'Paid', 'paid' => 1, 'domainstatus' => 'Pending',
+                'hostid' => 69, 'orderid' => 70, 'invoiceid' => 73],
+            '/host/header' => $header,
+        ];
+    }
+
+    public function test_admin_retry_checks_delivery_immediately_after_payment_and_welcomes_once(): void
+    {
+        DB::table('products')->where('id', 3)->update(['welcome_email' => 41]);
+        $this->mock(ClientNotifications::class)->shouldReceive('smsRecipient')->once()->andReturn(false);
+        $this->mock(Email::class)->shouldReceive('sendEmail')->once()->with(41, 42, \Mockery::any());
+        $this->mockUpstream([
+            '/user_info' => ['status' => 200],
+            '/cart/clear' => ['status' => 200, 'hostid' => 69, 'invoiceid' => 73],
+            '/apply_credit' => ['status' => 1001, 'data' => ['hostid' => [69]]],
+            '/host/header' => ['status' => 200, 'data' => ['host_data' => [
+                'id' => 69, 'productid' => 31, 'domainstatus' => 'Active', 'dedicatedip' => '192.0.2.9',
+                'port' => 2222, 'nextduedate' => 1800000000,
+            ]]],
+        ]);
+
+        $result = $this->retryTask();
+        $this->assertSame(200, $result['status']);
+        $this->assertSame('主机已激活', $result['msg']);
+        $this->assertSame(['/user_info', '/cart/clear', '/apply_credit', '/host/header'], $this->events);
+        $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 69, 'domainstatus' => 'Active', 'dedicatedip' => '192.0.2.9',
+            'port' => 2222, 'nextduedate' => 1900000000]);
+        $this->assertDatabaseHas('run_maping', ['id' => 81, 'status' => 1]);
+        $this->assertDatabaseCount('run_maping', 1);
+    }
+
+    #[DataProvider('unconfirmedRetries')]
+    public function test_admin_retry_waits_for_delivery_without_repeating_payment(array $header, string $message): void
+    {
+        $this->mockUpstream($this->paidRetrySteps($header));
+        $this->mock(ClientNotifications::class)->shouldNotReceive('smsRecipient');
+        $result = $this->retryTask();
+        $this->assertSame(200, $result['status']);
+        $this->assertSame($message, $result['msg']);
+        $this->assertTrue($result['data']['pending']);
+        $this->assertDatabaseHas('run_maping', ['id' => 81, 'status' => 1]);
+        $this->assertSame(['/user_info', '/cart/clear', '/host/header'], $this->events);
+        $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 69, 'domainstatus' => 'Pending']);
+        $this->assertStringContainsString($message, DB::table('run_maping')->sole()->description);
+    }
+
+    public static function unconfirmedRetries(): array
+    {
+        return [
+            'still pending' => [['status' => 200, 'data' => ['host_data' => ['domainstatus' => 'Pending']]], '上游已受理，等待开通'],
+            'timeout' => [['status' => 400, 'msg' => 'timeout'], '上游已受理，等待自动核查'],
+            'wrong instance' => [['status' => 200, 'data' => ['host_data' => ['domainstatus' => 'Active', 'id' => 70]]], '上游已受理，等待自动核查'],
+        ];
+    }
+
+    public function test_admin_retry_leaves_a_concurrent_activation_intact(): void
+    {
+        $this->mockUpstream($this->paidRetrySteps(function () {
+            DB::table('host')->where('id', 42)->update(['domainstatus' => 'Active', 'port' => 2222]);
+
+            return ['status' => 200, 'data' => ['host_data' => ['domainstatus' => 'Active', 'port' => 3333]]];
+        }));
+        $this->mock(ClientNotifications::class)->shouldNotReceive('smsRecipient');
+        $this->assertSame('主机已激活', $this->retryTask()['msg']);
+        $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => 'Active', 'port' => 2222]);
+    }
+
+    public static function queuedDeliveries(): array
+    {
+        return [
+            'active' => [['status' => 200, 'data' => ['host_data' => ['domainstatus' => 'Active']]], 'Active', '产品成功'],
+            'timeout' => [['status' => 400], 'Pending', '等待自动核查'],
+        ];
+    }
+
+    #[DataProvider('queuedDeliveries')]
+    public function test_queued_admin_retry_checks_delivery_in_worker_only(array $header, string $state, string $description): void
+    {
+        DB::table('configuration')->insert(['setting' => 'shd_allow_auto_create_queue', 'value' => '1']);
+        $payload = null;
+        \Illuminate\Support\Facades\Queue::shouldReceive('push')->once()->andReturnUsing(function ($job, $args) use (&$payload) {
+            $this->assertSame(\app\queue\job\AutoCreate::class, $args['job']);
+            $payload = $args['data'];
+        });
+        $this->mockUpstream($this->paidRetrySteps($header));
+        $this->mock(ClientNotifications::class)->shouldReceive('smsRecipient')->times($state === 'Active' ? 1 : 0)->andReturn(false);
+        $this->assertSame('已提交开通重试，等待队列处理', $this->retryTask()['msg']);
+        $this->assertSame([], $this->events);
+        $this->assertStringContainsString('等待队列处理', DB::table('run_maping')->sole()->description);
+        $this->assertTrue((new \app\queue\job\AutoCreate)->handle($payload));
+        $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 69, 'domainstatus' => $state]);
+        $this->assertStringContainsString($description, DB::table('run_maping')->sole()->description);
+    }
+
+    public function test_admin_retry_stops_when_the_host_was_reassigned(): void
+    {
+        DB::table('host')->where('id', 42)->update(['uid' => 8]);
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+        $this->assertSame(400, $this->retryTask()['status']);
+        $this->assertDatabaseHas('run_maping', ['id' => 81, 'status' => 0]);
+    }
+
+    public function test_admin_retry_skips_an_already_active_host(): void
+    {
+        DB::table('host')->where('id', 42)->update(['domainstatus' => 'Active', 'dcimid' => 69]);
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+        $this->assertSame('主机已激活', $this->retryTask()['msg']);
+        $this->assertDatabaseHas('run_maping', ['id' => 81, 'status' => 1]);
+    }
+
+    public function test_admin_retry_does_not_probe_a_rejected_purchase(): void
+    {
+        $this->mockUpstream(['/user_info' => ['status' => 400, 'msg' => '请求失败']]);
+        $this->assertSame(400, $this->retryTask()['status']);
+        $this->assertSame(['/user_info'], $this->events);
+        $this->assertDatabaseHas('run_maping', ['id' => 81, 'status' => 0]);
+    }
+
+    public function test_admin_retry_cannot_activate_a_new_binding_during_probe(): void
+    {
+        $this->mockUpstream($this->paidRetrySteps(function () {
+            DB::table('host')->where('id', 42)->update(['binding_zjmf_api_id' => 6]);
+
+            return ['status' => 200, 'data' => ['host_data' => ['domainstatus' => 'Active']]];
+        }));
+        $this->assertSame(400, $this->retryTask()['status']);
+        $this->assertDatabaseHas('host', ['id' => 42, 'binding_zjmf_api_id' => 6, 'domainstatus' => 'Pending']);
+        $this->assertDatabaseHas('run_maping', ['id' => 81, 'status' => 0]);
+    }
+
     private function mockUpstream(array $steps): void
     {
         $this->mock(LegacyHttpClient::class)->shouldReceive('request')->times(count($steps))->andReturnUsing(
@@ -237,8 +389,12 @@ class ZjmfHostCreateWorkflowTest extends TestCase
                 $path = explode('#', array_key_first($steps))[0];
                 $this->assertSame('https://supplier.example.invalid/'.$path, $url);
                 $this->assertContains('Authorization: Bearer fixture-provider-token', $headers);
-                $read = in_array($path, ['/user_info', '/get_invoices_detail'], true);
+                $read = in_array($path, ['/user_info', '/get_invoices_detail', '/host/header'], true);
                 $this->assertSame($read ? 'GET' : 'POST', $method);
+                if ($path === '/host/header') {
+                    $this->assertSame(['host_id' => 69], $data);
+                    $this->assertSame(5, $timeout);
+                }
                 if ($path === '/get_invoices_detail') {
                     $this->assertSame(['id' => 73], $data);
                 }

@@ -7,6 +7,82 @@ use Illuminate\Support\Facades\DB;
 
 final class UpstreamHostActivation
 {
+    public static function afterRetry(array $host, int $remoteId): array
+    {
+        $identity = array_intersect_key($host, array_flip(['id', 'uid', 'productid', 'orderid']))
+            + ['dcimid' => $remoteId] + HostUpstreamBinding::snapshot($host);
+        $current = DB::table('host')->where($identity);
+        $state = $current->value('domainstatus');
+        $detail = [];
+        if ($state === 'Pending' && ($identity['binding_zjmf_api_id'] ?? 0) > 0 && $remoteId > 0) {
+            $detail = HostHeaderUpstream::zjmf(['zjmf_api_id' => $identity['binding_zjmf_api_id'], 'dcimid' => $remoteId], timeout: 5)['host_data'] ?? [];
+            self::activateFinance($identity + ['domainstatus' => 'Pending'], $detail);
+            // A callback may have completed the same instance while the request was in flight.
+            $state = $current->value('domainstatus');
+        }
+        if ($state === 'Active') {
+            return ['status' => 200, 'msg' => '主机已激活'];
+        }
+        if ($state !== 'Pending' || empty($identity['binding_zjmf_api_id']) || $remoteId <= 0) {
+            return ['status' => 409, 'msg' => '实例绑定或状态已变更，请核查'];
+        }
+
+        $pending = ($detail['domainstatus'] ?? null) === 'Pending' && self::matchesFinanceHost($identity, $detail);
+
+        return ['status' => 200, 'pending' => true, 'msg' => $pending ? '上游已受理，等待开通' : '上游已受理，等待自动核查'];
+    }
+
+    public static function activateFinance(array $host, array $detail): void
+    {
+        if (($detail['domainstatus'] ?? null) !== 'Active' || ! self::matchesFinanceHost($host, $detail)) {
+            return;
+        }
+        // Only the first writer for the original binding may complete activation.
+        if (DB::table('host')->where($host)->update(self::fields($detail)) === 1) {
+            self::completed($host);
+        }
+    }
+
+    private static function matchesFinanceHost(array $host, array $detail): bool
+    {
+        // Finance 3.8 may omit the remote instance ID in /host/header.
+        foreach (['id', 'host_id'] as $field) {
+            if (array_key_exists($field, $detail) && ClientHostDetails::positiveId($detail[$field]) !== (int) $host['dcimid']) {
+                return false;
+            }
+        }
+
+        return (int) $host['binding_upstream_pid'] <= 0 || ! array_key_exists('productid', $detail)
+            || ClientHostDetails::positiveId($detail['productid']) === (int) $host['binding_upstream_pid'];
+    }
+
+    public static function fields(array $detail): array
+    {
+        $update = ['domainstatus' => 'Active'];
+        foreach (['dedicatedip', 'domain', 'username', 'os'] as $field) {
+            if (is_string($detail[$field] ?? null)) {
+                $update[$field] = $detail[$field];
+            }
+        }
+        if (is_array($detail['assignedips'] ?? null)) {
+            $update['assignedips'] = implode(',', array_filter($detail['assignedips'], 'is_string'));
+        } elseif (is_string($detail['assignedips'] ?? null)) {
+            $update['assignedips'] = $detail['assignedips'];
+        }
+        if (is_string($detail['password'] ?? null)) {
+            $update['password'] = cmf_encrypt($detail['password']);
+        }
+        if (is_numeric($detail['port'] ?? null)) {
+            $update['port'] = (int) $detail['port'];
+        }
+        if (is_numeric($detail['nextduedate'] ?? null) && $detail['nextduedate'] > 0) {
+            $nextDue = (int) $detail['nextduedate'];
+            $update['nextduedate'] = DB::raw("CASE WHEN nextduedate > {$nextDue} THEN nextduedate ELSE {$nextDue} END");
+        }
+
+        return $update;
+    }
+
     /** Only the writer that changed Pending to Active may send the welcome messages. */
     public static function completed(array $before): void
     {

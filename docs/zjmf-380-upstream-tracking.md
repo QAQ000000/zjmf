@@ -46,9 +46,11 @@
 
 已付款并记录 `dcimid` 后，本地可能仍为 `Pending`。审查基线下待开通补查只筛选 `resource`。对普通财务已绑定实例补查 `/host/header`，在写入前复核绑定和本地状态。
 
+后台任务队列重试普通财务主机时，上游受理且本地仍待开通的已绑定实例立即查询一次 `/host/header`，请求超时设为 5 秒。启用异步开通时由队列执行这次查询。重试受理后任务标为成功，避免再次发起采购。主机状态以实际交付为准，待开通或查询失败时由回调及定时补查继续确认。
+
 **验收**　丢失回调后，上游 `Active` 能补齐资料并激活一次。上游仍在开通、查询失败、无绑定或中途换绑均不激活。补查与回调并发时不重复通知、下单或付款。
 
-定位　[新购绑定](../app/Services/Logic/ZjmfHostProvisioning.php#L279) · [定时补查](../app/Services/Cron/HostInventory.php#L141) · [现有手动同步](../app/Services/Logic/Host.php#L76)
+定位　[新购绑定](../app/Services/Logic/ZjmfHostProvisioning.php#L279) · [重试补查](../app/Services/Logic/UpstreamHostActivation.php#L11) · [定时补查](../app/Services/Cron/HostInventory.php#L139) · [现有手动同步](../app/Services/Logic/Host.php#L76)
 
 ### U03　重复结算与原单恢复 · 待验收
 

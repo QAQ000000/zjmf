@@ -27,7 +27,9 @@ class AutoCreate extends \app\queue\common\JobCommon
 		if ($orderId > 0) {
 			return $host_logic->createForCheckout($data["hid"], $data["ip"], $orderId)["status"] === 200;
 		}
-		$result = $host_logic->createFinal($data["hid"], $data["ip"]);
+		$result = isset($data['retry_owner'])
+			? $host_logic->retryCreation($data['hid'], $data['ip'], (int) $data['retry_owner'], fromQueue: true)
+			: $host_logic->createFinal($data["hid"], $data["ip"]);
 		if (!empty($result["skipped"])) {
 			return true;
 		}
@@ -44,7 +46,8 @@ class AutoCreate extends \app\queue\common\JobCommon
 		$data_i["active_type_param"] = [$data["hid"], $data["ip"]];
 		$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
 		if ($result["status"] == 200) {
-			$data_i["description"] = "订单 - 开通 Host ID:{$data_i["host_id"]}的产品成功";
+			$data_i["description"] = !empty($result['pending']) ? "开通 Host ID:{$data_i['host_id']}，{$result['msg']}"
+				: "订单 - 开通 Host ID:{$data_i["host_id"]}的产品成功";
 			if ($is_zjmf) {
 				$logic_run_map->saveMap($data_i, 1, 400, 1);
 			}

@@ -7,7 +7,7 @@ use Throwable;
 
 final class HostHeaderUpstream
 {
-    public static function zjmf(array $host, bool $nat = false): array
+    public static function zjmf(array $host, bool $nat = false, int $timeout = 30): array
     {
         $supplierId = (int) ($host['zjmf_api_id'] ?? 0);
         $upstreamHostId = (int) ($host['dcimid'] ?? 0);
@@ -19,7 +19,7 @@ final class HostHeaderUpstream
             $parameters['nat'] = true;
         }
 
-        return self::read(static fn () => zjmfCurl($supplierId, '/host/header', $parameters, 30, 'GET'));
+        return self::read(static fn () => zjmfCurl($supplierId, '/host/header', $parameters, $timeout, 'GET'));
     }
 
     public static function resource(array $host): array

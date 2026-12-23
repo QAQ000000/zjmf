@@ -32,6 +32,21 @@ trait HostCreation
 		return $this->createFinal($id, $ip);
 	}
 
+	public function retryCreation(int $id, string $ip, int $owner, bool $fromQueue = false): array
+	{
+		if (!$fromQueue) {
+			$host = HostUpstreamBinding::forHost($id);
+			if (($host['api_type'] ?? null) !== 'zjmf_api') {
+				return $this->create($id, $ip);
+			}
+			if (configuration('shd_allow_auto_create_queue')) {
+				\app\queue\job\AutoCreate::push(['hid' => $id, 'ip' => $ip, 'retry_owner' => $owner, 'is_admin' => true]);
+				return ['status' => 200, 'pending' => true, 'msg' => '已提交开通重试，等待队列处理'];
+			}
+		}
+		return $this->createLocked($id, $ip, retryOwner: $owner);
+	}
+
 	public function createFinal($id, $ip = "")
 	{
 		return $this->createLocked($id, $ip);
@@ -42,7 +57,7 @@ trait HostCreation
 		return $this->createLocked($id, $ip, $orderId);
 	}
 
-	private function createLocked($id, $ip, ?int $orderId = null)
+	private function createLocked($id, $ip, ?int $orderId = null, ?int $retryOwner = null)
 	{
 		$createLock = Cache::lock("HOST_DEFAULT_ACTION_CREATE_" . $id, 300);
 		if (!$createLock->get()) {
@@ -63,6 +78,15 @@ trait HostCreation
 					: ["status" => 406, "msg" => lang("ID_ERROR")];
 			}
 			$host = HostUpstreamBinding::apply($host);
+			if ($retryOwner !== null) {
+				if ($host['api_type'] !== 'zjmf_api' || $retryOwner !== (int) $host['uid']
+					|| !in_array($host['domainstatus'], ['Pending', 'Active'], true)) {
+					return ['status' => 409, 'msg' => '实例归属或状态已变更，请核查'];
+				}
+				if ($host['domainstatus'] === 'Active') {
+					return ['status' => 200, 'msg' => '主机已激活'];
+				}
+			}
 			if ($this->pendingResourceRetry && ($host["domainstatus"] !== "Pending" || (int) $host["dcimid"] !== 0
 				|| $host["api_type"] !== "resource" || !HostUpstreamBinding::resourceMatchesProduct($host))) {
 				return ["status" => 200, "msg" => "实例绑定或状态已变更，跳过重试", "skipped" => true];
@@ -73,15 +97,19 @@ trait HostCreation
 			if (!HostDriverDispatcher::supports($host, "create")) {
 				return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
 			}
-			return $this->provisionLocked($id, $ip, $host);
+			return $this->provisionLocked($id, $ip, $host, $retryOwner !== null);
 		} finally {
 			$createLock->release();
 		}
 	}
 
-	private function provisionLocked($id, $ip, array $host): array
+	private function provisionLocked($id, $ip, array $host, bool $financeRetry = false): array
 	{
 		$result = $this->createWithModule($id, $ip, $host);
+		if ($financeRetry && isset($result['pending_finance_id'])) {
+			return UpstreamHostActivation::afterRetry($host, $result['pending_finance_id']);
+		}
+		unset($result['pending_finance_id']);
 		$occurrence = 'host:create:'.$id.':'.\Illuminate\Support\Str::uuid();
 		if (($result['status'] ?? 0) === 200) {
 			app(\App\Services\Bots\BotNotifications::class)->hostChanged((int) $id, 'created', $occurrence, $host);
@@ -112,6 +140,9 @@ trait HostCreation
 			}
 		}
 		if (HostDriverDispatcher::succeeded($module_res)) {
+			if ($host['api_type'] === 'zjmf_api' && isset($module_res['pending_finance_id'])) {
+				return $module_res;
+			}
 			if ($binding && $host["api_type"] !== "zjmf_api" && !DcimCreationAllocation::tracks($host)) {
 				DB::table("host")->where("id", $id)->where("productid", $host["productid"])->update($binding);
 			}
