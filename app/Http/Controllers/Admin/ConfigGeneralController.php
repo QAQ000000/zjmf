@@ -18,7 +18,7 @@ class ConfigGeneralController extends AdminBaseController
         "main_tenance_mode", "main_tenance_mode_message", "main_tenance_mode_url", "home_ip_check", "admin_ip_check",
         "cancellation_time", "allow_custom_clients_id", "custom_clients_id_start",
         "logo_url", "logo_url_home", "logo_url_home_mini", "logo_url_bill", "invoice_payto", "main_phone",
-        "main_address", "record_no", "map", "www_logo", "seo_keywords", "seo_desc", "web_widgets", "header", "footer",
+        "main_address", "record_no", "map", "www_logo", ...Settings\SettingsOptions::SEO_FIELDS, "web_widgets", "header", "footer",
         "login_header_footer", "login_header", "login_footer", "server_clause_url", "privacy_clause_url",
         "cart_product_description", "custom_login_background_char", "custom_login_background_img",
         "custom_login_background_description", "is_themes", "themes_templates", "clientarea_default_themes", "order_page_style",

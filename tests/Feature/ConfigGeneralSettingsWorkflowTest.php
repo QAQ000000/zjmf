@@ -52,6 +52,37 @@ final class ConfigGeneralSettingsWorkflowTest extends TestCase
         $this->assertStringContainsString('Desk &amp; Company', $description);
     }
 
+    public function test_homepage_seo_settings_round_trip_on_existing_installations(): void
+    {
+        $seo = ['seo_title' => '云 & 主机', 'seo_desc' => '查看 "云" & 托管', 'seo_keywords' => '云,主机'];
+        $read = ['param' => ['company_name', ...array_keys($seo)]];
+        $empty = array_fill_keys(array_keys($seo), '');
+        $this->postJson('/admin/config_general/getConfig', $read)->assertOk()
+            ->assertJson(['data' => ['company_name' => 'Original company'] + $empty]);
+
+        $this->postJson('/admin/config_general/newGeneral', $seo)->assertOk()->assertJsonPath('status', 200);
+        $values = $this->postJson('/admin/config_general/getConfig', $read)->assertOk()
+            ->assertJson(['data' => ['company_name' => 'Original company'] + $seo])->json('data');
+        $this->postJson('/admin/config_general/newGeneral', $values)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('configuration', ['setting' => 'seo_title', 'value' => '云 &amp; 主机']);
+        $this->assertDatabaseCount('activity_log', 1);
+        $this->getJson('/admin/config_general/general')->assertOk()
+            ->assertJsonPath('data.config_value.seo_desc', $seo['seo_desc']);
+
+        $this->postJson('/admin/config_general/newGeneral', $empty)->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/admin/config_general/getConfig', $read)->assertOk()->assertJson(['data' => $empty]);
+    }
+
+    public function test_invalid_seo_values_do_not_partially_update_general_settings(): void
+    {
+        foreach (['seo_title', 'seo_desc', 'seo_keywords'] as $key) {
+            $this->postJson('/admin/config_general/newGeneral', ['company_name' => 'Changed', $key => ['bad']])
+                ->assertOk()->assertJsonPath('status', 400);
+        }
+        $this->assertDatabaseHas('configuration', ['setting' => 'company_name', 'value' => 'Original company']);
+        $this->assertDatabaseEmpty('activity_log');
+    }
+
     public function test_shared_writer_checks_the_original_second_verification_permission_before_writes(): void
     {
         $controller = new class extends ConfigGeneralController

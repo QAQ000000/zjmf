@@ -10,6 +10,7 @@ const host = {id: 83, name: 'Fixture server', domainstatus: {name: 'Active', col
 const hostToken = 'fixture a+b/?#&%中';
 const consoleConnection = {password: 'fixture-console-password', url: 'wss://console.invalid/', host_token: hostToken};
 const generalConfig = {
+    seo_title: 'Cloud hosting', seo_desc: 'Cloud & hosting', seo_keywords: 'cloud,hosting',
     company_name: 'Fixture brand', domain: 'https://billing.invalid', system_url: 'https://website.invalid',
     language: 'chinese', allow_user_language: '1', per_page_limit: '50', credit_limit: '1',
     allow_custom_clients_id: '0', custom_clients_id_start: '1000', cancellation_time: 60,
@@ -99,6 +100,15 @@ async function generalSettings(page, site, stylesheet, frozen) {
         assert.equal(await page.getByRole('tab', {name: 'Debug调试', exact: true}).count(), 0);
         assert.equal(await page.locator('#pane-6').count(), 0);
     }
+    const seo = {seo_title: '自定义首页标题', seo_desc: '云服务 & 托管', seo_keywords: ''};
+    if (!frozen) {
+        const fields = page.locator('#pane-1 input, #pane-1 textarea');
+        for (const [index, key] of Object.keys(seo).entries()) {
+            const field = fields.nth(index + 1);
+            assert.equal(await field.inputValue(), generalConfig[key]);
+            await field.fill(seo[key]);
+        }
+    }
     await brand.fill('Fixture changed brand');
     await page.getByRole('button', {name: '保存更改', exact: true}).click();
     await page.getByText('Fixture settings saved', {exact: true}).waitFor();
@@ -107,10 +117,11 @@ async function generalSettings(page, site, stylesheet, frozen) {
     }
     const calls = site.calls.slice(previousCalls);
     const saves = calls.filter(call => call.endpoint === 'POST config_general/newGeneral').map(call => call.body);
-    assert.deepEqual(saves, [{company_name: 'Fixture changed brand', domain: generalConfig.domain,
-        system_url: generalConfig.system_url}]);
+    const basic = {company_name: 'Fixture changed brand', domain: generalConfig.domain, system_url: generalConfig.system_url};
+    assert.deepEqual(saves, [frozen ? basic : {...basic, ...seo}]);
     assert.equal(calls.filter(call => call.endpoint.endsWith(' config_general/debugmodel')).length, 0);
-    return {saves, labels, style: await stylesheet(page.locator('.general .el-tabs__content'), ['paddingBottom'])};
+    const shared = saves.map(({company_name, domain, system_url}) => ({company_name, domain, system_url}));
+    return {saves: shared, labels, style: await stylesheet(page.locator('.general .el-tabs__content'), ['paddingBottom'])};
 }
 
 async function withdrawal(page, site, stylesheet, frozen) {

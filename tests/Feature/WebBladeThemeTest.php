@@ -77,6 +77,7 @@ final class WebBladeThemeTest extends TestCase
     {
         DB::table('configuration')->where('setting', 'domain')->update(['value' => 'https://hosting.example/']);
         DB::table('configuration')->insert([
+            ['setting' => 'seo_title', 'value' => '云 &amp; 主机 &quot;特惠&quot;'],
             ['setting' => 'seo_desc', 'value' => '查看 <em>主机配置</em> &amp; 原价'],
             ['setting' => 'seo_keywords', 'value' => '主机, 服务器'],
         ]);
@@ -87,8 +88,9 @@ final class WebBladeThemeTest extends TestCase
                 ->assertSee('<meta name="description" content="查看 主机配置 &amp; 原价" />', false)
                 ->assertSee('<meta name="keywords" content="主机, 服务器" />', false)
                 ->assertSee('<link rel="canonical" href="https://hosting.example/">', false)
-                ->assertSee('<title>Fixture Cloud</title>', false)
-                ->assertSee('<meta property="og:title" content="Fixture Cloud">', false)
+                ->assertSee('<title>云 &amp; 主机 &quot;特惠&quot;</title>', false)
+                ->assertSee('<meta property="og:title" content="云 &amp; 主机 &quot;特惠&quot;">', false)
+                ->assertSee('<h1 class="qr-banner__title">Fixture Cloud</h1>', false)
                 ->assertSee('<meta property="og:description" content="查看 主机配置 &amp; 原价">', false)
                 ->assertSee('<meta property="og:url" content="https://hosting.example/">', false)
                 ->getContent();
@@ -103,7 +105,11 @@ final class WebBladeThemeTest extends TestCase
 
     public function test_homepage_uses_only_configured_descriptions_and_omits_empty_metadata(): void
     {
-        $this->get('/')->assertOk()->assertSee('<meta name="description" content="Fixture profile" />', false);
+        DB::table('configuration')->insert(['setting' => 'seo_title', 'value' => '  ']);
+        $this->get('/')->assertOk()
+            ->assertSee('<meta property="og:title" content="Fixture Cloud">', false)
+            ->assertSee('<meta name="keywords" content="Fixture Cloud" />', false)
+            ->assertSee('<meta name="description" content="Fixture profile" />', false);
 
         DB::table('configuration')->where('setting', 'company_profile')->update(['value' => '<p>&nbsp;</p>']);
         $html = $this->get('/')->assertOk()

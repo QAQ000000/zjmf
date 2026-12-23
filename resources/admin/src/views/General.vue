@@ -8,6 +8,15 @@
         <el-form-item :label="$lang.brand_name" prop="company_name">
           <el-input :style='{   width: "260px" }' size="small" :placeholder="$lang.please_enter_brand_name" clearable="" v-model="baseInfoForm.company_name"></el-input>
         </el-form-item>
+        <el-form-item label="SEO 标题" prop="seo_title">
+          <el-input v-model="baseInfoForm.seo_title" size="small" style="max-width: 460px" clearable placeholder="首页标题，留空使用品牌名" />
+        </el-form-item>
+        <el-form-item label="SEO 描述" prop="seo_desc">
+          <el-input v-model="baseInfoForm.seo_desc" size="small" style="max-width: 460px" type="textarea" :rows="3" placeholder="首页描述，留空使用公司简介" />
+        </el-form-item>
+        <el-form-item label="SEO 关键词" prop="seo_keywords">
+          <el-input v-model="baseInfoForm.seo_keywords" size="small" style="max-width: 460px" clearable placeholder="多个关键词用逗号分隔，留空使用品牌名" />
+        </el-form-item>
         <el-form-item :label="$lang.system_href" prop="domain">
           <el-input :style='{   width: "260px" }' size="small" :placeholder="$lang.please_enter_your_installation_address" clearable="" v-model="baseInfoForm.domain"></el-input>
         </el-form-item>
@@ -116,6 +125,9 @@ export default function (e, a, t) {
           labelWidth: window.document.body.clientWidth > 768 ? "190px" : null,
           baseInfoForm: {
             company_name: "",
+            seo_title: "",
+            seo_desc: "",
+            seo_keywords: "",
             domain: "",
             system_url: ""
           },
@@ -184,7 +196,7 @@ export default function (e, a, t) {
             a = [];
           switch (this.activeName) {
             case "1":
-              a = ["company_name", "domain", "system_url"], Object(n["a"])({
+              a = ["company_name", "seo_title", "seo_desc", "seo_keywords", "domain", "system_url"], Object(n["a"])({
                 param: a
               }).then(function (a) {
                 200 !== a.data.status ? e.$message({

@@ -7,6 +7,8 @@ final class SettingsOptions
 {
     use \app\admin\common\server\ConfigGeneral;
 
+    public const SEO_FIELDS = ['seo_title', 'seo_desc', 'seo_keywords'];
+
     public function searchGetParam($v, $ks)
     {
         $is_true = false;

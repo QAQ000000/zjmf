@@ -2,7 +2,8 @@
 @use('App\Services\Theme\ThemeSelection', 'ThemeSelection')
 @php
     $meta = Homepage::fromSettings($setting ?? []);
-    $brandName = $meta['title'];
+    $brandName = $meta['brandName'];
+    $documentTitle = $meta['title'];
     $description = $meta['description'];
     $keywords = $meta['keywords'] ?? '';
     $canonical = $meta['canonical'] ?? null;
@@ -74,7 +75,7 @@
     $siteUrl = \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false);
   @endphp
   <meta charset="utf-8" />
-  <title>{{ $brandName }}</title>
+  <title>{{ $documentTitle }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   @if($description !== '')
   <meta name="description" content="{{ $description }}" />
@@ -85,8 +86,8 @@
 @endif
   @if(!empty($canonical))
   <link rel="canonical" href="{{ $canonical }}">
-  @if($brandName !== '')
-  <meta property="og:title" content="{{ $brandName }}">
+  @if($documentTitle !== '')
+  <meta property="og:title" content="{{ $documentTitle }}">
   @endif
   @if($description !== '')
   <meta property="og:description" content="{{ $description }}">

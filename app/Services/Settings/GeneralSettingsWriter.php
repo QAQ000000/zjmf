@@ -48,6 +48,9 @@ final class GeneralSettingsWriter
                     return jsonrule(["status" => 400, "msg" => "参数错误"]);
                 }
                 foreach ($param as $key => $value) {
+                    if (in_array($key, SettingsOptions::SEO_FIELDS, true) && !is_string($value)) {
+                        return jsonrule(["status" => 400, "msg" => "SEO 设置必须为文本"]);
+                    }
                     // Captcha options include meaningful false, 0 and empty-string values.
                     if ($key === "captcha_configuration" && is_array($value)) {
                         continue;
@@ -60,7 +63,7 @@ final class GeneralSettingsWriter
                         return jsonrule($verification);
                     }
                 }
-                $former_arr = configuration(array_keys($param));
+                $former_arr = configuration(array_keys($param)) + array_fill_keys(SettingsOptions::SEO_FIELDS, '');
                 foreach ($param as $key => $val) {
                     $val = $this->context->options->changeParam($key, $val);
                     if (!isset($this->context->validation->param_log_arr[$key])) {

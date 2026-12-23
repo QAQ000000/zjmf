@@ -11,8 +11,9 @@ const general = parseComponent(readSource(path.join(sourceRoot, 'views/General.v
 const plain = value => JSON.parse(JSON.stringify(value));
 const settled = () => new Promise(resolve => setImmediate(resolve));
 const pages = [
-    {tab: '1', form: 'baseInfoForm', fields: ['company_name', 'domain', 'system_url'],
-        values: {company_name: 'Fixture 品牌', domain: 'https://billing.invalid', system_url: 'https://www.invalid'}},
+    {tab: '1', form: 'baseInfoForm', fields: ['company_name', 'seo_title', 'seo_desc', 'seo_keywords', 'domain', 'system_url'],
+        values: {company_name: 'Fixture 品牌', seo_title: '首页标题', seo_desc: '云服务 & 托管', seo_keywords: '主机,托管',
+            domain: 'https://billing.invalid', system_url: 'https://www.invalid'}},
     {tab: '2', form: 'localForm', fields: ['language', 'allow_user_language'],
         values: {language: 'chinese', allow_user_language: '1'}},
     {tab: '3', form: 'showForm', fields: ['per_page_limit', 'allow_custom_clients_id', 'custom_clients_id_start'],

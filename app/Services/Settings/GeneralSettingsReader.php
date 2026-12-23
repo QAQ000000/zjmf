@@ -101,7 +101,9 @@ final class GeneralSettingsReader
         }
         foreach ($config_data as $key => $val) {
             $config_value[$val["setting"]] = $val["value"];
-            if (in_array($val["setting"], ["header", "footer", "login_header", "login_footer", "web_widgets", "custom_login_background_description", "company_email", "company_profile", "main_address", "main_phone", "company_name", "company_qq"])) {
+            if (in_array($val["setting"], SettingsOptions::SEO_FIELDS, true)) {
+                $config_value[$val["setting"]] = htmlspecialchars_decode($val["value"] ?? '');
+            } elseif (in_array($val["setting"], ["header", "footer", "login_header", "login_footer", "web_widgets", "custom_login_background_description", "company_email", "company_profile", "main_address", "main_phone", "company_name", "company_qq"])) {
                 $config_value[$val["setting"]] = htmlspecialchars_decode(htmlspecialchars_decode($val["value"]));
             } else {
                 $config_value[$val["setting"]] = $val["value"];
@@ -133,6 +135,9 @@ final class GeneralSettingsReader
                 foreach ($keys as $val) {
                     $data[$val] = null;
                 }
+            }
+            foreach (array_intersect(SettingsOptions::SEO_FIELDS, $keys) as $key) {
+                $data[$key] = htmlspecialchars_decode($data[$key] ?? '');
             }
             foreach ($data as $key => $val) {
                 $data[$key] = $this->context->options->searchGetParam($val, $key);

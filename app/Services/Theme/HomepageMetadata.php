@@ -24,7 +24,8 @@ final class HomepageMetadata
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
 
         return [
-            'title' => $name,
+            'brandName' => $name,
+            'title' => self::plain($setting['web_seo_title'] ?? '') ?: $name,
             'description' => $description,
             'keywords' => self::plain($setting['web_seo_keywords'] ?? '') ?: $name,
             'canonical' => $canonical,

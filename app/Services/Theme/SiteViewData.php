@@ -51,8 +51,9 @@ final class SiteViewData
         $setting["logo_url_home_mini"] = configuration("logo_url_home_mini");
         $setting["logo_url_bill"] = configuration("logo_url_bill");
         $setting["web_www_logo"] = configuration("www_logo");
-        $setting["web_seo_keywords"] = configuration("seo_keywords");
-        $setting["web_seo_desc"] = configuration("seo_desc");
+        foreach (\App\Services\Settings\SettingsOptions::SEO_FIELDS as $field) {
+            $setting["web_".$field] = htmlspecialchars_decode(configuration($field) ?? '');
+        }
         $setting["web_tos_url"] = configuration("server_clause_url");
         $setting["web_privacy_url"] = configuration("privacy_clause_url");
         $setting["cart_product_description"] = configuration("cart_product_description");
