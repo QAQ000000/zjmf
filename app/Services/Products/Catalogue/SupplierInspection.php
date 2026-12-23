@@ -34,11 +34,14 @@ final class SupplierInspection
 			return $unavailable;
 		}
 		$info = $response["data"]["info"][0] ?? null;
-		if (!is_array($info) || !isset($info["location_version"]) || (isset($info["id"]) && (int) $info["id"] !== $upstreamId)) {
+		if (!FinanceProductDetail::validInfo($info, $upstreamId)) {
 			return $deleted;
 		}
 
-		$upstreamCurrency = (string) ($response["data"]["currency"] ?? "");
+		$upstreamCurrency = $response["data"]["currency"] ?? null;
+		if (!is_string($upstreamCurrency) || trim($upstreamCurrency) === "") {
+			return $unavailable;
+		}
 		$rate = $this->context->product->rateForUpstreamCurrency($param["rate"] ?? 0, $upstreamCurrency);
 		if ($rate === null) {
 			return ["status" => 400, "msg" => $this->context->lang("上游币种汇率不可用")];
@@ -50,16 +53,17 @@ final class SupplierInspection
 			|| round((float) $product["rate"], 2) !== round($rate, 2);
 
 		$detail = null;
-		if ($rebuild || $param["upstream_price_type"] === "custom") {
+		if ($rebuild || FinanceProductDetail::loosensLimit($product, $info) || $param["upstream_price_type"] === "custom") {
 			$response = $this->context->getZjmfUpstreamProductsDetail($supplierId, [$upstreamId], $timeout);
 			if ((int) ($response["status"] ?? 0) !== 200) {
 				return $unavailable;
 			}
-			$detail = $response["data"]["detail"][$upstreamId] ?? null;
-			if (!is_array($detail) || !\App\Services\Logic\Product::validUpstreamData($detail, $detail)) {
-				return $deleted;
+			$detail = FinanceProductDetail::prepare($response["data"]["detail"][$upstreamId] ?? null, $info, $upstreamCurrency);
+			if ($detail === null) {
+				return ["status" => 400, "msg" => "上游商品明细不完整或版本不一致，已停止同步"];
 			}
-			$detail["product_pricings"] ??= [];
+			$info["stock_control"] = $detail["stock_control"];
+			$info["qty"] = $detail["qty"];
 		}
 
 		return ["status" => 200, "msg" => "同步数据成功"] + compact("info", "detail", "rate", "rebuild", "upstreamCurrency");

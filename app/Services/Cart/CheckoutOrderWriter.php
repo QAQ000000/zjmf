@@ -126,12 +126,8 @@ final class CheckoutOrderWriter
                 $hostRule = is_array($hostRule) ? $hostRule : [];
                 $item = array_replace($item, HostUpstreamBinding::snapshot($product));
                 $item['serverid'] = HostUpstreamBinding::localServerId($product);
-                if ($product['stock_control'] == 1) {
-                    $reserved = DB::table('products')->where('id', $productId)
-                        ->where('stock_control', 1)->where('qty', '>=', $quantity)->decrement('qty', $quantity);
-                    if ($reserved !== 1) {
-                        throw new RuntimeException($stockErrorMessage($product['name']));
-                    }
+                if (!\App\Services\Products\StockAvailability::reserve($product, $quantity)) {
+                    throw new RuntimeException($stockErrorMessage($product['name']));
                 }
                 if (empty($item['payment'])) {
                     $item['payment'] = $defaultPayment ?? '';

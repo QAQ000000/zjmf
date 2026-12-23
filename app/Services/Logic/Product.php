@@ -103,80 +103,30 @@ class Product
 	{
 		$id = $param["pid"];
 		$product = \App\Support\ThinkDbBridge::name("products")->where("id", $id)->find();
-		$zjmf_finance_api_id = intval($param["zjmf_finance_api_id"]);
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $zjmf_finance_api_id)->find();
-		$api_name = $api["name"];
-		$upstream_pid = intval($param["upstream_pid"]);
-		$timeout = isset($param["timeout"]) ? floatval($param["timeout"]) : 30;
-		$log = "";
-		if (isset($param["page_type"])) {
-			if ($param["page_type"] == "set_config_page") {
-				$log = "购物车页面";
-			} elseif ($param["page_type"] == "edit_product") {
-				$log = "保存商品";
-			}
+		if (!$product) {
+			return ["status" => 400, "msg" => "商品不存在"];
 		}
-		$res = getZjmfUpstreamProductsInfo($zjmf_finance_api_id, [$upstream_pid], $timeout);
-		if ($res["status"] != 200) {
-			$desc = "{$log}获取供应商'{$api_name}'商品版本信息失败,请检查供应商接口是否可用或联系供应商更新财务系统至最新版本,报错信息:{$res["msg"]}";
-			active_log_final($desc, 0, 0);
-			return ["status" => 400, "msg" => "【" . $api_name . "】无法链接,本地数据可能与上游数据不一致!"];
+		$param["upstream_price_type"] ??= $product["upstream_price_type"] ?: "percent";
+		$prepared = $this->prepareAdminEditSync($product, $param);
+		if ($prepared["status"] !== 200) {
+			return $prepared;
 		}
-		$info = $res["data"]["info"][0];
-		if (empty($info)) {
-			return ["status" => 400, "msg" => "同步失败,供应商【{$api_name}】商品已删除"];
+		$result = $this->applyAdminEditSync($product, $param, $prepared);
+		if ($result["status"] !== 200) {
+			return $result;
 		}
-		$upstream_currency = $res["data"]["currency"];
-		if (!isset($param["rate"])) {
-			$local_currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("code");
-			$currency_arr = $this->getCurrencyRateCache();
-			if ($local_currency == $upstream_currency) {
-				$rate = 1;
-			} else {
-				$rate = bcdiv($currency_arr[$local_currency], $currency_arr[$upstream_currency], 20);
-			}
-		} else {
-			$rate = floatval($param["rate"]);
-		}
-		if ($product["upstream_version"] != $info["location_version"] || $product["upstream_price_type"] != $param["upstream_price_type"]) {
-			$res = getZjmfUpstreamProductsDetail($zjmf_finance_api_id, [$upstream_pid], $timeout);
-			if ($res["status"] != 200) {
-				$desc = "{$log}获取供应商'{$api_name}'商品详细信息失败,请检查供应商接口是否可用或联系供应商更新财务系统至最新版本,报错信息:{$res["msg"]}";
-				active_log_final($desc, 0, 0);
-				return ["status" => 400, "msg" => "【" . $api_name . "】无法链接,本地数据可能与上游数据不一致!"];
-			}
-			$upstream_data = $upstream_product = $res["data"]["detail"][$upstream_pid];
-			if (empty($upstream_data)) {
-				return ["status" => 400, "msg" => "同步失败,供应商【{$api_name}】商品已删除"];
-			}
-			if (empty($product["upstream_pid"])) {
-				$product["first_cron"] = 1;
-			}
-			$product["upstream_pid"] = $upstream_pid;
-			$product["zjmf_api_id"] = $zjmf_finance_api_id;
-			$res = $this->baseUpdateProduct($upstream_data, $product, $rate, false, (string) $upstream_currency);
-			if ($res["status"] != 200) {
-				$desc = "{$log}同步供应商'{$api_name}'商品'{$upstream_data["name"]}'失败,本地#PRODUCT ID:{$id},报错信息:{$res["msg"]}";
-				active_log_final($desc, 0, 0);
-				return $res;
-			}
-		} else {
-			if ($info["qty"] != $product["upstream_qty"] || $info["stock_control"] != $product["upstream_stock_control"]) {
-				\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update(["upstream_qty" => $info["qty"], "upstream_stock_control" => $info["stock_control"]]);
-			}
-		}
-		if ($product["upstream_version"] != $info["location_version"] || $info["qty"] != $product["upstream_qty"] || $info["stock_control"] != $product["upstream_stock_control"] || $product["upstream_price_type"] != $param["upstream_price_type"]) {
-			if (!empty($param["upstream_price_type"])) {
-				\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update(["upstream_price_type" => $param["upstream_price_type"] ?: "percent", "upstream_price_value" => $param["upstream_price_value"] ?: 120]);
-			}
+		$info = $prepared["info"];
+		if ($prepared["rebuild"] || $info["qty"] != $product["upstream_qty"] || $info["stock_control"] != $product["upstream_stock_control"]) {
+			ThinkDbBridge::name("products")->where("id", $id)->update([
+				"upstream_price_type" => $param["upstream_price_type"],
+				"upstream_price_value" => $param["upstream_price_value"] ?? $product["upstream_price_value"],
+			]);
 			$this->updateCache([$id]);
-			$desc = "{$log}同步供应商'{$api_name}'商品'{$info["name"]}'成功,本地#PRODUCT ID:{$id}";
-			if (isset($param["page_type"]) && $param["page_type"] == "set_config_page") {
-			} else {
-				active_log_final($desc, 0, 0);
+			if (($param["page_type"] ?? "") !== "set_config_page") {
+				active_log_final("同步供应商商品成功,本地#PRODUCT ID:{$id}", 0, 0);
 			}
 		}
-		return ["status" => 200, "msg" => "同步数据成功"];
+		return $result;
 	}
 	public function cronSyncProduct()
 	{
@@ -208,11 +158,9 @@ class Product
 
 		$infoById = [];
 		foreach ($infos as $info) {
-			if (!is_array($info) || filter_var($info["id"] ?? null, FILTER_VALIDATE_INT) < 1
-				|| !is_numeric($info["location_version"] ?? null)
-				|| !in_array($info["stock_control"] ?? null, [0, 1, "0", "1", false, true], true)
-				|| !is_numeric($info["qty"] ?? null)) {
-				throw new RuntimeException("供应商商品版本或库存数据无效");
+			if (!Catalogue\FinanceProductDetail::validInfo($info, (int) ($info["id"] ?? 0))) {
+				Log::warning("定时任务同步供应商商品失败", ["supplier_id" => $supplierId, "error" => "商品版本或库存数据无效"]);
+				continue;
 			}
 			$infoById[(int) $info["id"]] = $info;
 		}
@@ -229,8 +177,9 @@ class Product
 					active_log_final("商品'{$product["name"]}'无法同步,本地#PRODUCT ID:{$id},原因:供应商'{$supplier}'已删除该商品,请及时处理", 0, 5);
 					continue;
 				}
-				if ((int) $info["location_version"] !== (int) $product["upstream_version"]) {
+				if ((int) $info["location_version"] !== (int) $product["upstream_version"] || Catalogue\FinanceProductDetail::loosensLimit($product, $info)) {
 					$versionChanges[$pid][] = $product;
+					continue;
 				}
 				$quantity = (int) $info["qty"];
 				$stockControl = (int) $info["stock_control"];
@@ -250,22 +199,25 @@ class Product
 					throw new RuntimeException("供应商商品详细接口返回异常");
 				}
 				foreach ($batch as $pid) {
-					$detail = $details[$pid] ?? null;
-					if (!is_array($detail) || !self::validUpstreamData($detail, $detail)) {
+					$detail = Catalogue\FinanceProductDetail::prepare($details[$pid] ?? null, $infoById[$pid], $currency);
+					if (!$detail) {
 						Log::warning("供应商商品明细无效", ["supplier_id" => $supplierId, "upstream_pid" => $pid]);
 						continue;
 					}
-					// The supplier's own stock policy is exposed by proInfo as stock_control.
-					$detail["qty"] = $infoById[$pid]["qty"];
-					$detail["upstream_stock_control"] = (int) $infoById[$pid]["stock_control"];
+					$stock = ["upstream_qty" => $detail["qty"], "upstream_stock_control" => $detail["stock_control"]];
 					foreach ($versionChanges[$pid] as $product) {
 						$id = (int) $product["id"];
+						if ((int) $product["upstream_version"] === (int) $detail["location_version"]) {
+							ThinkDbBridge::name("products")->where("id", $id)->update($stock);
+							$refresh[$id] = $id;
+							continue;
+						}
 						if ($product["upstream_price_type"] === "percent") {
 							$result = $this->baseUpdateProduct($detail, $product, $rate, true, $currency);
 						} else {
 							$result = $this->customUpdateProduct($detail, $product, $rate);
 							if ($result["status"] === 200) {
-								ThinkDbBridge::name("products")->where("id", $id)->update([
+								ThinkDbBridge::name("products")->where("id", $id)->update($stock + [
 									"upstream_version" => $detail["location_version"],
 									"location_version" => $product["location_version"] + 1,
 									"rate" => $rate,
@@ -293,7 +245,6 @@ class Product
 
 	public function baseUpdateProduct($upstream_product, $product, $rate = 1, $is_cron = false, string $upstreamCurrency = "")
 	{
-		$upstream_data = $upstream_product;
 		$zjmf_finance_api_id = $product["zjmf_api_id"];
 		$upstream_pid = $product["upstream_pid"];
 		$id = $product["id"];
@@ -305,35 +256,34 @@ class Product
 		if ($is_cron) {
 			$pay_type["clientscount_rule"] = $pay_type_local["clientscount_rule"] ?? 0;
 		}
-		$basedata = ["type" => $upstream_product["type"], "password" => $upstream_product["password"], "auto_setup" => "payment", "auto_terminate_days" => $upstream_product["auto_terminate_days"], "config_options_upgrade" => $upstream_product["config_options_upgrade"], "down_configoption_refund" => $upstream_product["down_configoption_refund"], "retired" => $upstream_product["retired"], "is_featured" => $upstream_product["is_featured"], "groupid" => $upstream_product["groupid"], "api_type" => "zjmf_api", "location_version" => $product["location_version"] + 1, "upstream_version" => $upstream_product["location_version"], "zjmf_api_id" => $zjmf_finance_api_id, "server_group" => $zjmf_finance_api_id, "upstream_pid" => $upstream_pid, "hidden" => intval($upstream_product["hidden"]), "pay_method" => $upstream_product["pay_method"], "rate" => $rate, "upstream_stock_control" => $upstream_product["upstream_stock_control"], "upstream_qty" => $upstream_product["qty"], "stock_control" => 0, "qty" => 0, "upstream_auto_setup" => $upstream_product["auto_setup"], "upstream_ontrial_status" => intval($pay_type["pay_ontrial_status"]), "upstream_product_shopping_url" => $upstream_product["product_shopping_url"] ?: ""];
+		$basedata = ["type" => $upstream_product["type"], "password" => $upstream_product["password"], "auto_setup" => "payment", "auto_terminate_days" => $upstream_product["auto_terminate_days"], "config_options_upgrade" => $upstream_product["config_options_upgrade"], "down_configoption_refund" => $upstream_product["down_configoption_refund"], "retired" => $upstream_product["retired"], "is_featured" => $upstream_product["is_featured"], "groupid" => $upstream_product["groupid"], "api_type" => "zjmf_api", "location_version" => $product["location_version"] + 1, "upstream_version" => $upstream_product["location_version"], "zjmf_api_id" => $zjmf_finance_api_id, "server_group" => $zjmf_finance_api_id, "upstream_pid" => $upstream_pid, "hidden" => intval($upstream_product["hidden"]), "pay_method" => $upstream_product["pay_method"], "rate" => $rate, "upstream_stock_control" => $upstream_product["stock_control"], "upstream_qty" => $upstream_product["qty"], "upstream_auto_setup" => $upstream_product["auto_setup"], "upstream_ontrial_status" => intval($pay_type["pay_ontrial_status"] ?? 0), "upstream_product_shopping_url" => $upstream_product["product_shopping_url"]];
 		$upstream_host = json_decode($upstream_product["host"], true);
-		if ($upstream_host["show"] == 0) {
+		if (($upstream_host["show"] ?? 1) == 0) {
 			$basedata["host"] = $upstream_product["host"];
 		}
-		if (empty($pay_type["pay_ontrial_status"])) {
-			$basedata["pay_type"] = json_encode($pay_type);
-		}
-		if ($pay_type["pay_ontrial_status"]) {
+		if (!empty($pay_type["pay_ontrial_status"])) {
 			$pay_type["pay_ontrial_status"] = $pay_type_local["pay_ontrial_status"] ?? 0;
-			$basedata["pay_type"] = json_encode($pay_type);
 		}
+		$basedata["pay_type"] = json_encode($pay_type);
 		if (!empty($product["first_cron"])) {
 			$basedata["description"] = $upstream_product["description"];
 			$basedata["allow_qty"] = $upstream_product["allow_qty"];
 			$basedata["is_truename"] = $upstream_product["is_truename"];
 			$basedata["is_bind_phone"] = $upstream_product["is_bind_phone"];
 			$basedata["cancel_control"] = $upstream_product["cancel_control"];
-			$basedata["pay_type"] = json_encode($pay_type);
 		}
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update($basedata);
 			$currencies = UpstreamProductPricing::localCurrencies();
+			if (!$currencies) {
+				throw new RuntimeException("本地币种未配置");
+			}
 			\App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $id)->delete();
-			UpstreamProductPricing::import($id, "product", $currencies, $upstream_data["product_pricings"] ?? [], $upstream_product, (float) $rate, $upstreamCurrency);
+			UpstreamProductPricing::import($id, "product", $currencies, $upstream_product["product_pricings"] ?? [], $upstream_product, (float) $rate, $upstreamCurrency);
 			$local_customfields = \App\Support\ThinkDbBridge::name("customfields")->field("id,upstream_id")->where("type", "product")->where("relid", $id)->select()->toArray();
 			\App\Support\ThinkDbBridge::name("customfields")->where("type", "product")->where("relid", $id)->delete();
-			$customfields = $upstream_data["customfields"] ?? [];
+			$customfields = $upstream_product["customfields"] ?? [];
 			if (!empty($customfields[0])) {
 				foreach ($customfields as $customfield) {
 					$customfield["type"] = "product";
@@ -354,7 +304,8 @@ class Product
 			$hostids = \App\Support\ThinkDbBridge::name("host")->where("productid", $id)->column("id");
 			$host_links = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")->field("a.id,a.relid,a.configid,a.optionid,a.qty,b.upstream_id as upstream_oid,c.upstream_id as upstream_subid")->leftJoin("product_config_options b", "a.configid = b.id")->leftJoin("product_config_options_sub c", "a.optionid = c.id")->whereIn("a.relid", $hostids)->select()->toArray();
 			UpstreamProductConfiguration::removeOldGroups($id);
-			$config_groups = $upstream_data["config_groups"] ?? [];
+			$lingAgeArr = $importedSubs = [];
+			$config_groups = $upstream_product["config_groups"];
 			if (!empty($config_groups[0])) {
 				foreach ($config_groups as $config_group) {
 					$options = $config_group["options"];
@@ -385,6 +336,7 @@ class Product
 							unset($sub["pricings"]);
 							$sub["config_id"] = $config_id;
 							$sub_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->insertGetId($sub);
+							$importedSubs[$sub["upstream_id"]] = ["id" => $sub_id, "config_id" => $config_id];
 							foreach ($host_links as $hk => $host_link) {
 								if ($host_link["upstream_oid"] == $option["upstream_id"] && $host_link["upstream_subid"] == $sub["upstream_id"]) {
 									\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $host_link["relid"])->where("configid", $host_link["configid"])->update(["configid" => $config_id, "optionid" => $sub_id]);
@@ -396,13 +348,13 @@ class Product
 					}
 				}
 			}
-			$advanced = $upstream_data["advanced"] ?? [];
+			$advanced = $upstream_product["advanced"] ?? [];
 			foreach ($advanced as $m) {
 				if ($m["type"] == "condition") {
 					$advanced_sub_id = $m["sub_id"];
 					$new_advanced_data = [];
 					foreach ($advanced_sub_id as $nn => $mm) {
-						$advanced_sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("config_id,id")->where("upstream_id", $nn)->order("id", "desc")->find();
+						$advanced_sub = $importedSubs[$nn];
 						$new_advanced_sub_id = $advanced_sub["id"];
 						$config_id_condition = $advanced_sub["config_id"];
 						$new_advanced_data[$new_advanced_sub_id] = $mm;
@@ -415,7 +367,7 @@ class Product
 								$advanced_sub_id_result = $m3["sub_id"];
 								$new_advanced_data_result = [];
 								foreach ($advanced_sub_id_result as $n4 => $m4) {
-									$new_advanced_sub_result = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("config_id,id")->where("upstream_id", $n4)->order("id", "desc")->find();
+									$new_advanced_sub_result = $importedSubs[$n4];
 									$new_advanced_sub_id_result = $new_advanced_sub_result["id"];
 									$config_id_result = $new_advanced_sub_result["config_id"];
 									$new_advanced_data_result[$new_advanced_sub_id_result] = $m4;
@@ -427,7 +379,7 @@ class Product
 					}
 				}
 			}
-			if (!empty($host_links[0])) {
+			if ($host_links) {
 				$link_ids = array_column($host_links, "id");
 				\App\Support\ThinkDbBridge::name("host_config_options")->whereIn("id", $link_ids)->delete();
 			}
@@ -532,7 +484,7 @@ class Product
 			unset($origin_price_cost["ontrial"]);
 			$origin_price_cost_filter = $origin_price_cost;
 		}
-		if ($pay_type["pay_ontrial_status"]) {
+		if (!empty($pay_type["pay_ontrial_status"])) {
 			$origin_price_cost_filter["ontrial"] = $origin_price_cost["ontrial"];
 		}
 		foreach ($origin_price_cost_filter as $u => $w) {

@@ -81,6 +81,7 @@ final class CheckoutOrderMysqlConcurrencyTest extends TestCase
     public static function races(): array
     {
         return [
+            'last upstream unit' => [true, null, false, 1, 'is out of stock', true],
             'last stock unit' => [true, null, false, 1, 'is out of stock'],
             'last promo use' => [false, 1, true, 1, '优惠码不可用'],
             'unlimited promo' => [false, 0, true, 2, null],
@@ -95,7 +96,11 @@ final class CheckoutOrderMysqlConcurrencyTest extends TestCase
         bool $applied,
         int $expectedOrders,
         ?string $errorMessage,
+        bool $supplier = false,
     ): void {
+        if ($supplier) {
+            DB::table('products')->where('id', 11)->update(['api_type' => 'zjmf_api', 'stock_control' => 0, 'upstream_stock_control' => 1, 'upstream_qty' => 1]);
+        }
         if ($maxPromoUses !== null) {
             DB::table('promo_code')->insert(['id' => 1, 'max_times' => $maxPromoUses, 'used' => 0]);
         }
@@ -141,7 +146,7 @@ final class CheckoutOrderMysqlConcurrencyTest extends TestCase
         $this->assertDatabaseCount('activity_log', $expectedOrders);
         foreach ([11, 12] as $product) {
             $sold = DB::table('host')->where('productid', $product)->count();
-            $this->assertDatabaseHas('products', ['id' => $product, 'qty' => 1 - $sold]);
+            $this->assertDatabaseHas('products', ['id' => $product, ($supplier && $product === 11 ? 'upstream_qty' : 'qty') => 1 - $sold]);
         }
         if ($maxPromoUses !== null) {
             $this->assertDatabaseHas('promo_code', ['id' => 1, 'used' => $applied ? $expectedOrders : 0]);
@@ -192,6 +197,8 @@ final class CheckoutOrderMysqlConcurrencyTest extends TestCase
             $table->id();
             $table->integer('qty');
             $table->boolean('stock_control');
+            $table->boolean('upstream_stock_control')->default(false);
+            $table->integer('upstream_qty')->default(0);
             $table->string('name');
             $table->string('host')->default('{"prefix":"","rule":[],"show":0}');
             $table->string('api_type')->default('normal');

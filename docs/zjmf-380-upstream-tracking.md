@@ -76,7 +76,7 @@
 
 定位　`380/app/common/logic/HostCancellation.php:65–158,186–188` · [释放请求](../app/Services/Logic/HostDriverDispatcher.php#L150) · [本地清理](../app/Services/Logic/HostLifecycle.php#L257)
 
-### U06　异常商品明细保护 · 待处理
+### U06　异常商品明细保护 · 待验收
 
 3.8.0 对 `prodetail` 增加字段白名单。当前校验允许部分集合缺失，重建时可能先删旧价格和配置。写入前校验商品 ID、版本、计费类型、价格币种及配置关联，区分缺字段与合法空集合。
 
@@ -84,7 +84,7 @@
 
 定位　`380/app/common/logic/UpstreamProductExposurePolicy.php:23–35` · [明细校验](../app/Services/Products/Catalogue/SupplierInspection.php#L85) · [配置重建](../app/Services/Logic/Product.php#L330)
 
-### U07　首次导入与定时同步库存一致 · 待处理
+### U07　首次导入与定时同步库存一致 · 待验收
 
 3.7.8 样本合并多级库存，3.8.0 的 `proinfo` 主要返回直接供应商自身的 `stock_control/qty`。本地部分重建路径使用明细 `upstream_stock_control`，定时同步则取 `proinfo.stock_control`。统一首次导入、编辑、手动及定时同步的字段解释，保留本地限售规则。
 
@@ -227,4 +227,5 @@
 | 2026-12-23 | U01–U20 | 建立源码对照基线 | `5f1aa3a2`（被审查版本） | 仅静态核对，业务代码未改，未执行测试或联调 |
 | 2026-12-23 | U01、U02 | 兼容 3.8 完整签名。对注册超过五分钟且已保存供应商及远端主机 ID 的待开通实例只读补查。回调和补查共用一次开通通知 | `979af71f` | [新增场景](../tests/Support/FinanceHostSyncCases.php)在 SQLite 与隔离 MySQL 5.7 各通过 15 项，另核对资源池与到期保护。待联调真实表单及主机详情。无实例绑定快照的旧主机需人工核查 |
 | 2026-12-23 | U03、U04 | 按供应商账号串行操作购物车，识别重复结算、已付待开通及免单。付款异常只查原单，匹配账单号和唯一主机明细后再判断。明确余额不足或确认部分抵扣仍未付时保留新单授信 | `2154916e` | [新购测试](../tests/Feature/ZjmfHostCreateWorkflowTest.php)含[补充场景](../tests/Support/FinancePurchaseCases.php)，SQLite 与隔离 MySQL 5.7 各通过 43 项。两个独立进程使用共享文件锁、独立测试库及同一模拟购物车，均绑定正确主机并支付各自原单。待联调实际账单明细和交付回调 |
-| 2026-12-23 | U05 | [释放受理与完成判定](../app/Services/Logic/UpstreamTermination.php)、[签名删除回调](../app/Services/Logic/HostLifecycle.php#L225)、[到期任务复核](../app/Services/Cron/HostExpiry.php#L138) | `git log --grep=U05` | [释放用例](../tests/Support/FinanceTerminationCases.php)及生命周期共 13 项在隔离 MySQL 5.7 通过。SQLite 组合回归 195 项通过，包括到期重试、未付账单回滚、后台受理和换绑。待核对实际供应商回包以及异步删除回调的先后顺序 |
+| 2026-12-23 | U05 | [释放受理与完成判定](../app/Services/Logic/UpstreamTermination.php)、[签名删除回调](../app/Services/Logic/HostLifecycle.php#L225)、[到期任务复核](../app/Services/Cron/HostExpiry.php#L138) | `5e82c6e0` | [释放用例](../tests/Support/FinanceTerminationCases.php)及生命周期共 13 项在隔离 MySQL 5.7 通过。SQLite 组合回归 195 项通过，包括到期重试、未付账单回滚、后台受理和换绑。待核对实际供应商回包以及异步删除回调的先后顺序 |
+| 2026-12-23 | U06、U07 | [明细校验](../app/Services/Products/Catalogue/FinanceProductDetail.php)统一检查版本、币种和配置归属。直接库存取 proinfo，已知存在二级限量但数量缺失时按零可售处理。保留本地限售，结算事务同时预扣两种受限库存 | `git log --grep=U06` | SQLite 商品、购物车与结算 81 项通过。隔离 MySQL 5.7 商品与目录 51 项、[并发下单](../tests/Feature/CheckoutOrderMysqlConcurrencyTest.php) 5 项通过。待联调真实多级商品。上游库存是本地快照，下次同步会刷新，跨站库存以供应商结算为准 |

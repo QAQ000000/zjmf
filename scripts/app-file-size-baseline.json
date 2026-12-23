@@ -48,7 +48,7 @@
         "App\\Services\\Billing\\Core\\PaidInvoiceFulfillment::processPaidInvoiceFinal": 124,
         "App\\Services\\Billing\\Core\\RenewalInvoiceCreation::createRenew": 133,
         "App\\Services\\Billing\\Home\\InvoiceLists::index": 253,
-        "App\\Services\\Cart\\CheckoutOrderWriter::persist": 199,
+        "App\\Services\\Cart\\CheckoutOrderWriter::persist": 195,
         "App\\Services\\Cart\\CheckoutProductItems::prepare": 124,
         "App\\Services\\Cart\\Home\\CartItems::addToShop": 149,
         "App\\Services\\Cart\\Home\\ProductOptions::getOptions": 162,

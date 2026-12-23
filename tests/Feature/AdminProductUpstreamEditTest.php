@@ -397,4 +397,61 @@ class AdminProductUpstreamEditTest extends TestCase
             ]],
         ];
     }
+
+    public static function malformedDetails(): array
+    {
+        return [
+            ['id', 41], ['location_version', 8], ['pay_type', '{"pay_type":"unknown"}'],
+            ['product_pricings', []], ['product_pricings.1.code', ''], ['product_pricings.0.monthly', 'bad'],
+            ['config_groups', null], ['customfields', null], ['advanced', null], ['config_links', [101]],
+            ['config_groups.0.options.0.gid', 97], ['config_groups.0.options.0.sub.0.config_id', 100],
+            ['advanced', [['id' => 1, 'type' => 'condition', 'relation' => 'eq', 'config_id' => 15, 'sub_id' => [19 => 1]]]],
+        ];
+    }
+
+    #[DataProvider('malformedDetails')]
+    public function test_manual_sync_does_not_replace_local_data_with_invalid_detail(string $field, mixed $value): void
+    {
+        $this->seedUpstreamProduct(0);
+        $this->seedSharedConfiguration();
+        $before = DB::table('products')->where('id', 4)->first();
+        $detail = $this->supplierProduct(false);
+        if ($value === null) {
+            unset($detail[$field]);
+        } else {
+            data_set($detail, $field, $value);
+        }
+        $this->fakeSupplierReads(replies: ['/api/product/prodetail' => ['status' => 200, 'data' => ['detail' => [42 => $detail]]]]);
+        $result = (new Product())->syncProduct(['pid' => 4, 'zjmf_finance_api_id' => 8, 'upstream_pid' => 42]);
+        $this->assertSame(400, $result['status']);
+        $this->assertEquals($before, DB::table('products')->where('id', 4)->first());
+        $this->assertDatabaseHas('pricing', ['relid' => 4, 'monthly' => 17]);
+        $this->assertDatabaseHas('product_config_links', ['pid' => 4, 'gid' => 11]);
+    }
+
+    public static function stockLimits(): array
+    {
+        return [[1, 2, false, 1, 2], [1, 0, false, 1, 0], [0, 0, false, 0, 0], [0, 0, true, 1, 0]];
+    }
+
+    #[DataProvider('stockLimits')]
+    public function test_first_free_import_keeps_local_limits_and_uses_direct_stock(int $control, int $qty, bool $nested, int $expected, int $remaining): void
+    {
+        $this->seedEditProduct(4, overrides: ['stock_control' => 1, 'qty' => 4]);
+        $detail = array_replace($this->supplierProduct(false), [
+            'api_type' => $nested ? 'zjmf_api' : 'normal', 'upstream_pid' => $nested ? 111 : 0,
+            'upstream_stock_control' => 1, 'qty' => 91, 'pay_type' => '{"pay_type":"free"}',
+            'config_groups' => [], 'product_pricings' => [],
+        ]);
+        $this->fakeSupplierReads(replies: [
+            '/api/product/proinfo' => ['status' => 200, 'data' => ['currency' => 'CNY', 'info' => [[
+                'id' => 42, 'location_version' => 7, 'stock_control' => $control, 'qty' => $qty,
+            ]]]],
+            '/api/product/prodetail' => ['status' => 200, 'data' => ['detail' => [42 => $detail]]],
+        ]);
+        $result = (new Product())->syncProduct(['pid' => 4, 'zjmf_finance_api_id' => 8, 'upstream_pid' => 42]);
+        $this->assertSame(200, $result['status'], $result['msg']);
+        $this->assertDatabaseHas('products', ['id' => 4, 'stock_control' => 1, 'qty' => 4, 'upstream_version' => 7,
+            'upstream_stock_control' => $expected, 'upstream_qty' => $remaining]);
+    }
 }

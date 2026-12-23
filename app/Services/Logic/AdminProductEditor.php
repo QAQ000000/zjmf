@@ -253,6 +253,11 @@ final class AdminProductEditor
 		DB::transaction(function () use ($writer, $id, $param, $product, $productLogic, $fields, $options, $prepared) {
 			$baseFields = $fields;
 			unset($baseFields["upstream_pid"], $baseFields["upstream_price_type"]);
+			foreach (["stock_control", "qty"] as $key) {
+				if (!array_key_exists($key, $param)) {
+					unset($baseFields[$key]);
+				}
+			}
 			$this->saveEditNavigation($param, $id);
 			$writer->saveProduct($id, $baseFields);
 			$result = $productLogic->applyAdminEditSync(array_replace($product, $baseFields), $options, $prepared);
@@ -265,7 +270,7 @@ final class AdminProductEditor
 			$writer->saveProduct($id, [
 				"name" => $fields["name"], "gid" => $fields["gid"], "description" => $fields["description"],
 				"is_truename" => (int) $fields["is_truename"], "is_bind_phone" => (int) $fields["is_bind_phone"],
-				"stock_control" => 0, "qty" => 0, "pay_type" => json_encode($payType),
+				"pay_type" => json_encode($payType),
 				"upstream_pid" => $options["upstream_pid"], "zjmf_api_id" => $options["zjmf_finance_api_id"],
 				"upstream_price_type" => $options["upstream_price_type"], "upstream_price_value" => $options["upstream_price_value"],
 			]);

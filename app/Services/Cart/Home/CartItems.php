@@ -135,7 +135,7 @@ final class CartItems
 					\App\Support\ThinkDbBridge::name("products")->where("id", $pid)->update(["hidden" => 1]);
 					return jsons(["status" => 400, "msg" => "商品不存在"]);
 				}
-				if ($upstream_data["product"]["stock_control"] && $upstream_data["product"]["qty"] <= 0) {
+				if ($upstream_data["product"]["stock_control"] && $upstream_data["product"]["qty"] < $qty) {
 					return jsons(["status" => 400, "msg" => lang("CART_SETTLE_PRO_STOCK_CONTROL", [$product["name"]])]);
 				}
 			}

@@ -48,11 +48,7 @@ final class ItemWriter
         if (!judgeOntrialNum($pid, $uid, $qty) && $billingcycle == "ontrial") {
             return json(["status" => 400, "msg" => "Exceeded number of trials"]);
         }
-        if ((!empty($product["stock_control"]) && $product["qty"] <= 0)
-            || (StockAvailability::supplierQuantity($product) ?? PHP_INT_MAX) < $qty) {
-            return json(["msg" => "Inventory shortage", "status" => 400]);
-        }
-        if (!empty($product["stock_control"]) && $product["qty"] < $qty) {
+        if ((StockAvailability::quantity($product) ?? PHP_INT_MAX) < $qty) {
             return json(["msg" => "Inventory shortage", "status" => 400]);
         }
         if ($product["api_type"] === "resource") {
@@ -139,8 +135,7 @@ final class ItemWriter
         if (!judgeOntrialNum($pid, $uid, $qty) && $billingcycle == "ontrial") {
             return json(["status" => 400, "msg" => lang("CART_ONTRIAL_NUM", [$product["name"]])]);
         }
-        if ((!empty($product["stock_control"]) && $product["qty"] <= 0)
-            || (StockAvailability::supplierQuantity($product) ?? PHP_INT_MAX) < $qty) {
+        if ((StockAvailability::quantity($product) ?? PHP_INT_MAX) < $qty) {
             return json(["msg" => lang("CART_SETTLE_PRO_STOCK_CONTROL", [$product["name"]]), "status" => 400]);
         }
         if ($product["api_type"] === "resource") {

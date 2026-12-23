@@ -90,6 +90,7 @@ final class OpenApiCartUpstreamConstraintsTest extends TestCase
         yield 'sold out upstream' => [['upstream_stock_control' => 1, 'upstream_qty' => 0]];
         yield 'request exceeds snapshot' => [['upstream_stock_control' => 1, 'upstream_qty' => 1]];
         yield 'locally stopped' => [['stock_control' => 1, 'qty' => 0, 'upstream_stock_control' => 1, 'upstream_qty' => 4]];
+        yield 'local limit' => [['stock_control' => 1, 'qty' => 1, 'upstream_stock_control' => 1, 'upstream_qty' => 4]];
         yield 'hidden' => [['hidden' => 1]];
     }
 
