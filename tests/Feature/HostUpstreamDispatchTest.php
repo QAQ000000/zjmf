@@ -27,6 +27,7 @@ use Tests\TestCase;
 class HostUpstreamDispatchTest extends TestCase
 {
     use FinanceTerminationCases;
+    use \Tests\Support\FinanceUpgradeCases;
     use ProductEditDatabase;
 
     private const MIGRATION = 'database/migrations/2026_11_28_000005_add_upstream_binding_to_host.php';

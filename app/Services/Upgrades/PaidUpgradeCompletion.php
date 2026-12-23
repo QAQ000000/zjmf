@@ -6,6 +6,7 @@ use App\Services\Logic\DcimUpgradeException;
 use App\Services\Logic\DcimUpgradeProgress;
 use App\Services\Logic\Email;
 use App\Services\Logic\Host;
+use App\Services\Logic\FinanceUpgradeProgress;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\RunMap;
 use App\Services\Logic\Upgrade;
@@ -39,11 +40,11 @@ final class PaidUpgradeCompletion
 			$storedState = $record["active_type_param"];
 			$operation = json_decode($storedState, true);
 			$dcimState = $operation["dcim_upgrade"] ?? null;
-			if (!empty($operation["module_acknowledged"]) && !is_array($dcimState)) {
+			if (!empty($operation["module_acknowledged"]) && !is_array($dcimState) && ($operation["finance_upgrade"]["stage"] ?? null) !== "delivered") {
 				return ["status" => 400, "msg" => "模块已完成，请核对本地升降级状态"];
 			}
 			$arguments = $operation["arguments"] ?? null;
-			if (!is_array($arguments) || count($arguments) !== 3) {
+			if (!is_array($arguments) || !array_is_list($arguments) || count($arguments) !== 3 || !is_array($arguments[0])) {
 				return ["status" => 400, "msg" => "升降级模块参数无效"];
 			}
 			[$params, $isConfig, $isUpstreamProduct] = $arguments;
@@ -96,6 +97,18 @@ final class PaidUpgradeCompletion
 				return ["status" => 400, "msg" => "历史 DCIM 升降级缺少远端执行记录，请先核对已执行的步骤"];
 			}
 
+			$finance = $operation["finance_upgrade"] ?? null;
+			if ($finance !== null || ($currentHost["api_type"] ?? null) === "zjmf_api") {
+				if (!is_array($finance) || !$currentHost || (int) $currentHost["uid"] !== (int) $upgrade["uid"] || $upgrade["status"] !== "Pending") {
+					return ["status" => 400, "msg" => "缺少有效的原升降级记录，请人工核对"];
+				}
+				$tracker = new FinanceUpgradeProgress($finance, static fn (array $state) => $persist(["finance_upgrade" => $state]));
+				if (!$tracker->matches($currentHost)) {
+					return ["status" => 400, "msg" => Upgrade::INCOMPATIBLE_PRODUCT_BINDING];
+				}
+				$params["finance_progress"] = $tracker;
+				$sourceBinding = HostUpstreamBinding::identity($currentHost);
+			}
 			$acknowledged = !empty($operation["module_acknowledged"]);
 			$completed = false;
 			$acknowledge = function () use ($hostId, $target, $sourceBinding, $upgradeId, $record, $progress, $persist, &$acknowledged, &$completed): bool {
@@ -127,43 +140,41 @@ final class PaidUpgradeCompletion
 			}
 			if (!$acknowledged) {
 				$description = "已付款，模块升降级待处理 Host ID:{$hostId}，" . ($result["msg"] ?? "");
-				if ($progress !== null) {
-					DB::table("run_maping")->where("id", $record["id"])->where("active_type_param", $storedState)
-						->update(["description" => mb_substr($description, 0, 320), "last_execute_time" => $this->context->time()]);
-				} else {
-					$map->saveMap([
-						"host_id" => $hostId, "paid_operation_id" => $upgradeId, "active_type_param" => $arguments,
-						"description" => $description,
-					], 0, $record["from_type"], 6);
-				}
+				DB::table("run_maping")->where("id", $record["id"])->where("active_type_param", $storedState)
+					->update(["description" => mb_substr($description, 0, 320), "last_execute_time" => $this->context->time()]);
 			}
 
 			if ($completed) {
-				app(\App\Services\Bots\BotCommerceNotifications::class)->upgradeCompleted($upgradeId, $hostId);
-				try {
-					$host = UpgradeQueryResults::firstRow(DB::table("host as a")
-						->leftJoin("products as b", "a.productid", "=", "b.id")->select("b.upgrade_email")->where("a.id", $hostId));
-					if (!empty($host["upgrade_email"])) {
-						(new Email())->sendEmail($host["upgrade_email"], $hostId);
-					}
-				} catch (\Throwable $e) {
-					report($e);
-				}
+				$this->notify($upgradeId, $hostId);
 			}
 			return $result;
 		} finally {
 			$lock->release();
 		}
 	}
+	private function notify(int $upgradeId, int $hostId): void
+	{
+		app(\App\Services\Bots\BotCommerceNotifications::class)->upgradeCompleted($upgradeId, $hostId);
+		try {
+			$host = UpgradeQueryResults::firstRow(DB::table("host as a")
+				->leftJoin("products as b", "a.productid", "=", "b.id")->select("b.upgrade_email")->where("a.id", $hostId));
+			if (!empty($host["upgrade_email"])) {
+				(new Email())->sendEmail($host["upgrade_email"], $hostId);
+			}
+		} catch (\Throwable $e) {
+			report($e);
+		}
+	}
+
 	public function finishPaidModule(int $hostId, ?array $target, ?array $sourceBinding, int $upgradeId, int $recordId, ?DcimUpgradeProgress $progress): bool
 	{
 		$complete = function () use ($hostId, $target, $sourceBinding, $upgradeId, $recordId): bool {
-			if ($target !== null) {
-				$current = UpgradeQueryResults::firstRow(DB::table("host")->where("id", $hostId)->where("productid", $target["id"])->lockForUpdate());
-				if (!$current || HostUpstreamBinding::identity(HostUpstreamBinding::apply($current)) !== $sourceBinding) {
+			if ($sourceBinding !== null) {
+				$current = UpgradeQueryResults::firstRow(DB::table("host")->where("id", $hostId)->lockForUpdate());
+				if (!$current || ($target && (int) $current["productid"] !== (int) $target["id"]) || HostUpstreamBinding::identity(HostUpstreamBinding::apply($current)) !== $sourceBinding) {
 					return false;
 				}
-				if ($snapshot = HostUpstreamBinding::snapshot($target)) {
+				if ($target && ($snapshot = HostUpstreamBinding::snapshot($target))) {
 					DB::table("host")->where("id", $hostId)->update($snapshot);
 				}
 			}

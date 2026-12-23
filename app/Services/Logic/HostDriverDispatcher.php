@@ -121,7 +121,7 @@ final class HostDriverDispatcher
             return ['status' => 400, 'msg' => '实例未绑定上游主机'];
         }
         if ($action === 'changePackage') {
-            return app(HostPackageChange::class)->dispatch($host, $options['is_config'], $options['payload'], $options['resource_percent']);
+            return app(HostPackageChange::class)->dispatch($host, $options['is_config'], $options['payload'], $options['resource_percent'], $options['finance_progress'] ?? null);
         }
         if ($action === 'renew') {
             $result = self::remote($host, '/host/renew', [

@@ -169,11 +169,16 @@ class Host
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
 
-		$options = ["previous" => $params, "dcim_progress" => $dcimProgress];
+		$finance = $params["finance_progress"] ?? null;
+		unset($params["finance_progress"]);
+		if ($finance && ($host["api_type"] !== "zjmf_api" || !$finance->matches($host))) {
+			return ["status" => 409, "msg" => "原升降级绑定已变更"];
+		}
+		$options = ["previous" => $params, "dcim_progress" => $dcimProgress, "finance_progress" => $finance];
 		if ($upstream) {
 			$payload = ["hid" => $host["dcimid"]];
 			if ($is_config) {
-				$payload["configoption"] = $this->upstreamUpgradeOptions((int) $id);
+				$payload["configoption"] = self::upstreamUpgradeOptions((int) $id);
 				if ($payload["configoption"] === []) {
 					return ["status" => 400, "msg" => "没有可升降级配置"];
 				}
@@ -213,14 +218,14 @@ class Host
 		return ["status" => 200, "msg" => $message ?: "成功"];
 	}
 
-	private function upstreamUpgradeOptions(int $hostId): array
+	public static function upstreamUpgradeOptions(int $hostId): array
 	{
 		$options = DB::table("host_config_options as a")
 			->select("a.qty", "b.option_type", "b.upstream_id as config_upstream", "c.upstream_id")
 			->leftJoin("product_config_options as b", "a.configid", "=", "b.id")
 			->leftJoin("product_config_options_sub as c", "a.optionid", "=", "c.id")
 			->where("a.relid", $hostId)->where("b.upstream_id", ">", 0)->where("c.upstream_id", ">", 0)
-			->where("b.upgrade", 1)->get()->map(static fn ($row) => (array) $row)->all();
+			->where("b.upgrade", 1)->orderBy("b.upstream_id")->get()->map(static fn ($row) => (array) $row)->all();
 		$payload = [];
 		foreach ($options as $option) {
 			$payload[$option["config_upstream"]] = judgeQuantity($option["option_type"]) ? $option["qty"] : $option["upstream_id"];

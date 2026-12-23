@@ -58,7 +58,7 @@ class RunMap
 		$checkoutOrderId = (int) ($data["active_type_param"]["checkout_order_id"] ?? 0);
 		$data_i["active_type_param"] = $operationId > 0
 			? json_encode(["paid_operation_id" => $operationId, "arguments" => $data["active_type_param"]]
-				+ array_intersect_key($data, ["dcim_upgrade" => true]), JSON_THROW_ON_ERROR)
+				+ array_intersect_key($data, ["dcim_upgrade" => true, "finance_upgrade" => true]), JSON_THROW_ON_ERROR)
 			: json_encode($data["active_type_param"]);
 		$data_i["status"] = $status ? 1 : 0;
 		$rm_model = new \app\admin\model\RunMapModel();

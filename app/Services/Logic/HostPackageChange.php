@@ -4,8 +4,11 @@ namespace App\Services\Logic;
 
 final class HostPackageChange
 {
-    public function dispatch(array $host, bool $isConfig, array $payload, ?string $resourcePercent): array
+    public function dispatch(array $host, bool $isConfig, array $payload, ?string $resourcePercent, ?FinanceUpgradeProgress $progress = null): array
     {
+        if ($progress && ($result = $progress->start($host, $payload)) !== null) {
+            return $result;
+        }
         $quotePath = $isConfig ? '/upgrade/upgrade_config_post' : '/upgrade/upgrade_product_post';
         $checkoutPath = $isConfig ? '/upgrade/checkout_config_upgrade' : '/upgrade/checkout_upgrade_product';
 
@@ -17,7 +20,13 @@ final class HostPackageChange
         if ($resourcePercent !== null) {
             $payload['resource_percent_value'] = $resourcePercent;
         }
+        if ($progress && !$progress->creating($host)) {
+            return ['status' => 409, 'msg' => '升降级绑定已变更'];
+        }
         $checkout = HostDriverDispatcher::remote($host, $checkoutPath, $payload);
+        if ($progress) {
+            return $progress->ordered($host, $checkout);
+        }
         $supplierOrder = $host['api_type'] === 'resource' ? self::positiveId($checkout['data']['orderid'] ?? null) : null;
         if (in_array($checkout['status'], [1001, '1001'], true)) {
             return ['status' => 200, 'msg' => $checkout['msg'], 'supplier_order_id' => $supplierOrder];

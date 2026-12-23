@@ -4,7 +4,7 @@ namespace App\Services\Upgrades;
 
 use App\Services\Logic\BillingCycleTiming;
 use App\Services\Logic\DcimUpgradeProgress;
-use App\Services\Logic\Host;
+use App\Services\Logic\FinanceUpgradeProgress;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\RunMap;
 use App\Services\Logic\Upgrade;
@@ -197,9 +197,7 @@ final class PaidUpgradeApplication
 				"active_type_param" => [$params, (int) $is_config, (int) $is_upstream_product],
 				"description" => "已付款，等待模块升降级 Host ID:{$hid}",
 			];
-			if (DcimUpgradeProgress::tracks($binding)) {
-				$operation["dcim_upgrade"] = DcimUpgradeProgress::snapshot((int) $hid, HostUpstreamBinding::forHost((int) $hid));
-			}
+			$operation += $this->progress($binding, $params["target_upstream_binding"] ?? null);
 			if (!$map->saveMap($operation, 0, $source, 6)) {
 				throw new \RuntimeException("Unable to record paid upgrade");
 			}
@@ -211,5 +209,15 @@ final class PaidUpgradeApplication
 		}
 
 		return ($this->context->completePaidUpgrade($upgradeId, $result)["status"] ?? 400) == 200;
+	}
+
+	private function progress(array $binding, ?array $target): array
+	{
+		$id = (int) $binding["id"];
+		if ($binding["api_type"] === "zjmf_api") {
+			return ["finance_upgrade" => FinanceUpgradeProgress::snapshot(HostUpstreamBinding::forHost($id), $target)];
+		}
+		return DcimUpgradeProgress::tracks($binding)
+			? ["dcim_upgrade" => DcimUpgradeProgress::snapshot($id, HostUpstreamBinding::forHost($id))] : [];
 	}
 }
