@@ -1338,7 +1338,7 @@
   },
   "WebBladeThemeTest": {
     "test_shipped_pages_render_via_real_routes_without_public_html/index/1": {
-      "markup": "053b0d5e9d77e7721f8aaeb4e9d83d765546a3d19415ec1600e547863eb69540",
+      "markup": "228cc547314700bf6c94e273002188242f8edc042fbbaa24197823a266c594d7",
       "scripts": [
         "63f45c857a117f790cf80c9d85632bc560bb8ab25e080449a272a86f3734891d",
         "b428efc909d5ab5c135c8be7f6c299ef145b8457f34be55e185ba3565b4e90a7",

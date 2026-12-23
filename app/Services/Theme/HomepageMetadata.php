@@ -11,8 +11,7 @@ final class HomepageMetadata
     {
         $name = self::plain($setting['company_name'] ?? '');
         $description = self::plain($setting['web_seo_desc'] ?? '')
-            ?: self::plain($setting['company_profile'] ?? '')
-            ?: '提供服务器租用、服务器托管和云主机服务，支持在线查看产品配置与订购。';
+            ?: self::plain($setting['company_profile'] ?? '');
         $base = PublicSite::baseUrl($setting['web_url'] ?? null);
         $canonical = $base !== null ? $base.'/' : null;
         $structuredJson = $canonical !== null && $name !== '' ? ThemeOutput::json([
@@ -20,11 +19,12 @@ final class HomepageMetadata
             '@type' => 'WebSite',
             'name' => $name,
             'url' => $canonical,
-            'description' => $description,
+            ...($description !== '' ? ['description' => $description] : []),
             'inLanguage' => 'zh-CN',
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
 
         return [
+            'title' => $name,
             'description' => $description,
             'keywords' => self::plain($setting['web_seo_keywords'] ?? '') ?: $name,
             'canonical' => $canonical,

@@ -87,7 +87,8 @@ final class WebBladeThemeTest extends TestCase
                 ->assertSee('<meta name="description" content="查看 主机配置 &amp; 原价" />', false)
                 ->assertSee('<meta name="keywords" content="主机, 服务器" />', false)
                 ->assertSee('<link rel="canonical" href="https://hosting.example/">', false)
-                ->assertSee('<meta property="og:title" content="首页 - Fixture Cloud">', false)
+                ->assertSee('<title>Fixture Cloud</title>', false)
+                ->assertSee('<meta property="og:title" content="Fixture Cloud">', false)
                 ->assertSee('<meta property="og:description" content="查看 主机配置 &amp; 原价">', false)
                 ->assertSee('<meta property="og:url" content="https://hosting.example/">', false)
                 ->getContent();
@@ -100,13 +101,30 @@ final class WebBladeThemeTest extends TestCase
         }
     }
 
-    public function test_homepage_metadata_falls_back_to_profile_and_visible_service_description(): void
+    public function test_homepage_uses_only_configured_descriptions_and_omits_empty_metadata(): void
     {
         $this->get('/')->assertOk()->assertSee('<meta name="description" content="Fixture profile" />', false);
 
         DB::table('configuration')->where('setting', 'company_profile')->update(['value' => '<p>&nbsp;</p>']);
+        $html = $this->get('/')->assertOk()
+            ->assertDontSee('name="description"', false)
+            ->assertDontSee('property="og:description"', false)
+            ->assertSee('<title>Fixture Cloud</title>', false)
+            ->getContent();
+        $this->assertSame(1, preg_match('~<script type="application/ld\+json">(.*?)</script>~s', $html, $script));
+        $this->assertArrayNotHasKey('description', json_decode($script[1], true, flags: JSON_THROW_ON_ERROR));
+    }
+
+    public function test_homepage_without_a_brand_omits_placeholder_branding(): void
+    {
+        DB::table('configuration')->where('setting', 'company_name')->update(['value' => '']);
+
         $this->get('/')->assertOk()
-            ->assertSee('<meta name="description" content="提供服务器租用、服务器托管和云主机服务，支持在线查看产品配置与订购。" />', false);
+            ->assertDontSee('首页 -')
+            ->assertDontSee('property="og:title"', false)
+            ->assertDontSee('class="qr-banner__title"', false)
+            ->assertDontSee('欢迎来到')
+            ->assertSee('购买产品');
     }
 
     public function test_homepage_with_an_invalid_site_url_still_renders(): void

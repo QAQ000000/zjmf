@@ -2,15 +2,13 @@
 @use('App\Services\Theme\ThemeSelection', 'ThemeSelection')
 @php
     $meta = Homepage::fromSettings($setting ?? []);
-    $title = '首页';
-    $description = $meta['description'] ?? '';
+    $brandName = $meta['title'];
+    $description = $meta['description'];
     $keywords = $meta['keywords'] ?? '';
     $canonical = $meta['canonical'] ?? null;
     $structuredJson = $meta['structuredJson'] ?? '';
     $modern = true;
     $styles = ['assets/css/home.css'];
-    $brandName = trim((string) ($setting['company_name'] ?? ''));
-    $brandName = $brandName !== '' ? $brandName : '清软云互联';
     $webTheme = basename((string) ($themeAssetRoot ?? 'zjmf'));
     $livePages = array_flip(array_values(ThemeSelection::webTemplates($webTheme)));
     $isLiveUrl = static function (?string $url) use ($livePages): bool {
@@ -74,20 +72,25 @@
         $brandLogo = $setting['web_logo'] ?? null;
     }
     $siteUrl = \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false);
-    $documentTitle = ($title ?? '').' - '.($setting['company_name'] ?? '');
   @endphp
   <meta charset="utf-8" />
-  <title>{{ $documentTitle }}</title>
+  <title>{{ $brandName }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="{{ $description ?? '' }}" />
+  @if($description !== '')
+  <meta name="description" content="{{ $description }}" />
+  @endif
   <meta name="keywords" content="{{ $keywords ?? '' }}" />
 @if(!empty($brandLogo))
   <link rel="icon" href="{{ \App\Services\Theme\ThemeOutput::url($brandLogo, true) }}">
 @endif
   @if(!empty($canonical))
   <link rel="canonical" href="{{ $canonical }}">
-  <meta property="og:title" content="{{ $documentTitle }}">
-  <meta property="og:description" content="{{ $description ?? '' }}">
+  @if($brandName !== '')
+  <meta property="og:title" content="{{ $brandName }}">
+  @endif
+  @if($description !== '')
+  <meta property="og:description" content="{{ $description }}">
+  @endif
   <meta property="og:url" content="{{ $canonical }}">
   @endif
   @if(!empty($documentUrl))
@@ -209,12 +212,14 @@
 </header>
 
 <main class="qr-home">
-    <section class="qr-banner" aria-label="{{ $brandName }}">
+    <section class="qr-banner"@if($brandName !== '') aria-label="{{ $brandName }}"@endif>
         <div class="qr-banner__bg" style="background-image:url('@themeAsset('assets/img/qrweb/bannerdd.png')')"></div>
         <div class="qr-container qr-banner__content">
             <div class="qr-banner__intro">
+                @if($brandName !== '')
                 <h1 class="qr-banner__title">{{ $brandName }}</h1>
                 <p class="qr-banner__subtitle">欢迎来到{{ $brandName }}</p>
+                @endif
                 <div class="qr-banner__actions">
                     <a class="qr-btn qr-btn--primary" href="/cart">购买产品</a>
                     <a class="qr-btn qr-btn--second" href="/clientarea">控制台</a>
