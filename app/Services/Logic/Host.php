@@ -178,7 +178,7 @@ class Host
 		if ($upstream) {
 			$payload = ["hid" => $host["dcimid"]];
 			if ($is_config) {
-				$payload["configoption"] = self::upstreamUpgradeOptions((int) $id);
+				$payload["configoption"] = $finance && isset($params["finance_config"]) ? $params["finance_config"] : self::upstreamUpgradeOptions((int) $id);
 				if ($payload["configoption"] === []) {
 					return ["status" => 400, "msg" => "没有可升降级配置"];
 				}
@@ -196,7 +196,7 @@ class Host
 
 		$message = $moduleResult["msg"] ?? "";
 		if (!HostDriverDispatcher::succeeded($moduleResult)) {
-			return ["status" => 406, "msg" => $message] + array_intersect_key($moduleResult, ["upgrade_state" => true]);
+			return ["status" => 406, "msg" => $message] + array_intersect_key($moduleResult, ["upgrade_state" => true, "uncertain" => true]);
 		}
 		if ($acknowledge !== null && !$acknowledge()) {
 			return ["status" => 409, "msg" => "模块已完成，实例绑定已变更，请核对后处理"];

@@ -42,7 +42,12 @@ trait FinanceUpgradeCases
         DB::table('product_config_options_sub')->where('id', 13)->update(['upstream_id' => 64]);
         $this->assertNotSame(200, $upgrade->completePaidUpgrade(74, 42, true)['status']);
         DB::table('product_config_options_sub')->where('id', 13)->update(['upstream_id' => 63]);
-        $this->assertSame(200, $upgrade->completePaidUpgrade(74, 42, true)['status']);
+        $operation = json_decode(DB::table('run_maping')->sole()->active_type_param, true);
+        $legacy = ['upgrade_id' => 74, 'legacy' => [42, ...$operation['arguments']]];
+        $id = DB::table('run_maping')->insertGetId(['user_id' => 7, 'host_id' => 42, 'active_type' => 6, 'status' => 0,
+            'active_type_param' => json_encode($legacy)]);
+        $this->assertSame(200, $this->retryAdminTask($id));
+        $this->assertDatabaseHas('run_maping', ['id' => $id, 'status' => 1]);
         $this->assertTrue($upgrade->doUpgrade(74));
         $this->assertSame(['upgrade_config_post', 'checkout_config_upgrade', 'apply_credit', 'order_status'], $calls);
         $this->assertDatabaseHas('host', ['id' => 42, 'amount' => 35]);

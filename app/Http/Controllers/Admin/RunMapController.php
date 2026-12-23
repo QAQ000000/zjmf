@@ -79,23 +79,8 @@ class RunMapController extends AdminBaseController
 			$result = $host->createForCheckout((int) $res_data["host_id"], $active_type_param[1], $checkoutOrderId);
 			return jsonrule(["status" => $result["status"] === 200 ? 200 : 400, "msg" => $result["msg"], "data" => []]);
 		}
-		$paidOperationId = (int) ($active_type_param["paid_operation_id"] ?? 0);
-		if ($paidOperationId > 0 && in_array((int) $res_data["active_type"], [5, 6], true)) {
-			$hostId = (int) $res_data["host_id"];
-			if ((int) $res_data["active_type"] === 5) {
-				$dispatchId = (int) ($active_type_param["arguments"]["balance_renewal_dispatch_id"] ?? 0);
-				if ($dispatchId > 0) {
-					$invoices = new \App\Services\Logic\Invoices();
-					$invoices->is_admin = true;
-					$result = $invoices->retryBalanceRenewal($dispatchId, $paidOperationId, $hostId);
-				} else {
-					$renew = new \App\Services\Logic\Renew();
-					$renew->is_admin = true;
-					$result = $renew->completePaidRenewal($paidOperationId, $hostId);
-				}
-			} else {
-				$result = (new \App\Services\Logic\Upgrade())->completePaidUpgrade($paidOperationId, $hostId, true);
-			}
+		if (in_array((int) $res_data["active_type"], [5, 6], true)) {
+			$result = app(\App\Services\Logic\RunMapRetry::class)->retry($res_data, $active_type_param);
 			if ($result["status"] == 200) {
 				$model_run_map->editStatus($ID, 1);
 			}
@@ -184,12 +169,6 @@ class RunMapController extends AdminBaseController
 				break;
 			case 4:
 				$result = $host_logic->terminate($active_type_param[0], $active_type_param[1]);
-				break;
-			case 5:
-				$result = $host_logic->renew($active_type_param[0]);
-				break;
-			case 6:
-				$result = $host_logic->changePackage($active_type_param[0], $active_type_param[1], $active_type_param[2], $active_type_param[3]);
 				break;
 			case 7:
 				$dcim = new \app\common\logic\Dcim();

@@ -8,11 +8,11 @@ final class FinanceUpgradeProgress
 {
     public function __construct(private array $state, private readonly Closure $persist) {}
 
-    public static function snapshot(array $host, ?array $target): array
+    public static function snapshot(array $host, ?array $target, ?array $options = null): array
     {
         $payload = ['hid' => (int) $host['dcimid']];
         if ($target === null) {
-            $payload['configoption'] = Host::upstreamUpgradeOptions((int) $host['id']);
+            $payload['configoption'] = $options ?? Host::upstreamUpgradeOptions((int) $host['id']);
         } else {
             $payload['pid'] = (int) ($target['upstream_pid'] ?? 0) ?: (int) ($target['resource_pid'] ?? 0);
             $payload['billingcycle'] = $host['billingcycle'];
@@ -58,7 +58,8 @@ final class FinanceUpgradeProgress
     {
         $order = ClientHostDetails::positiveId($checkout['data']['orderid'] ?? null);
         $invoice = ClientHostDetails::positiveId($checkout['data']['invoiceid'] ?? null);
-        $accepted = in_array($checkout['status'], [1001, '1001'], true) && empty($checkout['uncertain']) && ! isset($checkout['http_code']);
+        $accepted = in_array($checkout['status'], [1001, '1001'], true) && empty($checkout['uncertain']) && ! isset($checkout['http_code'])
+            && in_array($checkout['data']['paid'] ?? 1, [1, '1'], true);
         $canPay = $order && $invoice && in_array($checkout['status'], [200, '200'], true)
             && empty($checkout['uncertain']) && ! isset($checkout['http_code']);
         $this->save($canPay ? 'invoice_ready' : ($accepted ? 'accepted' : 'review'), [
@@ -82,7 +83,8 @@ final class FinanceUpgradeProgress
         $result = HostDriverDispatcher::remote($host, '/apply_credit', $payment);
         if (empty($result['uncertain']) && ! isset($result['http_code']) && empty($result['data']['processing'])
             && ClientHostDetails::positiveId($result['data']['invoiceid'] ?? $invoice) === $invoice) {
-            if (in_array($result['status'], [1001, '1001'], true) && ($result['data']['PayStatus'] ?? 'Paid') === 'Paid') {
+            if (in_array($result['status'], [1001, '1001'], true) && ($result['data']['PayStatus'] ?? 'Paid') === 'Paid'
+                && in_array($result['data']['paid'] ?? 1, [1, '1'], true)) {
                 $this->save('accepted');
             } elseif (in_array($result['status'], [400, '400', 200, '200'], true) && ! isset($result['data']['PayStatus'])
                 && (str_starts_with($result['msg'], '余额不足') || $result['msg'] === '当前余额小于等于0,不可使用余额')) {
@@ -116,7 +118,7 @@ final class FinanceUpgradeProgress
         }
         $state = $data['state'] ?? '';
         $payment = $data['payment_state'] ?? '';
-        if ($state === 'completed' && $payment === 'paid') {
+        if ($state === 'completed' && $payment === 'paid' && $this->current($host)) {
             $this->save('delivered');
 
             return ['status' => 200, 'msg' => '上游升降级已完成'];

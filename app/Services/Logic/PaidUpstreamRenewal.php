@@ -49,7 +49,7 @@ final class PaidUpstreamRenewal
         if ($record->state === 'completed') {
             return $this->success();
         }
-        if ($record->binding !== $this->binding($host) || (int) $record->host_id !== (int) $host['id']
+        if ($record->binding !== self::binding($host) || (int) $record->host_id !== (int) $host['id']
             || !$this->bindingIsCurrent($host)) {
             return $this->review('本地产品或上游绑定已变更');
         }
@@ -69,21 +69,17 @@ final class PaidUpstreamRenewal
             return $this->review('上游续费账单未确认，请核对上游记录');
         }
 
-        if ($record->state === 'paying' || $record->state === 'payment_rejected') {
+        if (in_array($record->state, ['paying', 'payment_rejected', 'invoice_ready'], true)) {
             $invoice = $this->remoteInvoice($host, (int) $record->supplier_invoice_id);
             if ($this->paid($invoice)) {
                 return $this->finishInvoice($itemId, $host, (int) $record->supplier_invoice_id, $invoice);
             }
-            if ($record->state === 'payment_rejected'
+            if ($record->state !== 'paying'
                 && in_array($invoice['data']['detail']['status'] ?? null, InvoiceBalance::PAYABLE_STATUSES, true)) {
-                return $this->pay($itemId, $host, (int) $record->supplier_invoice_id, 'payment_rejected');
+                return $this->pay($itemId, $host, (int) $record->supplier_invoice_id, $record->state);
             }
 
             return $this->review('上游账单支付结果未确认，请核对上游记录');
-        }
-
-        if ($record->state === 'invoice_ready') {
-            return $this->pay($itemId, $host, (int) $record->supplier_invoice_id, 'invoice_ready');
         }
 
         if (DB::table('paid_upstream_renewals')->where('host_id', $host['id'])->where('invoice_item_id', '<>', $itemId)
@@ -224,12 +220,12 @@ final class PaidUpstreamRenewal
     private function store(int $itemId, array $host, string $cycle, int $seconds, string $state): void
     {
         DB::table('paid_upstream_renewals')->insertOrIgnore([
-            'invoice_item_id' => $itemId, 'host_id' => $host['id'], 'binding' => $this->binding($host),
+            'invoice_item_id' => $itemId, 'host_id' => $host['id'], 'binding' => self::binding($host),
             'cycle' => $cycle, 'cycle_seconds' => max(0, $seconds), 'state' => $state, 'updated_at' => time(),
         ]);
     }
 
-    private function binding(array $host): string
+    public static function binding(array $host): string
     {
         return json_encode([
             $host['api_type'], (int) ($host['zjmf_api_id'] ?? 0), (int) ($host['resource_pid'] ?? 0),
@@ -242,7 +238,7 @@ final class PaidUpstreamRenewal
         $current = HostUpstreamBinding::forHost((int) $host['id']);
 
         return $current && in_array($current['domainstatus'], ['Active', 'Suspended'], true)
-            && (int) $current['dcimid'] > 0 && $this->binding($current) === $this->binding($host)
+            && (int) $current['dcimid'] > 0 && self::binding($current) === self::binding($host)
             && ($current['api_type'] !== 'resource' || HostUpstreamBinding::resourceMatchesProduct($current));
     }
 

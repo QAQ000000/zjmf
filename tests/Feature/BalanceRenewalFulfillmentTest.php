@@ -533,4 +533,45 @@ final class BalanceRenewalFulfillmentTest extends TestCase
         $this->assertSame(1, $this->countCalls('/host/renew'));
         $this->assertSame($scenario === 'rejected' ? 2 : 1, $this->countCalls('/apply_credit'));
     }
+
+    public static function oldTaskCases(): array
+    {
+        return [['unique'], ['predates payment'], ['multiple'], ['new binding'], ['shifted'], ['wrong host'], ['upgrade'], ['wrong arguments'], ['no invoice'], ['wrong owner']];
+    }
+
+    #[DataProvider('oldTaskCases')]
+    public function test_old_tasks_only_retry_a_unique_verified_renewal_invoice(string $case): void
+    {
+        $this->assertSame(1001, $this->pay(false));
+        $this->paidTime = (int) DB::table('invoices')->find(71)->paid_time;
+        $task = DB::table('run_maping')->sole();
+        $args = match ($case) {
+            'wrong host' => [52],
+            'shifted' => [51, [], 1, 0],
+            'upgrade' => ['upgrade_id' => 1, 'legacy' => [51, [], 1, 0]],
+            'wrong arguments' => ['paid_operation_id' => 1, 'arguments' => [[], 1, 0]],
+            default => [51],
+        };
+        DB::table('run_maping')->where('id', $task->id)->update(['active_type_param' => json_encode($args), 'user_id' => $case === 'wrong owner' ? 8 : 7]);
+        if ($case === 'predates payment') {
+            DB::table('run_maping')->update(['create_time' => $this->paidTime - 1]);
+        } elseif ($case === 'multiple') {
+            DB::table('invoice_items')->insert(['id' => 2, 'invoice_id' => 71, 'uid' => 7, 'type' => 'renew', 'rel_id' => 51]);
+            DB::table('renew_cycle')->insert(['id' => 82, 'relid' => 2, 'uid' => 7, 'new_cycle' => 'monthly', 'status' => 'Pending', 'paid' => 'Y']);
+        } elseif ($case === 'new binding') {
+            DB::table('host')->update(['dcimid' => 84]);
+        } elseif ($case === 'no invoice') {
+            DB::table('paid_upstream_renewals')->update(['state' => 'creating', 'supplier_invoice_id' => 0]);
+            $this->remoteDue = $this->newDue;
+        }
+        $this->supplierFunded = true;
+        $before = $this->calls;
+        $this->assertSame($case === 'unique' ? 200 : 400, $this->repeat($task->id));
+        if ($case !== 'unique') {
+            $this->assertSame($before, $this->calls);
+        }
+        $this->assertSame(1, $this->countCalls('/host/renew'));
+        $this->assertSame($case === 'unique' ? 1 : 0, $this->remoteDebits);
+        $this->assertLocal($case === 'unique' ? 'Completed' : 'Pending');
+    }
 }

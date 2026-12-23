@@ -78,7 +78,7 @@
 
 ### U06　异常商品明细保护 · 待验收
 
-3.8.0 对 `prodetail` 增加字段白名单。当前校验允许部分集合缺失，重建时可能先删旧价格和配置。写入前校验商品 ID、版本、计费类型、价格币种及配置关联，区分缺字段与合法空集合。
+3.8.0 对 `prodetail` 增加字段白名单。审查基线允许部分集合缺失，重建时可能先删旧价格和配置。写入前校验商品 ID、版本、计费类型、价格币种及配置关联，区分缺字段与合法空集合。
 
 **验收**　错商品、版本不符、付费商品缺价、配置缺失或断链时不覆盖原价格和配置，不推进同步版本。合法免费商品和明确空配置仍能同步。单商品失败不阻断其他供应商。
 
@@ -86,7 +86,7 @@
 
 ### U07　首次导入与定时同步库存一致 · 待验收
 
-3.7.8 样本合并多级库存，3.8.0 的 `proinfo` 主要返回直接供应商自身的 `stock_control/qty`。本地部分重建路径使用明细 `upstream_stock_control`，定时同步则取 `proinfo.stock_control`。统一首次导入、编辑、手动及定时同步的字段解释，保留本地限售规则。
+3.7.8 样本合并多级库存，3.8.0 的 `proinfo` 主要返回直接供应商自身的 `stock_control/qty`。审查基线的部分重建路径使用明细 `upstream_stock_control`，定时同步则取 `proinfo.stock_control`。统一首次导入、编辑、手动及定时同步的字段解释，保留本地限售规则。
 
 **验收**　同一商品各入口对限量、零库存和不限量判断一致。多级库存未知不得直接推断无限可售。前台和 OpenAPI 对缺货、隐藏、多人同时购买及购买数量超限的处理一致。客户限购 `ontrialmax` 仍独立判断。
 
@@ -94,23 +94,23 @@
 
 ### U08　升降级保存原上游订单 · 待验收
 
-普通财务升降级的账单号仅在本次调用中使用，订单号仅为资源池分支保留。重试可能重新报价、结算。按本地升级记录及原绑定保存目标配置、上游订单和账单，恢复时先查原单。与 U12、U16 共用订单身份。
+审查基线下，普通财务升降级的账单号仅在本次调用中使用，订单号仅为资源池分支保留。重试可能重新报价、结算。按本地升级记录及原绑定保存目标配置、上游订单和账单，恢复时先查原单。与 U12、U16 共用订单身份。
 
 **验收**　余额不足、建单响应丢失、支付超时、付款后进程中断分别重试。能确认的原单只补未完成步骤，无法确认的转人工核对。过期或换绑的订单不自动重建。客户金额、配置和续费价格均只应用一次。
 
 定位　[升降级请求](../app/Services/Logic/HostPackageChange.php#L7) · [已付款升级恢复](../app/Services/Upgrades/PaidUpgradeCompletion.php#L116) · [续费恢复参考](../app/Services/Logic/PaidUpstreamRenewal.php#L36)
 
-### U09　历史任务重试身份校验 · 待处理
+### U09　历史任务重试身份校验 · 待验收
 
-缺少 `paid_operation_id` 的旧任务可能仅按主机 ID 重走 `/host/renew`。区分数字参数数组、`upgrade_id + legacy` 和 `paid_operation_id + arguments`，从本地已付明细和原供应商绑定核对操作身份。
+审查基线下，缺少 `paid_operation_id` 的旧任务可能仅按主机 ID 重走 `/host/renew`。区分数字参数数组、`upgrade_id + legacy` 和 `paid_operation_id + arguments`，从本地已付明细和原供应商绑定核对操作身份。
 
 **验收**　能唯一定位的旧单进入原单恢复。主机换绑、存在多个候选、参数错位、仅期限恰好增长等情况转人工核对，不发起采购。历史升级任务不能落入续费分支。
 
 定位　[任务参数](../app/Services/Logic/RunMap.php#L56) · [重试入口](../app/Http/Controllers/Admin/RunMapController.php#L82) · [旧路径](../app/Http/Controllers/Admin/RunMapController.php#L170) · [直接续费](../app/Services/Logic/HostDriverDispatcher.php#L126)
 
-### U10　后台直接修改配置的任务类型 · 待处理
+### U10　后台直接修改配置的任务类型 · 待验收
 
-后台调用 `changePackage()` 后用类型 `5` 记录任务，重试端将 `5` 解释为续费、`6` 解释为升降级。失败记录还可能随原事务回滚。改用升降级类型并确保失败可追踪，区分后台直接变更和客户已付升级。
+审查基线下，后台调用 `changePackage()` 后用类型 `5` 记录任务，重试端将 `5` 解释为续费、`6` 解释为升降级。失败记录还可能随原事务回滚。改用升降级类型并确保失败可追踪，区分后台直接变更和客户已付升级。
 
 **验收**　成功、失败均记录正确类型。失败回滚后仍能看到失败原因，重试只处理原配置，不调用续费、不改变客户期限。历史错标任务按 U09 核对。
 
@@ -229,4 +229,5 @@
 | 2026-12-23 | U03、U04 | 按供应商账号串行操作购物车，识别重复结算、已付待开通及免单。付款异常只查原单，匹配账单号和唯一主机明细后再判断。明确余额不足或确认部分抵扣仍未付时保留新单授信 | `2154916e` | [新购测试](../tests/Feature/ZjmfHostCreateWorkflowTest.php)含[补充场景](../tests/Support/FinancePurchaseCases.php)，SQLite 与隔离 MySQL 5.7 各通过 43 项。两个独立进程使用共享文件锁、独立测试库及同一模拟购物车，均绑定正确主机并支付各自原单。待联调实际账单明细和交付回调 |
 | 2026-12-23 | U05 | [释放受理与完成判定](../app/Services/Logic/UpstreamTermination.php)、[签名删除回调](../app/Services/Logic/HostLifecycle.php#L225)、[到期任务复核](../app/Services/Cron/HostExpiry.php#L138) | `5e82c6e0` | [释放用例](../tests/Support/FinanceTerminationCases.php)及生命周期共 13 项在隔离 MySQL 5.7 通过。SQLite 组合回归 195 项通过，包括到期重试、未付账单回滚、后台受理和换绑。待核对实际供应商回包以及异步删除回调的先后顺序 |
 | 2026-12-23 | U06、U07 | [明细校验](../app/Services/Products/Catalogue/FinanceProductDetail.php)统一检查版本、币种和配置归属。直接库存取 proinfo，已知存在二级限量但数量缺失时按零可售处理。保留本地限售，结算事务同时预扣两种受限库存 | `b6f04afa` | SQLite 商品、购物车与结算 81 项通过。隔离 MySQL 5.7 商品与目录 51 项、[并发下单](../tests/Feature/CheckoutOrderMysqlConcurrencyTest.php) 5 项通过。待联调真实多级商品。上游库存是本地快照，下次同步会刷新，跨站库存以供应商结算为准 |
-| 2026-12-23 | U08 | [财务升级原单恢复](../app/Services/Logic/FinanceUpgradeProgress.php)使用已有任务保存绑定、目标、订单、账单和支付进度。明确余额不足后核对原单才补付。支付不明只查单，缺单号转人工。旧站只有在确认同步成功且查询路由返回 HTTP 404 时回退 | `git log --grep=U08` | [13 个恢复场景](../tests/Support/FinanceUpgradeCases.php)在 SQLite 及隔离 MySQL 5.7 通过，SQLite 组合回归 114 项、MySQL 升级通知 1 项通过。待核实旧站缺路由响应与 3.8 交付时序。同单多配置合并仍见 U12 |
+| 2026-12-23 | U08 | [财务升级原单恢复](../app/Services/Logic/FinanceUpgradeProgress.php)使用已有任务保存绑定、目标、订单、账单和支付进度。明确余额不足后核对原单才补付。支付不明只查单，缺单号转人工。旧站只有在确认同步成功且查询路由返回 HTTP 404 时回退 | `40882840` | [13 个恢复场景](../tests/Support/FinanceUpgradeCases.php)在 SQLite 及隔离 MySQL 5.7 通过，SQLite 组合回归 114 项、MySQL 升级通知 1 项通过。待核实旧站缺路由响应与 3.8 交付时序。同单多配置合并仍见 U12 |
+| 2026-12-23 | U09、U10 | [任务分发](../app/Services/Logic/RunMapRetry.php)核对身份、已付明细和原单。旧任务缺凭据、错标、换绑或多候选时要求人工核查。[后台配置任务](../app/Services/Upgrades/AdminConfigurationTask.php)以类型 6 独立记录原配置与目标。普通财务先保存远端进度，确认交付后再写本地配置 | `git log --grep=U09` | SQLite 组合回归 319 项通过，含[旧任务](../tests/Feature/BalanceRenewalFulfillmentTest.php)和[后台变更](../tests/Support/AdminConfigurationCases.php)。隔离 MySQL 5.7 升级与后台 16 项、到期巡检 16 项通过。PHPStan 项目范围与专项检查通过。存量实名方法超行数基线，未调整。尚未联调实际供应商及存量任务 |

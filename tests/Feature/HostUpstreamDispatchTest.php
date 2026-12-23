@@ -27,6 +27,7 @@ use Tests\TestCase;
 class HostUpstreamDispatchTest extends TestCase
 {
     use FinanceTerminationCases;
+    use \Tests\Support\AdminConfigurationCases;
     use \Tests\Support\FinanceUpgradeCases;
     use ProductEditDatabase;
 

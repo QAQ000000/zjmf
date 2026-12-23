@@ -63,7 +63,7 @@ class RunMap
 		$data_i["status"] = $status ? 1 : 0;
 		$rm_model = new \app\admin\model\RunMapModel();
 		try {
-			$existing = $this->recordQuery($host_id, $active_type, $operationId, $checkoutOrderId)->value("id");
+			$existing = isset($data["active_type_param"]["admin_configuration"]) ? null : $this->recordQuery($host_id, $active_type, $operationId, $checkoutOrderId)->value("id");
 			if (!$existing) {
 				$rm_model->add($data_i);
 			} else {
@@ -103,7 +103,9 @@ class RunMap
 		return $query->where(function (Builder $query) {
 			$query->whereNull("active_type_param")->orWhere(function (Builder $query) {
 				$query->where("active_type_param", "not like", '{"paid_operation_id":%')
-					->where("active_type_param", "not like", '{"checkout_order_id":%');
+					->where("active_type_param", "not like", '{"checkout_order_id":%')
+					->where("active_type_param", "not like", '{"admin_configuration":%')
+					->where("active_type_param", "not like", '{"upgrade_id":%');
 			});
 		});
 	}

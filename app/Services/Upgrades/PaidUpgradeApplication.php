@@ -46,7 +46,7 @@ final class PaidUpgradeApplication
 					$name = DB::table("product_config_options_sub")->where("id", $v["optionid"])->value("option_name");
 					$params["configoptions"][explode("|", $option["option_name"])[0]] = explode("|", $name ?? "")[0];
 				} else {
-					$params["configoptions"][explode("|", $option["option_name"])[0] ?? $option["option_name"]] = $v["qty"];
+					$params["configoptions"][explode("|", $option["option_name"])[0]] = $v["qty"];
 				}
 			}
 			$old_billingcycle = $tmp["billingcycle"];
