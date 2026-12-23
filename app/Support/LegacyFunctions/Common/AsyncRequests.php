@@ -69,7 +69,7 @@ function asyncCurlMulti($data, $timeout = 5)
 	curl_setopt($curl, CURLOPT_URL, $url);
 	if ($ssl) {
 		curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, 0);
-		curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 1);
+		curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 2);
 	}
 	curl_setopt($curl, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"] ?? "ZJMF Async Worker");
 	curl_setopt($curl, CURLOPT_HEADER, 0);
