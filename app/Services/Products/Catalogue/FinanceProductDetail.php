@@ -4,17 +4,26 @@ namespace App\Services\Products\Catalogue;
 
 final class FinanceProductDetail
 {
-    public static function validInfo(mixed $info, int $pid): bool
+    public static function normalizeInfo(mixed $info, int $pid): ?array
     {
-        return $pid > 0 && is_array($info) && self::integer($info['id'] ?? null) === $pid
-            && self::integer($info['location_version'] ?? null) >= 0
-            && in_array($info['stock_control'] ?? null, [0, 1, '0', '1', false, true], true)
-            && self::integer($info['qty'] ?? null) >= 0;
+        if ($pid <= 0 || ! is_array($info) || self::integer($info['id'] ?? null) !== $pid
+            || self::integer($info['location_version'] ?? null) < 0
+            || ! in_array($info['stock_control'] ?? null, [0, 1, '0', '1', false, true], true)) {
+            return null;
+        }
+        // Suppliers can report oversold quantities. Missing or malformed values are not stock snapshots.
+        $qty = $info['qty'] ?? null;
+        if ((! is_int($qty) && ! is_string($qty)) || filter_var($qty, FILTER_VALIDATE_INT) === false) {
+            return null;
+        }
+        $info['qty'] = max(0, (int) $qty);
+
+        return $info;
     }
 
     public static function loosensLimit(array $product, array $info): bool
     {
-        return ! empty($product['upstream_stock_control']) && (! $info['stock_control'] || $info['qty'] > $product['upstream_qty']);
+        return ! empty($product['upstream_stock_control']) && (! $info['stock_control'] || $info['qty'] > max(0, (int) $product['upstream_qty']));
     }
 
     public static function prepare(mixed $detail, array $info, string $currency): ?array
@@ -40,15 +49,22 @@ final class FinanceProductDetail
             || ! self::configuration($detail, $currency)) {
             return null;
         }
-        // proinfo describes the direct supplier. Never turn a hidden second limit into unlimited stock.
-        $detail['qty'] = (int) $info['qty'];
-        $detail['stock_control'] = (int) $info['stock_control'];
+        $qty = max(0, (int) $info['qty']);
+        $controlled = (int) $info['stock_control'];
         if (($detail['api_type'] ?? '') === 'zjmf_api' && ! empty($detail['upstream_pid'])
             && ! in_array($detail['upstream_stock_control'] ?? null, [0, '0', false], true)) {
+            // 3.8.0 omits upstream_qty. Only fall back to a finite limit confirmed by both endpoints.
             $nested = max(0, self::integer($detail['upstream_qty'] ?? null));
-            $detail['qty'] = $detail['stock_control'] ? min($detail['qty'], $nested) : $nested;
-            $detail['stock_control'] = 1;
+            if (! array_key_exists('upstream_qty', $detail) && $controlled
+                && in_array($detail['upstream_stock_control'] ?? null, [1, '1', true], true)
+                && in_array($detail['stock_control'] ?? null, [1, '1', true], true)) {
+                $nested = max(0, self::integer($detail['qty'] ?? null));
+            }
+            $qty = $controlled ? min($qty, $nested) : $nested;
+            $controlled = 1;
         }
+        $detail['qty'] = $qty;
+        $detail['stock_control'] = $controlled;
 
         return $detail;
     }

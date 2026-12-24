@@ -143,6 +143,20 @@ class Product
 		return true;
 	}
 
+	private function supplierInfoById(int $supplierId, array $infos): array
+	{
+		$infoById = [];
+		foreach ($infos as $row) {
+			$pid = (int) ($row["id"] ?? 0);
+			$infoById[$pid] = Catalogue\FinanceProductDetail::normalizeInfo($row, $pid);
+			if ($infoById[$pid] === null) {
+				Log::warning("定时任务同步供应商商品失败", ["supplier_id" => $supplierId, "upstream_pid" => $pid, "error" => "商品版本或库存数据无效"]);
+			}
+		}
+
+		return $infoById;
+	}
+
 	private function syncSupplierProducts(int $supplierId, string $supplier): void
 	{
 		$response = getZjmfUpstreamProductsInfo($supplierId);
@@ -156,16 +170,10 @@ class Product
 			throw new RuntimeException("上游币种汇率不可用：" . $currency);
 		}
 
-		$infoById = [];
-		foreach ($infos as $info) {
-			if (!Catalogue\FinanceProductDetail::validInfo($info, (int) ($info["id"] ?? 0))) {
-				Log::warning("定时任务同步供应商商品失败", ["supplier_id" => $supplierId, "error" => "商品版本或库存数据无效"]);
-				continue;
-			}
-			$infoById[(int) $info["id"]] = $info;
-		}
+		$infoById = $this->supplierInfoById($supplierId, $infos);
 		$products = ThinkDbBridge::name("products")->field("id,name,description,upstream_pid,upstream_version,upstream_price_type,location_version,zjmf_api_id,gid,pay_type,
 			upstream_stock_control,upstream_qty")->where("zjmf_api_id", $supplierId)->select()->toArray();
+		$skipped = false;
 		$versionChanges = [];
 		$refresh = [];
 		try {
@@ -174,7 +182,9 @@ class Product
 				$info = $infoById[$pid] ?? null;
 				$id = (int) $product["id"];
 				if ($info === null) {
-					active_log_final("商品'{$product["name"]}'无法同步,本地#PRODUCT ID:{$id},原因:供应商'{$supplier}'已删除该商品,请及时处理", 0, 5);
+					$skipped = true;
+					$reason = array_key_exists($pid, $infoById) ? "上游商品#{$pid}版本或库存数据无效" : "未返回上游商品#{$pid}";
+					active_log_final("定时任务同步供应商'{$supplier}'商品失败,本地#PRODUCT ID:{$id},{$reason},请核对商品映射", 0, 5);
 					continue;
 				}
 				if ((int) $info["location_version"] !== (int) $product["upstream_version"] || Catalogue\FinanceProductDetail::loosensLimit($product, $info)) {
@@ -233,7 +243,7 @@ class Product
 					}
 				}
 			}
-			if ($versionChanges === []) {
+			if (!$skipped && $versionChanges === [] && $refresh === []) {
 				active_log_final("供应商'{$supplier}'暂无商品需要同步", 0, 5);
 			}
 		} finally {

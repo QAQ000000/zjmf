@@ -279,6 +279,48 @@ class AdminProductUpstreamEditTest extends TestCase
         }
     }
 
+    public function test_cron_restores_bounded_stock_and_distinguishes_missing_invalid_and_exhausted_products(): void
+    {
+        foreach ([4 => 0, 5 => -98, 6 => 3, 7 => 4] as $id => $qty) {
+            $this->seedEditProduct($id, overrides: [
+                'api_type' => 'zjmf_api', 'zjmf_api_id' => 8, 'upstream_pid' => $id + 38,
+                'upstream_version' => 7, 'upstream_qty' => $qty, 'upstream_stock_control' => 1,
+            ]);
+        }
+        $detail = array_replace($this->supplierProduct(false), [
+            'api_type' => 'zjmf_api', 'upstream_pid' => 111, 'upstream_stock_control' => 1, 'stock_control' => 1, 'qty' => 1,
+        ]);
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->andReturnUsing(function ($url, $data) use ($detail) {
+            if (str_ends_with($url, '/zjmf_api_login')) {
+                return ['status' => 200, 'jwt' => 'fixture-cron-token'];
+            }
+            if (str_ends_with($url, '/api/product/proinfo')) {
+                $items = str_contains($url, 'new.example.test') ? [
+                    ['id' => 42, 'location_version' => 7, 'stock_control' => 1, 'qty' => '1'],
+                    ['id' => 43, 'location_version' => 7, 'stock_control' => 1, 'qty' => '-98'],
+                    ['id' => 44, 'location_version' => 7, 'stock_control' => 1],
+                ] : [];
+                return ['status' => 200, 'data' => ['currency' => 'CNY', 'info' => $items]];
+            }
+            $this->assertSame([42], $data['pids']);
+            return ['status' => 200, 'data' => ['detail' => [42 => $detail]]];
+        });
+
+        $product = new Product();
+        $product->updateCache([4, 5]);
+        $this->assertTrue($product->cronSyncProduct());
+        foreach ([4 => 1, 5 => 0, 6 => 3, 7 => 4] as $id => $qty) {
+            $this->assertDatabaseHas('products', ['id' => $id, 'upstream_qty' => $qty, 'upstream_stock_control' => 1]);
+        }
+        $this->assertSame(1, (int) $product->getDetailCache(4)[4]['upstream_qty']);
+        $this->assertSame(0, (int) $product->getDetailCache(5)[5]['upstream_qty']);
+        $logs = DB::table('activity_log')->pluck('description')->implode(' ');
+        $this->assertStringNotContainsString('已删除', $logs);
+        $this->assertStringNotContainsString('PRODUCT ID:5,', $logs);
+        $this->assertStringContainsString('PRODUCT ID:6,上游商品#44版本或库存数据无效', $logs);
+        $this->assertStringContainsString('PRODUCT ID:7,未返回上游商品#45', $logs);
+    }
+
     public function test_cron_skips_failed_suppliers_and_missing_rates_then_syncs_the_next_supplier(): void
     {
         foreach ([3 => 'timeout', 4 => 'missing-rate', 5 => 'zero-rate', 6 => 'malformed'] as $id => $name) {
@@ -429,20 +471,43 @@ class AdminProductUpstreamEditTest extends TestCase
         $this->assertDatabaseHas('product_config_links', ['pid' => 4, 'gid' => 11]);
     }
 
+    public function test_manual_sync_keeps_stock_when_supplier_returns_a_malformed_quantity(): void
+    {
+        $this->seedEditProduct(4, overrides: [
+            'api_type' => 'zjmf_api', 'zjmf_api_id' => 8, 'upstream_pid' => 42,
+            'upstream_version' => 7, 'upstream_stock_control' => 1, 'upstream_qty' => 3,
+        ]);
+        $this->fakeSupplierReads(replies: [
+            '/api/product/proinfo' => ['status' => 200, 'data' => ['currency' => 'CNY', 'info' => [[
+                'id' => 42, 'location_version' => 7, 'stock_control' => 1, 'qty' => '-1.5',
+            ]]]],
+        ]);
+        $result = (new Product())->syncProduct(['pid' => 4, 'zjmf_finance_api_id' => 8, 'upstream_pid' => 42]);
+        $this->assertSame(400, $result['status']);
+        $this->assertStringContainsString('库存数据无效', $result['msg']);
+        $this->assertDatabaseHas('products', ['id' => 4, 'upstream_stock_control' => 1, 'upstream_qty' => 3]);
+    }
+
     public static function stockLimits(): array
     {
-        return [[1, 2, false, 1, 2], [1, 0, false, 1, 0], [0, 0, false, 0, 0], [0, 0, true, 1, 0]];
+        return [
+            [1, 2, false, 1, 2], [1, 0, false, 1, 0], [0, 0, false, 0, 0], [0, 0, true, 1, 0],
+            [1, -98, false, 1, 0], [1, 2, true, 1, 2], [1, 2, true, 1, 0, ['upstream_qty' => 0]],
+            [1, 2, true, 1, 1, ['upstream_qty' => 1]], [1, 2, true, 1, 2, ['upstream_qty' => 3]],
+            [1, 2, true, 1, 0, ['upstream_qty' => null]], [1, 2, true, 1, 0, ['upstream_qty' => 'bad']],
+            [1, 2, true, 1, 0, ['stock_control' => 0]], [1, 2, true, 1, 0, ['qty' => 0]], [0, 0, true, 1, 3, ['upstream_qty' => 3]],
+        ];
     }
 
     #[DataProvider('stockLimits')]
-    public function test_first_free_import_keeps_local_limits_and_uses_direct_stock(int $control, int $qty, bool $nested, int $expected, int $remaining): void
+    public function test_first_free_import_keeps_local_limits_and_uses_direct_stock(int $control, int $qty, bool $nested, int $expected, int $remaining, array $stock = []): void
     {
         $this->seedEditProduct(4, overrides: ['stock_control' => 1, 'qty' => 4]);
         $detail = array_replace($this->supplierProduct(false), [
             'api_type' => $nested ? 'zjmf_api' : 'normal', 'upstream_pid' => $nested ? 111 : 0,
-            'upstream_stock_control' => 1, 'qty' => 91, 'pay_type' => '{"pay_type":"free"}',
+            'upstream_stock_control' => 1, 'stock_control' => $control, 'qty' => 91, 'pay_type' => '{"pay_type":"free"}',
             'config_groups' => [], 'product_pricings' => [],
-        ]);
+        ], $stock);
         $this->fakeSupplierReads(replies: [
             '/api/product/proinfo' => ['status' => 200, 'data' => ['currency' => 'CNY', 'info' => [[
                 'id' => 42, 'location_version' => 7, 'stock_control' => $control, 'qty' => $qty,

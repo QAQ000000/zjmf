@@ -27,15 +27,16 @@ final class SupplierInspection
 		}
 
 		$unavailable = ["status" => 400, "msg" => "【" . $api["name"] . "】无法链接,本地数据可能与上游数据不一致!"];
-		$deleted = ["status" => 400, "msg" => "同步失败,供应商【" . $api["name"] . "】商品已删除"];
 		$timeout = (float) ($param["timeout"] ?? 30);
 		$response = $this->context->getZjmfUpstreamProductsInfo($supplierId, [$upstreamId], $timeout);
 		if ((int) ($response["status"] ?? 0) !== 200) {
 			return $unavailable;
 		}
-		$info = $response["data"]["info"][0] ?? null;
-		if (!FinanceProductDetail::validInfo($info, $upstreamId)) {
-			return $deleted;
+		$row = $response["data"]["info"][0] ?? null;
+		$info = FinanceProductDetail::normalizeInfo($row, $upstreamId);
+		if ($info === null) {
+			$reason = $row === null ? "未返回上游商品#{$upstreamId}" : "上游商品#{$upstreamId}编号、版本或库存数据无效";
+			return ["status" => 400, "msg" => "同步失败,供应商【" . $api["name"] . "】" . $reason];
 		}
 
 		$upstreamCurrency = $response["data"]["currency"] ?? null;
