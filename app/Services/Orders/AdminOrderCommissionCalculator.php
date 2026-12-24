@@ -135,7 +135,7 @@ final class AdminOrderCommissionCalculator
         // Upgrade line items may span several invoices. Group by the unique upgrade ID.
         $amounts = DB::table('invoice_items as item')
             ->joinSub($upgradeIds, 'matched_upgrades', 'matched_upgrades.upgrade_id', '=', 'item.rel_id')
-            ->where('item.type', 'upgrade')->selectRaw('item.rel_id, SUM(item.amount) AS total')
+            ->where('item.type', 'upgrade')->select('item.rel_id')->selectRaw('SUM(amount) AS total')
             ->groupBy('item.rel_id')->pluck('total', 'rel_id')->all();
 
         return [$hosts, $amounts];

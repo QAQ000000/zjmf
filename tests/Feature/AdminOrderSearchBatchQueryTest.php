@@ -58,6 +58,21 @@ final class AdminOrderSearchBatchQueryTest extends TestCase
         $this->withoutExceptionHandling();
     }
 
+    public function test_commission_endpoint_sums_only_upgrade_items_with_prefixed_tables(): void
+    {
+        $this->order(1, ['type' => 'upgrade']);
+        $this->host(11, 1);
+        DB::table('upgrades')->insert(['id' => 90, 'order_id' => 1, 'relid' => 11]);
+        $this->item(1, 90, 'upgrade', '40.00');
+        $this->item(2, 90, 'upgrade', '60.00');
+        $this->item(1, 90, 'renew', '50.00');
+
+        $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]])
+            ->postJson('/admin/order/order_commission?languagesys=CN', ['id' => 1])
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonCount(1, 'list')
+            ->assertJsonPath('list.0.sum2', 'Y19.03CNY');
+    }
+
     public static function populations(): iterable
     {
         foreach (['InnoDB', 'MyISAM'] as $engine) {
