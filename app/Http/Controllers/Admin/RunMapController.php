@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Renewals\UpstreamRenewalRetry;
+
 /**
  * @title 任务队列API支持
  * @description 接口说明:提供任务队列API
@@ -43,7 +45,8 @@ class RunMapController extends AdminBaseController
 		} else {
 			$res_data = $model_run_map->getAllPage($where_data, $page, $limit, $orderby, $sorting, $supplier_id);
 		}
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["count" => $res_data["count"], "list" => $res_data["list"]]]);
+		$res_data["list"] = app(UpstreamRenewalRetry::class)->withStates($res_data["list"]);
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $res_data]);
 	}
 	/**
 	 * @title 失败队列任务进行重发
@@ -78,6 +81,9 @@ class RunMapController extends AdminBaseController
 			$host->is_admin = true;
 			$result = $host->createForCheckout((int) $res_data["host_id"], $active_type_param[1], $checkoutOrderId);
 			return jsonrule(["status" => $result["status"] === 200 ? 200 : 400, "msg" => $result["msg"], "data" => []]);
+		}
+		if (UpstreamRenewalRetry::supports($res_data)) {
+			return jsonrule(app(UpstreamRenewalRetry::class)->enqueue($res_data));
 		}
 		if (in_array((int) $res_data["active_type"], [5, 6], true)) {
 			$result = app(\App\Services\Logic\RunMapRetry::class)->retry($res_data, $active_type_param);

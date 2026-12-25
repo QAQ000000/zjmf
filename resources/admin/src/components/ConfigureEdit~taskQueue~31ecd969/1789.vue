@@ -34,17 +34,18 @@
     <el-table-column prop="active_type" :label="$lang.motion" width="70"></el-table-column>
     <el-table-column prop="description" :label="$lang.describe"></el-table-column>
     <el-table-column prop="from_type" :label="$lang.source" width="70"></el-table-column>
-    <el-table-column prop="credit" :label="$lang.state" width="60">
+    <el-table-column prop="credit" :label="$lang.state" width="95">
       <template slot-scope="{ row: r }">
-        <span v-if="!r.loading" class="Dot" :style='0 == r.status ? "background: #FD365B;" : "background: #15C6B2;"'></span>
-        <span>{{ r.loading || 1 !== r.status ? r.loading || 0 !== r.status ? "" : $lang.fail : $lang.succeed }}</span>
-        <i v-if="r.loading" class="el-icon-loading"></i>
+        <i v-if="r.loading || r.retry_state" class="el-icon-loading"></i>
+        <span v-else class="Dot" :style='0 == r.status ? "background: #FD365B;" : "background: #15C6B2;"'></span>
+        <span v-if="r.retry_state">{{ r.retry_state === 'running' ? '执行中' : '排队中' }}</span>
+        <span v-else-if="!r.loading">{{ r.status === 1 ? $lang.succeed : $lang.fail }}</span>
       </template>
     </el-table-column>
     <el-table-column prop="last_execute_time" :label="$lang.last_operating_time" width="120"></el-table-column>
     <el-table-column prop="credit" :label="$lang.operation" width="120" center="">
       <template slot-scope="t">
-        <el-button v-if="0 === t.row.status" type="primary" size="mini" @click="handleClick(t.row)">{{ $lang.tautology }}</el-button>
+        <el-button v-if="0 === t.row.status" :disabled="t.row.loading || !!t.row.retry_state" type="primary" size="mini" @click="handleClick(t.row)">{{ $lang.tautology }}</el-button>
       </template>
     </el-table-column>
   </el-table>
@@ -63,6 +64,7 @@ export default function (e, t, a) {
     i = (a("d81d"), a("a9e3"), a("b64b"), a("ac1f"), a("841c"), a("1276"), a("ade3")),
     l = a("4e25"),
     c = {
+      mixins: [a("renewal-task-queue")(l, true)],
       data: function () {
         return {
           searchOptions: [{
@@ -171,55 +173,8 @@ export default function (e, t, a) {
         this.searchStr = "", "active_type" == this.searchSelect ? this.StatusOptions = e : "from_type" == this.searchSelect ? this.StatusOptions = a : "status" == this.searchSelect ? this.StatusOptions = t : this.StatusOptions = [];
       }), Object(i["a"])(r, "searchClick", function () {
         this.search.page = 1, this.getData();
-      }), Object(i["a"])(r, "handleClick", async function (row) {
-        row.loading = true;
-        const response = await Object(l["t"])({rm_id: row.id});
-        if (200 == response.data.status) {
-          this.$message({message: response.data.msg, type: "success"});
-          row.loading = false;
-          row.status = 1;
-        } else {
-          row.loading = false;
-          this.$message.error(response.data.msg);
-        }
       }), Object(i["a"])(r, "handleSizeChange", function () {
         this.search.page = 1, this.getData();
-      }), Object(i["a"])(r, "getData", async function () {
-        this.$urlUpdate({
-          searchSelect: this.searchSelect,
-          searchStr: this.searchStr,
-          searchInput: this.searchInput
-        }, location.href, this.$route.query);
-        this.tableLoading = true;
-        let filter = {};
-        if ("" != this.searchSelect) {
-          filter = "active_type" == this.searchSelect ? {active_type: this.searchStr}
-            : "from_type" == this.searchSelect ? {from_type: this.searchStr}
-            : "status" == this.searchSelect ? {status: this.searchStr}
-            : "user" == this.searchSelect ? {user: this.searchStr}
-            : {description: this.searchStr};
-        }
-        const params = {
-          page: this.search.page,
-          limit: this.search.limit,
-          keywords: this.searchInput,
-          "query[from_type]": 400
-        };
-        if (this.id) params.supplier_id = this.id;
-        const key = Object.keys(filter)[0];
-        const response = await Object(l["u"])(params, key, filter[key]);
-        this.tableLoading = false;
-        if (200 == response.data.status) {
-          this.total = response.data.data.count;
-          this.tableList = response.data.data.list.map(row => {
-            row.from_type = this.formType(row.from_type);
-            row.active_type = this.activeType(row.active_type);
-            row.loading = false;
-            return row;
-          });
-        } else {
-          this.$message.error(response.data.msg);
-        }
       }), Object(i["a"])(r, "formType", function (e) {
         var t = "";
         return t = 100 == e ? this.$lang.timed_task : 200 == e ? this.$lang.manual_tasks : 400 == e ? this.$lang.docking_upstream : 300 == e ? this.$lang.order_form : this.$lang.a_downstream, t;

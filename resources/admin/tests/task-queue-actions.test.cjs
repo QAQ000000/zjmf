@@ -9,41 +9,74 @@ const {runInNewContext} = require('node:vm');
 const files = ['TaskQueue.vue', 'StatisticstaskQueue.vue', 'TimingResults.vue', 'AutomaticTaskLog.vue'];
 const sources = files.map(file => readFileSync(path.join(__dirname, '../src/views', file), 'utf8'));
 
+const queueSource = readFileSync(path.join(__dirname, '../src/factories/renewal-task-queue.js'), 'utf8');
+
 test('task queue views use native async methods without retired runtime helpers', () => {
-    for (const source of sources) {
+    for (const source of [...sources, queueSource]) {
         assert.doesNotMatch(source, /regeneratorRuntime|a\(["']96cf["']\)|a\(["']1da1["']\)/);
-        assert.match(source, /async (?:handleClick|getData|autoTasksInit|getList|getListTwo)/);
+        if (source === sources[1]) assert.match(source, /a\("renewal-task-queue"\)\(s\)/);
+        else assert.match(source, /async (?:handleClick|getData|autoTasksInit|getList|getListTwo)/);
     }
 });
 
-test('retry action preserves loading, payload, success state, and error message', async () => {
-    const calls = [];
-    const messages = [];
-    const row = {id: 12, loading: false, status: 0};
-    const vm = {
-        $message: Object.assign(message => messages.push(message), {
-            error: message => messages.push(`error:${message}`),
-        }),
-    };
-    async function handleClick(item, request) {
-        item.loading = true;
-        const response = await request({rm_id: item.id});
-        response.data.status === 200
-            ? (vm.$message({message: response.data.msg, type: 'success'}), item.loading = false, item.status = 1)
-            : (item.loading = false, vm.$message.error(response.data.msg));
-    }
-    await handleClick(row, payload => {
-        calls.push(payload);
-        return Promise.resolve({data: {status: 200, msg: 'ok'}});
+test('upstream retries update independently, ignore stale polls and stop on completion or unmount', async () => {
+    const calls = [], requests = [], messages = [];
+    let timer, updates = 0;
+    const module = {};
+    runInNewContext('(' + queueSource.replace('export default ', '') + ')', {
+        location: {href: '/admin/'}, setTimeout(fn, delay) { assert.equal(delay, 3000); return timer = fn; },
+        clearTimeout(fn) { if (fn === timer) timer = undefined; },
+    })(module);
+    const mixin = module.exports({
+        t: ({rm_id}) => new Promise(resolve => calls.push({id: rm_id, resolve})),
+        u: params => new Promise(resolve => requests.push({params, resolve})),
     });
-    assert.deepEqual(calls, [{rm_id: 12}]);
-    assert.deepEqual(row, {id: 12, loading: false, status: 1});
-    assert.deepEqual(messages, [{message: 'ok', type: 'success'}]);
-
-    row.status = 0;
-    await handleClick(row, () => Promise.resolve({data: {status: 500, msg: 'failed'}}));
-    assert.deepEqual(row, {id: 12, loading: false, status: 0});
-    assert.deepEqual(messages.at(-1), 'error:failed');
+    const page = {...mixin.methods, tableList: [], search: {page: 2, limit: 20}, searchInput: 'host',
+        $message: Object.assign(message => messages.push(message.type), {error: assert.fail}),
+        $urlUpdate() { updates++; }, $route: {query: {}}, formType: value => value, activeType: value => value};
+    mixin.created.call(page);
+    const rows = (...list) => ({data: {status: 200, data: {count: 2, list}}});
+    const first = {id: 1, status: 0}, second = {id: 2, status: 0};
+    const accepted = {data: {status: 202, msg: '已加入队列', data: {retry_state: 'queued'}}};
+    const initial = page.getData();
+    requests[0].resolve(rows(first, second));
+    await initial;
+    const submit = page.handleClick(page.tableList[0]);
+    await page.handleClick(page.tableList[0]);
+    assert.equal(page.tableList[0].loading, true);
+    calls[0].resolve(accepted);
+    await submit;
+    assert.equal(page.tableList[0].status, 0);
+    assert.equal(page.tableList[0].retry_state, 'queued');
+    await page.handleClick(page.tableList[0]);
+    const stale = timer();
+    const another = page.handleClick(page.tableList[1]);
+    calls[1].resolve(accepted);
+    await another;
+    requests[1].resolve(rows(first, second));
+    await stale;
+    assert.deepEqual(calls.map(call => call.id), [1, 2]);
+    assert.deepEqual(messages, ['info', 'info']);
+    assert.equal(page.tableList[1].retry_state, 'queued');
+    const running = timer();
+    requests[2].resolve(rows({...first, retry_state: 'running'}, {...second, retry_state: 'queued'}));
+    await running;
+    assert.equal(page.tableList[0].retry_state, 'running');
+    const finish = timer();
+    requests[3].resolve(rows({...first, status: 1}, {...second, description: '余额不足'}));
+    await finish;
+    assert.equal(timer, undefined);
+    assert.equal(page.tableList[0].status, 1);
+    assert.equal(page.tableList[1].description, '余额不足');
+    assert.equal(page.tableList[1].retry_state, null);
+    assert.equal(updates, 1);
+    assert.deepEqual({...requests[3].params}, {page: 2, limit: 20, keywords: 'host'});
+    const again = page.handleClick(page.tableList[1]);
+    calls[2].resolve(accepted);
+    await again;
+    assert.equal(typeof timer, 'function');
+    mixin.beforeDestroy.call(page);
+    assert.equal(timer, undefined);
 });
 
 test('timing results render sparse task type keys from the cron API', async () => {

@@ -30,6 +30,12 @@ function mount(component, modules, query = {}) {
     factory({}, exports, id => {
         assert.ok(id !== '96cf' && id !== '1da1', `unexpected runtime import ${id}`);
         imports.push(id);
+        if (id === 'renewal-task-queue') {
+            const module = {};
+            const code = readSource(path.join(__dirname, '../src/factories/renewal-task-queue.js'));
+            vm.runInNewContext('(' + code.replace('export default ', '') + ')', {location: {href}, setTimeout, clearTimeout})(module);
+            return module.exports;
+        }
         if (id === '2877') return {a: options => ({exports: options})};
         return modules[id] ?? {};
     });
@@ -42,6 +48,11 @@ function mount(component, modules, query = {}) {
         }),
     };
     Object.assign(page, exports.a.data.call(page), exports.a.methods);
+    if (component === taskQueue) {
+        const mixin = exports.a.mixins[0];
+        Object.assign(page, mixin.methods);
+        mixin.created.call(page);
+    }
     return {page, events, imports};
 }
 
@@ -241,7 +252,7 @@ test('commodity list updates URL before requesting and builds the expansion tree
 });
 
 test('task queue maps list rows and keeps retry messages in their loading order', async () => {
-    const row = {id: 12, from_type: '400', active_type: '2', status: 0};
+    let row = {id: 12, from_type: '400', active_type: '2', status: 0};
     let listResult = response('200', {data: {count: 4, list: [row]}});
     let retryResult = response('200', {msg: 'retried'});
     const {page, events, imports} = mount(taskQueue, {'ade3': {a: assignKey}, '4e25': {
@@ -259,7 +270,7 @@ test('task queue maps list rows and keeps retry messages in their loading order'
             return retryResult;
         },
     }}, {id: 8});
-    assert.deepEqual(imports, ['d81d', 'a9e3', 'b64b', 'ac1f', '841c', '1276', 'ade3', '4e25', 'f19e', '2877']);
+    assert.deepEqual(imports, ['d81d', 'a9e3', 'b64b', 'ac1f', '841c', '1276', 'ade3', '4e25', 'renewal-task-queue', 'f19e', '2877']);
     Object.assign(page, {
         $lang: {docking_upstream: 'Upstream', pause: 'Pause'},
         search: {page: 2, limit: 30}, searchSelect: 'status', searchStr: 0, searchInput: 'keyword',
@@ -278,11 +289,12 @@ test('task queue maps list rows and keeps retry messages in their loading order'
     });
     assert.equal(await page.getData(), undefined);
     assert.equal(page.total, 4);
-    assert.equal(page.tableList[0], row);
-    assert.deepEqual(row, {id: 12, from_type: 'Upstream', active_type: 'Pause', status: 0, loading: false});
+    row = page.tableList[0];
+    assert.deepEqual({...row}, {retry_state: null, id: 12, from_type: 'Upstream', active_type: 'Pause', status: 0, loading: false});
     assert.equal(await page.handleClick(row), undefined);
     assert.equal(row.status, 1);
     assert.equal(row.loading, false);
+    row.status = 0;
     retryResult = response(500, {msg: 'retry failed'});
     assert.equal(await page.handleClick(row), undefined);
     page.searchSelect = '';
@@ -292,14 +304,16 @@ test('task queue maps list rows and keeps retry messages in their loading order'
     assert.equal(page.tableLoading, false);
     assert.deepEqual(events, [
         ['url'], ['list', 'status', 0], ['message', {message: 'retried', type: 'success'}],
-        ['error', 'retry failed', false], ['url'], ['list', undefined, undefined], ['error', 'list failed', false],
+        ['error', 'retry failed', true], ['url'], ['list', undefined, undefined], ['error', 'list failed', false],
     ]);
     retryResult = Promise.reject(offline);
-    await assert.rejects(page.handleClick(row), error => error === offline);
-    assert.equal(row.loading, true);
+    await page.handleClick(row);
+    assert.equal(row.loading, false);
+    assert.match(events.at(-1)[1], /请求结果未确认/);
     listResult = Promise.reject(offline);
-    await assert.rejects(page.getData(), error => error === offline);
-    assert.equal(page.tableLoading, true);
+    await page.getData();
+    assert.equal(page.tableLoading, false);
+    assert.equal(events.at(-1)[1], '任务列表加载失败');
 });
 
 for (const component of products) {

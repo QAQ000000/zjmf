@@ -24,6 +24,7 @@ final class BalanceRenewalFulfillmentTest extends TestCase
 {
     use ProductEditDatabase;
     use \Tests\Support\FinanceRenewalCases;
+    use \Tests\Support\QueuedRenewalCases;
 
     private int $oldDue;
     private int $newDue;

@@ -58,7 +58,7 @@ final class PaidInvoiceFulfillment
 					return $result;
 				});
 		} catch (InvoiceFulfillmentBusy) {
-			return ["status" => 409, "msg" => "产品续费正在处理"];
+			return ["status" => 409, "msg" => "产品续费正在处理", "invoice_busy" => true];
 		} catch (\Throwable $error) {
 			report($error);
 			return ["status" => 400, "msg" => "续费履约待处理"];

@@ -107,7 +107,7 @@ final class PaidRenewalFulfillment
 			return app(InvoiceFulfillmentLock::class)->effect((int) $invoiceId,
 				fn () => $this->completeRenewal($itemId, $hostId, (int) $invoiceId));
 		} catch (InvoiceFulfillmentBusy) {
-			return ["status" => 409, "msg" => "产品续费正在处理"];
+			return ["status" => 409, "msg" => "产品续费正在处理", "invoice_busy" => true];
 		}
 	}
 

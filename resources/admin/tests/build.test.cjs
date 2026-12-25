@@ -316,6 +316,11 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             }
         }
         applyNativeAsyncModules(baselineFactories);
+        assert.deepEqual(candidateFactories['renewal-task-queue'][0].require, []);
+        for (const [id, chunk] of [['0d1f', 'statisticstaskQueue~31ecd969'], ['1789', 'ConfigureEdit~taskQueue~31ecd969']]) {
+            const page = baselineFactories[id].find(factory => factory.chunk === chunk);
+            page.require = [...page.require, 'renewal-task-queue'].sort();
+        }
         // SupplierRenewalOrder copies search parameters with native object spread.
         const supplierRenewalOrder = baselineFactories['035f'][0];
         supplierRenewalOrder.require = supplierRenewalOrder.require.filter(dependency => dependency !== '5530');
