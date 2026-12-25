@@ -3,6 +3,7 @@
 namespace App\Services\Clients\OpenApi;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Clients\EmailBindingVerification;
 use App\Services\Clients\PhoneBindingVerification;
 use App\Services\Logic\ClientPasswordChange;
 use Illuminate\Support\Facades\Cache;
@@ -66,8 +67,43 @@ final class SecuritySettings
         return json(["status" => 200, "msg" => lang("LOGIN_UPDATE")]);
     }
 
+    private function secondaryChallenge(string $action): ?array
+    {
+        $actions = explode(',', (string) configuration('second_verify_action_home'));
+        if (!configuration('second_verify_home') || !array_intersect([$action, \Illuminate\Support\Str::snake($action)], $actions)) {
+            return null;
+        }
+        $client = \App\Support\ThinkDbBridge::name('clients')->field('phone_code,phonenumber,email,second_verify')
+            ->where('id', $this->request->uid)->find();
+        if (empty($client['second_verify'])) {
+            return null;
+        }
+        $enabled = explode(',', (string) configuration('second_verify_action_home_type'));
+        $methods = [];
+        foreach (config('second_verify_action_home_type') as $method) {
+            $name = $method['name'];
+            if (!in_array($name, $enabled, true)) {
+                continue;
+            }
+            $account = $name === 'phone' ? $client['phonenumber'] : $client['email'];
+            if ($account === '') {
+                continue;
+            }
+            $key = $name === 'phone' ? $client['phone_code'].$account : $account;
+            if (Cache::get('verification_success'.$key)) {
+                return null;
+            }
+            $method['account'] = substr_replace($account, '****', 3, 4);
+            $methods[] = $method;
+        }
+        return ['status' => 400, 'data' => ['second_verify' => $methods], 'msg' => 'This operation requires secondary verification'];
+    }
+
     public function phoneBind(\think\Request $request)
     {
+        if ($challenge = $this->secondaryChallenge(__FUNCTION__)) {
+            return json($challenge);
+        }
         $data = $this->request->param();
         $validate = new \think\Validate(['phone_code' => 'require', 'phone' => 'require', 'code' => 'require']);
         if (!$validate->check($data)) {
@@ -99,6 +135,9 @@ final class SecuritySettings
 
     public function emailBind(\think\Request $request)
     {
+        if ($challenge = $this->secondaryChallenge(__FUNCTION__)) {
+            return json($challenge);
+        }
         $validate = new \think\Validate(["code" => "require", "email" => "require|email"]);
         $data = $request->only(["email", "code"]);
         if (!$validate->check($data)) {
@@ -106,22 +145,18 @@ final class SecuritySettings
         }
         $email = $data["email"];
         $id = $request->uid;
-        $rel_code = Cache::get("verification_code_bind_email" . $email);
-        if ($rel_code === null || $rel_code != $data["code"]) {
-            return json(["status" => 400, "msg" => "Verification code error or expired"]);
+        $current = \App\Support\ThinkDbBridge::name('clients')->where('id', $id)->value('email');
+        if ($current !== '') {
+            return json(['status' => 400, 'msg' => $current === $email ? lang('ERROR MESSAGE') : 'Please use the email change workflow for a bound account']);
         }
-        unset($data["code"]);
-        $clientsModel = new \app\home\model\ClientsModel();
-        $res = $clientsModel->where("id", $id)->find();
-        if (!$res || $res["email"] === $email) {
-            return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+        if (!EmailBindingVerification::consume('verification_code_bind_email'.$email, $data['code'])) {
+            return json(['status' => 400, 'msg' => 'Verification code error or expired']);
         }
-        $msg = empty($res["email"]) ? lang("SUCCESS MESSAGE") : "Mailbox modified successfully";
-        $data["id"] = $id;
-        $log = $clientsModel->where("id", $id)->update(["email" => $email]);
-        if (!$log) {
-            return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+        if (!EmailBindingVerification::replace((int) $id, '', $email)) {
+            return json(['status' => 400, 'msg' => lang('ERROR MESSAGE')]);
         }
+        $data = ['email' => $email, 'id' => $id];
+        $msg = lang('SUCCESS MESSAGE');
         $email_logic = new \app\common\logic\Email();
         $email_logic->sendEmailBind($email, "bind email");
         $User = \app\home\model\ClientsModel::get($id);
@@ -139,6 +174,9 @@ final class SecuritySettings
 
     public function loginNotice()
     {
+        if ($challenge = $this->secondaryChallenge(__FUNCTION__)) {
+            return json($challenge);
+        }
         $type = $this->request->post("type");
         $status = \intval($this->request->post("status", 0));
         $code = \intval($this->request->post("code", 0));

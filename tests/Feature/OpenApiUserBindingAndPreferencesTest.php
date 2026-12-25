@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Clients\PhoneBindingVerification;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -48,7 +49,7 @@ final class OpenApiUserBindingAndPreferencesTest extends TestCase
     #[DataProvider('prefixes')]
     public function test_phone_binding_saves_current_client_and_rejects_repeat(string $prefix): void
     {
-        Cache::put('verification_code_bind_phone86'.self::PHONE, self::CODE, 600);
+        $this->assertTrue(app(PhoneBindingVerification::class)->issue(7, 'openapi-bind', ['area' => '86', 'phone' => self::PHONE], self::CODE));
         $data = ['phone_code' => '86', 'phone' => self::PHONE, 'code' => self::CODE];
 
         $this->putJson($prefix.'/phone_bind', $data)->assertOk()->assertExactJson([
@@ -61,7 +62,7 @@ final class OpenApiUserBindingAndPreferencesTest extends TestCase
         );
 
         $this->putJson($prefix.'/phone_bind', $data)->assertOk()->assertExactJson([
-            'status' => 400, 'msg' => 'You have bound this phone number, no need to repeat the operation',
+            'status' => 400, 'msg' => 'Please use the phone change workflow for a bound account',
         ]);
         $this->assertDatabaseCount('activity_log', 1);
     }
@@ -70,14 +71,14 @@ final class OpenApiUserBindingAndPreferencesTest extends TestCase
     public function test_phone_binding_rejects_occupied_number_and_invalid_codes(string $prefix): void
     {
         $data = ['phone_code' => '86', 'phone' => self::PHONE, 'code' => self::CODE];
-        Cache::put('verification_code_bind_phone86'.self::OTHER_PHONE, self::CODE, 600);
+        $this->assertTrue(app(PhoneBindingVerification::class)->issue(7, 'openapi-bind', ['area' => '86', 'phone' => self::OTHER_PHONE], self::CODE));
         $this->putJson($prefix.'/phone_bind', array_replace($data, ['phone' => self::OTHER_PHONE]))
-            ->assertOk()->assertExactJson(['status' => 400, 'msg' => 'The mobile phone number has been bound by others']);
+            ->assertOk()->assertExactJson(['status' => 400, 'msg' => 'Please enter an available phone number']);
         $this->putJson($prefix.'/phone_bind', $data)->assertOk()
-            ->assertExactJson(['status' => 400, 'msg' => 'Verification code has expired']);
-        Cache::put('verification_code_bind_phone86'.self::PHONE, '482037', 600);
+            ->assertExactJson(['status' => 400, 'msg' => 'Verification code error or expired']);
+        $this->assertTrue(app(PhoneBindingVerification::class)->issue(7, 'openapi-bind', ['area' => '86', 'phone' => self::PHONE], '482037'));
         $this->putJson($prefix.'/phone_bind', $data)->assertOk()
-            ->assertExactJson(['status' => 400, 'msg' => 'Verification code error']);
+            ->assertExactJson(['status' => 400, 'msg' => 'Verification code error or expired']);
 
         $this->assertDatabaseHas('clients', ['id' => 7, 'phonenumber' => '']);
         $this->assertDatabaseHas('clients', ['id' => 8, 'phonenumber' => self::OTHER_PHONE]);
@@ -105,9 +106,11 @@ final class OpenApiUserBindingAndPreferencesTest extends TestCase
         $replacement = 'replace@example.invalid';
         Cache::put('verification_code_bind_email'.$replacement, self::CODE, 600);
         $this->putJson($prefix.'/email_bind', ['email' => $replacement, 'code' => self::CODE])->assertOk()->assertExactJson([
-            'status' => 200, 'msg' => 'Mailbox modified successfully', 'data' => ['id' => 7, 'email' => $replacement],
+            'status' => 400, 'msg' => 'Please use the email change workflow for a bound account',
         ]);
-        $this->assertDatabaseHas('clients', ['id' => 7, 'email' => $replacement]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'email' => self::EMAIL]);
+        $this->assertFalse(Cache::has('verification_code_bind_email'.self::EMAIL));
+        $this->assertDatabaseCount('activity_log', 1);
         $this->assertDatabaseHas('clients', ['id' => 8, 'email' => 'other@example.invalid']);
     }
 
@@ -121,6 +124,78 @@ final class OpenApiUserBindingAndPreferencesTest extends TestCase
         $this->putJson($prefix.'/email_bind', $data)->assertOk()->assertExactJson($error);
         $this->assertDatabaseHas('clients', ['id' => 7, 'email' => '']);
         $this->assertDatabaseEmpty('activity_log');
+    }
+
+    public function test_secondary_verification_uses_the_authenticated_account_and_action_regardless_of_id(): void
+    {
+        foreach (['second_verify_home' => '1', 'second_verify_action_home' => 'phoneBind,emailBind,login_notice',
+            'second_verify_action_home_type' => 'email'] as $setting => $value) {
+            updateConfiguration($setting, $value);
+        }
+        DB::table('clients')->where('id', 7)->update(['second_verify' => 1, 'email' => self::EMAIL, 'email_remind' => 0]);
+        Cache::put('verification_successother@example.invalid', self::CODE, 300);
+        foreach (['phone_bind', 'email_bind', 'login_notice'] as $route) {
+            foreach ([[], ['id' => 0], ['id' => 8, 'uid' => 8]] as $params) {
+                $this->putJson('/openapi/'.$route, $params + ['type' => 'email', 'status' => 1])->assertOk()
+                    ->assertJsonPath('status', 400)->assertJsonPath('data.second_verify.0.name', 'email');
+            }
+        }
+        $this->assertDatabaseHas('clients', ['id' => 7, 'email_remind' => 0]);
+        Cache::put('verification_code_second_email'.self::EMAIL, self::CODE, 300);
+        $this->postJson('/openapi/second_verify', ['account' => self::EMAIL, 'code' => self::CODE])->assertJsonPath('status', 200);
+        $this->putJson('/openapi/login_notice', ['type' => 'email', 'status' => 1])->assertJsonPath('status', 200);
+        $this->putJson('/openapi/login_notice', ['type' => 'email', 'status' => 0])->assertJsonPath('status', 400);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'email_remind' => 1]);
+    }
+
+    public function test_email_binding_checks_target_ownership_and_limits_code_attempts(): void
+    {
+        $email = 'other@example.invalid';
+        Cache::put('verification_code_bind_email'.$email, self::CODE, 300);
+        $this->putJson('/openapi/email_bind', ['email' => $email, 'code' => self::CODE])->assertJsonPath('status', 400);
+        Cache::put('verification_code_bind_email'.self::EMAIL, self::CODE, 300);
+        foreach ([true, '000001', '000002', '000003', '000004', '000005', self::CODE] as $code) {
+            $this->putJson('/openapi/email_bind', ['email' => self::EMAIL, 'code' => $code])->assertJsonPath('status', 400);
+        }
+        $this->assertDatabaseHas('clients', ['id' => 7, 'email' => '']);
+        $this->assertDatabaseEmpty('activity_log');
+    }
+
+    public function test_home_first_binding_saves_the_verified_email_only_once(): void
+    {
+        Cache::put('bind_email'.self::EMAIL, self::CODE, 300);
+        $data = ['uid' => 8, 'email' => self::EMAIL, 'code' => self::CODE];
+        $this->postJson('/bind_email_handle', $data)->assertJsonPath('status', 200);
+        $this->assertFalse(Cache::has('bind_email'.self::EMAIL));
+        $this->postJson('/bind_email_handle', $data)->assertJsonPath('status', 400);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'email' => self::EMAIL]);
+        $this->assertDatabaseHas('clients', ['id' => 8, 'email' => 'other@example.invalid']);
+    }
+
+    public function test_home_first_binding_cannot_replace_email_and_change_requires_both_codes_in_one_session(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['email' => self::EMAIL]);
+        $this->withCredentials()->withSession([])->withCookie(config('session.cookie'), session()->getId());
+        $email = 'new@example.invalid';
+        Cache::put('bind_email'.$email, self::CODE, 300);
+        $this->postJson('/bind_email_handle', ['email' => $email, 'code' => self::CODE])->assertJsonPath('status', 400);
+        Cache::put('ori_email_'.self::EMAIL, self::CODE, 300);
+        $original = ['type' => 1, 'email' => self::EMAIL, 'code' => self::CODE];
+        $this->postJson('/change_email_handle', $original)->assertJsonPath('status', 200);
+        $this->postJson('/change_email_handle', $original)->assertJsonPath('status', 400);
+        $approval = Cache::get('email_change_7_status');
+        $key = 'new_email_'.$approval['nonce'].'_'.$email;
+        Cache::put($key, '542067', 300);
+        $next = ['type' => 2, 'email' => $email, 'code' => '542067'];
+        $this->withCookie(config('session.cookie'), str_repeat('x', 40));
+        $this->postJson('/change_email_handle', $next)->assertJsonPath('status', 400);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'email' => self::EMAIL]);
+        $this->withCookie(config('session.cookie'), $approval['session']);
+        $this->postJson('/change_email_handle', $next)->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'email' => $email]);
+        $this->assertFalse(Cache::has('email_change_7_status'));
+        $this->assertFalse(Cache::has($key));
+        $this->postJson('/change_email_handle', $next)->assertJsonPath('status', 400);
     }
 
     #[DataProvider('prefixes')]

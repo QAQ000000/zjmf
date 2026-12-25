@@ -8,7 +8,6 @@ use App\Services\Clients\OpenApi\CertificationApplications;
 use App\Services\Logic\CertificationSubmission;
 use App\Services\Security\LoginPlugins;
 use Exception;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * @title 会员基础资料
@@ -24,53 +23,6 @@ class UserController extends \cmf\controller\HomeBaseController
 		parent::initialize();
 		$this->getimage = $this->request->host() . "/upload/home/certification/image/";
 		$this->type = 1;
-		$_action = ["loginNotice", "phoneBind", "emailBind"];
-		$action = request()->action();
-		if (in_array($action, $_action) && request()->id) {
-			if ($action == "repassword") {
-				$action = "crack_pass";
-			}
-			$client = \App\Support\ThinkDbBridge::name("clients")->field("phone_code,phonenumber,email,second_verify")->where("id", request()->uid)->find();
-			$second_verify_action_home = explode(",", configuration("second_verify_action_home"));
-			if (in_array($action, $second_verify_action_home)) {
-				$second_verify_action = 1;
-			} else {
-				$second_verify_action = 0;
-			}
-			$second_verify_home = configuration("second_verify_home");
-			$verification_success_1 = \think\facade\Cache::get("verification_success" . $client["phone_code"] . $client["phonenumber"]);
-			$verification_success_2 = \think\facade\Cache::get("verification_success" . $client["email"]);
-			if ($client["second_verify"] == 1 && !empty($second_verify_home) && !empty($second_verify_action)) {
-				if (empty($verification_success_1) && empty($verification_success_2)) {
-					$type = explode(",", configuration("second_verify_action_home_type"));
-					$all_type = config("second_verify_action_home_type");
-					$second_verify = [];
-					foreach ($all_type as $v) {
-						foreach ($type as $vv) {
-							if ($vv == $v["name"]) {
-								if ($v["name"] == "email") {
-									$v["account"] = !empty($client["email"]) ? str_replace(substr($client["email"], 3, 4), "****", $client["email"]) : "未绑定邮箱";
-								} elseif ($v["name"] == "phone") {
-									$v["account"] = !empty($client["phonenumber"]) ? str_replace(substr($client["phonenumber"], 3, 4), "****", $client["phonenumber"]) : "未绑定手机";
-								}
-								$second_verify[] = $v;
-							}
-						}
-					}
-					$result["second_verify"] = $second_verify;
-					echo json_encode(["status" => 400, "data" => $result, "msg" => "This operation requires secondary verification"]);
-					exit;
-				}
-			}
-			$is_certifi = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", request()->uid)->where("a.id", intval(request()->id))->value("c.is_certifi");
-			$is_certifi = json_decode($is_certifi, true) ?: [];
-			if (!empty($is_certifi)) {
-				if ($is_certifi[$action] == 1 && !checkCertify(request()->uid)) {
-					echo json_encode(["status" => 400, "msg" => lang("DCIM_CHECK_CERTIFY_ERROR")]);
-					exit;
-				}
-			}
-		}
 	}
 	/**
 	 * @title 获取会员基础资料

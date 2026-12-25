@@ -22,13 +22,14 @@ class EmailChangeVerificationStateTest extends TestCase
     private const NEW_EMAIL = 'new-change@example.invalid';
     private const STATE_KEY = 'email_change_7_status';
     private array $deliveries = [];
+    private bool $deliverySucceeds = true;
 
     protected function setUp(): void
     {
         Mockery::mock('overload:app\\common\\logic\\Email')
             ->shouldReceive('sendEmailCode')->andReturnUsing(function ($email, $code): bool {
                 $this->deliveries[] = compact('email', 'code');
-                return true;
+                return $this->deliverySucceeds;
             });
         parent::setUp();
         $this->assertSame('sqlite', config('database.default'));
@@ -52,6 +53,15 @@ class EmailChangeVerificationStateTest extends TestCase
         DB::table('clients')->insert(['id' => 7, 'email' => self::ORIGINAL_EMAIL]);
     }
 
+    public function test_failed_email_delivery_does_not_issue_a_code(): void
+    {
+        $this->deliverySucceeds = false;
+        $result = $this->invoke('change_email', ['type' => 1, 'email' => self::ORIGINAL_EMAIL]);
+        $this->assertSame(400, $result['status']);
+        $this->assertCount(1, $this->deliveries);
+        $this->assertFalse(Cache::has('ori_email_'.self::ORIGINAL_EMAIL));
+    }
+
     public function test_unverified_original_email_cannot_start_new_email_verification(): void
     {
         $result = $this->invoke('change_email', ['type' => 2, 'email' => self::NEW_EMAIL]);
@@ -66,7 +76,7 @@ class EmailChangeVerificationStateTest extends TestCase
     public function test_original_email_code_success_allows_sending_the_new_email_code(): void
     {
         $this->verifyOriginalEmail();
-        $this->assertTrue(Cache::get(self::STATE_KEY));
+        $this->assertSame(self::ORIGINAL_EMAIL, Cache::get(self::STATE_KEY)['email']);
         $this->travel(6)->seconds(); // The existing send throttle is five seconds.
 
         $result = $this->invoke('change_email', ['type' => 2, 'email' => self::NEW_EMAIL]);
@@ -74,7 +84,7 @@ class EmailChangeVerificationStateTest extends TestCase
         $this->assertSame(200, $result['status']);
         $this->assertCount(2, $this->deliveries);
         $this->assertSame(self::NEW_EMAIL, $this->deliveries[1]['email']);
-        $this->assertSame($this->deliveries[1]['code'], Cache::get('new_email_'.self::NEW_EMAIL));
+        $this->assertSame($this->deliveries[1]['code'], Cache::get('new_email_'.Cache::get(self::STATE_KEY)['nonce'].'_'.self::NEW_EMAIL));
         $this->assertSame(self::ORIGINAL_EMAIL, DB::table('clients')->where('id', 7)->value('email'));
     }
 
@@ -83,9 +93,9 @@ class EmailChangeVerificationStateTest extends TestCase
         $this->verifyOriginalEmail();
         $this->travel(299)->seconds();
         $this->assertSame(200, $this->invoke('change_email', ['type' => 2, 'email' => self::NEW_EMAIL])['status']);
-        $this->assertTrue(Cache::get(self::STATE_KEY));
+        $this->assertSame(self::ORIGINAL_EMAIL, Cache::get(self::STATE_KEY)['email']);
         $this->travel(300)->seconds();
-        $this->assertTrue(Cache::get(self::STATE_KEY));
+        $this->assertSame(self::ORIGINAL_EMAIL, Cache::get(self::STATE_KEY)['email']);
         $this->travel(2)->seconds();
 
         $this->assertFalse(Cache::has(self::STATE_KEY));
@@ -120,6 +130,20 @@ class EmailChangeVerificationStateTest extends TestCase
         $this->assertSame(['status' => 400, 'msg' => '过期的验证'], $result);
         $this->assertFalse(Cache::has(self::STATE_KEY));
         $this->assertSame([], $this->deliveries);
+    }
+
+    public function test_another_email_or_changed_original_does_not_authorize_replacement(): void
+    {
+        Cache::put('ori_email_'.self::NEW_EMAIL, 123456, 600);
+        $this->assertSame(400, $this->invoke('change_email_handle', [
+            'type' => 1, 'email' => self::NEW_EMAIL, 'code' => 123456,
+        ])['status']);
+        $this->assertFalse(Cache::has(self::STATE_KEY));
+        $this->verifyOriginalEmail();
+        DB::table('clients')->where('id', 7)->update(['email' => 'updated@example.invalid']);
+        $this->travel(6)->seconds();
+        $this->assertSame(400, $this->invoke('change_email', ['type' => 2, 'email' => self::NEW_EMAIL])['status']);
+        $this->assertCount(1, $this->deliveries);
     }
 
     private function verifyOriginalEmail(): void
