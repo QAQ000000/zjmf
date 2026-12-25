@@ -358,9 +358,7 @@ class Cron extends \think\console\Command
 	{
 		$cron_config = config("cron_config");
 		$cron_config["last_halfhourcron_invocation_time"] ??= 0;
-		$keys = array_keys($cron_config);
-		$keys[] = "auto_pay_renew";
-		$config = getConfig($keys);
+		$config = getConfig(array_keys($cron_config));
 		$config = array_merge($cron_config, $config);
 		return $config;
 	}

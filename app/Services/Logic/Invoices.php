@@ -36,9 +36,9 @@ class Invoices
     }
 
     /** @see \App\Services\Billing\Core\RenewalBalancePayment::useCreditPay() */
-    public function useCreditPay($invoice_id)
+    public function useCreditPay($invoice_id, ?int $expectedHostId = null)
     {
-        return (new \App\Services\Billing\Core\RenewalBalancePayment($this->billingContext()))->useCreditPay($invoice_id);
+        return (new \App\Services\Billing\Core\RenewalBalancePayment($this->billingContext()))->useCreditPay($invoice_id, $expectedHostId);
     }
 
     /** @see \App\Services\Billing\Core\PaidInvoiceFulfillment::fulfillBalanceRenewal() */

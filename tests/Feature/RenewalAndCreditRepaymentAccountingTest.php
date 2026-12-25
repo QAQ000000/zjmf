@@ -97,16 +97,23 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $this->assertSame(400, $invoices->createRenew(51, 0, true, $due)['status']);
         $this->assertNotNull(DB::table('invoices')->find($old));
         DB::table('host')->where('id', 51)->update(['billingcycle' => 'monthly']);
+        $this->assertSame(400, $invoices->createRenew(51, 1, true, $due)['status']);
+        $this->assertSame($old, DB::table('invoices')->sole()->id);
+        $this->assertDatabaseEmpty('credit');
+        $oldItem = DB::table('invoice_items')->sole()->id;
         $this->rejectDatabaseWrite('fail_renewal', 'INSERT', 'renew_cycle', 'synthetic failed renewal');
-        $this->assertSame(400, $invoices->createRenew(51, 0, true, $due)['status']);
+        $this->assertSame(400, $invoices->createRenew(51)['status']);
         $this->assertSame($old, DB::table('invoices')->sole()->id);
         $this->assertSame($old, DB::table('invoice_items')->sole()->invoice_id);
+        $this->assertSame($oldItem, DB::table('renew_cycle')->sole()->relid);
 
         DB::unprepared('DROP TRIGGER fail_renewal');
-        $result = $invoices->createRenew(51, 0, true, $due);
+        $result = $invoices->createRenew(51);
         $this->assertSame(200, $result['status']);
+        $this->assertNotSame($old, $result['invoice_id']);
         $this->assertEquals($due, DB::table('invoices')->find($result['invoice_id'])->due_time);
-        $this->assertSame(500, $invoices->createRenew(51, 0, true, $due)['status']);
+        $this->assertSame(DB::table('invoice_items')->sole()->id, DB::table('renew_cycle')->sole()->relid);
+        $this->assertSame(400, $invoices->createRenew(51, 0, true, $due)['status']);
         $this->assertSame([$result['invoice_id']], DB::table('invoices')->pluck('id')->all());
     }
 
@@ -174,6 +181,7 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         }
 
         $this->assertSame(400, (new Invoices())->createRenew(51, 0, true, strtotime(self::DUE_DATE))['status']);
+        $this->assertSame(400, (new Invoices())->createRenew(51)['status']);
         $this->assertSame($old, DB::table('invoices')->sole()->id);
         $this->assertSame($reason === 'batch' ? 2 : 1, DB::table('invoice_items')->where('invoice_id', $old)->count());
     }
@@ -388,7 +396,7 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
 
     public function test_balance_payment_posts_only_the_outstanding_amount_and_renews_once(): void
     {
-        $invoiceId = $this->renewal(['total' => '3.00', 'credit' => '4.00']);
+        $invoiceId = $this->renewal(['is_cron' => 1, 'total' => '3.00', 'credit' => '4.00']);
         DB::table('accounts')->insert(['invoice_id' => $invoiceId, 'amount_in' => '2.00']);
         $invoices = new Invoices();
 
@@ -420,7 +428,7 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/get_invoices_detail', ['id' => 123], 'GET'))
             ->andReturn(['status' => 400]);
 
-        $invoiceId = $this->renewal();
+        $invoiceId = $this->renewal(['is_cron' => 1]);
         $this->assertSame(200, (new Invoices())->useCreditPay($invoiceId)['status']);
         $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'status' => 'Paid']);
         $this->assertDatabaseHas('host', ['id' => 51, 'binding_zjmf_api_id' => 5, 'binding_upstream_pid' => 111]);
@@ -438,7 +446,7 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/host/renew', ['hostid' => 81, 'billingcycles' => 'monthly']))
             ->andReturn(['status' => 400, 'msg' => 'CURL ERROR:Operation timed out']);
 
-        $invoiceId = $this->renewal();
+        $invoiceId = $this->renewal(['is_cron' => 1]);
         $this->assertSame(400, (new Invoices())->useCreditPay($invoiceId)['status']);
         $dispatch = DB::table('paid_invoice_dispatches')->sole();
         $this->assertDatabaseHas('paid_upstream_renewals', ['state' => 'creating', 'remote_due_before' => $before]);
@@ -487,7 +495,7 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
                 'currency' => ['code' => 'CNY'],
             ]]);
 
-        $invoiceId = $this->renewal();
+        $invoiceId = $this->renewal(['is_cron' => 1]);
         $itemId = DB::table('invoice_items')->where('invoice_id', $invoiceId)->value('id');
         $this->assertSame(400, (new Invoices())->useCreditPay($invoiceId)['status']);
         $dispatch = DB::table('paid_invoice_dispatches')->sole();
@@ -537,7 +545,7 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
 
     public function test_failed_renewal_payment_rolls_back_balance_ledger_state_and_due_date(): void
     {
-        $invoiceId = $this->renewal();
+        $invoiceId = $this->renewal(['is_cron' => 1]);
         $this->rejectDatabaseWrite('fail_due_date', 'UPDATE', 'host', 'synthetic failed host update');
 
         $this->assertSame(400, (new Invoices())->useCreditPay($invoiceId)['status']);
@@ -573,8 +581,8 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
     {
         $due = strtotime(self::DUE_DATE);
         $id = DB::table('invoices')->insertGetId($overrides + ['uid' => 7, 'type' => 'renew', 'subtotal' => '10.00', 'total' => '10.00', 'due_time' => $due]);
-        $itemId = DB::table('invoice_items')->insertGetId(['invoice_id' => $id, 'uid' => 7, 'type' => 'renew', 'rel_id' => 51]);
-        DB::table('renew_cycle')->insert(['relid' => $itemId, 'expire_time' => $due]);
+        $itemId = DB::table('invoice_items')->insertGetId(['invoice_id' => $id, 'uid' => 7, 'type' => 'renew', 'rel_id' => 51, 'amount' => '10.00']);
+        DB::table('renew_cycle')->insert(['uid' => 7, 'relid' => $itemId, 'expire_time' => $due]);
         return $id;
     }
 }

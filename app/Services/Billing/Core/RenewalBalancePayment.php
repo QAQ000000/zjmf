@@ -3,6 +3,7 @@
 namespace App\Services\Billing\Core;
 
 use App\Services\Logic\InvoiceBalance;
+use Illuminate\Support\Facades\DB;
 
 final class RenewalBalancePayment
 {
@@ -11,38 +12,39 @@ final class RenewalBalancePayment
 	/**
 	 * 作者: huanghao
 	 * 时间: 2019-12-12
-	 * 使用余额支付续费账单
+	 * 自动任务使用余额支付本期续费账单
 	 * @param  int 	  $invoice_id  账单id
 	 * @return [type] [description]
 	 */
-	public function useCreditPay($invoice_id)
+	public function useCreditPay($invoice_id, ?int $expectedHostId = null)
 	{
 		try {
-			$payment = \Illuminate\Support\Facades\DB::transaction(function () use ($invoice_id) {
+			$payment = DB::transaction(function () use ($invoice_id, $expectedHostId) {
 				$invalid = ["status" => 400, "msg" => lang("ID_ERROR")];
 				// Match InvoiceBalance::pay: lock the invoice, then its receipts, then the wallet.
-				$invoice = (array) \Illuminate\Support\Facades\DB::table("invoices")->where("id", $invoice_id)->lockForUpdate()->first();
+				$invoice = (array) DB::table("invoices")->where("id", $invoice_id)->lockForUpdate()->first();
 				if (!$invoice || !$invoice["uid"] || $invoice["type"] !== "renew" || $invoice["status"] !== "Unpaid"
+					|| (int) $invoice["is_cron"] !== 1 || $invoice["paid_time"] || $invoice["invoice_id"]
 					|| $invoice["payment_status"] === "Paid" || $invoice["delete_time"] || $invoice["is_delete"]
-                    || app(\App\Services\Logic\InvoiceCombination::class)->isReserved($invoice)) {
+					|| app(\App\Services\Logic\InvoiceCombination::class)->isReserved($invoice)) {
 					return $invalid;
 				}
 				$uid = $invoice["uid"];
-				$items = \Illuminate\Support\Facades\DB::table("invoice_items")->where("invoice_id", $invoice_id)
+				$items = DB::table("invoice_items")->where("invoice_id", $invoice_id)
 					->where("delete_time", 0)->limit(2)->get()->map(static fn ($row) => (array) $row)->all();
 				if (count($items) !== 1 || $items[0]["type"] !== "renew" || $items[0]["uid"] != $uid) {
 					return $invalid;
 				}
 				$item = $items[0];
 				$hostId = $item["rel_id"];
-				$host = (array) \Illuminate\Support\Facades\DB::table("host")->where("id", $hostId)->where("uid", $uid)->lockForUpdate()->first();
-				$cycle = (array) \Illuminate\Support\Facades\DB::table("renew_cycle")->where("relid", $item["id"])->where("delete_time", 0)->first();
-				if (!$host || !$cycle || $cycle["paid"] !== "N" || $cycle["status"] !== "Pending"
-					|| (int) $host["nextduedate"] !== (int) $cycle["expire_time"] || !$host["nextduedate"]
-					|| !in_array($host["domainstatus"], ["Active", "Suspended"], true)) {
-					return $invalid;
+				$host = (array) DB::table("host")->where("id", $hostId)->where("uid", $uid)->lockForUpdate()->first();
+				$cycles = DB::table("renew_cycle")->where("relid", $item["id"])->where("delete_time", 0)->limit(2)->get();
+				if (!$host || $cycles->count() !== 1 || ($expectedHostId !== null && (int) $hostId !== $expectedHostId)
+					|| !$this->canAutoPay($invoice, $item, $host, (array) $cycles[0])) {
+					return ["status" => 400, "msg" => "自动续费条件已变化，未扣款"];
 				}
-				$product = (array) \Illuminate\Support\Facades\DB::table("products")->where("id", $host["productid"])->first();
+				$cycle = (array) $cycles[0];
+				$product = (array) DB::table("products")->where("id", $host["productid"])->first();
 				$billingcycle = $cycle["new_cycle"];
 				if (!$product || $host["billingcycle"] !== $billingcycle || in_array($billingcycle, ["free", "onetime", "ontrial"], true)) {
 					return $invalid;
@@ -56,14 +58,14 @@ final class RenewalBalancePayment
 				$netGateway = app(InvoiceBalance::class)->netReceipts((int) $invoice_id, lock: true);
 				$debited = (string) $invoice["credit"];
 				$charge = bcsub(bcsub((string) $invoice["subtotal"], $debited, 2), (string) $netGateway, 2);
-				if (bccomp($charge, "0", 2) < 0) {
+				if (bccomp($charge, "0", 2) < 0 || bccomp($netGateway, "0", 2) < 0 || bccomp($debited, "0", 2) < 0) {
 					return $invalid;
 				}
-				if (!\Illuminate\Support\Facades\DB::table("clients")->where("id", $uid)->lockForUpdate()->first(["id"])) {
+				if (!DB::table("clients")->where("id", $uid)->lockForUpdate()->first(["id"])) {
 					return $invalid;
 				}
 				if (bccomp($charge, "0", 2) > 0) {
-					$charged = \Illuminate\Support\Facades\DB::table("clients")->where("id", $uid)->where("credit", ">=", $charge)->decrement("credit", $charge);
+					$charged = DB::table("clients")->where("id", $uid)->where("credit", ">=", $charge)->decrement("credit", $charge);
 					if ($charged !== 1) {
 						return ["status" => 400, "msg" => lang("INSUFFICIENT_PAYMENT_BALANCE")];
 					}
@@ -73,13 +75,13 @@ final class RenewalBalancePayment
 					}
 				}
 				$time = $this->context->time();
-				$updated = \Illuminate\Support\Facades\DB::table("invoices")->where("id", $invoice_id)->where("status", "Unpaid")
+				$updated = DB::table("invoices")->where("id", $invoice_id)->where("status", "Unpaid")
 					->where("payment_status", "<>", "Paid")->where("delete_time", 0)->update([
 						"paid_time" => $time, "update_time" => $time, "status" => "Paid", "payment_status" => "Paid",
 						"credit" => bcadd($debited, $charge, 2), "total" => "0.00",
 					]);
-				$cyclePaid = \Illuminate\Support\Facades\DB::table("renew_cycle")->where("id", $cycle["id"])->where("paid", "N")->update(["paid" => "Y"]);
-				$renewed = \Illuminate\Support\Facades\DB::table("host")->where("id", $hostId)->where("nextduedate", $host["nextduedate"])
+				$cyclePaid = DB::table("renew_cycle")->where("id", $cycle["id"])->where("paid", "N")->update(["paid" => "Y"]);
+				$renewed = DB::table("host")->where("id", $hostId)->where("nextduedate", $host["nextduedate"])
 					->update(["nextduedate" => $nextDue, "nextinvoicedate" => $nextDue]);
 				if ($updated !== 1 || $cyclePaid !== 1 || $renewed !== 1) {
 					throw new \RuntimeException("Renewal payment changed before settlement");
@@ -104,12 +106,30 @@ final class RenewalBalancePayment
 		}
 
 		$dispatches = app(\App\Services\Logic\PaidInvoiceDispatches::class);
-		if (\Illuminate\Support\Facades\DB::transactionLevel() > 0) {
-			\Illuminate\Support\Facades\DB::afterCommit(fn () => $dispatches->publish($payment["dispatch"], inline: true));
+		if (DB::transactionLevel() > 0) {
+			DB::afterCommit(fn () => $dispatches->publish($payment["dispatch"], inline: true));
 		} elseif (!$dispatches->publish($payment["dispatch"], inline: true)) {
 			return ["status" => 400, "msg" => "续费账单已支付，履约待处理"];
 		}
 		return ["status" => 200, "msg" => lang("PAY_USE_CREDIT_SUCCESS")];
 	}
 
+	private function canAutoPay(array $invoice, array $item, array $host, array $cycle): bool
+	{
+		// Read consent from the locked host, not the earlier daily candidate snapshot.
+		if ((int) $host["initiative_renew"] !== 1 || !in_array($host["domainstatus"], ["Active", "Suspended"], true)
+			|| $cycle["paid"] !== "N" || $cycle["status"] !== "Pending" || $cycle["uid"] != $host["uid"]
+			|| $host["nextduedate"] <= 0 || $host["nextduedate"] != $cycle["expire_time"] || $host["nextduedate"] != $invoice["due_time"]) {
+			return false;
+		}
+		foreach ([$host["amount"], $cycle["new_recurring_amount"], $item["amount"]] as $amount) {
+			if (bccomp((string) $amount, (string) $invoice["subtotal"], 2) !== 0) {
+				return false;
+			}
+		}
+		return !DB::table("cancel_requests")->where("relid", $host["id"])->where("delete_time", 0)->sharedLock()->first(["id"])
+			&& !RenewalInvoiceCreation::renewalLines()->where("ii.rel_id", $host["id"])->where("i.id", "<>", $invoice["id"])
+				->whereIn("i.status", InvoiceBalance::PAYABLE_STATUSES)->exists()
+			&& !RenewalInvoiceCreation::paidForTerm((int) $host["id"], (int) $host["nextduedate"]);
+	}
 }

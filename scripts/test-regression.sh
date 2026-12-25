@@ -18,7 +18,7 @@ case ${1:-} in
             OpenApiHostModuleProjection HostUpstreamDispatch AdminHostDetailProjection AdminTicketHostMissingDefaults AdminBusinessMissingDefaults
             SecurityHeaders LegacyAdminQuerySource LegacyDebugOutput HpjGatewayReceipt
             UpstreamHostHeaderCompatibility HomeHostHeaderRegression OpenApiDocumentSignatureCompatibility
-            ClientHostDetailsWorkflow InvoiceBalanceWorkflow BalanceRenewalFulfillment PaidRenewalRecovery "${shared[@]}")
+            ClientHostDetailsWorkflow InvoiceBalanceWorkflow AutomaticRenewal RenewalSuspension BalanceRenewalFulfillment PaidRenewalRecovery "${shared[@]}")
         runner=("$APP_PHP" -d disable_functions= -d opcache.enable_cli=0 -d memory_limit=1G vendor/bin/phpunit --do-not-cache-result)
         ;;
     mysql)

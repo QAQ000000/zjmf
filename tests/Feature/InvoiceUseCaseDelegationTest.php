@@ -18,7 +18,7 @@ final class InvoiceUseCaseDelegationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createProductEditTables(['invoices', 'invoice_items', 'accounts', 'host', 'orders']);
+        $this->createProductEditTables(['invoices', 'invoice_items', 'accounts', 'host', 'orders', 'renew_cycle']);
     }
 
     public function test_refund_projection_keeps_the_legacy_override_and_original_decimal_accumulation(): void

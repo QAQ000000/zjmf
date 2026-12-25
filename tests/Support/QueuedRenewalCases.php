@@ -2,6 +2,8 @@
 
 namespace Tests\Support;
 
+use App\Services\Cron\CronTaskContext;
+use App\Services\Cron\InvoiceReminders;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\InvoiceFulfillmentLock;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +31,37 @@ trait QueuedRenewalCases
         } else {
             app(InvoiceFulfillmentLock::class)->$stage(71, $operation);
         }
+    }
+
+    public function test_daily_retry_renews_locally_once_while_supplier_waits_for_funds(): void
+    {
+        $this->oldDue = $this->remoteDue = time() + 3600;
+        $this->newDue = getNextTime('monthly', 1, $this->oldDue);
+        DB::table('host')->update(['nextduedate' => $this->oldDue, 'nextinvoicedate' => $this->oldDue]);
+        DB::table('renew_cycle')->update(['expire_time' => $this->oldDue]);
+        DB::table('invoices')->update(['due_time' => $this->oldDue]);
+        DB::table('clients')->update(['credit' => 5]);
+        $scan = fn () => (new InvoiceReminders(new CronTaskContext(fn () => $this->fail('Unexpected new bill'))))
+            ->invoice(['cron_invoice_create_default_days' => 7, 'cron_invoice_pay_email' => 0]);
+        $scan();
+        $this->assertDatabaseEmpty('credit');
+        $this->assertSame([], $this->calls);
+        DB::table('clients')->update(['credit' => 30]);
+        $this->paymentStarted = time();
+        $scan();
+        $this->paidTime = (int) DB::table('invoices')->find(71)->paid_time;
+        $this->assertLocal('Pending');
+        $this->assertSame($this->oldDue, $this->remoteDue);
+        $before = $this->calls;
+        $scan();
+        $this->assertLocal('Pending');
+        $this->assertSame($before, $this->calls);
+        $this->supplierFunded = true;
+        $this->assertSame(200, $this->repeat($this->failedTasks()[0]['id']));
+        $this->assertLocal('Completed');
+        $this->assertSame(1, $this->countCalls('/host/renew'));
+        $this->assertSame(1, $this->remoteDebits);
+        $this->assertSame($this->newDue, $this->remoteDue);
     }
 
     private function enableRetryQueue(): void

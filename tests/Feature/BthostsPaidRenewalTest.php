@@ -65,6 +65,10 @@ final class BthostsPaidRenewalTest extends TestCase
             '2026_12_05_000003_add_credit_operation_provenance'] as $migration) {
             (require database_path('migrations/'.$migration.'.php'))->up();
         }
+        $this->createProductEditTables(['cancel_requests']);
+        DB::table('host')->update(['initiative_renew' => 1]);
+        DB::table('invoices')->update(['is_cron' => 1, 'due_time' => strtotime(self::OLD_DUE)]);
+        DB::table('renew_cycle')->update(['uid' => 7]);
         DB::table('products')->where('id', 11)->update(['pay_type' => '{"pay_type":"recurring","pay_monthly_cycle":1}']);
         Http::fake([
             self::ENDPOINT.'host_recovery' => Http::response(['code' => 1]),

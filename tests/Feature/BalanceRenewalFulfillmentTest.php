@@ -44,7 +44,7 @@ final class BalanceRenewalFulfillmentTest extends TestCase
         $this->assertSame('array', config('cache.default'));
         $this->createProductEditTables([
             'configuration', 'clients', 'invoices', 'invoice_items', 'host', 'products', 'renew_cycle',
-            'accounts', 'credit', 'upgrades', 'run_maping', 'activity_log', 'admin_log',
+            'accounts', 'credit', 'cancel_requests', 'upgrades', 'run_maping', 'activity_log', 'admin_log',
             'message_template', 'dcim_buy_record', 'zjmf_finance_api', 'user',
         ]);
         foreach ([
@@ -64,10 +64,10 @@ final class BalanceRenewalFulfillmentTest extends TestCase
         DB::table('products')->insert(['id' => 11, 'name' => 'Fixture', 'api_type' => 'zjmf_api', 'zjmf_api_id' => 5,
             'upstream_pid' => 111, 'pay_type' => '{"pay_type":"recurring","pay_monthly_cycle":1}']);
         DB::table('host')->insert(['id' => 51, 'uid' => 7, 'productid' => 11, 'dcimid' => 81,
-            'domainstatus' => 'Active', 'billingcycle' => 'monthly', 'nextduedate' => $this->oldDue,
+            'domainstatus' => 'Active', 'initiative_renew' => 1, 'billingcycle' => 'monthly', 'nextduedate' => $this->oldDue,
             'nextinvoicedate' => $this->oldDue, 'amount' => 10]);
         DB::table('invoices')->insert(['id' => 71, 'uid' => 7, 'type' => 'renew', 'status' => 'Unpaid',
-            'subtotal' => 10, 'total' => 10, 'credit' => 0, 'due_time' => $this->oldDue]);
+            'is_cron' => 1, 'subtotal' => 10, 'total' => 10, 'credit' => 0, 'due_time' => $this->oldDue]);
         DB::table('invoice_items')->insert(['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'type' => 'renew', 'rel_id' => 51, 'amount' => 10]);
         DB::table('renew_cycle')->insert(['id' => 81, 'relid' => 1, 'uid' => 7, 'expire_time' => $this->oldDue,
             'new_cycle' => 'monthly', 'new_recurring_amount' => 10, 'status' => 'Pending', 'paid' => 'N']);

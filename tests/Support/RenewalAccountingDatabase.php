@@ -43,7 +43,13 @@ trait RenewalAccountingDatabase
             $table->string('paid')->default('N');
             $table->decimal('new_recurring_amount', 10, 2)->default(10);
         });
+        Schema::create('cancel_requests', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->integer('relid');
+            $table->integer('delete_time')->default(0);
+        });
         Schema::create('host', function (Blueprint $table): void {
+            $table->integer('initiative_renew')->default(1);
             $table->increments('id');
             foreach (['uid', 'productid', 'orderid', 'nextduedate', 'nextinvoicedate', 'dcimid', 'promoid', 'flag'] as $field) {
                 $table->integer($field)->default(0);

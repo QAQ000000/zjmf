@@ -199,7 +199,7 @@ class RenewalBalancePaymentMysqlConcurrencyTest extends TestCase
         $due = strtotime(self::DUE_DATE);
         DB::table('host')->insert(['id' => 51, 'uid' => 7, 'productid' => 11, 'nextduedate' => $due]);
         DB::table('products')->insert(['id' => 11, 'name' => 'Fixture', 'pay_type' => '{"pay_type":"recurring","pay_monthly_cycle":1}']);
-        $id = DB::table('invoices')->insertGetId(['uid' => 7, 'type' => 'renew', 'subtotal' => '10.00', 'total' => '10.00', 'due_time' => $due]);
+        $id = DB::table('invoices')->insertGetId(['uid' => 7, 'type' => 'renew', 'is_cron' => 1, 'subtotal' => '10.00', 'total' => '10.00', 'due_time' => $due]);
         $itemId = DB::table('invoice_items')->insertGetId(['invoice_id' => $id, 'uid' => 7, 'type' => 'renew', 'rel_id' => 51, 'amount' => '10.00']);
         DB::table('renew_cycle')->insert(['uid' => 7, 'relid' => $itemId, 'expire_time' => $due]);
         DB::table('accounts')->insert(['invoice_id' => $id, 'amount_in' => '2.50', 'amount_out' => '0.50']);
@@ -243,7 +243,13 @@ class RenewalBalancePaymentMysqlConcurrencyTest extends TestCase
             $table->string('paid')->default('N');
             $table->decimal('new_recurring_amount', 10, 2)->default(10);
         });
+        Schema::create('cancel_requests', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->integer('relid');
+            $table->integer('delete_time')->default(0);
+        });
         Schema::create('host', function (Blueprint $table): void {
+            $table->integer('initiative_renew')->default(1);
             $table->increments('id');
             foreach (['uid', 'productid', 'orderid', 'nextduedate', 'nextinvoicedate', 'dcimid', 'promoid', 'flag'] as $field) {
                 $table->integer($field)->default(0);

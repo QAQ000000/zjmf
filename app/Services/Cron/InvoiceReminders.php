@@ -3,6 +3,7 @@
 namespace App\Services\Cron;
 
 use App\Services\Billing\Core\RenewalInvoiceCreation;
+use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceClosureGuard;
 use Illuminate\Support\Facades\DB;
 
@@ -23,11 +24,22 @@ final class InvoiceReminders
 		$found = false;
 		foreach (CandidateSnapshot::capture($host)->batches() as $batch) {
 			$found = true;
-			// Skip existing Cron bills in bulk. Creation still locks and rechecks each remaining host.
+			// Only a single, current Cron invoice can be retried. Never replace a customer's selection.
 			$billed = RenewalInvoiceCreation::renewalLines()->whereIn('ii.rel_id', array_column($batch, 'id'))
-				->where('i.status', 'Unpaid')->where('i.is_cron', 1)->pluck('ii.rel_id')->flip();
+				->whereIn('i.status', InvoiceBalance::PAYABLE_STATUSES)
+				->get(['ii.rel_id', 'i.id', 'i.uid', 'i.status', 'i.is_cron', 'i.due_time'])->groupBy('rel_id');
 			foreach ($batch as $v) {
-				if ($billed->has($v['id']) || CronEffects::checkHostIsCancel($v['id'])) {
+				$existing = $billed->get($v['id']);
+				if ($existing !== null) {
+					$bill = $existing->first();
+					if ($existing->count() === 1 && $v['initiative_renew'] && $bill->is_cron && $bill->status === 'Unpaid'
+						&& $bill->uid == $v['uid'] && $bill->due_time == $v['nextduedate'] && !CronEffects::checkHostIsCancel($v['id'])) {
+						$payment = $invoice->useCreditPay($bill->id, (int) $v['id']);
+						CronEffects::active_log_final("自动续费补扣 Host ID:{$v['id']} Invoice ID:{$bill->id} " . $payment['msg'], $v['uid']);
+					}
+					continue;
+				}
+				if (CronEffects::checkHostIsCancel($v['id'])) {
 					continue;
 				}
 				$result = $invoice->createRenew($v["id"], $v["initiative_renew"], true, (int) $v["nextduedate"], true);
