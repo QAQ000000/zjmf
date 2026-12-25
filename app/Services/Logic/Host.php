@@ -386,9 +386,17 @@ class Host
 		return $result;
 	}
 
+	private function ticketHost(int $hostId, int $ticketId): ?object
+	{
+		return DB::table('host as a')->join('ticket as t', 't.host_id', '=', 'a.id')
+			->leftJoin('products as b', 'a.productid', '=', 'b.id')
+			->where('a.id', $hostId)->where('t.id', $ticketId)->where('a.uid', '>', 0)
+			->whereColumn('t.uid', 'a.uid')->first(['b.api_type', 'b.server_group', 'b.type']);
+	}
+
 	public function createTicket($id, $ticketid)
 	{
-		$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.uid", "a.dcimid", "a.billingcycle", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->where("a.id", $id)->first();
+		$host = (array) $this->ticketHost($id, $ticketid);
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
@@ -421,7 +429,7 @@ class Host
 
 	public function replyTicket($id, $reply_data)
 	{
-		$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.uid", "a.dcimid", "a.billingcycle", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->where("a.id", $id)->first();
+		$host = (array) $this->ticketHost($id, $reply_data["tid"]);
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
@@ -430,7 +438,7 @@ class Host
 		$params = [];
 		$params["ticket"] = (array) DB::table("ticket")->select("id", "tid", "dptid", "host_id", "name", "email", "create_time", "title", "content", "status", "priority", "attachment", "last_reply_time", "client_unread", "admin_unread", "star", "is_auto_reply", "token")->where("id", $reply_data["tid"])->first();
 		if (empty($params["ticket"]["token"])) {
-			$params["ticket"]["token"] = md5(uniqid() . randStr() . $ticket_data["tid"] . mt_rand(100, 999));
+			$params["ticket"]["token"] = md5(uniqid() . randStr() . $params["ticket"]["tid"] . mt_rand(100, 999));
 			DB::table("ticket")->where("id", $reply_data["tid"])->update(["token" => $params["ticket"]["token"]]);
 		}
 		if ($host["api_type"] == "zjmf_api") {

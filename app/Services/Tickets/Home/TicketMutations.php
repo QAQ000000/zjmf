@@ -2,6 +2,7 @@
 
 namespace App\Services\Tickets\Home;
 
+use App\Services\Tickets\TicketHost;
 use Illuminate\Support\Facades\DB;
 
 final class TicketMutations
@@ -33,8 +34,8 @@ final class TicketMutations
 		if ($request->attachment) {
 			$params["attachment"] = $request->attachment;
 		}
-		$rule = ["dptid" => "require|number", "title" => "require", "content" => "require|length:0,10000", "email" => "email", "hostid" => "number"];
-		$msg = ["dptid.require" => "请选择工单部门", "dptid.number" => "类型错误", "title.require" => "请输入工单标题", "content.require" => "请输入工单内容", "email.email" => "邮箱格式错误", "hostid.number" => "产品错误"];
+		$rule = ["dptid" => "require|number", "title" => "require", "content" => "require|length:0,10000", "email" => "email"];
+		$msg = ["dptid.require" => "请选择工单部门", "dptid.number" => "类型错误", "title.require" => "请输入工单标题", "content.require" => "请输入工单内容", "email.email" => "邮箱格式错误"];
 		$validate = new \think\Validate($rule, $msg);
 		$validate_result = $validate->check($params);
 		if (!$validate_result) {
@@ -95,14 +96,9 @@ final class TicketMutations
 			}
 		}
 		$data["dptid"] = $department["id"];
-		$service = intval($params["service"] ?? 0);
-		if (!empty($service)) {
-			$service = \App\Support\ThinkDbBridge::name("host")->field("id")->where("uid", $uid)->where("id", $service)->find();
-			if (!empty($service["id"])) {
-				$service = $service["id"];
-			} else {
-				$service = 0;
-			}
+		$references = TicketHost::references($params, (int) $uid);
+		if ($references === null) {
+			return json(["status" => 406, "msg" => "产品错误"]);
 		}
 		$upload = app(\App\Services\Logic\Upload::class);
 		$ret = $upload->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
@@ -134,9 +130,8 @@ final class TicketMutations
 		$data["tid"] = model("Ticket")->getTid();
 		$data["c"] = cmf_random_str(8, "lower_upper_number");
 		$data["last_reply_time"] = time();
-		$data["service"] = $service;
+		$data += $references;
 		$data["cc"] = "";
-		$data["host_id"] = $params["hostid"] ?? 0;
 		$data["is_receive"] = isset($params["is_api"]) ? 1 : 0;
 		$data["token"] = md5(uniqid() . randStr() . $data["tid"] . mt_rand(100, 999));
 		$r = \App\Support\ThinkDbBridge::name("ticket")->insertGetId($data);
@@ -187,7 +182,7 @@ final class TicketMutations
 		$host_obj = new \app\common\logic\Host();
 		$host_obj->createTicket($data["host_id"], $r);
 		if ($r) {
-			$ticket_deliver = \App\Support\ThinkDbBridge::name("ticket_deliver")->alias("a")->leftJoin("ticket_deliver_products b", "b.tdid = a.id")->leftJoin("ticket_deliver_department c", "c.tdid=b.tdid")->leftJoin("ticket d", "d.dptid=c.dptid")->leftJoin("host e", "e.id=d.host_id")->leftJoin("products f", "f.id=e.productid")->leftJoin("ticket_department_upstream g", "g.dptid=c.dptid AND f.zjmf_api_id=g.api_id")->field("a.is_open_auto_reply,a.bz,a.id")->whereRaw("e.productid=b.pid")->where("d.id", $r)->find();
+			$ticket_deliver = \App\Support\ThinkDbBridge::name("ticket_deliver")->alias("a")->leftJoin("ticket_deliver_products b", "b.tdid = a.id")->leftJoin("ticket_deliver_department c", "c.tdid=b.tdid")->leftJoin("ticket d", "d.dptid=c.dptid")->leftJoin("host e", "e.id=d.host_id AND e.uid=d.uid")->leftJoin("products f", "f.id=e.productid")->leftJoin("ticket_department_upstream g", "g.dptid=c.dptid AND f.zjmf_api_id=g.api_id")->field("a.is_open_auto_reply,a.bz,a.id")->whereRaw("e.productid=b.pid")->where("d.id", $r)->find();
 			$td = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $request->dptid)->find();
 			if (!empty($ticket_deliver["id"])) {
 				$td["is_open_auto_reply"] = $ticket_deliver["is_open_auto_reply"];

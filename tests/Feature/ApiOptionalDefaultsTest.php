@@ -171,6 +171,21 @@ final class ApiOptionalDefaultsTest extends TestCase
         $this->getJson('/openapi/login')->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.Oauth', []);
     }
 
+    public function test_ticket_lists_hide_outdated_host_links_after_a_transfer(): void
+    {
+        DB::table('ticket_department')->insert(['id' => 1, 'name' => 'Support', 'hidden' => 0]);
+        DB::table('products')->insert(['id' => 12, 'name' => 'Original plan']);
+        DB::table('host')->insert(['id' => 51, 'uid' => 7, 'productid' => 12]);
+        DB::table('ticket')->insert(['id' => 1, 'tid' => 1, 'uid' => 7, 'host_id' => 51, 'dptid' => 1]);
+        foreach (['/openapi/tickets', '/ticket/list'] as $url) {
+            DB::table('host')->where('id', 51)->update(['uid' => 7]);
+            $this->getJson($url, $this->authorization())->assertOk()->assertJsonPath('data.list.0.product_name', 'Original plan');
+            DB::table('host')->where('id', 51)->update(['uid' => 8]);
+            $this->getJson($url, $this->authorization())->assertOk()->assertJsonPath('data.list.0.host_id', 0)
+                ->assertJsonPath('data.list.0.product_name', null);
+        }
+    }
+
     public function test_tickets_default_pagination_and_keep_customer_scope(): void
     {
         DB::table('ticket_department')->insert(['id' => 1, 'name' => 'Support', 'hidden' => 0]);

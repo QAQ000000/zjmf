@@ -129,6 +129,17 @@ class SupplierTicketBindingWorkflowTest extends TestCase
             ['status' => '200', 'jwt' => 'original-session'], ['status' => 200, 'data' => ['tid' => 781]], ['status' => 200],
         ]);
 
+        DB::table('host')->where('id', 51)->update(['uid' => 8]);
+        DB::table('ticket')->where('id', 41)->update(['upstream_tid' => 781]);
+        $host = new \App\Services\Logic\Host();
+        $this->assertSame(406, $host->createTicket(51, 41)['status']);
+        $this->assertSame(406, $host->replyTicket(51, ['tid' => 41])['status']);
+        $this->assertFalse(ticketDeliver(41));
+        $this->assertFalse(ticketReplyDeliver(98));
+        $this->assertSame([], $transport->calls);
+        $this->assertSame([], $transport->uploads);
+        DB::table('host')->where('id', 51)->update(['uid' => 7]);
+        DB::table('ticket')->where('id', 41)->update(['upstream_tid' => 0]);
         $this->assertTrue(ticketDeliver(41));
         $this->assertTrue(ticketReplyDeliver(98));
 

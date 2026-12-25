@@ -2,6 +2,8 @@
 
 namespace App\Services\Tickets\Home;
 
+use App\Services\Tickets\TicketHost;
+
 final class TicketQueries
 {
 
@@ -188,12 +190,8 @@ final class TicketQueries
 		}
 		$ticket["status"] = \App\Support\ThinkDbBridge::name("ticket_status")->where("id", $ticket["status"])->find();
 		$ticket["department"] = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $ticket["dptid"])->find();
-		$ticket["host"] = "";
+		[$ticket['host_id'], $ticket['host']] = TicketHost::display((int) $ticket['host_id'], (int) $uid);
 		$ticket["product"] = "";
-		if ($ticket["host_id"] > 0) {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.name,a.domain,a.id")->leftJoin("products b", "a.productid = b.id")->where("a.id", $ticket["host_id"])->find();
-			$ticket["host"] = $host ? ($host["name"] ?? "") . "-" . ($host["domain"] ?? "") : "";
-		}
 		$priority = ["high" => "高", "medium" => "中", "low" => "低"];
 		$ticket["priority"] = $priority[$ticket["priority"]] ?? "";
 		$result["status"] = 200;
@@ -208,13 +206,14 @@ final class TicketQueries
 		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
 		$uid = $request->uid;
 		$order = "`status`=4,`status`=1 DESC,`last_reply_time` DESC";
-		$data = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->field("a.*,b.name department_name,p.name product_name")->leftJoin("ticket_department b", "a.dptid=b.id")->leftJoin("host h", "a.host_id = h.id")->leftJoin("products p", "h.productid = p.id")->where("a.merged_ticket_id", 0)->where("b.hidden", 0)->where("a.uid", $uid)->orderRaw($order)->page($page)->limit($limit)->select()->toArray();
+		$data = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->field("a.*,h.id as owned_host_id,b.name department_name,p.name product_name")->leftJoin("ticket_department b", "a.dptid=b.id")->leftJoin("host h", "a.host_id = h.id AND a.uid = h.uid")->leftJoin("products p", "h.productid = p.id")->where("a.merged_ticket_id", 0)->where("b.hidden", 0)->where("a.uid", $uid)->orderRaw($order)->page($page)->limit($limit)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->leftJoin("ticket_department b", "a.dptid=b.id")->where("a.merged_ticket_id", 0)->where("b.hidden", 0)->where("a.uid", $uid)->group("a.id")->count();
 		$status = app(\App\Support\SiteDataCache::class)->remember("ticket_status", static fn () =>
 			\App\Support\ThinkDbBridge::name("ticket_status")->select()->toArray());
 		$tmp = array_column($status, null, "id");
 		foreach ($data as $k => &$v) {
-			unset($v["token"]);
+			$v["host_id"] = $v["owned_host_id"] ?? 0;
+			unset($v["token"], $v["owned_host_id"]);
 			$v["show_time"] = date("Y-m-d H:i:s", $v["last_reply_time"]);
 			$v["status"] = $tmp[$v["status"]] ?? [];
 		}

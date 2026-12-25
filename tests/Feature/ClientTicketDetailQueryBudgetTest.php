@@ -109,6 +109,18 @@ final class ClientTicketDetailQueryBudgetTest extends TestCase
     }
 
     #[DataProvider('channels')]
+    public function test_ticket_detail_only_shows_the_current_owners_host(string $channel): void
+    {
+        DB::table('ticket')->where('id', 101)->update(['host_id' => 51]);
+        DB::table('host')->insert(['id' => 51, 'productid' => 11, 'uid' => 7, 'domain' => 'fixture']);
+        DB::table('products')->insert(['id' => 11, 'name' => 'Plan']);
+        $this->getJson($this->url($channel))->assertOk()->assertJsonPath('data.ticket.host', 'Plan-fixture');
+        DB::table('host')->where('id', 51)->update(['uid' => 8]);
+        $this->getJson($this->url($channel))->assertOk()->assertJsonPath('data.ticket.host', '')
+            ->assertJsonPath('data.ticket.host_id', 0);
+    }
+
+    #[DataProvider('channels')]
     public function test_empty_history_is_valid_and_keeps_the_channel_specific_response(string $channel): void
     {
         [$payload] = $this->measure($channel);

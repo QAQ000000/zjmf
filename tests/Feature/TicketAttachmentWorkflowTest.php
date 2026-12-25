@@ -97,6 +97,28 @@ class TicketAttachmentWorkflowTest extends TestCase
     }
 
     #[DataProvider('endpoints')]
+    public function test_ticket_host_references_are_owned_before_any_side_effect(string $mode): void
+    {
+        DB::table('host')->insert([['id' => 51, 'uid' => 7], ['id' => 52, 'uid' => 8]]);
+        $url = $mode === 'home' ? '/ticket/create' : '/openapi/tickets';
+        $data = ['uid' => 8, 'dptid' => 2, 'department_id' => 2, 'title' => 'Reference', 'content' => 'Question'];
+        foreach ([['hostid' => 52], ['host_id' => 52], ['service' => 52], ['hostid' => 999],
+            ['hostid' => 51, 'host_id' => 52], ['hostid' => 52, 'service' => 51], ['hostid' => [51]],
+            ['hostid' => -1], ['host_id' => '51x'], ['hostid' => true]] as $input) {
+            $this->postJson($url, $data + $input)->assertOk()->assertJsonPath('status', $mode === 'home' ? 406 : 400);
+        }
+        $this->assertDatabaseCount('ticket', 1);
+        $this->assertSame([], self::$effects);
+        foreach ([['hostid' => '51'], ['host_id' => 51], ['host_id' => '51', 'hostid' => 51, 'service' => 51], ['service' => 51], ['hostid' => '0']] as $input) {
+            $this->postJson($url, $data + $input)->assertOk()->assertJsonPath('status', 200);
+            $row = DB::table('ticket')->orderByDesc('id')->first();
+            $this->assertSame(7, $row->uid);
+            $this->assertSame((int) ($input['hostid'] ?? $input['host_id'] ?? 0), $row->host_id);
+            $this->assertSame($input['service'] ?? 0, $row->service);
+        }
+    }
+
+    #[DataProvider('endpoints')]
     public function test_replies_accept_omitted_empty_single_and_multiple_attachments(string $mode): void
     {
         foreach ($this->attachmentPayloads() as [$input, $expected]) {
@@ -324,7 +346,7 @@ class TicketAttachmentWorkflowTest extends TestCase
             'ticket_status' => ['id', 'title'], 'user' => ['id', 'only_oneself_notice'],
             'ticket_department_admin' => ['admin_id', 'dptid'], 'customfields' => ['id', 'relid', 'type'],
             'ticket_deliver' => ['id', 'is_open_auto_reply', 'bz'], 'ticket_deliver_products' => ['tdid', 'pid'],
-            'ticket_deliver_department' => ['tdid', 'dptid'], 'host' => ['id', 'productid'],
+            'ticket_deliver_department' => ['tdid', 'dptid'], 'host' => ['id', 'productid', 'uid'],
             'products' => ['id', 'zjmf_api_id'], 'ticket_department_upstream' => ['dptid', 'api_id'],
         ] as $name => $fields) {
             Schema::create($name, function (Blueprint $table) use ($fields) {

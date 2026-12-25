@@ -11,7 +11,7 @@ final class UpstreamTicketDelivery
     {
         $ticket = Db::name('ticket')->where('id', $id)->find();
         $host = $ticket ? HostUpstreamBinding::forHost((int) $ticket['host_id']) : null;
-        if (!$host || (int) $host['dcimid'] <= 0) {
+        if (!$host || (int) $host['uid'] <= 0 || (int) $host['uid'] !== (int) $ticket['uid'] || (int) $host['dcimid'] <= 0) {
             return false;
         }
         if ($this->canUseResourceAdapter($host, 'resourceTicketDeliver')) {
@@ -57,9 +57,9 @@ final class UpstreamTicketDelivery
     public function reply(int $id): bool
     {
         $reply = Db::name('ticket_reply')->alias('a')->join('ticket b', 'b.id=a.tid')
-            ->field('a.content,a.attachment,b.upstream_tid,b.host_id')->where('a.id', $id)->find();
+            ->field('a.content,a.attachment,b.upstream_tid,b.host_id,b.uid')->where('a.id', $id)->find();
         $host = $reply ? HostUpstreamBinding::forHost((int) $reply['host_id']) : null;
-        if (!$host || (int) $reply['upstream_tid'] <= 0) {
+        if (!$host || (int) $host['uid'] <= 0 || (int) $host['uid'] !== (int) $reply['uid'] || (int) $reply['upstream_tid'] <= 0) {
             return false;
         }
         if ($this->canUseResourceAdapter($host, 'resourceTicketReplyDeliver')) {

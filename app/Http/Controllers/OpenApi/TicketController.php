@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Tickets\TicketHost;
 use App\Services\Tickets\Home\TicketMutations;
 
 /**
@@ -17,11 +18,12 @@ class TicketController extends \cmf\controller\HomeBaseController
 		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
 		$uid = request()->uid;
 		$order = "`status`=4,`status`=1 DESC,`last_reply_time` DESC";
-		$list = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->field("a.tid id,a.dptid department_id,a.uid,a.host_id,a.name,a.email,a.create_time,a.title,a.content,a.status,a.priority,a.admin,a.last_reply_time,a.update_time,b.name department_name,p.name product_name")->leftJoin("ticket_department b", "a.dptid=b.id")->leftJoin("host h", "a.host_id = h.id")->leftJoin("products p", "h.productid = p.id")->where("a.merged_ticket_id", 0)->where("b.hidden", 0)->where("a.uid", $uid)->orderRaw($order)->page($page)->limit($limit)->select()->toArray();
+		$list = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->field("a.tid id,a.dptid department_id,a.uid,h.id as host_id,a.name,a.email,a.create_time,a.title,a.content,a.status,a.priority,a.admin,a.last_reply_time,a.update_time,b.name department_name,p.name product_name")->leftJoin("ticket_department b", "a.dptid=b.id")->leftJoin("host h", "a.host_id = h.id AND a.uid = h.uid")->leftJoin("products p", "h.productid = p.id")->where("a.merged_ticket_id", 0)->where("b.hidden", 0)->where("a.uid", $uid)->orderRaw($order)->page($page)->limit($limit)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->leftJoin("ticket_department b", "a.dptid=b.id")->where("a.merged_ticket_id", 0)->where("b.hidden", 0)->where("a.uid", $uid)->group("a.id")->count();
 		$status = \App\Support\ThinkDbBridge::name("ticket_status")->field("id,title,color")->select()->toArray();
 		$tmp = array_column($status, "title", "id");
 		foreach ($list as $k => &$v) {
+			$v["host_id"] ??= 0;
 			$v["status"] = $tmp[$v["status"]] ?? [];
 		}
 		$result["status"] = 200;
@@ -59,8 +61,8 @@ class TicketController extends \cmf\controller\HomeBaseController
 		if ($this->request->attachment) {
 			$params["attachment"] = $this->request->attachment;
 		}
-		$rule = ["department_id" => "require|number", "title" => "require", "content" => "require|length:0,10000", "host_id" => "number"];
-		$msg = ["department_id.require" => "请选择工单部门", "department_id.number" => "类型错误", "title.require" => "请输入工单标题", "content.require" => "请输入工单内容", "host_id.number" => "产品错误"];
+		$rule = ["department_id" => "require|number", "title" => "require", "content" => "require|length:0,10000"];
+		$msg = ["department_id.require" => "请选择工单部门", "department_id.number" => "类型错误", "title.require" => "请输入工单标题", "content.require" => "请输入工单内容"];
 		$validate = new \think\Validate($rule, $msg);
 		$validate_result = $validate->check($params);
 		if (!$validate_result) {
@@ -110,14 +112,9 @@ class TicketController extends \cmf\controller\HomeBaseController
 			}
 		}
 		$data["dptid"] = $department["id"];
-		$service = intval($params["service"] ?? 0);
-		if (!empty($service)) {
-			$service = \App\Support\ThinkDbBridge::name("host")->field("id")->where("uid", $uid)->where("id", $service)->find();
-			if (!empty($service["id"])) {
-				$service = $service["id"];
-			} else {
-				$service = 0;
-			}
+		$references = TicketHost::references($params, (int) $uid);
+		if ($references === null) {
+			return json(["status" => 400, "msg" => "产品错误"]);
 		}
 		$upload = app(\App\Services\Logic\Upload::class);
 		$ret = $upload->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
@@ -149,9 +146,8 @@ class TicketController extends \cmf\controller\HomeBaseController
 		$data["tid"] = model("Ticket")->getTid();
 		$data["c"] = cmf_random_str(8, "lower_upper_number");
 		$data["last_reply_time"] = time();
-		$data["service"] = $service;
+		$data += $references;
 		$data["cc"] = "";
-		$data["host_id"] = $params["hostid"] ?? 0;
 		$data["is_receive"] = isset($params["is_api"]) ? 1 : 0;
 		$data["token"] = md5(uniqid() . randStr() . $data["tid"] . mt_rand(100, 999));
 		$r = \App\Support\ThinkDbBridge::name("ticket")->insertGetId($data);
@@ -202,7 +198,7 @@ class TicketController extends \cmf\controller\HomeBaseController
 		$host_obj = new \app\common\logic\Host();
 		$host_obj->createTicket($data["host_id"], $r);
 		if ($r) {
-			$ticket_deliver = \App\Support\ThinkDbBridge::name("ticket_deliver")->alias("a")->leftJoin("ticket_deliver_products b", "b.tdid = a.id")->leftJoin("ticket_deliver_department c", "c.tdid=b.tdid")->leftJoin("ticket d", "d.dptid=c.dptid")->leftJoin("host e", "e.id=d.host_id")->leftJoin("products f", "f.id=e.productid")->leftJoin("ticket_department_upstream g", "g.dptid=c.dptid AND f.zjmf_api_id=g.api_id")->field("a.is_open_auto_reply,a.bz,a.id")->whereRaw("e.productid=b.pid")->where("d.id", $r)->find();
+			$ticket_deliver = \App\Support\ThinkDbBridge::name("ticket_deliver")->alias("a")->leftJoin("ticket_deliver_products b", "b.tdid = a.id")->leftJoin("ticket_deliver_department c", "c.tdid=b.tdid")->leftJoin("ticket d", "d.dptid=c.dptid")->leftJoin("host e", "e.id=d.host_id AND e.uid=d.uid")->leftJoin("products f", "f.id=e.productid")->leftJoin("ticket_department_upstream g", "g.dptid=c.dptid AND f.zjmf_api_id=g.api_id")->field("a.is_open_auto_reply,a.bz,a.id")->whereRaw("e.productid=b.pid")->where("d.id", $r)->find();
 			$td = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $this->request->department_id)->find();
 			if (!empty($ticket_deliver["id"])) {
 				$td["is_open_auto_reply"] = $ticket_deliver["is_open_auto_reply"];
@@ -303,14 +299,8 @@ class TicketController extends \cmf\controller\HomeBaseController
 			array_multisort(array_column($list, "create_time"), SORT_ASC, $list);
 		}
 		$ticket["status"] = \App\Support\ThinkDbBridge::name("ticket_status")->where("id", $ticket["status"])->value("title");
-		$ticket["host"] = "";
+		[$ticket['host_id'], $ticket['host']] = TicketHost::display((int) $ticket['host_id'], (int) $uid);
 		$ticket["product"] = "";
-		if ($ticket["host_id"] > 0) {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.name,a.domain,a.id")->leftJoin("products b", "a.productid = b.id")->where("a.id", $ticket["host_id"])->where("a.uid", $uid)->find();
-			if ($host) {
-				$ticket["host"] = $host["name"] . "-" . $host["domain"];
-			}
-		}
 		$result["status"] = 200;
 		$result["data"] = ["reply" => $list, "ticket" => $ticket];
 		return json($result);
