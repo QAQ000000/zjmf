@@ -7,7 +7,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `resources/views/themes/web/zjmf/index.blade.php` | 整个首页：`<head>`、SEO/OG/JSON-LD、页头、主视觉、SSH 终端演示、页脚与悬浮服务全部内联 |
+| `resources/views/themes/web/zjmf/index.blade.php` | 整个首页：`<head>`、SEO/OG/JSON-LD、页头、主视觉、产品选购与帮助、SSH 终端演示、页脚与悬浮服务全部内联 |
 
 首页是单文件 HTML，不再依赖 `common` 片段或其他页面模板。导航与页脚数据仍取站点设置、
 后台导航/页脚菜单和 `$www_top`/`$www_bottom`；首页固定使用 modern 分支，只加载
@@ -20,6 +20,8 @@
 页头/页脚采用 `qrweb.css` 的 QRWeb 风格：白色固定导航、页脚与悬浮服务；首页已不再输出
 `.qr-service` 服务保障条（`qrweb.css` 中相关样式保留）。
 首页的主视觉与 SSH 终端演示区（替换原上云 CTA）复用同一套 `qr-*` 命名空间；终端区只展示 SSH 登录循环动画，不放介绍文案、按钮或链接。
+
+主视觉副标题优先取站点 SEO 描述，其次取公司简介。产品选购按目录顺序读取前 32 个含公开商品的分组，优先覆盖不同一级分类，再按原顺序补至 8 个。首页不计算价格或同步库存。帮助中心按发布时间和 ID 倒序显示最多 4 篇公开文章，链接取当前主题的规范路径。无内容时省略对应区块，维护模式或站点域名无效时省略两个区块。
 
 首页输出链接前会按当前主题实际存在的页面过滤：
 
@@ -34,7 +36,7 @@
 | --- | --- |
 | `public/themes/web/zjmf/assets/css/theme-web.css` | 设计令牌、基础排版与内页通用组件；旧外壳样式由 `qrweb.css` 覆盖 |
 | `public/themes/web/zjmf/assets/css/qrweb.css` | QRWeb 外壳：站点头尾、搜索样式、页脚、悬浮服务（服务保障条样式保留，首页不再输出） |
-| `public/themes/web/zjmf/assets/css/home.css` | 首页内容：主视觉、SSH 终端演示区（`.qr-terminal`/`.qr-ssh`） |
+| `public/themes/web/zjmf/assets/css/home.css` | 首页内容：主视觉、产品和帮助链接（`.qr-discover`）、SSH 终端演示区（`.qr-terminal`/`.qr-ssh`） |
 | `public/themes/web/zjmf/assets/css/pages.css` | 已移除内页的内容样式，当前首页不加载 |
 | `public/themes/web/zjmf/assets/css/base.css` | 旧版页面内容样式，已移除的页面使用，当前首页不加载 |
 | `public/themes/web/zjmf/assets/js/theme-web.js` | 外壳行为：导航下拉、移动端菜单、搜索展开（入口存在时）、回到顶部与 Esc 关闭 |

@@ -1,3 +1,5 @@
+@use('App\Services\Catalog\PublicCatalogue', 'Catalogue')
+@use('App\Services\Content\ArticleDiscovery', 'Articles')
 @use('App\Services\Theme\HomepageMetadata', 'Homepage')
 @use('App\Services\Theme\ThemeSelection', 'ThemeSelection')
 @php
@@ -8,6 +10,9 @@
     $keywords = $meta['keywords'] ?? '';
     $canonical = $meta['canonical'] ?? null;
     $structuredJson = $meta['structuredJson'] ?? '';
+    $showPublicLinks = $canonical !== null && (int) configuration('main_tenance_mode') !== 1;
+    $catalogGroups = $showPublicLinks ? app(Catalogue::class)->homepageGroups() : [];
+    $helpArticles = $showPublicLinks ? app(Articles::class)->homepageHelp() : [];
     $modern = true;
     $styles = ['assets/css/home.css'];
     $webTheme = basename((string) ($themeAssetRoot ?? 'zjmf'));
@@ -219,6 +224,10 @@
             <div class="qr-banner__intro">
                 @if($brandName !== '')
                 <h1 class="qr-banner__title">{{ $brandName }}</h1>
+                @endif
+                @if($description !== '')
+                <p class="qr-banner__subtitle">{{ \Illuminate\Support\Str::limit($description, 240, '…') }}</p>
+                @elseif($brandName !== '')
                 <p class="qr-banner__subtitle">欢迎来到{{ $brandName }}</p>
                 @endif
                 <div class="qr-banner__actions">
@@ -228,6 +237,37 @@
             </div>
         </div>
     </section>
+
+    @if($catalogGroups || $helpArticles)
+    <div class="qr-container qr-discover">
+        @if($catalogGroups)
+        <section aria-labelledby="qr-plans">
+            <div class="qr-discover__heading">
+                <h2 id="qr-plans">产品选购</h2>
+                <a href="/catalog">全部产品 <span aria-hidden="true">→</span></a>
+            </div>
+            <div class="qr-discover__plans">
+                @foreach($catalogGroups as $group)
+                <a href="{{ $group['url'] }}" class="qr-discover__plan">
+                    <h3>{{ $group['name'] }}</h3>
+                    <p>{{ \Illuminate\Support\Str::limit($group['description'], 112, '…') }}</p>
+                </a>
+                @endforeach
+            </div>
+        </section>
+        @endif
+        @if($helpArticles)
+        <section aria-labelledby="qr-guides">
+            <h2 id="qr-guides">帮助中心</h2>
+            <div class="qr-discover__guides">
+                @foreach($helpArticles as $article)
+                <a href="{{ $article['url'] }}">{{ $article['title'] }}<span aria-hidden="true">→</span></a>
+                @endforeach
+            </div>
+        </section>
+        @endif
+    </div>
+    @endif
 
     <section class="qr-terminal" aria-label="SSH 登录演示">
         <p class="qr-sr-only">终端演示：通过 SSH 登录弹性云服务器，登录后显示系统负载、内存与磁盘使用情况。</p>

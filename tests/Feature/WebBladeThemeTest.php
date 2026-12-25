@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Services\Catalog\CatalogPublicationSchema;
+use App\Services\Catalog\PublicationSettings;
 use App\Services\Theme\BladeRenderer;
 use App\Services\Theme\BladeTagData;
 use App\Services\Theme\ThemeSelection;
@@ -91,6 +93,7 @@ final class WebBladeThemeTest extends TestCase
                 ->assertSee('<title>云 &amp; 主机 &quot;特惠&quot;</title>', false)
                 ->assertSee('<meta property="og:title" content="云 &amp; 主机 &quot;特惠&quot;">', false)
                 ->assertSee('<h1 class="qr-banner__title">Fixture Cloud</h1>', false)
+                ->assertSee('<p class="qr-banner__subtitle">查看 主机配置 &amp; 原价</p>', false)
                 ->assertSee('<meta property="og:description" content="查看 主机配置 &amp; 原价">', false)
                 ->assertSee('<meta property="og:url" content="https://hosting.example/">', false)
                 ->getContent();
@@ -121,6 +124,47 @@ final class WebBladeThemeTest extends TestCase
         $this->assertArrayNotHasKey('description', json_decode($script[1], true, flags: JSON_THROW_ON_ERROR));
     }
 
+    public function test_homepage_links_only_public_catalogue_groups_and_visible_help_without_per_item_queries(): void
+    {
+        app(CatalogPublicationSchema::class)->ensure();
+        $settings = app(PublicationSettings::class);
+        DB::table('product_first_groups')->insert([['id' => 1, 'name' => 'Cloud'], ['id' => 2, 'name' => 'Servers']]);
+        foreach (range(1, 14) as $id) {
+            DB::table('product_groups')->insert(['id' => $id, 'gid' => $id === 14 ? 2 : 1, 'order' => $id,
+                'name' => 'Group &amp; '.$id, 'tagline' => '.', 'headline' => 'Heading '.$id, 'order_frm_tpl' => 'qrccart']);
+            $settings->save('group', $id, ['publish_mode' => $id === 1 ? 'off' : 'on']);
+            if ($id !== 2) {
+                DB::table('products')->insert(['id' => $id, 'gid' => $id, 'name' => 'Plan '.$id,
+                    'type' => 'other', 'p_uid' => $id === 3 ? 7 : 0, 'hidden' => $id === 4 ? 1 : 0]);
+            }
+        }
+        $settings->save('product', 5, ['publish_mode' => 'off']);
+        DB::table('products')->insert(['id' => 20, 'gid' => 6, 'name' => 'Another plan', 'type' => 'other']);
+        DB::table('news_menu')->insert(['id' => 23, 'parent_id' => 12, 'title' => 'Draft', 'hidden' => 1]);
+        DB::enableQueryLog();
+        $html = $this->get('/')->assertOk()->assertSeeInOrder(['Group &amp; 6', 'Group &amp; 14', 'Group &amp; 7'], false)
+            ->assertSee('Heading 6')->assertSee('href="/catalog"', false)->assertSee('href="/knowledgebaseview?id=22"', false)
+            ->assertSee('Fixture Help')->assertDontSee('Fixture News')->assertDontSee('Draft')->getContent();
+        $queries = collect(DB::getQueryLog())->pluck('query');
+        DB::disableQueryLog();
+        $this->assertSame(1, $queries->filter(fn ($sql) => str_contains($sql, 'shd_catalog_publications') && !str_contains($sql, 'sqlite_master'))->count());
+        $this->assertFalse($queries->contains(fn ($sql) => str_contains($sql, 'shd_pricing')));
+        preg_match_all('~href="/catalog/groups/(\d+)"~', $html, $matches);
+        $this->assertSame(['6', '14', '7', '8', '9', '10', '11', '12'], $matches[1]);
+        DB::table('product_first_groups')->update(['hidden' => 1]);
+        DB::table('news_type')->where('id', 12)->update(['hidden' => 1]);
+        $this->get('/index.html')->assertOk()->assertDontSee('class="qr-container qr-discover"', false);
+    }
+
+    public function test_homepage_can_show_help_without_catalogue_schema_and_skips_unavailable_sections(): void
+    {
+        DB::table('news_menu')->where('id', 22)->update(['title' => 'Help &amp; &lt;b&gt;info&lt;/b&gt;']);
+        $this->get('/')->assertOk()->assertSee('Help &amp; &lt;b&gt;info&lt;/b&gt;', false)->assertDontSee('id="qr-plans"', false);
+        $this->assertFalse(Schema::hasTable('catalog_publications'));
+        Schema::drop('news');
+        $this->get('/')->assertOk()->assertDontSee('id="qr-guides"', false);
+    }
+
     public function test_homepage_without_a_brand_omits_placeholder_branding(): void
     {
         DB::table('configuration')->where('setting', 'company_name')->update(['value' => '']);
@@ -139,6 +183,7 @@ final class WebBladeThemeTest extends TestCase
 
         $this->get('/')->assertOk()
             ->assertSee('<html lang="zh-CN">', false)
+            ->assertDontSee('id="qr-guides"', false)
             ->assertDontSee('rel="canonical"', false)
             ->assertDontSee('application/ld+json', false)
             ->assertDontSee('property="og:', false);

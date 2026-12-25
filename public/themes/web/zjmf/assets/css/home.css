@@ -1,18 +1,50 @@
-/* QRWeb-style homepage: hero banner and the SSH terminal login demo. */
+/* QRWeb-style homepage: hero banner, public links and the SSH terminal login demo. */
 body.zj-shell{background:#fff}
 .qr-home{background:#fff;color:#191919;font-family:var(--qr-font)}
-.qr-banner{position:relative;height:460px;overflow:hidden;background:#eef4ff}
+.qr-banner{position:relative;display:flex;min-height:460px;background:#eef4ff}
 .qr-banner__bg{position:absolute;inset:0;background-position:center;background-repeat:no-repeat;background-size:cover}
-.qr-banner__content{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;padding-bottom:24px;box-sizing:border-box}
+.qr-banner__content{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:center;padding:28px 0 52px;box-sizing:border-box}
 .qr-banner__intro{display:flex;flex:1;flex-direction:column;align-items:flex-start;justify-content:center;width:800px;max-width:100%}
-.qr-banner__title{margin:0;overflow:hidden;color:#191919;font-size:40px;font-weight:700;line-height:60px;text-overflow:ellipsis;white-space:nowrap}
-.qr-banner__subtitle{margin:8px 0 0;color:#191919;font-size:14px;line-height:22px}
-.qr-banner__actions{display:flex;flex-wrap:wrap;margin-top:32px}
+.qr-banner__title{margin:0;max-width:100%;overflow-wrap:anywhere;color:#191919;font-size:40px;font-weight:700;line-height:60px}
+.qr-banner__subtitle{margin:8px 0 0;max-width:min(100%,38em);overflow-wrap:anywhere;color:var(--qr-body);font-size:16px;line-height:26px}
+.qr-banner__actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
 .qr-btn{display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 48px;border:1px solid #191919;border-radius:48px;background:transparent;color:#191919;font-family:var(--qr-font);font-size:14px;font-weight:400;line-height:22px;white-space:nowrap;text-decoration:none;transition:background-color .3s ease,border-color .3s ease,color .3s ease}
 .qr-btn--primary{background:#191919;color:#fff}
 .qr-btn--primary:hover{background:#595959;border-color:#595959;color:#fff}
 .qr-btn--second{border-color:#595959;color:#191919}
 .qr-btn--second:hover{border-color:#999;color:#191919}
+
+/* Public catalogue and support links share the header grid. Leave room for the service rail. */
+.qr-home .qr-discover{display:grid;gap:40px;padding:44px max(0px,calc(84px - 5vw)) 48px 0;box-sizing:border-box;color:var(--qr-text);overflow-wrap:anywhere}
+.qr-discover h2,.qr-discover h3,.qr-discover p{margin:0}
+.qr-discover h2{font-size:24px;line-height:1.4}
+.qr-discover__heading,.qr-discover__guides a{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.qr-discover a{color:inherit;text-decoration:none;font-size:15px;line-height:1.6}
+.qr-discover__heading a,.qr-discover a:hover,.qr-discover a:focus-visible{color:var(--qr-blue)}
+.qr-discover__plans,.qr-discover__guides{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:20px}
+.qr-discover__plan{padding:20px;border:1px solid var(--qr-line);border-radius:12px}
+.qr-discover__plan:hover,.qr-discover__plan:focus-visible{border-color:currentColor}
+.qr-discover__plan h3{font-size:17px;line-height:1.5}
+.qr-discover__plan p{margin-top:8px;color:var(--qr-body);font-size:14px;line-height:1.7}
+.qr-discover__guides{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px;margin-top:12px}
+.qr-discover__guides a{padding:14px 0;border-bottom:1px solid var(--qr-line)}
+.qr-discover__guides span{color:var(--qr-blue)}
+@media (max-width:1100px){
+    .qr-discover__plans{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .qr-home .qr-discover{padding-right:calc(84px - 3vw)}
+}
+@media (max-width:680px){
+    .qr-banner__bg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#eef4ffe6,rgba(238,244,255,.62) 70%,transparent)}
+    .qr-home .qr-discover{gap:28px;padding:28px 8px 32px}
+    .qr-discover h2{font-size:21px}
+    .qr-discover__plans,.qr-discover__guides{grid-template-columns:minmax(0,1fr);gap:0;margin-top:8px}
+    .qr-discover__plan{padding:16px 60px 16px 0;border:0;border-bottom:1px solid var(--qr-line);border-radius:0}
+    .qr-discover__plan p{margin-top:4px}
+    .qr-discover__heading,.qr-discover__guides a{padding-right:60px}
+    .qr-banner__intro{padding:0 8px;box-sizing:border-box}
+    .qr-banner__subtitle{padding-right:52px;box-sizing:border-box}
+    .qr-home .qr-btn{padding:0 20px}
+}
 
 /* SSH terminal demo: the only dark surface on the light page. */
 .qr-terminal{position:relative;padding:40px 0;background:#f5f5f5 url('../img/qrweb/section-bg.png') top center/cover no-repeat}
@@ -66,15 +98,15 @@ body.zj-shell{background:#fff}
 @keyframes qr-ssh-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 
 @media (min-width:1601px){
-    .qr-banner{height:650px}
-    .qr-banner__content{padding-bottom:56px}
+    .qr-banner{min-height:650px}
+    .qr-banner__content{padding-bottom:84px}
     .qr-banner__title{font-size:60px;line-height:84px}
     .qr-banner__subtitle{margin-top:12px;font-size:20px;line-height:30px}
     .qr-banner__actions{margin-top:40px}
 }
 @media (max-width:1280px){
-    .qr-banner{height:400px}
-    .qr-banner__content{padding-bottom:16px}
+    .qr-banner{min-height:400px}
+    .qr-banner__content{padding-bottom:44px}
     .qr-banner__title{font-size:32px;line-height:48px}
     .qr-banner__subtitle{margin-top:4px;font-size:14px;line-height:22px}
     .qr-banner__actions{margin-top:28px}
@@ -83,10 +115,10 @@ body.zj-shell{background:#fff}
     .qr-ssh__log{height:236px;padding:18px 20px}
 }
 @media (max-width:1024px){
-    .qr-banner{height:360px}
-    .qr-banner__content{width:94%;padding-bottom:16px}
+    .qr-banner{min-height:360px}
+    .qr-banner__content{width:94%}
     .qr-banner__title{font-size:28px;line-height:42px}
-    .qr-banner__subtitle{margin-top:8px;font-size:12px;line-height:18px}
+    .qr-banner__subtitle{margin-top:8px;font-size:14px;line-height:22px}
     .qr-banner__actions{margin-top:32px}
     .qr-btn{height:40px;padding:0 32px;font-size:14px}
     .qr-terminal{padding:32px 0}

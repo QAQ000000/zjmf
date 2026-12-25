@@ -13,6 +13,21 @@ final class ArticleDiscovery
 
     public function __construct(private readonly PublicSite $site) {}
 
+    public function homepageHelp(): array
+    {
+        $pattern = $this->sections()['help'] ?? null;
+        if ($pattern === null) {
+            return [];
+        }
+
+        return PublicArticles::query(self::SECTIONS['help'])->where('m.title', '<>', '')
+            ->orderByDesc('m.push_time')->orderByDesc('m.id')->limit(4)->get(['m.id', 'm.title'])
+            ->map(static fn ($article) => [
+                'url' => sprintf($pattern, $article->id),
+                'title' => html_entity_decode($article->title, ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+            ])->all();
+    }
+
     public function sitemapCounts(): array
     {
         $counts = [];

@@ -20,6 +20,26 @@ final class PublicCatalogue
         return CatalogPublicationSchema::available();
     }
 
+    public function homepageGroups(): array
+    {
+        if (!$this->available()) {
+            return [];
+        }
+
+        // One row per group with a public product. Do not calculate prices on the homepage.
+        $groups = $this->productQuery()->distinct()->orderBy('g.order')->orderBy('g.id')->limit(32)
+            ->get(['g.id', 'g.gid', 'g.order', 'g.name', 'g.headline', 'g.tagline', 'gp.seo_description']);
+
+        // Give each top-level category a place before filling remaining slots in catalogue order.
+        return $groups->unique('gid')->values()->concat($groups)->unique('id')->take(8)->values()
+            ->map(function ($group) {
+                $row = $this->legacyText((array) $group, ['name', 'headline', 'tagline']);
+                $description = $this->groupDescription($row['seo_description'] ?? '', $row['tagline'], $row['headline']);
+                return ['url' => '/catalog/groups/'.(int) $row['id'], 'name' => $row['name'],
+                    'description' => $description ?: '查看配置与报价'];
+            })->all();
+    }
+
     public function groups(int $page = 1): array
     {
         if (!$this->available()) {
