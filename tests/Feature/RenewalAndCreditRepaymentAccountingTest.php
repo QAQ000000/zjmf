@@ -184,6 +184,71 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         yield 'batch' => [true];
     }
 
+    public function test_cancelled_five_host_invoice_is_preserved_when_the_customer_retries(): void
+    {
+        $this->prepareReplacement();
+        $ids = range(51, 55);
+        $host = (array) DB::table('host')->find(51);
+        foreach (array_slice($ids, 1) as $id) {
+            DB::table('host')->insert(['id' => $id] + $host);
+        }
+        $renew = new Renew();
+        $renew->uid = 7;
+        $cycles = array_fill_keys($ids, 'monthly');
+        $first = $renew->batchRenew($ids, $cycles);
+        $this->assertSame(200, $first['status'], json_encode($first));
+        $old = $first['data']['invoice_id'];
+        DB::table('invoices')->where('id', $old)->update(['status' => 'Cancelled']);
+        $items = DB::table('invoice_items')->orderBy('id')->get();
+        $originalCycles = DB::table('renew_cycle')->orderBy('id')->get();
+
+        $retry = $renew->batchRenew($ids, $cycles);
+        $this->assertSame(200, $retry['status'], json_encode($retry));
+        $new = $retry['data']['invoice_id'];
+        $this->assertDatabaseHas('invoices', ['id' => $old, 'status' => 'Cancelled']);
+        $this->assertDatabaseHas('invoices', ['id' => $new, 'status' => 'Unpaid', 'total' => '50.00']);
+        $this->assertEquals($items, DB::table('invoice_items')->where('invoice_id', $old)->orderBy('id')->get());
+        $this->assertEquals($originalCycles, DB::table('renew_cycle')->whereIn('relid', $items->pluck('id'))->orderBy('id')->get());
+        $this->assertSame($ids, DB::table('invoice_items')->where('invoice_id', $new)->orderBy('rel_id')->pluck('rel_id')->all());
+        $this->assertDatabaseCount('renew_cycle', 10);
+        $this->assertDatabaseCount('credit', 0);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 0);
+        $this->assertEquals('30.00', DB::table('clients')->find(7)->credit);
+        $this->assertSame(5, DB::table('host')->where('nextduedate', strtotime(self::DUE_DATE))->count());
+    }
+
+    #[DataProvider('renewalEntryPoints')]
+    public function test_retrying_one_host_keeps_the_rest_of_the_cancelled_batch(bool $batch): void
+    {
+        $this->prepareReplacement();
+        $old = $this->renewal(['status' => 'Cancelled']);
+        DB::table('invoice_items')->insert(['invoice_id' => $old, 'uid' => 7, 'type' => 'renew', 'rel_id' => 52]);
+        $result = $this->replaceRenewal($batch);
+        $this->assertSame(200, $result['status'], json_encode($result));
+        $this->assertSame(2, DB::table('invoice_items')->where('invoice_id', $old)->count());
+        $this->assertSame(51, DB::table('invoice_items')->where('invoice_id', $result['data']['invoice_id'])->sole()->rel_id);
+        $this->assertDatabaseCount('credit', 0);
+    }
+
+    #[DataProvider('renewalEntryPoints')]
+    public function test_cancelled_renewal_cannot_hide_payments_or_a_pending_paid_cycle(bool $batch): void
+    {
+        $this->prepareReplacement();
+        $old = $this->renewal(['status' => 'Cancelled']);
+        foreach (['credit' => '1.00', 'payment_status' => 'Paid', 'paid_time' => 123, 'invoice_id' => 90] as $key => $value) {
+            DB::table('invoices')->where('id', $old)->update([$key => $value]);
+            $this->assertReplacementRejected($batch);
+            DB::table('invoices')->where('id', $old)->update([$key => $key === 'payment_status' ? '' : 0]);
+        }
+        DB::table('accounts')->insert(['invoice_id' => $old, 'amount_in' => '1.00']);
+        $this->assertReplacementRejected($batch);
+        $this->renewal(['status' => 'Paid', 'payment_status' => 'Paid']);
+        $this->renewal(['status' => 'Cancelled']);
+        $this->assertReplacementRejected($batch, '已支付');
+        $this->assertDatabaseCount('invoices', 3);
+        $this->assertDatabaseCount('renew_cycle', 3);
+    }
+
     #[DataProvider('renewalEntryPoints')]
     public function test_replacement_preserves_a_combined_invoice_and_its_payable_sources(bool $batch): void
     {

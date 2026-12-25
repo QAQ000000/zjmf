@@ -177,6 +177,51 @@ final class HomeViewOAuthDefaultsTest extends TestCase
         $this->assertEquals('13.55', DB::table('invoices')->where('id', 51)->value('subtotal'));
     }
 
+    public function test_batch_renewal_failure_shows_a_retryable_form_without_clearing_other_post_guards(): void
+    {
+        $renewal = $this->mockService(HostRenewal::class);
+        $quote = ['hosts' => [['id' => 51, 'billingcycle' => 'monthly', 'allow_billingcycle' => [
+            ['billingcycle' => 'monthly', 'billingcycle_zh' => '月付', 'amount' => '10.00'],
+            ['billingcycle' => 'quarterly', 'billingcycle_zh' => '季付', 'amount' => '30.00'],
+        ]]], 'total' => '10.00'];
+        $renewal->shouldReceive('postBatchRenewPage')->times(3)->andReturn(['status' => 200, 'data' => $quote]);
+        $renewal->shouldReceive('postBatchRenew')->twice()->andReturn(
+            ['status' => 400, 'msg' => '请核对 <旧账单>'],
+            ['status' => 200, 'data' => ['invoice_id' => 81, 'payment' => 'fixture']],
+        );
+        session(['post' => 'other-form']);
+        $input = ['host_ids' => [51], 'cycles' => [51 => 'monthly']];
+        $initial = $this->page()->mulitrenew($this->request('/mulitrenew', $input));
+        $this->assertSame('other-form', session('post'));
+        $input['renewal_form_id'] = $initial['data']['RenewalFormId'];
+        $failed = $this->page()->mulitrenew($this->request('/mulitrenew?action=batchrenew', $input, 'POST'));
+        $html = $this->render($failed);
+        $this->assertStringContainsString('role="alert"', $html);
+        $this->assertStringContainsString('请核对 &lt;旧账单&gt;', $html);
+        $this->assertStringNotContainsString('history.go(', $html);
+        $this->assertStringContainsString('name="cycles[51]"', $html);
+        $this->assertNotSame($input['renewal_form_id'], $failed['data']['RenewalFormId']);
+        $input['renewal_form_id'] = $failed['data']['RenewalFormId'];
+        $this->assertStringContainsString('name="renewal_form_id" value="'.$input['renewal_form_id'].'"', $html);
+        $retry = $this->page()->mulitrenew($this->request('/mulitrenew?action=batchrenew', $input, 'POST'));
+        $this->assertSame(url('/viewbilling?id=81&payment=fixture'), $retry->getTargetUrl());
+    }
+
+    public function test_invalid_batch_quote_never_submits_and_zero_price_returns_to_services(): void
+    {
+        $renewal = $this->mockService(HostRenewal::class);
+        $renewal->shouldReceive('postBatchRenewPage')->twice()->andReturn(
+            ['status' => 400, 'msg' => '周期不可用'], ['status' => 200, 'data' => ['hosts' => [['id' => 51]]]],
+        );
+        $renewal->shouldReceive('postBatchRenew')->once()->andReturn(['status' => 1001, 'data' => ['invoice_id' => 0]]);
+        $input = ['host_ids' => [51], 'cycles' => [51 => 'monthly']];
+        $page = $this->page()->mulitrenew($this->request('/mulitrenew?action=batchrenew', $input, 'POST'));
+        $this->assertStringContainsString('周期不可用', $this->render($page));
+        $this->assertStringContainsString('type="submit" disabled', $this->render($page));
+        $success = $this->page()->mulitrenew($this->request('/mulitrenew?action=batchrenew', $input, 'POST'));
+        $this->assertSame(url('/service'), $success->getTargetUrl());
+    }
+
     public static function creditPreviews(): array
     {
         return ['normal denied' => ['viewbilling', false], 'credit denied' => ['creditdetail', false],

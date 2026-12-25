@@ -347,22 +347,21 @@ final class HostPages
     public function mulitrenew(\think\Request $request)
     {
         $renewal = app(HostRenewal::class, ["request" => $request]);
-        $mulitrenew_data = $renewal->postBatchRenewPage();
-        $data["MultiRenew"] = $mulitrenew_data["data"] ?? [];
-        $param = $request->param();
-        $action = $param["action"] ?? "";
-        if ($action == "batchrenew") {
-            $batch_renew = $renewal->postBatchRenew();
-            if ($batch_renew["status"] == 1001 || $batch_renew["status"] == 200) {
-                $invoiceid = $batch_renew["data"]["invoice_id"];
-                $payment = $batch_renew["data"]["payment"];
-                $data["SuccessMsg"] = $batch_renew["msg"];
-                header("location:{$this->ViewModel->domain}/viewbilling?id={$invoiceid}&payment={$payment}");
-                exit;
-            } else {
-                $data["ErrorMsg"] = $batch_renew["msg"];
+        $preview = $renewal->postBatchRenewPage();
+        $data["MultiRenew"] = $preview["data"] ?? [];
+        if ($preview["status"] != 200 || empty($data["MultiRenew"]["hosts"])) {
+            $data["ErrorMsg"] = $preview["status"] != 200 ? ($preview["msg"] ?? lang("ERROR MESSAGE")) : lang("Host_EMPTY");
+        } elseif ($request->isPost() && $request->param("action") === "batchrenew") {
+            $result = $renewal->postBatchRenew();
+            if (in_array($result["status"], [200, 1001])) {
+                $id = (int) $result["data"]["invoice_id"];
+                return redirect($id ? "/viewbilling?" . http_build_query(["id" => $id, "payment" => $result["data"]["payment"] ?? ""]) : "/service");
             }
+            session()->forget("post");
+            $data["ErrorMsg"] = $result["msg"] ?? lang("ERROR MESSAGE");
         }
+        // The shared POST guard fingerprints all inputs. A re-rendered form must allow a fresh attempt.
+        $data["RenewalFormId"] = (string) \Illuminate\Support\Str::uuid();
         $data["Title"] = get_title_lang("title_mulitrenew");
         return ($this->view)("mulitrenew", $data);
     }

@@ -55,7 +55,9 @@ final class RenewalInvoiceReplacement
 		$balance = app(InvoiceBalance::class);
 		$renewalItemIds = [];
 		foreach ($invoices as $invoice) {
-			if ($invoice->status !== "Unpaid" || $invoice->payment_status === "Paid" || (int) ($invoice->is_delete ?? 0) !== 0) {
+			$cancelled = $invoice->status === "Cancelled";
+			if (!in_array($invoice->status, ["Unpaid", "Cancelled"], true) || $invoice->payment_status === "Paid"
+				|| (int) ($invoice->is_delete ?? 0) !== 0) {
 				throw new \DomainException("现有续费账单状态不允许替换，请使用原账单");
 			}
 			if ((int) ($invoice->invoice_id ?? 0) > 0
@@ -67,12 +69,20 @@ final class RenewalInvoiceReplacement
 				->get(["id", "uid", "type", "rel_id"]);
 			foreach ($items as $item) {
 				if ((int) $item->uid !== $uid || !in_array($item->type, ["renew", "discount"], true)
-					|| !in_array((int) $item->rel_id, $hostIds, true)) {
-					throw new \DomainException("续费账单包含其他产品或不可替换的明细");
+					|| (!$cancelled && !in_array((int) $item->rel_id, $hostIds, true))) {
+					throw new \DomainException("续费账单 #{$invoice->id} 包含其他产品或不可替换的明细，请先核对原账单");
 				}
 			}
 
 			$credit = (string) $invoice->credit;
+			if ($cancelled) {
+				// Keep the original invoice and all cycles intact, even when retrying only a subset of hosts.
+				if ($invoice->type !== "renew" || $invoice->payment_status !== "" || $invoice->paid_time || $invoice->use_credit_limit
+					|| bccomp($credit, "0", 2) !== 0 || DB::table("accounts")->where("invoice_id", $invoice->id)->lockForUpdate()->first(["id"])) {
+					throw new \DomainException("已取消的续费账单 #{$invoice->id} 需核对付款记录，请联系管理员");
+				}
+				continue;
+			}
 			$received = $balance->netReceipts((int) $invoice->id, lock: true);
 			$amount = bcadd($amount ?? "0.00", $received, 2);
 			if (bccomp($credit, "0", 2) > 0) {
