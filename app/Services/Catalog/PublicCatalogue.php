@@ -47,7 +47,7 @@ final class PublicCatalogue
             ->map(function ($group) {
                 $row = $this->legacyText((array) $group, ['name', 'headline', 'tagline']);
                 $description = $this->groupDescription($row['seo_description'] ?? '', $row['tagline'], $row['headline']);
-                return ['url' => '/catalog/groups/'.(int) $row['id'], 'name' => $row['name'],
+                return ['url' => '/cart?fid='.(int) $row['gid'].'&gid='.(int) $row['id'], 'name' => $row['name'],
                     'description' => $description ?: '查看配置与报价'];
             })->all();
     }

@@ -244,7 +244,7 @@
         <section aria-labelledby="qr-plans">
             <div class="qr-discover__heading">
                 <h2 id="qr-plans">产品选购</h2>
-                <a href="/catalog">全部产品 <span aria-hidden="true">→</span></a>
+                <a href="/cart">全部产品 <span aria-hidden="true">→</span></a>
             </div>
             <div class="qr-discover__plans">
                 @foreach($catalogGroups as $group)

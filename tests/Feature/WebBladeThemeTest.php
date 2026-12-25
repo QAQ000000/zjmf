@@ -124,7 +124,7 @@ final class WebBladeThemeTest extends TestCase
         $this->assertArrayNotHasKey('description', json_decode($script[1], true, flags: JSON_THROW_ON_ERROR));
     }
 
-    public function test_homepage_links_only_public_catalogue_groups_and_visible_help_without_per_item_queries(): void
+    public function test_homepage_links_public_groups_to_cart_and_visible_help_without_per_item_queries(): void
     {
         app(CatalogPublicationSchema::class)->ensure();
         $settings = app(PublicationSettings::class);
@@ -150,8 +150,12 @@ final class WebBladeThemeTest extends TestCase
         $this->assertSame(1, $queries->filter(fn ($sql) => str_contains($sql, 'shd_catalog_publications')
             && !str_contains($sql, 'sqlite_master') && !str_contains($sql, 'information_schema.tables'))->count());
         $this->assertFalse($queries->contains(fn ($sql) => str_contains($sql, 'shd_pricing')));
-        preg_match_all('~href="/catalog/groups/(\d+)"~', $html, $matches);
-        $this->assertSame(['6', '42', '7', '8', '9', '10', '11', '12'], $matches[1]);
+        $document = \Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        $links = $document->querySelectorAll('section[aria-labelledby="qr-plans"] a');
+        $this->assertSame([
+            '/cart', '/cart?fid=1&gid=6', '/cart?fid=2&gid=42', '/cart?fid=1&gid=7', '/cart?fid=1&gid=8',
+            '/cart?fid=1&gid=9', '/cart?fid=1&gid=10', '/cart?fid=1&gid=11', '/cart?fid=1&gid=12',
+        ], array_map(fn ($link) => $link->getAttribute('href'), iterator_to_array($links)));
         DB::table('product_first_groups')->update(['hidden' => 1]);
         DB::table('news_type')->where('id', 12)->update(['hidden' => 1]);
         $this->get('/index.html')->assertOk()->assertDontSee('class="qr-container qr-discover"', false);
