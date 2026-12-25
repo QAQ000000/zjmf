@@ -515,7 +515,7 @@ final class BalanceRenewalFulfillmentTest extends TestCase
                 $this->remoteSettle(); // Operator paid the existing supplier invoice independently.
             }
             $this->assertTrue($retry());
-            $this->assertSame('/get_invoices_detail', end($this->calls));
+            $this->assertSame(['/get_invoices_detail', '/host/header'], array_slice($this->calls, -2));
         } else {
             $this->assertFalse($retry());
             $this->assertLocal('Pending');

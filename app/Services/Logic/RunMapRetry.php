@@ -77,7 +77,7 @@ final class RunMapRetry
         $item = (int) $line->id;
         $purchase = DB::table('paid_upstream_renewals')->where('invoice_item_id', $item)->where('host_id', $id)
             ->where('cycle', $line->new_cycle)->where('supplier_invoice_id', '>', 0)
-            ->whereIn('state', ['invoice_ready', 'paying', 'payment_rejected', 'completed'])->first();
+            ->whereIn('state', ['invoice_ready', 'paying', 'payment_rejected', 'paid_pending', 'completed'])->first();
         if (! $purchase || $purchase->binding !== PaidUpstreamRenewal::binding($host)) {
             return self::REVIEW;
         }

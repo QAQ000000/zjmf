@@ -472,8 +472,10 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         });
         DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY']);
         $http = $this->mock(LegacyHttpClient::class);
-        $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/host/header', ['host_id' => 81], 'GET'))
-            ->andReturn(['status' => 200, 'data' => ['host_data' => ['nextduedate' => strtotime(self::DUE_DATE)]]]);
+        $before = strtotime(self::DUE_DATE);
+        $http->shouldReceive('request')->twice()->withArgs($this->supplierRequest('/host/header', ['host_id' => 81], 'GET'))
+            ->andReturn(...array_map(static fn ($due) => ['status' => 200, 'data' => ['host_data' => ['nextduedate' => $due]]],
+                [$before, getNextTime('monthly', 0, $before)]));
         $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/host/renew', ['hostid' => 81, 'billingcycles' => 'monthly']))
             ->andReturn(['status' => 200, 'data' => ['invoiceid' => 123]]);
         $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/apply_credit', ['invoiceid' => 123, 'use_credit' => 1]))

@@ -40,6 +40,42 @@ trait FinanceRenewalCases
         $this->assertLocal($retryable ? 'Completed' : 'Pending');
     }
 
+    public function test_paid_but_unfulfilled_retry_waits_for_the_supplier_term_without_repaying(): void
+    {
+        $before = $this->remoteDue = $this->oldDue + 2 * 86400;
+        $this->paymentReply = ['status' => 400, 'msg' => '账单支付成功，但后续业务处理失败',
+            'data' => ['invoiceid' => 123, 'processing' => []]];
+        $this->assertSame(1001, $this->pay(false));
+        $this->paidTime = (int) DB::table('invoices')->find(71)->paid_time;
+        $this->assertLocal('Pending');
+        $this->enableRetryQueue();
+        $task = $this->failedTasks()[0];
+        $this->detailReply = ['status' => 400, 'http_code' => 400, 'content' => '<html>Bad Request</html>'];
+        $this->alternateReply = ['status' => 200, 'data' => ['invoices' => ['id' => '123', 'status' => 'Paid'],
+            'host' => [81 => [['type' => 'renew', 'rel_id' => '81']]]]];
+        $this->supplierFunded = true;
+        foreach ([$before, 0, $this->newDue] as $due) {
+            $this->remoteDue = $due;
+            $this->assertSame(202, $this->repeat($task['id']));
+            $this->processRetry();
+            $this->assertLocal('Pending');
+            $this->assertDatabaseHas('paid_upstream_renewals', ['state' => 'paid_pending', 'remote_due_observed' => $due]);
+            $this->assertStringContainsString('已支付，续费期限待核对', $this->failedTasks()[0]['description']);
+        }
+        $this->alternateReply['data']['invoices']['status'] = 'Unpaid';
+        $this->assertSame(202, $this->repeat($task['id']));
+        $this->processRetry();
+        $this->assertLocal('Pending');
+        $this->alternateReply['data']['invoices']['status'] = 'Paid';
+        $this->remoteDue = getNextTime('monthly', 0, $before);
+        $this->assertSame(202, $this->repeat($task['id']));
+        $this->processRetry();
+        $this->assertLocal('Completed');
+        $this->assertSame([], $this->failedTasks());
+        $this->assertSame(1, $this->countCalls('/host/renew'));
+        $this->assertSame(1, $this->countCalls('/apply_credit'));
+    }
+
     public static function alternateRenewals(): array
     {
         return [
