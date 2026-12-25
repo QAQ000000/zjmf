@@ -255,6 +255,46 @@ class TemplatePaymentWorkflowTest extends TestCase
         $this->assertSame([], DpaymentPlugin::$calls);
     }
 
+    public function test_existing_recharge_opens_original_gateway_and_can_switch_without_creating_an_invoice(): void
+    {
+        $this->renderShippedTemplate = true;
+        DB::table('plugin')->insert(['name' => 'Qrfixture', 'status' => 1, 'module' => 'gateways']);
+        $this->seedInvoice(['type' => 'recharge', 'subtotal' => 10, 'total' => 10, 'payment' => 'Dpayment']);
+        DB::table('invoice_items')->update(['type' => 'recharge']);
+        DB::table('clients')->where('id', 7)->update(['defaultgateway' => 'Qrfixture']);
+        DpaymentPlugin::$jump = true;
+
+        $this->post('/pay?action=billing', ['invoiceid' => 71])->assertOk()
+            ->assertSee('充值账单')->assertSee('去支付')->assertSee('https://gateway.test/jump/71')
+            ->assertSee('class="form-control select-pay"', false)->assertDontSee('使用余额支付')->assertDontSee('立即支付');
+        $this->assertCount(1, DpaymentPlugin::$calls);
+        $this->assertSame(71, DpaymentPlugin::$calls[0]['out_trade_no']);
+        $this->assertEquals(10, DpaymentPlugin::$calls[0]['total_fee']);
+
+        $this->billing(['payment' => 'Qrfixture', 'use_credit' => 1])->assertOk()
+            ->assertSee('id="canvas"', false)->assertSee('https://gateway.test/qr/71')->assertDontSee('使用余额支付');
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'payment' => 'Qrfixture', 'status' => 'Unpaid', 'total' => 10, 'suffix' => 2]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 25]);
+        $this->assertDatabaseCount('credit', 0);
+        $this->assertDatabaseCount('invoicesid_tmp', 0);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_failed_recharge_gateway_allows_retry_on_the_same_invoice(): void
+    {
+        $this->renderShippedTemplate = true;
+        $this->seedInvoice(['type' => 'recharge']);
+        DpaymentPlugin::$fail = true;
+        $this->post('/pay?action=billing', ['invoiceid' => 71])->assertOk()
+            ->assertSee('Synthetic gateway failure')->assertSee('class="form-control select-pay"', false)->assertSee('立即支付');
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'suffix' => 0, 'status' => 'Unpaid']);
+        DpaymentPlugin::$fail = false;
+        $this->billing(['pay' => 'true', 'use_credit' => 0])->assertOk()->assertSee('Synthetic gateway output');
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'suffix' => 1, 'status' => 'Unpaid']);
+        $this->assertDatabaseCount('invoices', 1);
+    }
+
     public function test_recharge_failure_rolls_back_existing_credit_and_returns_before_check_json(): void
     {
         $this->seedInvoice(['type' => 'recharge', 'credit' => 5]);
@@ -501,6 +541,7 @@ namespace gateways\dpayment;
 class DpaymentPlugin
 {
     public static bool $fail = false;
+    public static bool $jump = false;
     public static array $calls = [];
 
     public function dpaymentHandle(array $request): array
@@ -509,6 +550,19 @@ class DpaymentPlugin
         if (self::$fail) {
             throw new \RuntimeException('Synthetic gateway failure');
         }
+        if (self::$jump) {
+            return ['type' => 'jump', 'data' => 'https://gateway.test/jump/'.$request['out_trade_no']];
+        }
         return ['type' => 'html', 'data' => '<form method="post" action="/fixture/gateway"><button>Synthetic gateway output</button></form>'];
+    }
+}
+
+namespace gateways\qrfixture;
+
+class QrfixturePlugin
+{
+    public function qrfixtureHandle(array $request): array
+    {
+        return ['type' => 'url', 'data' => 'https://gateway.test/qr/'.$request['out_trade_no']];
     }
 }

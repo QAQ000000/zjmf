@@ -287,9 +287,9 @@ final class BillingPages
         $creditEnough = $useBalance && bccomp($amounts["cash"], "0.00", 2) === 0;
         $displayTotal = $creditEnough ? $invoice["subtotal"] : $amounts["cash"];
         $gatewayNames = array_column($choices["gateway_list"], "name");
-        $requestedGateway = $request->param("payment");
+        $requestedGateway = $request->param("payment") ?: ($recharge ? $invoice["payment"] : null);
         $displayGateway = in_array($requestedGateway, $gatewayNames, true) ? $requestedGateway : $choices["payment"];
-        $gatewaySelected = !$creditEnough && !$recharge && in_array($requestedBalance, [0, 1, "0", "1"], true)
+        $gatewaySelected = !$creditEnough && in_array($requestedBalance, [0, 1, "0", "1"], true)
             && in_array($requestedGateway, $gatewayNames, true);
         $data["Pay"] = [
             "gateway_list" => $choices["gateway_list"],
@@ -303,10 +303,11 @@ final class BillingPages
             "credit_enough" => (int) $creditEnough,
             "pay" => true,
         ];
-        if (!$creditEnough && !$recharge) {
+        if (!$creditEnough) {
             $data["Pay"]["pay_html"] = ["type" => "html", "data" => ""];
         }
-        if ($confirmed || $gatewaySelected) {
+        // Existing recharges only use an external gateway. The billing modal initially posts just the invoice ID.
+        if ($recharge || $confirmed || $gatewaySelected) {
             $request->payment = $displayGateway;
             $this->applyTemplatePaymentResult($data, app(BillingHome\GatewayPayment::class, ["context" => $paymentContext])->confirmTemplatePayment($request, $invoiceId, $useBalance));
             if ($request->invoiceid !== $invoiceId) {
