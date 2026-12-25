@@ -143,8 +143,8 @@ final class BotBusinessNotificationsTest extends TestCase
         DB::table('renew_cycle')->insert(['uid' => 7, 'relid' => 15, 'new_cycle' => 'monthly', 'paid' => 'Y', 'status' => 'Pending']);
         $renewal = new Renew();
         $renewal->is_admin = true;
-        app(HostDriverDispatcher::class)->register('normal', ['renew'], static fn () => ['status' => 409, 'msg' => 'Waiting']);
-        $this->assertSame(409, $renewal->completePaidRenewal(15, 5)['status']);
+        app(HostDriverDispatcher::class)->register('normal', ['renew'], static fn () => ['status' => 406, 'msg' => 'Rejected']);
+        $this->assertSame(406, $renewal->completePaidRenewal(15, 5)['status']);
         $this->assertDatabaseCount('bot_deliveries', 0);
         app(HostDriverDispatcher::class)->register('normal', ['renew'], static fn () => ['status' => 200, 'msg' => 'Renewed']);
         $this->assertSame(200, $renewal->completePaidRenewal(15, 5)['status']);
@@ -153,6 +153,21 @@ final class BotBusinessNotificationsTest extends TestCase
         $this->assertSame(200, $renewal->completePaidRenewal(15, 5)['status']);
         $this->assertDatabaseCount('bot_deliveries', 1);
         Http::assertNothingSent();
+    }
+
+    public function test_uncertain_module_renewal_does_not_replay_or_send_a_success_notice(): void
+    {
+        $this->createProductEditTables(['renew_cycle', 'run_maping']);
+        DB::table('invoice_items')->insert(['id' => 15, 'invoice_id' => 4, 'uid' => 7, 'type' => 'renew', 'rel_id' => 5]);
+        DB::table('renew_cycle')->insert(['uid' => 7, 'relid' => 15, 'new_cycle' => 'monthly', 'paid' => 'Y', 'status' => 'Pending']);
+        $renewal = new Renew();
+        $renewal->is_admin = true;
+        app(HostDriverDispatcher::class)->register('normal', ['renew'], static fn () => ['status' => 409, 'msg' => 'Waiting']);
+        $this->assertSame(409, $renewal->completePaidRenewal(15, 5)['status']);
+        app(HostDriverDispatcher::class)->register('normal', ['renew'], fn () => $this->fail('Uncertain renewal replayed'));
+        $this->assertSame(409, $renewal->completePaidRenewal(15, 5)['status']);
+        $this->assertDatabaseHas('renew_cycle', ['relid' => 15, 'status' => 'Pending']);
+        $this->assertDatabaseCount('bot_deliveries', 0);
     }
 
     public function test_real_termination_notifies_after_persisting_deleted_state_without_repeating_or_forwarding_credentials(): void

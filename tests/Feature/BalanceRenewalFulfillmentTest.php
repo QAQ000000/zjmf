@@ -9,7 +9,6 @@ use App\Services\Bots\BotNotifications;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\ClientNotifications;
 use App\Services\Logic\HostDriverDispatcher;
-use App\Services\Logic\InvoiceFulfillmentLock;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\PaidInvoiceDispatches;
 use App\Jobs\InvoicePaidJob;
@@ -346,7 +345,7 @@ final class BalanceRenewalFulfillmentTest extends TestCase
         $task = $this->failedTasks()[0];
         $before = $this->calls;
         $this->supplierFunded = true;
-        app(InvoiceFulfillmentLock::class)->fulfillment(71, fn () => $this->assertSame(400, $this->repeat($task['id'])));
+        $this->withContendedInvoiceLock('fulfillment', fn () => $this->assertSame(400, $this->repeat($task['id'])));
         $this->assertSame($before, $this->calls);
 
         DB::table('invoices')->where('id', 71)->update(['paid_time' => $this->paidTime + 1]);
@@ -421,7 +420,7 @@ final class BalanceRenewalFulfillmentTest extends TestCase
         DB::table('invoices')->update(['paid_time' => $this->paidTime + 1]);
         $this->artisan($command, $args)->assertFailed();
         DB::table('invoices')->update(['paid_time' => $this->paidTime]);
-        app(InvoiceFulfillmentLock::class)->effect(71, fn () => $this->artisan($command, $args)->assertFailed()->run());
+        $this->withContendedInvoiceLock('effect', fn () => $this->artisan($command, $args)->assertFailed()->run());
         $this->artisan($command, $args)->assertSuccessful();
         $this->artisan($command, $args)->assertFailed();
         $this->assertNull(app(PaidInvoiceDispatches::class)->start($dispatch->id, $dispatch->dispatch_token));

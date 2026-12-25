@@ -10,6 +10,27 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 trait QueuedRenewalCases
 {
+    private function withContendedInvoiceLock(string $stage, callable $operation): void
+    {
+        $connection = DB::connection();
+        if ($connection->getDriverName() === 'mysql') {
+            config(['database.connections.competitor' => $connection->getConfig()]);
+            $key = 'paid-invoice:'.sha1($connection->getDatabaseName().':'.$connection->getTablePrefix().':71:'.$stage);
+            DB::purge('competitor');
+            $other = DB::connection('competitor');
+            $this->assertNotSame((int) $connection->selectOne('SELECT CONNECTION_ID() AS id')->id, (int) $other->selectOne('SELECT CONNECTION_ID() AS id')->id);
+            $this->assertSame(1, (int) $other->selectOne('SELECT GET_LOCK(?,0) AS acquired', [$key])->acquired);
+            try {
+                $operation();
+            } finally {
+                $other->selectOne('SELECT RELEASE_LOCK(?)', [$key]);
+                DB::purge('competitor');
+            }
+        } else {
+            app(InvoiceFulfillmentLock::class)->$stage(71, $operation);
+        }
+    }
+
     private function enableRetryQueue(): void
     {
         (require database_path('migrations/2026_11_28_000002_create_laravel_jobs_table.php'))->up();
@@ -99,20 +120,7 @@ trait QueuedRenewalCases
         $id = $this->failedTasks()[0]['id'];
         $this->assertSame(202, $this->repeat($id));
         $before = $this->calls;
-        $connection = DB::connection();
-        if ($connection->getDriverName() === 'mysql') {
-            config(['database.connections.competitor' => $connection->getConfig()]);
-            $key = 'paid-invoice:'.sha1($connection->getDatabaseName().':'.$connection->getTablePrefix().':71:'.$stage);
-            $other = DB::connection('competitor');
-            $this->assertSame(1, (int) $other->selectOne('SELECT GET_LOCK(?,0) AS acquired', [$key])->acquired);
-            try {
-                $this->processRetry();
-            } finally {
-                $other->selectOne('SELECT RELEASE_LOCK(?)', [$key]);
-            }
-        } else {
-            app(InvoiceFulfillmentLock::class)->$stage(71, fn () => $this->processRetry());
-        }
+        $this->withContendedInvoiceLock($stage, fn () => $this->processRetry());
         $this->assertSame($before, $this->calls);
         $this->assertSame('queued', $this->failedTasks()[0]['retry_state']);
         $this->assertSame(202, $this->repeat($id));
