@@ -78,6 +78,9 @@ final class PublicCatalogPagesTest extends TestCase
         yield 'table' => ['<table><tr><td>规格</td><td>容量</td></tr><tr><td>磁盘</td><td>60G</td></tr></table>',
             '| 磁盘 | 60G |', '<td>60G</td>', '规格 容量 磁盘 60G'];
         yield 'native' => ["### 用途\n\n- **建站**\n- [教程](/guide)", '- **建站**', '<a href="/guide">教程</a>', '用途 建站 教程'];
+        yield 'inline example' => ['支持 `<br>` 换行', '`<br>`', '<code>&lt;br&gt;</code>', '支持 <br> 换行'];
+        yield 'fenced example' => ["示例\n\n```html\n<p>服务器</p>\n```", "```\n<p>服务器</p>\n```",
+            '<pre><code>&lt;p&gt;服务器&lt;/p&gt;', '示例 <p>服务器</p>'];
         yield 'native table' => ["|配置|默认|\n|---|---|\n|CPU|2核|", '| CPU | 2核 |', '<td>2核</td>', '配置 默认 CPU 2核'];
         yield 'plain' => ['2 &lt; 3 &amp; 5 &gt; 4', '2 &lt; 3', '2 &lt; 3 &amp; 5 &gt; 4', '2 < 3 & 5 > 4'];
     }

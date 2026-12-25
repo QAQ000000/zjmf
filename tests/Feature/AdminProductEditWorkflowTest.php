@@ -150,7 +150,13 @@ class AdminProductEditWorkflowTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => 4, 'description' => $legacy]);
 
         $native = "### 规格\n\n- **4 核**\n- [帮助](/guide?a=1&b=2)\n\n```html\n<li>示例</li>\n```";
-        foreach ([[$markdown, $markdown], [$native, $native], ['<p>内存：<b>8G</b></p>', '内存：**8G**'], ['', '']] as [$input, $expected]) {
+        $examples = [
+            '支持 `<br>` 换行', '原文 ``<b>`示例`</b>``', '实体 `&lt;br&gt;`',
+            "配置示例\n\n```html\n<p>服务器</p>\n```", "示例\n\n~~~html\n<li>示例</li>\n~~~",
+            "缩进示例\n\n    <div>示例</div>",
+        ];
+        foreach ([[$markdown, $markdown], [$native, $native], ...array_map(fn ($text) => [$text, $text], $examples),
+            [$examples[0], $examples[0]], ['<p>内存：<b>8G</b></p>', '内存：**8G**'], ['', '']] as [$input, $expected]) {
             $this->postJson('/admin/edit_product', $this->editProductPayload(['description' => $input]))
                 ->assertOk()->assertJsonPath('status', 200);
             $this->assertDatabaseHas('products', ['id' => 4, 'description' => $expected]);

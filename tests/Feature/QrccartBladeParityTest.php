@@ -215,7 +215,7 @@ final class QrccartBladeParityTest extends TestCase
     {
         $this->selectTheme('qrccart');
         $data = $this->cartData();
-        $native = "- CPU：**2 核**\n- [指南](/guide)\n- [危险](javascript:bad)\n\n|配置|值|\n|---|---|\n|磁盘|60G|";
+        $native = "支持 `<br>` 换行\n\n- CPU：**2 核**\n- [指南](/guide)\n- [危险](javascript:bad)\n\n|配置|值|\n|---|---|\n|磁盘|60G|";
         $legacy = htmlspecialchars('<li>CPU：<strong>2 核</strong></li><li><a href="/guide">指南</a></li>');
         foreach ([$native, $legacy] as $source) {
             $data['Cart']['products'][0]['description'] = $source;
@@ -228,6 +228,7 @@ final class QrccartBladeParityTest extends TestCase
                 $this->assertCount(1, $dom->query($root.'//li/strong[text()="2 核"]'));
                 $this->assertCount(1, $dom->query($root.'//a[@href="/guide"]'));
                 $this->assertCount($source === $native ? 1 : 0, $dom->query($root.'//table//td[text()="60G"]'));
+                $this->assertCount($source === $native ? 1 : 0, $dom->query($root.'//code[text()="<br>"]'));
                 $this->assertStringNotContainsString('javascript:bad', $html);
             }
         }
