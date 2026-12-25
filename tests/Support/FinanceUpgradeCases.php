@@ -57,6 +57,7 @@ trait FinanceUpgradeCases
     public static function financeFailures(): array
     {
         return [
+            ['alternate', 2, true], ['alternate_wrong', 1, false],
             ['insufficient', 2, true], ['lost', 0, false], ['timeout', 1, false], ['interrupted', 1, true],
             ['paid_pending', 1, true], ['changed', 1, false], ['expired', 1, false], ['wrong_host', 1, false],
             ['wrong_invoice', 1, false], ['failed', 1, false], ['free', 0, true], ['legacy', 0, false],
@@ -110,8 +111,16 @@ trait FinanceUpgradeCases
             $this->assertSame('GET', $method);
             if ($path === '/get_invoices_detail') {
                 $this->assertSame(['id' => 76], $payload);
+                if (str_starts_with($case, 'alternate')) {
+                    return ['status' => 400, 'http_code' => 400];
+                }
 
                 return ['status' => 200, 'data' => ['detail' => ['id' => 76, 'status' => $case === 'expired' ? 'Cancelled' : 'Unpaid']]];
+            }
+            if ($path === '/invoices/76') {
+                $this->assertSame([], $payload);
+                return ['status' => 200, 'data' => ['invoices' => ['id' => 76, 'status' => 'Unpaid'],
+                    'host' => [98 => [['type' => $case === 'alternate' ? 'upgrade' : 'renew', 'rel_id' => 98]]]]];
             }
             $this->assertSame('/upgrade/order_status', $path);
             $this->assertSame(['orderid' => 75], $payload);

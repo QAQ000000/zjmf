@@ -23,6 +23,7 @@ use Tests\TestCase;
 final class BalanceRenewalFulfillmentTest extends TestCase
 {
     use ProductEditDatabase;
+    use \Tests\Support\FinanceRenewalCases;
 
     private int $oldDue;
     private int $newDue;
@@ -33,12 +34,13 @@ final class BalanceRenewalFulfillmentTest extends TestCase
     private array $calls = [];
     private int $remoteDebits = 0;
     private int $paidTime;
+    private ?array $firstDebit = null;
+    private int $paymentStarted;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->createProductEditTables([
             'configuration', 'clients', 'invoices', 'invoice_items', 'host', 'products', 'renew_cycle',
@@ -113,6 +115,9 @@ final class BalanceRenewalFulfillmentTest extends TestCase
                     }
                     return ['status' => 400, 'msg' => 'CURL ERROR:Operation timed out', 'uncertain' => true];
                 }
+                if (!$this->supplierFunded && $this->paymentReply !== null) {
+                    return $this->paymentReply;
+                }
                 if (!$this->supplierFunded) {
                     return ['status' => 400, 'msg' => '余额不足：上游模拟余额不足'];
                 }
@@ -121,7 +126,15 @@ final class BalanceRenewalFulfillmentTest extends TestCase
             case '/get_invoices_detail':
                 $this->assertSame('GET', $verb);
                 $this->assertSame(['id' => 123], $payload);
-                return ['status' => 200, 'data' => ['detail' => ['id' => 123, 'status' => $this->remoteStatus]]];
+                return $this->detailReply ?? ['status' => 200, 'data' => [
+                    'detail' => ['id' => 123, 'status' => $this->remoteStatus],
+                    'invoice_items' => [['type' => 'renew', 'rel_id' => 81]],
+                ]];
+            case '/invoices/123':
+                $this->assertSame('https://supplier.example.invalid/invoices/123', $url);
+                $this->assertSame('GET', $verb);
+                $this->assertSame([], $payload);
+                return $this->alternateReply;
         }
         $this->fail('Unexpected upstream request: '.$path);
     }
@@ -136,6 +149,7 @@ final class BalanceRenewalFulfillmentTest extends TestCase
 
     private function pay(bool $auto): int
     {
+        $this->paymentStarted ??= time();
         if ($auto) {
             return (int) (new Invoices())->useCreditPay(71)['status'];
         }
@@ -174,7 +188,12 @@ final class BalanceRenewalFulfillmentTest extends TestCase
         $this->assertGreaterThan(0, $this->paidTime);
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 20]);
         $this->assertDatabaseCount('credit', 1);
-        $this->assertDatabaseHas('credit', ['uid' => 7, 'relid' => 71, 'amount' => 10, 'balance' => 20, 'create_time' => $this->paidTime]);
+        $this->assertDatabaseHas('credit', ['uid' => 7, 'relid' => 71, 'amount' => 10, 'balance' => 20]);
+        $debit = (array) DB::table('credit')->sole();
+        $this->firstDebit ??= $debit;
+        $this->assertSame($this->firstDebit, $debit);
+        $this->assertGreaterThanOrEqual($this->paymentStarted, $debit['create_time']);
+        $this->assertLessThanOrEqual(time(), $debit['create_time']);
         $this->assertDatabaseHas('host', ['id' => 51, 'nextduedate' => $this->newDue, 'nextinvoicedate' => $this->newDue]);
         $this->assertDatabaseHas('renew_cycle', ['id' => 81, 'paid' => 'Y', 'status' => $cycle]);
     }

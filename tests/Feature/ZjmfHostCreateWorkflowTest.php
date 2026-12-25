@@ -389,7 +389,7 @@ class ZjmfHostCreateWorkflowTest extends TestCase
                 $path = explode('#', array_key_first($steps))[0];
                 $this->assertSame('https://supplier.example.invalid/'.$path, $url);
                 $this->assertContains('Authorization: Bearer fixture-provider-token', $headers);
-                $read = in_array($path, ['/user_info', '/get_invoices_detail', '/host/header'], true);
+                $read = in_array($path, ['/user_info', '/get_invoices_detail', 'invoices/73', '/host/header'], true);
                 $this->assertSame($read ? 'GET' : 'POST', $method);
                 if ($path === '/host/header') {
                     $this->assertSame(['host_id' => 69], $data);

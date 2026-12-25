@@ -2,7 +2,7 @@
 
 审查基线为 2026-12-23 的 Laravel 13 `master`（`5f1aa3a2`）。本项目作为下游，通过 `zjmf_api` 对接财务系统。建议沿用普通商品协议，先保证采购、续费、释放和数据同步可靠，再按在售商品决定是否接入 LocalProxy 或 V10。
 
-**当前进度**　五项专项已完成源码核对。实施进度见各项标题及文末记录。尚未调用真实供应商或验证线上配置。优先级按潜在后果排列，不能据此认定线上已发生重复扣款、误删或交付失败。
+**当前进度**　五项专项已完成源码核对。实施进度见各项标题及文末记录。已只读核对一家供应商的三张续费原单，未执行真实付款。优先级按潜在后果排列，不能据此认定线上已发生重复扣款、误删或交付失败。
 
 ## 使用方式
 
@@ -28,7 +28,7 @@
 | 登录与商品 | `POST /zjmf_api_login` 返回顶层 `jwt`，后续使用 Bearer。`GET /cart/all`、`/api/product/proinfo`、`/api/product/prodetail`、`/cart/get_product_config` 仍存在 | 列表可读与明细可同步分别验证。原生 `proinfo`、`prodetail` 使用 `pids[]`，全量查询省略该参数 |
 | 新购 | `GET /user_info` → `POST /cart/clear` → `/cart/add_to_shop` → `/cart/settle` | 已有订单时可提前恢复原单。结算的 `1001` 可能同时带 `data.paid=0` |
 | 续费 | `POST /host/renew` 传 `hostid`、`billingcycles`，按需传 `duration`，普通成功响应为 `200` 和 `data.invoiceid` | 取得账单后继续核实支付。不要把“续费成功”文案作为续期完成凭据 |
-| 付款与查账 | `POST /apply_credit` 传 `invoiceid`、`use_credit=1`。`GET /get_invoices_detail?id=…` 返回 `data.detail.id/status` | 付款 `1001` 表示支付完成，`200` 可能仅抵扣部分余额。`406` 且 `data.PayStatus=Paid`、扣款后 `400` 或超时均先查原单 |
+| 付款与查账 | `POST /apply_credit` 传 `invoiceid`、`use_credit=1`。`GET /get_invoices_detail?id=…` 返回 `data.detail.id/status`。备用 `GET /invoices/{id}` 返回 `data.invoices` 和按 `rel_id` 分组的 `data.host` | 付款 `1001` 表示支付完成，`200` 可能仅抵扣部分余额。`406` 且 `data.PayStatus=Paid`、扣款后 `400` 或超时均先查原单 |
 | 状态与期限 | `POST /api/host/sync` 由上游推送。主动查询用 `GET /host/header?host_id=…`，批量用 `GET /cart/hostinfo` 传 `hostid[]`、`all=0` | 用实例保存的供应商绑定查询，区分本地主机 ID 和远端 `dcimid` |
 | 升降级 | 配置走 `POST /upgrade/upgrade_config_post` → `/upgrade/checkout_config_upgrade`，产品走 `POST /upgrade/upgrade_product_post` → `/upgrade/checkout_upgrade_product` | 保存 `data.orderid` 以及适用时的 `data.invoiceid`。免支付订单也要核对交付结果 |
 
@@ -50,7 +50,7 @@
 
 **验收**　丢失回调后，上游 `Active` 能补齐资料并激活一次。上游仍在开通、查询失败、无绑定或中途换绑均不激活。补查与回调并发时不重复通知、下单或付款。
 
-定位　[新购绑定](../app/Services/Logic/ZjmfHostProvisioning.php#L279) · [重试补查](../app/Services/Logic/UpstreamHostActivation.php#L11) · [定时补查](../app/Services/Cron/HostInventory.php#L139) · [现有手动同步](../app/Services/Logic/Host.php#L76)
+定位　[新购绑定](../app/Services/Logic/ZjmfHostProvisioning.php#L267) · [重试补查](../app/Services/Logic/UpstreamHostActivation.php#L11) · [定时补查](../app/Services/Cron/HostInventory.php#L139) · [现有手动同步](../app/Services/Logic/Host.php#L76)
 
 ### U03　重复结算与原单恢复 · 待验收
 
@@ -64,9 +64,11 @@
 
 3.8.0 在扣款提交后若业务处理失败仍可返回 `400`。本地传输异常也可能被包装为 `400`。审查基线下新购流程在部分失败后继续尝试授信或撤销余额。应先查原账单，区分明确未结清、已付待交付和结果未知。
 
+普通财务查单遇到 HTTP 400 HTML 错误页等接口故障时，[备用查询](../app/Services/Logic/FinanceInvoiceLookup.php)只读取原账单。业务拒绝、单号不符或明细冲突时停止。续费和新购必须匹配唯一的对应主机明细。升降级按原订单核对主机和账单，明细的 `rel_id` 指向升级记录。支付超时且原单仍未付时继续人工核对，禁止按余额不足处理。
+
 **验收**　模拟已扣款后 `400`、`406 + Paid`、超时、部分抵扣和查账失败。已付或不确定时不再发起余额支付、授信、撤销或新购。明确未结清时保留既有允许的支付路径。查询到账单已付时仍核对交付。
 
-定位　`380/app/home/controller/PayController.php:588–615,767–794,897` · [新购支付](../app/Services/Logic/ZjmfHostProvisioning.php#L194) · [传输错误](../app/Services/Http/LegacyHttpClient.php#L141)
+定位　`380/app/home/controller/PayController.php:588–615,767–794,897` · [新购支付](../app/Services/Logic/ZjmfHostProvisioning.php#L182) · [传输错误](../app/Services/Http/LegacyHttpClient.php#L141)
 
 ### U05　主机释放异步受理 · 待验收
 
@@ -233,3 +235,4 @@
 | 2026-12-23 | U06、U07 | [明细校验](../app/Services/Products/Catalogue/FinanceProductDetail.php)统一检查版本、币种和配置归属。直接库存取 proinfo，已知存在二级限量但数量缺失时按零可售处理。保留本地限售，结算事务同时预扣两种受限库存 | `b6f04afa` | SQLite 商品、购物车与结算 81 项通过。隔离 MySQL 5.7 商品与目录 51 项、[并发下单](../tests/Feature/CheckoutOrderMysqlConcurrencyTest.php) 5 项通过。待联调真实多级商品。上游库存是本地快照，下次同步会刷新，跨站库存以供应商结算为准 |
 | 2026-12-23 | U08 | [财务升级原单恢复](../app/Services/Logic/FinanceUpgradeProgress.php)使用已有任务保存绑定、目标、订单、账单和支付进度。明确余额不足后核对原单才补付。支付不明只查单，缺单号转人工。旧站只有在确认同步成功且查询路由返回 HTTP 404 时回退 | `40882840` | [13 个恢复场景](../tests/Support/FinanceUpgradeCases.php)在 SQLite 及隔离 MySQL 5.7 通过，SQLite 组合回归 114 项、MySQL 升级通知 1 项通过。待核实旧站缺路由响应与 3.8 交付时序。同单多配置合并仍见 U12 |
 | 2026-12-23 | U09、U10 | [任务分发](../app/Services/Logic/RunMapRetry.php)核对身份、已付明细和原单。旧任务缺凭据、错标、换绑或多候选时要求人工核查。[后台配置任务](../app/Services/Upgrades/AdminConfigurationTask.php)以类型 6 独立记录原配置与目标。普通财务先保存远端进度，确认交付后再写本地配置 | `git log --grep=U09` | SQLite 组合回归 319 项通过，含[旧任务](../tests/Feature/BalanceRenewalFulfillmentTest.php)和[后台变更](../tests/Support/AdminConfigurationCases.php)。隔离 MySQL 5.7 升级与后台 16 项、到期巡检 16 项通过。PHPStan 项目范围与专项检查通过。存量实名方法超行数基线，未调整。尚未联调实际供应商及存量任务 |
+| 2026-12-25 | U04、U08、U11 | 续费、新购和升降级兼容分组账单。续费区分余额不足、查单失败和支付结果未知。保留现有任务恢复权限 | `git log --grep=原单备用查询` | [续费重试用例](../tests/Support/FinanceRenewalCases.php)覆盖补款、已付、超时、错单和混合明细。SQLite 组合回归 214 项、隔离 MySQL 5.7 专项 52 项通过。供应商三张续费原单的主接口返回 HTTP 400 HTML，备用接口均返回匹配的未付明细。未执行真实支付或重试 |

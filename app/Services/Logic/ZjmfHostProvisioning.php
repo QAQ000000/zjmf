@@ -174,21 +174,9 @@ final class ZjmfHostProvisioning
 
     private function invoiceStatus(array $host, int $invoiceId, int $remoteId): ?string
     {
-        $result = $this->request($host, '/get_invoices_detail', ['id' => $invoiceId], 'GET');
-        $detail = $result['data']['detail'] ?? null;
-        $items = $result['data']['invoice_items'] ?? null;
-        if ($result['status'] !== 200 || $this->positiveId($detail['id'] ?? null) !== $invoiceId
-            || !is_string($detail['status'] ?? null) || !is_array($items)) {
-            return null;
-        }
-        $hosts = [];
-        foreach ($items as $item) {
-            if (($item['type'] ?? null) === 'host') {
-                $hosts[] = $this->positiveId($item['rel_id'] ?? null);
-            }
-        }
+        $result = FinanceInvoiceLookup::read($host, $invoiceId, 'host', $remoteId);
 
-        return $hosts === [$remoteId] ? $detail['status'] : null;
+        return $result['data']['detail']['status'] ?? null;
     }
 
     private function payInvoice(array $host, array $identity, int $invoiceId, int $remoteId, Closure $rememberHost, bool $existing): array
@@ -306,7 +294,7 @@ final class ZjmfHostProvisioning
     private function request(array $host, string $path, array $data = [], string $method = 'POST'): array
     {
         $result = zjmfCurl($host['zjmf_api_id'], $path, $data, 30, $method);
-        $status = is_array($result) ? $this->positiveId($result['status'] ?? null) : 0;
+        $status = $this->positiveId($result['status'] ?? null);
 
         return $status ? ['status' => $status] + $result : $this->invalidResponse($path);
     }

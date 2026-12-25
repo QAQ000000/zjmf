@@ -125,10 +125,8 @@ final class FinanceUpgradeProgress
         }
         if ($retry && $invoice && $state === 'pending' && $payment === 'unpaid'
             && in_array($this->state['stage'], ['payment_rejected', 'invoice_ready'], true)) {
-            $bill = HostDriverDispatcher::remote($host, '/get_invoices_detail', ['id' => $invoice], 30, 'GET');
-            $detail = $bill['data']['detail'] ?? [];
-            if (HostDriverDispatcher::succeeded($bill) && ClientHostDetails::positiveId($detail['id'] ?? null) === $invoice
-                && ($detail['status'] ?? '') === 'Unpaid') {
+            $bill = FinanceInvoiceLookup::read($host, $invoice, 'upgrade');
+            if (($bill['data']['detail']['status'] ?? null) === 'Unpaid') {
                 return $this->pay($host);
             }
         }

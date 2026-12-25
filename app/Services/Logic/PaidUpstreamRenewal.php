@@ -71,6 +71,9 @@ final class PaidUpstreamRenewal
 
         if (in_array($record->state, ['paying', 'payment_rejected', 'invoice_ready'], true)) {
             $invoice = $this->remoteInvoice($host, (int) $record->supplier_invoice_id);
+            if (!$invoice) {
+                return $this->review("上游账单 #{$record->supplier_invoice_id} 查询失败或明细不匹配，未再次付款");
+            }
             if ($this->paid($invoice)) {
                 return $this->finishInvoice($itemId, $host, (int) $record->supplier_invoice_id, $invoice);
             }
@@ -120,7 +123,12 @@ final class PaidUpstreamRenewal
         }
         $result = HostDriverDispatcher::remote($host, '/apply_credit', ['invoiceid' => $invoiceId, 'use_credit' => 1]);
         $status = $result['status'];
-        if (in_array($status, [1001, '1001'], true)) {
+        if (isset($result['http_code']) || !empty($result['uncertain']) || isset($result['data']['processing'])
+            || ClientHostDetails::positiveId($result['data']['invoiceid'] ?? $invoiceId) !== $invoiceId) {
+            return $this->review('上游账单支付结果未确认，请核对上游记录');
+        }
+        if (in_array($status, [1001, '1001'], true) && ($result['data']['PayStatus'] ?? 'Paid') === 'Paid'
+            && in_array($result['data']['paid'] ?? 1, [1, '1'], true)) {
             return $this->finishInvoice($itemId, $host, $invoiceId);
         }
         if (($result['data']['PayStatus'] ?? null) === 'Paid') {
@@ -130,11 +138,14 @@ final class PaidUpstreamRenewal
             }
         }
         $message = $result['msg'];
-        if (in_array($status, [200, '200'], true)
-            || (in_array($status, [400, '400'], true) && (!isset($result['http_code']) && empty($result['uncertain']))
-                && (str_starts_with($message, '余额不足') || $message === '当前余额小于等于0,不可使用余额'))) {
-            // An explicit non-settlement permits another attempt against the same verified invoice.
-            $this->advance($itemId, 'paying', 'payment_rejected');
+        $insufficient = in_array($status, [200, '200', 400, '400'], true)
+            && (str_starts_with($message, '余额不足') || $message === '当前余额小于等于0,不可使用余额');
+        $partial = in_array($status, [200, '200'], true) && $message === '使用余额成功'
+            && ClientHostDetails::positiveId($result['data']['invoiceid'] ?? null) === $invoiceId;
+        if (($insufficient || $partial) && !isset($result['data']['PayStatus']) && !isset($result['data']['paid'])
+            && $this->advance($itemId, 'paying', 'payment_rejected')) {
+            return $this->review($insufficient ? "上游余额不足，补款后可重试原账单 #{$invoiceId}"
+                : "上游账单 #{$invoiceId} 已抵扣部分余额，重试时将核对原单");
         }
 
         return $this->review('上游账单支付结果未确认，请核对上游记录');
@@ -151,12 +162,7 @@ final class PaidUpstreamRenewal
 
     private function remoteInvoice(array $host, int $invoiceId): array
     {
-        $result = HostDriverDispatcher::remote($host, '/get_invoices_detail', ['id' => $invoiceId], 30, 'GET');
-        if (!HostDriverDispatcher::succeeded($result) || ClientHostDetails::positiveId($result['data']['detail']['id'] ?? null) !== $invoiceId) {
-            return [];
-        }
-
-        return $result;
+        return FinanceInvoiceLookup::read($host, $invoiceId, 'renew', (int) $host['dcimid']);
     }
 
     private function paid(array $invoice): bool
@@ -250,7 +256,7 @@ final class PaidUpstreamRenewal
 
     private function finish(int $itemId): array
     {
-        if ($this->record($itemId)->whereIn('state', ['creating', 'paying', 'payment_rejected'])
+        if ($this->record($itemId)->whereIn('state', ['creating', 'invoice_ready', 'paying', 'payment_rejected'])
             ->update(['state' => 'completed', 'updated_at' => time()]) !== 1) {
             throw new RuntimeException('Unable to confirm upstream renewal');
         }

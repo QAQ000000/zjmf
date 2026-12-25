@@ -108,6 +108,28 @@ trait FinancePurchaseCases
         $this->assertSame($expected, (new Host)->createFinal(42)['status']);
     }
 
+    #[DataProvider('alternatePurchaseItems')]
+    public function test_recovered_purchase_requires_the_original_host_on_alternate_invoice(int $remote, int $expected): void
+    {
+        DB::table('host')->where('id', 42)->update(['dcimid' => 69]);
+        $steps = [
+            '/user_info' => ['status' => 200], '/cart/clear' => ['status' => 200, 'invoiceid' => 73, 'hostid' => 69],
+            '/get_invoices_detail' => ['status' => 400, 'http_code' => 400],
+            'invoices/73' => ['status' => 200, 'data' => ['invoices' => ['id' => 73, 'status' => 'Unpaid'],
+                'host' => [$remote => [['type' => 'host', 'rel_id' => $remote]]]]],
+        ];
+        if ($expected === 200) {
+            $steps['/apply_credit'] = ['status' => 1001, 'data' => ['hostid' => [69]]];
+        }
+        $this->mockUpstream($steps);
+        $this->assertSame($expected, (new Host)->createFinal(42)['status']);
+    }
+
+    public static function alternatePurchaseItems(): array
+    {
+        return [[69, 200], [70, 406]];
+    }
+
     public static function invoiceProblems(): array
     {
         return [

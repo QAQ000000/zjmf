@@ -16,6 +16,9 @@ parameters:
         - app/Services/Admin/Hosts/HostDetails.php
         - app/Services/Billing/Core/RenewalBalancePayment.php
         - app/Services/Logic/PaidUpstreamRenewal.php
+        - app/Services/Logic/FinanceInvoiceLookup.php
+        - app/Services/Logic/FinanceUpgradeProgress.php
+        - app/Services/Logic/ZjmfHostProvisioning.php
         - app/Services/Renewals/PaidRenewalFulfillment.php
         - app/Services/Logic/ClientHostDetails.php
         - app/Services/Logic/HostHeaderUpstream.php
