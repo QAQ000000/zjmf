@@ -1,6 +1,6 @@
 ---
 name: zjmf-theme-development
-description: 开发或排查 ZJMF 官网、客户中心与购物车的 Blade 主题、布局、静态资源、语言、多主题继承或浏览器交互。只改后台页面、接口业务规则、第三方插件私有模板或制定一般测试计划时无需使用。
+description: 开发或排查 ZJMF 官网、客户中心与购物车的 Blade 主题、布局、静态资源、语言、多主题继承、浏览器交互和公开目录 SEO/GEO 展示。只改后台页面、接口业务规则或第三方插件私有模板时无需使用。
 ---
 
 # Blade 主题开发
@@ -14,6 +14,12 @@ description: 开发或排查 ZJMF 官网、客户中心与购物车的 Blade 主
 - 缺少视图数据时，追溯实际控制器和 `app/Services/Theme/ThemeComposer.php` 等视图数据服务。避免在需要重复渲染的模板内增加逐条查询。保留表单字段、路由、AJAX 响应与脚本依赖的 `id`、`name`、`data-*` 和选择器。购物车尤其注意 `#addCartForm`、`#submit-form`、`.son_check` 和 `.price-num`；涉及结算选择时以实际提交数据核对。
 - QRuser 与 qrccart 共用主题配色和 `zjmf_theme_mode` Cookie，优先在现有令牌、组件或布局样式的对应层调整。核对深浅模式及共享外壳，避免独立主题被强制使用默认主题逻辑。
 - 动态文本用 Blade 转义输出，完整 JS 表达式用 `@js`，URL、JS 字符串片段和富文本复用 `app/Services/Theme/ThemeOutput.php` 的对应方法。新增页面或改布局时核对共享 CSRF 引导、脚本加载顺序及表单提交。
+
+## 商品选购与公开内容
+
+- 首页“产品选购”及分组购买入口默认进入 `/cart` 对应分组。`/catalog` 用于公开介绍、搜索收录与 Agent 读取。验证实际链接和选中分组，保留独立的公开目录入口。仅优化 SEO 时保持购物车商品说明的样式和交互，修改共享 `ProductDescription` 前检查列表和选配页是否也会变化。
+- 分清商品原说明、Markdown 补充介绍和纯文本搜索描述。按[商品目录验收](../../../docs/catalog-seo-geo-acceptance.md)核对商品覆盖、分组模板与回退值。首页使用后台配置的 SEO 标题、描述和关键词，核对留空时的品牌回退，避免在模板写死品牌、标题前缀和宣传文案。文章另查[文章输出说明](../../../docs/article-seo-markdown.md)。
+- 用同一公开商品核对访客 HTML、Markdown、JSON-LD 的价格、币种、库存与订购链接。下架或关闭公开时复查页面、索引和 sitemap，避免改变购物车购买资格。按改动选 `PublicCatalogPagesTest`、`PublicCatalogPricesTest` 或 `ArticleDiscoveryTest`。线上 `robots.txt` 或正文与本地不同，按[站点排障](../zjmf-production-operations/SKILL.md)区分源站与 CDN。
 
 ## 验收
 
