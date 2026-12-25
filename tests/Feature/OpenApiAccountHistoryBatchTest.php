@@ -82,10 +82,25 @@ final class OpenApiAccountHistoryBatchTest extends TestCase
         $this->assertCount(1, $this->refundReads($coldQueries));
         $this->assertCount(1, $this->refundReads($warmQueries));
         $this->assertCount($size, $this->refundReads($oldQueries));
-        $this->assertCount(7, $coldQueries);
+        // Only the first gateway lookup in the process probes the lifecycle table.
+        $schemaProbes = count(array_filter($coldQueries, static fn (array $query): bool =>
+            str_contains($query['query'], 'information_schema.tables') && str_contains($query['query'], 'driver_lifecycles')));
+        $this->assertLessThanOrEqual(1, $schemaProbes);
+        $this->assertCount(7 + $schemaProbes, $coldQueries);
         $this->assertCount(4, $warmQueries);
         fwrite(STDERR, 'openapi transaction history size='.$size.' shared='.(int) $sharedInvoice
             .': cold='.count($coldQueries).' warm='.count($warmQueries).' old-service='.count($oldQueries)."\n");
+    }
+
+    public function test_sort_is_limited_to_account_fields_and_scalar_directions(): void
+    {
+        $this->seedAccounts(2, false);
+        DB::table('accounts')->where('id', 1)->update(['amount_in' => '21.00']);
+        foreach ([['amount_in', 'desc', [1, 2]], ['a.amount_in', 'ASC', [2, 1]], ['id', ' asc ', [1, 2]],
+            ['unknown', 'desc', [2, 1]], [['id'], ['asc'], [2, 1]], ['a.id', 'invalid', [2, 1]]] as [$order, $sort, $ids]) {
+            [$response] = $this->read(compact('order', 'sort'));
+            $this->assertSame($ids, array_column($response['data']['accounts'], 'id'));
+        }
     }
 
     public static function pages(): array

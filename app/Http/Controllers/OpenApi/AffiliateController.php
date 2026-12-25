@@ -196,9 +196,10 @@ class AffiliateController extends \cmf\controller\HomeBaseController
 	{
 		$page = input("page") ?? config("page");
 		$limit = input("limit") ?? config("limit");
-		$order = input("order") ?? "a.id";
-		$sort = input("sort") ?? "desc";
 		$param = $request->param();
+		[$order, $sort] = \App\Support\LogListSort::resolveOpenApi($param, [
+			'a.id', 'a.num', 'a.type', 'a.create_time', 'a.status', 'a.reason', 'u.user_nickname', 'cu.suffix',
+		], ['admin' => 'u.user_nickname']);
 		$id = $request->uid;
 		$query = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->alias("a")
 			->leftJoin("user u", "a.admin_id=u.id")->join("clients c", "c.id=a.uid")

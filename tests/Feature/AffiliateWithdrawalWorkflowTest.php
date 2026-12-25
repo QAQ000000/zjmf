@@ -55,6 +55,19 @@ class AffiliateWithdrawalWorkflowTest extends TestCase
         yield 'OpenAPI' => ['/openapi/affiliates/withdraw_record', 'data.record', 'data.total'];
     }
 
+    public function test_openapi_withdrawal_sort_accepts_public_and_qualified_fields_and_defaults_invalid_input(): void
+    {
+        DB::table('affiliates_withdraw')->insert([
+            ['id' => 1, 'uid' => 7, 'num' => 20], ['id' => 2, 'uid' => 7, 'num' => 10], ['id' => 3, 'uid' => 8, 'num' => 30],
+        ]);
+        foreach ([['num', 'DESC', [1, 2]], ['a.num', 'asc', [2, 1]], ['id', ' ASC ', [1, 2]],
+            ['missing', 'desc', [2, 1]], [['num'], ['asc'], [2, 1]], ['a.id', 'invalid', [2, 1]]] as [$order, $sort, $ids]) {
+            $response = $this->getJson('/openapi/affiliates/withdraw_record?'.http_build_query(compact('order', 'sort')))
+                ->assertOk()->assertJsonPath('data.total', 2);
+            $this->assertSame($ids, array_column($response->json('data.record'), 'id'));
+        }
+    }
+
     #[DataProvider('withdrawalRecordEndpoints')]
     public function test_withdrawal_record_date_filters_the_list_and_total_by_withdrawal_time(
         string $endpoint,

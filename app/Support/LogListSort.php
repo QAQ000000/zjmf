@@ -26,6 +26,20 @@ final class LogListSort
         ];
     }
 
+    /** @return array{string, string} */
+    public static function resolveOpenApi(array $params, array $columns, array $aliases = []): array
+    {
+        foreach ($columns as $column) {
+            $aliases[$column] = $column;
+            $aliases[substr($column, strpos($column, '.') + 1)] = $column;
+        }
+
+        return self::resolve([
+            'orderby' => $params['order'] ?? null,
+            'sorting' => $params['sort'] ?? null,
+        ], $aliases, 'a.id');
+    }
+
     /** @return array{string, string}|null */
     public static function resolveAdminList(array $params, array $allowedFields, string $defaultField, string $defaultDirection): ?array
     {

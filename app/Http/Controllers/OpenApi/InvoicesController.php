@@ -292,8 +292,9 @@ class InvoicesController extends \App\Http\Controllers\Home\CommonController
 		$params = $this->request->param();
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
-		$order = !empty($params["order"]) ? trim($params["order"]) : "a.id";
-		$sort = !empty($params["sort"]) ? trim($params["sort"]) : "DESC";
+		[$order, $sort] = \App\Support\LogListSort::resolveOpenApi($params, [
+			'a.id', 'a.invoice_id', 'a.pay_time', 'a.gateway', 'a.description', 'b.type', 'a.amount_in', 'a.trans_id',
+		], ['payment_zh' => 'a.gateway']);
 		$where = function (\think\db\Query $query) use($uid) {
 			$query->where("a.uid", $uid)->whereIn("b.type", ["renew", "product", "upgrade", "zjmf_reinstall_times", "zjmf_flow_packet", "combine", "recharge"])->where("a.refund", 0)->where("a.invoice_id", ">", 0)->where("b.delete_time", 0);
 		};
