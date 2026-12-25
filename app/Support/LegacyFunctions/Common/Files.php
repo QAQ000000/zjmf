@@ -116,26 +116,6 @@ function svgBase64EncodeImage($image_file)
 	return "data:image/svg+xml;base64," . base64_encode($svg);
 }
 
-function base64DecodeImage($base64_image_content, $path)
-{
-	if (preg_match("/^(data:\\s*image\\/(\\w+);base64,)/", $base64_image_content, $result)) {
-		$type = $result[2];
-		$new_file = $path;
-		if (!file_exists($new_file)) {
-			mkdir($new_file, 448);
-		}
-		$image = md5(uniqid()) . time() . ".{$type}";
-		$new_file = $new_file . $image;
-		if (file_put_contents($new_file, base64_decode(str_replace($result[1], "", $base64_image_content)))) {
-			return $image;
-		} else {
-			return false;
-		}
-	} else {
-		return false;
-	}
-}
-
 function recurse_copy($src, $dst, $out = [])
 {
 	$dir = @opendir($src);
