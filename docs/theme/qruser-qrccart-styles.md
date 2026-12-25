@@ -10,7 +10,7 @@ qrccart 使用 QRuser 的顶栏、布局和主题配色。两个默认主题共�
 | `theme-components.css` | 按钮、卡片、表单字段、提示、状态、分页、表格和弹窗 |
 | `theme-layout.css` | 共享页面外壳、登录布局及购物车布局 |
 
-购物车专用配色位于 `public/themes/cart/qrccart/assets/css/theme-colors.css`，复用共享颜色变量。
+购物车专用配色位于 `public/themes/cart/qrccart/assets/css/theme-colors.css`，复用共享颜色变量。商品列表和选配页通过 `ProductDescription::html()` 渲染 `products.description`，用 `.qr-product-description` 限制表格、图片和代码块的显示宽度。
 
 Blade 展示组件在 `resources/views/components/qruser/`。表单字段和按钮接受原有 `id`、`name`、`data-*` 及 Bootstrap 属性，便于复用已有交互。购物车逻辑继续使用 `#addCartForm`、`#submit-form`、`.son_check` 和 `.price-num` 等选择器。样式改动限定在页面或组件的类名下。
 

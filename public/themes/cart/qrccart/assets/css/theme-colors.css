@@ -139,3 +139,31 @@
     outline: 2px solid var(--qr-color-focus);
     outline-offset: 2px;
 }
+
+.qr-product-description {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.qr-product-description :is(ul, ol) {
+    padding-inline-start: 1.25em;
+}
+.qr-product-description li {
+    display: list-item;
+}
+.qr-product-description :is(table, pre) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+}
+.qr-product-description :is(th, td) {
+    padding: 4px 8px;
+    border: 1px solid var(--qr-color-border);
+}
+.qr-product-description img {
+    max-width: 100%;
+    height: auto;
+}
+.qr-product-description :is(h1, h2, h3, h4, h5, h6) {
+    font-size: 1.1em;
+}

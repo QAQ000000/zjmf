@@ -2,11 +2,8 @@
 
 namespace App\Services\Catalog;
 
+use App\Services\Products\ProductDescription;
 use App\Services\Theme\ThemeOutput;
-use League\CommonMark\CommonMarkConverter;
-use League\CommonMark\Extension\Table\TableExtension;
-use League\HTMLToMarkdown\Converter\TableConverter;
-use League\HTMLToMarkdown\HtmlConverter;
 
 /** HTML, downloadable Markdown and machine-readable offers share the same public facts. */
 final class PublicContent
@@ -20,41 +17,16 @@ final class PublicContent
 
     public function html(string $markdown, bool $tables = false): string
     {
-        $converter = new CommonMarkConverter([
-            'html_input' => 'strip', 'allow_unsafe_links' => false, 'max_nesting_level' => 30,
-        ]);
-        if ($tables) {
-            $converter->getEnvironment()->addExtension(new TableExtension());
-        }
-        return ThemeOutput::html((string) $converter->convert($markdown));
+        return ThemeOutput::markdown($markdown, $tables);
     }
 
-    /** Normalize the business description only for public documents. */
     public function specification(string $source): array
     {
-        if (trim($source) === '') {
-            return ['markdown' => '', 'summary' => ''];
-        }
-        // Old imports can encode the entire HTML fragment once or twice.
-        $markdownBlock = preg_match('/^\s*(?:```|~~~|#{1,6}\s|[-*+]\s|\d+\.\s)/u', $source);
-        for ($i = 0; !$markdownBlock && $i < 2 && preg_match('/&(?:amp;)?(?:lt|#60|#x3c);\/?[a-z]/i', $source); $i++) {
-            $source = html_entity_decode($source, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        }
-        if (!$markdownBlock && preg_match('~</?(?:p|br|div|span|b|strong|i|em|u|ol|ul|li|table|h[1-6]|hr|font|center|script|img|a)\b[^>]*>~i', $source)) {
-            // The cart wraps these fragments in a list. Purifying orphan <li> strips their boundaries.
-            if (preg_match('~<li\b~i', $source) && !preg_match('~<[ou]l\b~i', $source)) {
-                $source = '<ul>'.$source.'</ul>';
-            }
-            $html = ThemeOutput::html($source);
-        } else {
-            $html = $this->html($source, tables: true);
-        }
-
-        // Round-trip standalone Markdown too, so unclosed blocks cannot swallow prices or purchase links.
-        $converter = new HtmlConverter(['header_style' => 'atx', 'strip_tags' => true, 'strip_placeholder_links' => true]);
-        $converter->getEnvironment()->addConverter(new TableConverter());
+        $html = ProductDescription::html($source);
         $summary = self::plain(str_replace(['</td>', '</th>'], [' </td>', ' </th>'], $html));
-        return ['markdown' => $converter->convert($html), 'summary' => mb_substr(trim(preg_replace('/\s+/u', ' ', $summary)), 0, 160)];
+        // Close any unfinished Markdown blocks before appending generated prices and links.
+        return ['markdown' => ProductDescription::fromHtml($html),
+            'summary' => mb_substr(trim(preg_replace('/\s+/u', ' ', $summary)), 0, 160)];
     }
 
     public function product(array $product): string

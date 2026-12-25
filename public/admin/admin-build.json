@@ -1,6 +1,6 @@
 {
   "baseline": "2012eacff48761c8a702f2ada13a3c1bd76e5d4a",
-  "entrySha256": "94f18a88213a0953e39fbc1cb3be7a39296a9d5392e59bc32b6d5452725b12ed",
+  "entrySha256": "1e79f3b5b71699cbb84809a86ae7e3b3c59763c41d867381b25154652ee1c44a",
   "assets": {
     "css/About~f71cff67.afd188db.css": "afd188db881bfe6fbca73760338d22b204ce68bcbbbad49b0fac094a863607ea",
     "css/AddCustomFields~f71cff67.d6dc8968.css": "d6dc8968d2545e8803386409dfdcd849129295dc695a8106f4a29fabb936cddd",
@@ -453,7 +453,7 @@
     "js/EditConfigurableOptionGroup~31ecd969.a65f9e87.js": "a65f9e8707386f389b631ee4da54b8fdaf59c247521c824117c358051582fa80",
     "js/EditPerson~31ecd969.26ede99b.js": "26ede99b62872bb8486dc4ae86a43ee2054e2ffced34fe1ff8b70001a833ce6e",
     "js/EditProduct~31ecd969.109ec65e.js": "109ec65e1c97a25ca3156a3104027dacbc9e71fe73a3293e6bdc820eb20dea8d",
-    "js/EditProduct~3b812b8f.60ae42e6.js": "60ae42e6aa50ff2782e76a68ae2ff4b61c6c8d198d69f977dd3d44917c2e7bc1",
+    "js/EditProduct~3b812b8f.8b27dc33.js": "8b27dc3356ad393346332a71241bdd364cc06ccf147b821a3c695f42bd63c2fd",
     "js/EditProduct~ca2dc83e.74438387.js": "74438387a699c25a4997e593c576678406067850718440b53cde9ad6c4f86045",
     "js/EmailEdit~31ecd969.89356b65.js": "89356b654a671b5f839ec6d298d41b94c872194dc7c4ba3fb53fe4dd33c4ba6f",
     "js/EmailList~31ecd969.e76c5f25.js": "e76c5f25466fd9c03343fa8bcf1ab0f68a984aaea4741941fc1989f03535be54",
@@ -544,7 +544,7 @@
     "js/ZjmfApi~31ecd969.5c9fcaee.js": "5c9fcaee2d6e097faafa7e4fac68333c323400908af954b732e2d6e31f7cae1d",
     "js/addSupplier~f71cff67.dcc925ae.js": "dcc925ae0f5eb790b1172fb25d78d217fdf97fe6a053f4241fd4ff3da5957321",
     "js/app~40302777.2c46df08.js": "ea5a5800f91152e4dbb2e2bc9ad3f35dfec5ce07cb8e2241b2180e645ac27518",
-    "js/app~5a11b65b.e53e02a2.js": "e53e02a27d14f033bb226cd847a2e9918060b6a558c601996633066eb8dd3a77",
+    "js/app~5a11b65b.e8a57979.js": "e8a57979620033578d8983e67c9a50fda81b31aa45461f4657e7e042b6e12815",
     "js/app~d0ae3f07.dd442527.js": "dd442527968e98ad3ff01ac3a1c6ec2241b6828a11f545b37404d19b25cc21fd",
     "js/assistApply~f71cff67.e967403a.js": "e967403aebf6e70c8d5c794cdf08193eba9b60d1227b1481a275d90e05116c0a",
     "js/assistDetail~f71cff67.0c5d377e.js": "0c5d377ea837240e7b61dd7054f1ce23543edce53b97aa57fd621bc9d09f7aa6",
@@ -1149,7 +1149,7 @@
     "js/EditConfigurableOptionGroup~31ecd969.d35925c0.js": "js/EditConfigurableOptionGroup~31ecd969.a65f9e87.js",
     "js/EditPerson~31ecd969.cb5f7a14.js": "js/EditPerson~31ecd969.26ede99b.js",
     "js/EditProduct~31ecd969.1e7b9aef.js": "js/EditProduct~31ecd969.109ec65e.js",
-    "js/EditProduct~3b812b8f.a200485a.js": "js/EditProduct~3b812b8f.60ae42e6.js",
+    "js/EditProduct~3b812b8f.a200485a.js": "js/EditProduct~3b812b8f.8b27dc33.js",
     "js/EditProduct~ca2dc83e.8e0820b5.js": "js/EditProduct~ca2dc83e.74438387.js",
     "js/EmailEdit~31ecd969.5606c279.js": "js/EmailEdit~31ecd969.89356b65.js",
     "js/EmailList~31ecd969.979ba646.js": "js/EmailList~31ecd969.e76c5f25.js",
@@ -1303,7 +1303,7 @@
     "js/vendors~app~a3df519a.85da4345.js": "js/vendors~app~a3df519a.5a418a0c.js",
     "js/vendors~app~ed9be1e3.dc2a750c.js": "js/vendors~app~ed9be1e3.f1392d1d.js",
     "js/vendors~app~ec219104.99d1f109.js": "js/vendors~app~ec219104.2da56574.js",
-    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.e53e02a2.js"
+    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.e8a57979.js"
   },
   "restoredModules": [
     "4c5e",

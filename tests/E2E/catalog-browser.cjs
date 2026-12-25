@@ -197,6 +197,12 @@ async function main() {
 
         mark('product overrides are saved through the real compiled form');
         settings = await openProduct();
+        const description = page.locator('#pane-details textarea').first();
+        const markdown = '- **2 CPU**\n- [Guide](/guide)';
+        await page.locator('#tab-details').click();
+        assert.equal(await description.inputValue(), 'Catalog E2E original business description.');
+        await description.fill(markdown);
+        await page.locator('#tab-publication').click();
         await fill(settings, '商品搜索标题', 'Catalog Product Override');
         await fill(settings, '商品搜索描述', 'Catalog product override description');
         await fill(settings, '追加关键词', 'catalog, dedicated');
@@ -204,10 +210,13 @@ async function main() {
         await saveProduct();
         snapshot = await app.scenario('catalog', {step: 'snapshot'});save('product-overridden', snapshot);
         assert.equal(snapshot.publications.find(row => row.subject_type === 'product').seo_title, 'Catalog Product Override');
+        assert.equal(snapshot.product.description, markdown);
         assert.equal(snapshot.product.name, fixture.product_name);assert.equal(snapshot.monthly_price, '12.34');
         assert.deepEqual(snapshot.pricing, originalPricing, 'Editing publication must preserve business prices and sale cycles');
         await publicPage(productPath, 'product-overridden-public', {title: 'Catalog Product Override',
             description: 'Catalog product override description', price: '12.34', text: ['Catalog E2E product supplement.']});
+        assert.equal(await visitor.locator('article li strong').first().innerText(), '2 CPU');
+        assert.equal(await visitor.locator('article a[href="/guide"]').innerText(), 'Guide');
         assert.equal(await visitor.locator('meta[name=keywords]').getAttribute('content'), 'cloud, catalog, dedicated');
         assert.match(await document(productPath, 'product-overridden'), /Catalog E2E product supplement\./);
         mark('the next public request reflects a business price change without rebuilding content');
@@ -219,6 +228,7 @@ async function main() {
 
         mark('clearing product overrides restores inherited titles and descriptions');
         settings = await openProduct();await mode(settings, '跟随商品分组');
+        assert.equal(await description.inputValue(), markdown);
         await fill(settings, '商品搜索标题', '');await fill(settings, '商品搜索描述', '');await saveProduct();
         await publicPage(productPath, 'product-restored', {...inherited, price: '23.45'});
         mark('a product may opt out while its group remains published');
@@ -226,7 +236,8 @@ async function main() {
         await refused(productPath);await refused(productPath + '.md');
         const groupBody = await publicPage(groupPath, 'group-product-disabled', {title: groupExpected.title, description: groupExpected.description});
         assert.ok(!groupBody.includes(fixture.product_name));
-        settings = await openProduct();await mode(settings, '跟随商品分组');await saveProduct();
+        settings = await openProduct();await mode(settings, '跟随商品分组');
+        assert.equal(await description.inputValue(), markdown);await saveProduct();
         await publicPage(productPath, 'product-reenabled', {...inherited, price: '23.45'});
         mark('closing a group also closes its inherited products');
         dialog = await openGroup();await mode(dialog.locator('.catalog-publication-settings'), '关闭');await saveGroup(dialog);

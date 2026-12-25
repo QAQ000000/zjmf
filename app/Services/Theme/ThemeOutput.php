@@ -2,6 +2,9 @@
 
 namespace App\Services\Theme;
 
+use League\CommonMark\CommonMarkConverter;
+use League\CommonMark\Extension\Table\TableExtension;
+
 /** Context encoding for existing inline JS strings and nested HTML attributes.
  * Complete JS expressions should use Illuminate\Support\Js instead.
  */
@@ -35,6 +38,17 @@ final class ThemeOutput
             static fn ($match) => $match[0][0] === '\\' ? $match[0] : sprintf('\\u%04x', ord($match[0])),
             $encoded,
         );
+    }
+
+    public static function markdown(string $markdown, bool $tables = false): string
+    {
+        $converter = new CommonMarkConverter([
+            'html_input' => 'strip', 'allow_unsafe_links' => false, 'max_nesting_level' => 30,
+        ]);
+        if ($tables) {
+            $converter->getEnvironment()->addExtension(new TableExtension());
+        }
+        return self::html((string) $converter->convert($markdown));
     }
 
     public static function html(mixed $value): string

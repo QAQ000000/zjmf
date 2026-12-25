@@ -73,7 +73,7 @@
         "App\\Services\\Dcim\\Physical\\PowerStatus::refreshPowerStatus": 147,
         "App\\Services\\Dcim\\Physical\\ServerAssignment::assignServer": 132,
         "App\\Services\\Downloads\\Home\\ProductDownloads::productFile": 141,
-        "App\\Services\\Logic\\AdminProductCatalog::editPage": 173,
+        "App\\Services\\Logic\\AdminProductCatalog::editPage": 171,
         "App\\Services\\Logic\\AdminProductEditor::batchEdit": 141,
         "App\\Services\\Logic\\ConfigOptions::updateConfig": 168,
         "App\\Services\\Logic\\OpenApiBatchRenewalPreview::quoteForHosts": 124,

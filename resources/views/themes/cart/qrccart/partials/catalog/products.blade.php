@@ -1,4 +1,4 @@
-@use('App\Services\Theme\ThemeOutput', 'Theme')
+@use('App\Services\Products\ProductDescription', 'ProductDescription')
 <div class="row">
 @if(!empty($Cart['products']))
 @foreach(($Cart['products'] ?? []) as $list)
@@ -45,8 +45,9 @@
         <div class="big"> {{ $Cart['currency']['prefix'] ?? '' }}          {{ (($list['ontrial_setup_fee'] ?? null)+($list['ontrial_price'] ?? null) ?? null) }} / {{ $Lang['on_trial'] ?? '' }} {{ $list['ontrial_cycle'] ?? '' }} {{ (($list['ontrial_cycle_type'] ?? null) == 'day' ? ($Lang['day'] ?? null) : ($Lang['hour'] ?? null) ?? null) }}        </div>
 @endif
 @endif
-        <ul class="product-wrap-desc">
-        {!! Theme::html($list['description'] ?? '') !!}        </ul>
+        <div class="product-wrap-desc qr-product-description">
+          {!! ProductDescription::html($list['description'] ?? '') !!}
+        </div>
       </div>
 @if(($list['available_stock'] ?? null) === 0)
           <img src="@themeAsset('assets/img/saleout.svg')" style="position: absolute;top: 35px;right: 20px;width: 50px;" alt="">

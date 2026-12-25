@@ -211,6 +211,28 @@ final class QrccartBladeParityTest extends TestCase
         $this->assertSame('data:image/png;base64,'.$encoded, $image->getAttribute('src'));
     }
 
+    public function test_cart_listing_and_configurator_render_the_actual_markdown_product_description(): void
+    {
+        $this->selectTheme('qrccart');
+        $data = $this->cartData();
+        $native = "- CPU：**2 核**\n- [指南](/guide)\n- [危险](javascript:bad)\n\n|配置|值|\n|---|---|\n|磁盘|60G|";
+        $legacy = htmlspecialchars('<li>CPU：<strong>2 核</strong></li><li><a href="/guide">指南</a></li>');
+        foreach ([$native, $legacy] as $source) {
+            $data['Cart']['products'][0]['description'] = $source;
+            $data['CartConfig']['product']['description'] = $source;
+            foreach (['product', 'configureproduct'] as $page) {
+                $this->bindRequest($page, $data['Get']);
+                $html = $this->compareTemplate($page, $data, ['autoinclude' => false]);
+                $dom = $this->xpath($html);
+                $root = '//*[contains(@class, "qr-product-description")]';
+                $this->assertCount(1, $dom->query($root.'//li/strong[text()="2 核"]'));
+                $this->assertCount(1, $dom->query($root.'//a[@href="/guide"]'));
+                $this->assertCount($source === $native ? 1 : 0, $dom->query($root.'//table//td[text()="60G"]'));
+                $this->assertStringNotContainsString('javascript:bad', $html);
+            }
+        }
+    }
+
     public function test_checkout_notice_and_product_rich_text_keep_safe_links(): void
     {
         $this->selectTheme('qrccart');

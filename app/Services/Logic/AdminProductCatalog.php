@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Products\ProductDescription;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -258,6 +259,18 @@ final class AdminProductCatalog
 		return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data];
 	}
 
+	private static function editorFields(array $product): array
+	{
+		foreach ($product as $key => $value) {
+			if ($key === 'description') {
+				$product[$key] = ProductDescription::markdown($value);
+			} elseif (is_string($value)) {
+				$product[$key] = htmlspecialchars_decode($value, ENT_QUOTES);
+			}
+		}
+		return $product;
+	}
+
 	public function editPage(int $id, int $type_view, string $domain): array
 	{
 		if (!$id) {
@@ -301,9 +314,7 @@ final class AdminProductCatalog
 		$product["auto_terminate_email"] = empty($product["auto_terminate_email"]) ? "" : $product["auto_terminate_email"];
 		$product["upgrade_email"] = empty($product["upgrade_email"]) ? "" : $product["upgrade_email"];
 		$re["data"]["product_paytype"] = config("product_paytype");
-		$product = array_map(function ($v) {
-			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-		}, $product);
+		$product = self::editorFields($product);
 		$re["data"]["product"] = $product;
 		$re["data"]["product"]["publication"] = app(\App\Services\Catalog\PublicationSettings::class)->read('product', $id);
 		$re["data"]["product_group"] = DB::table("product_groups")->select("id", "name")->where($where)->get()->map(static fn ($row): array => (array) $row)->all();

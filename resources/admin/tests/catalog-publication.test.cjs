@@ -150,6 +150,7 @@ test('product save serializes nested publication including explicit inheritance 
         async q(value) {saved.push(qs.parse(value));return success({});},
     }});
     page.productId = 81;page.editProductFormData.pay_type = 'free';page.editProductFormData.name = 'Keep product';
+    page.editProductFormData.description = '- CPU：**2 核**\n- [指南](/guide?a=1&b=2)';
     page.editProductFormData.publication = {...publication.values(null, 'product'), seo_title: '',
         seo_keywords: 'additional', content_markdown: 'Supplement'};
     page.getData = () => {};page.saveApi();await tick();
@@ -157,6 +158,8 @@ test('product save serializes nested publication including explicit inheritance 
     assert.equal(saved[0].publication.seo_title, '');
     assert.equal(saved[0].publication.seo_keywords, 'additional');
     assert.equal(saved[0].name, 'Keep product');
+    assert.equal(saved[0].description, page.editProductFormData.description);
+    assert.equal(saved[0].publication.content_markdown, 'Supplement');
     page.editProductFormData.publication.publish_mode = 'off';page.saveApi();await tick();
     assert.equal(saved[1].publication.publish_mode, 'off');
     page.editProductFormData.publication = undefined;page.saveApi();await tick();
@@ -167,13 +170,14 @@ test('product editor replaces publication from the current read and safely reset
     let current = {...publication.values(null, 'product'), publish_mode: 'off', seo_title: 'Product title'};
     const {page} = mount('components/EditProduct~ca2dc83e/de58.vue', {f421: {
         async t() {return {data: {status: 200, pgrouplist: [], data: {
-            product: {name: 'Product', pay_type: {}, api_type: 'normal', publication: current},
+            product: {name: 'Product', description: '- **2 核**', pay_type: {}, api_type: 'normal', publication: current},
             type: {}, server_group: {normal: [], zjmf_api: []}, product_paytype: {}, config_links: [],
             api_type: [{name: 'normal', name_zh: '本地接口'}],
         }}};},
     }});
     for (const method of ['priceData', 'getUpstreamPrice', 'groupSelectChange', 'getModule', 'apiTypeChange', 'optTypeChange']) page[method] = () => [];
     await page.getData();
+    assert.equal(page.editProductFormData.description, '- **2 核**');
     assert.equal(page.editProductFormData.publication.seo_title, 'Product title');
     assert.equal(page.editProductFormData.publication.publish_mode, 'off');
     current = undefined;

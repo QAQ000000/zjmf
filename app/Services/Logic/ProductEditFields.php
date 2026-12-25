@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Products\ProductDescription;
 use Illuminate\Support\Facades\DB;
 
 final class ProductEditFields
@@ -18,7 +19,7 @@ final class ProductEditFields
             'type' => $input['type'] ?: 'other',
             'gid' => $input['gid'],
             'name' => $input['name'],
-            'description' => $input['description'] ?? '',
+            'description' => ProductDescription::markdown($input['description'] ?? ''),
             'welcome_email' => $input['welcome_email'] ?? 0,
             'clientscount' => $input['clientscount'] ?? 0,
             'product_shopping_url' => ($input['product_shopping_url'] ?? $product['product_shopping_url']) ?: $shopUrl,

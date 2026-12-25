@@ -139,6 +139,25 @@ class AdminProductEditWorkflowTest extends TestCase
         $this->assertSame(0, DB::transactionLevel());
     }
 
+    #[DataProvider('productModes')]
+    public function test_product_description_is_editable_markdown_and_is_not_rewritten_until_save(int $resourcePid): void
+    {
+        $legacy = htmlspecialchars('<li>CPU：<strong>2 核</strong></li><li>内存：4G</li>');
+        $this->seedEditProduct(resourcePid: $resourcePid, overrides: ['description' => $legacy]);
+        $markdown = "- CPU：**2 核**\n- 内存：4G";
+        $this->asProductEditor()->getJson('/admin/edit_product_page/4')->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.product.description', $markdown);
+        $this->assertDatabaseHas('products', ['id' => 4, 'description' => $legacy]);
+
+        $native = "### 规格\n\n- **4 核**\n- [帮助](/guide?a=1&b=2)\n\n```html\n<li>示例</li>\n```";
+        foreach ([[$markdown, $markdown], [$native, $native], ['<p>内存：<b>8G</b></p>', '内存：**8G**'], ['', '']] as [$input, $expected]) {
+            $this->postJson('/admin/edit_product', $this->editProductPayload(['description' => $input]))
+                ->assertOk()->assertJsonPath('status', 200);
+            $this->assertDatabaseHas('products', ['id' => 4, 'description' => $expected]);
+            $this->getJson('/admin/edit_product_page/4')->assertOk()->assertJsonPath('data.product.description', $expected);
+        }
+    }
+
     public function test_edit_page_and_submit_preserve_saved_links_and_use_supplier_flag_for_display(): void
     {
         $this->seedSuppliers();

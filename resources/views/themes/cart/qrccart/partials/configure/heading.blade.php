@@ -1,4 +1,4 @@
-@use('App\Services\Theme\ThemeOutput', 'Theme')
+@use('App\Services\Products\ProductDescription', 'ProductDescription')
 <x-qruser.card class="qr-cart-heading border-bottom mb-0">
 <div class="card-body">
 @if($ErrorMsg)
@@ -13,7 +13,7 @@
 <h4 class="card-title">{{ $CartConfig['product']['name'] ?? '' }}</h4>
 </div>
 @if(!empty($CartConfig['product']['description']))
-<div>{!! Theme::html($CartConfig['product']['description']) !!}</div>
+<div class="qr-product-description">{!! ProductDescription::html($CartConfig['product']['description']) !!}</div>
 @endif
 </div>
 </x-qruser.card>

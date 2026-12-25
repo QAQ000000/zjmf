@@ -115,7 +115,7 @@ final class ProductEditRequest extends AdminFormRequest
             'customshowdetail' => ['nullable'],
             'customshoworder' => ['nullable'],
             'customsortorder' => ['nullable'],
-            'description' => ['nullable'],
+            'description' => ['nullable', 'string'],
             'groupid' => ['nullable'],
             'is_bind_phone' => ['nullable'],
             'is_domain' => ['nullable'],
