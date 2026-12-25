@@ -1,6 +1,6 @@
 {
   "baseline": "2012eacff48761c8a702f2ada13a3c1bd76e5d4a",
-  "entrySha256": "1e79f3b5b71699cbb84809a86ae7e3b3c59763c41d867381b25154652ee1c44a",
+  "entrySha256": "5f8746089837a72e4465ced4b05e27a41ae0e32c212da7496dbf8db8a59bb686",
   "assets": {
     "css/About~f71cff67.afd188db.css": "afd188db881bfe6fbca73760338d22b204ce68bcbbbad49b0fac094a863607ea",
     "css/AddCustomFields~f71cff67.d6dc8968.css": "d6dc8968d2545e8803386409dfdcd849129295dc695a8106f4a29fabb936cddd",
@@ -408,7 +408,7 @@
     "js/ConfigureEdit~CustomerProductInnerpage~MunualResource~31ecd969.fd4c79fc.js": "fd4c79fce5c98ab98e67c657a3a7924318c2658bcdf108ba180dcd773d0570f6",
     "js/ConfigureEdit~commodityList~31ecd969.ea943a82.js": "ea943a8277f1196e275301825270da325a38d12ca417ec7370a2a0562edad4a5",
     "js/ConfigureEdit~f71cff67.dbbef583.js": "dbbef583cb1214834e2c4d6b11db2539e22d7031397286ab4117457b8f29e10b",
-    "js/ConfigureEdit~taskQueue~31ecd969.7a7c6f46.js": "7a7c6f4688d3faacdc200098c6254753565bab8118d0de6108fc04655091ccab",
+    "js/ConfigureEdit~taskQueue~31ecd969.d64ff5d5.js": "d64ff5d56f3241bb4d161401208bcea6a0aaf43a8d7a2a0cacccdf85b5745088",
     "js/CreateMenuWww~31ecd969.57aefc01.js": "57aefc01d032147d2e2f2e9edebb3472a6fa88e3f388610cf6df227b99efebeb",
     "js/CreateMenu~31ecd969.667bcec1.js": "667bcec18dc29a33e6b3794bfe4ce33ea1358dbda0b401a8de8dbc1127b502b4",
     "js/CreditManagement~31ecd969.35fe667b.js": "35fe667bb971801692146a2cf6acfd7326af3aee265d8e554705e64de67889bd",
@@ -544,7 +544,7 @@
     "js/ZjmfApi~31ecd969.5c9fcaee.js": "5c9fcaee2d6e097faafa7e4fac68333c323400908af954b732e2d6e31f7cae1d",
     "js/addSupplier~f71cff67.dcc925ae.js": "dcc925ae0f5eb790b1172fb25d78d217fdf97fe6a053f4241fd4ff3da5957321",
     "js/app~40302777.2c46df08.js": "ea5a5800f91152e4dbb2e2bc9ad3f35dfec5ce07cb8e2241b2180e645ac27518",
-    "js/app~5a11b65b.e8a57979.js": "e8a57979620033578d8983e67c9a50fda81b31aa45461f4657e7e042b6e12815",
+    "js/app~5a11b65b.6cf14ac2.js": "6cf14ac2204c2337e8435e69b2cec876859ad5d75de2a097388ea9ed084421e0",
     "js/app~d0ae3f07.dd442527.js": "dd442527968e98ad3ff01ac3a1c6ec2241b6828a11f545b37404d19b25cc21fd",
     "js/assistApply~f71cff67.e967403a.js": "e967403aebf6e70c8d5c794cdf08193eba9b60d1227b1481a275d90e05116c0a",
     "js/assistDetail~f71cff67.0c5d377e.js": "0c5d377ea837240e7b61dd7054f1ce23543edce53b97aa57fd621bc9d09f7aa6",
@@ -573,7 +573,7 @@
     "js/serverError~f71cff67.925f5c6b.js": "925f5c6bd1993f0533fa92e7d4154b53eea74c49403b1205576d067046a39974",
     "js/ssistantAudit~31ecd969.e780c670.js": "e780c6706747a71c75e93afb8fa4b6228b7928779c95dc071ad6bbf3735e4214",
     "js/statisticalInformation~31ecd969.1c2950e9.js": "1c2950e97bb155bfd97132d2d751e883238dd3526f9f9495def816168633ed5c",
-    "js/statisticstaskQueue~31ecd969.2bdfa47f.js": "2bdfa47fc89f6581c56d2da9608a745440dbd0358f8d55a9deb26cd7a2ac8a9c",
+    "js/statisticstaskQueue~31ecd969.aeb2d090.js": "aeb2d09005225c8a3b3b4ab1bd8e612582a3c018776e2cfbe2e0681e8ef4f362",
     "js/taskQueue~31ecd969.a5c1d5db.js": "a5c1d5dbcad331edd48846b6528d8997a512421f76d6ea5e3a0cd136a3e8de44",
     "js/vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e.fb639ff1.js": "c56ce63ca40ed33b912871822d199cca7d3b45326016d39b583a98ee8cfa7b81",
     "js/vendors~CreateMenu~knowledgeBase~253ae210.c4769838.js": "9061cb662a4b34322a46a08c53c3293ec4d8a4166a70dfacbb273c6af0eeac2d",
@@ -879,8 +879,8 @@
     "routeRootRecords": 11,
     "uniqueRouteModules": 215,
     "uniqueRouteChunks": 202,
-    "factories": 2596,
-    "uniqueModuleIds": 1802,
+    "factories": 2597,
+    "uniqueModuleIds": 1803,
     "duplicatedFactoryIds": 100,
     "nonidenticalDuplicateIds": 97,
     "uniqueScopeIdsByCss": 174,
@@ -1104,7 +1104,7 @@
     "js/ConfigureEdit~CustomerProductInnerpage~MunualResource~31ecd969.558d4444.js": "js/ConfigureEdit~CustomerProductInnerpage~MunualResource~31ecd969.fd4c79fc.js",
     "js/ConfigureEdit~commodityList~31ecd969.b9829884.js": "js/ConfigureEdit~commodityList~31ecd969.ea943a82.js",
     "js/ConfigureEdit~f71cff67.689ec9c8.js": "js/ConfigureEdit~f71cff67.dbbef583.js",
-    "js/ConfigureEdit~taskQueue~31ecd969.38a02e6f.js": "js/ConfigureEdit~taskQueue~31ecd969.7a7c6f46.js",
+    "js/ConfigureEdit~taskQueue~31ecd969.38a02e6f.js": "js/ConfigureEdit~taskQueue~31ecd969.d64ff5d5.js",
     "js/CreateMenuWww~31ecd969.9c2d3448.js": "js/CreateMenuWww~31ecd969.57aefc01.js",
     "js/CreateMenu~31ecd969.1b6be465.js": "js/CreateMenu~31ecd969.667bcec1.js",
     "js/CreditManagement~31ecd969.3cad3f33.js": "js/CreditManagement~31ecd969.35fe667b.js",
@@ -1267,7 +1267,7 @@
     "js/serverError~f71cff67.5a303edc.js": "js/serverError~f71cff67.925f5c6b.js",
     "js/ssistantAudit~31ecd969.d18d0085.js": "js/ssistantAudit~31ecd969.e780c670.js",
     "js/statisticalInformation~31ecd969.757f14f4.js": "js/statisticalInformation~31ecd969.1c2950e9.js",
-    "js/statisticstaskQueue~31ecd969.a015e876.js": "js/statisticstaskQueue~31ecd969.2bdfa47f.js",
+    "js/statisticstaskQueue~31ecd969.a015e876.js": "js/statisticstaskQueue~31ecd969.aeb2d090.js",
     "js/taskQueue~31ecd969.cd10ea73.js": "js/taskQueue~31ecd969.a5c1d5db.js",
     "js/vendors~index~5d5f8003.0edd28d4.js": "js/vendors~index~5d5f8003.7bc3af2e.js",
     "js/vendors~app~b9cf3951.daac1ffc.js": "js/vendors~app~b9cf3951.24200325.js",
@@ -1303,7 +1303,7 @@
     "js/vendors~app~a3df519a.85da4345.js": "js/vendors~app~a3df519a.5a418a0c.js",
     "js/vendors~app~ed9be1e3.dc2a750c.js": "js/vendors~app~ed9be1e3.f1392d1d.js",
     "js/vendors~app~ec219104.99d1f109.js": "js/vendors~app~ec219104.2da56574.js",
-    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.e8a57979.js"
+    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.6cf14ac2.js"
   },
   "restoredModules": [
     "4c5e",
@@ -2991,6 +2991,11 @@
     }
   ],
   "extensions": [
+    {
+      "id": "renewal-task-queue",
+      "chunk": "app~5a11b65b",
+      "source": "factories/renewal-task-queue.js"
+    },
     {
       "id": "admin-menu",
       "chunk": "app~5a11b65b",
