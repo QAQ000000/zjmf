@@ -12,7 +12,8 @@ final class PublicCatalogue
     public const PAGE_SIZE = 20;
     public const SITEMAP_SIZE = 1000;
 
-    public function __construct(private readonly PublicSite $site, private readonly PublicPrices $prices) {}
+    public function __construct(private readonly PublicSite $site, private readonly PublicPrices $prices,
+        private readonly PublicContent $content) {}
 
     public function available(): bool
     {
@@ -47,7 +48,7 @@ final class PublicCatalogue
         $rows = $this->productRows($query->orderBy('p.order')->orderBy('p.id')->forPage($page, self::PAGE_SIZE));
         $quotes = $this->prices->forProducts($rows);
         return $this->groupData((array) $group) + ['products' => array_map(
-            fn ($row) => $this->productData($row, $quotes), $rows), 'total' => $total, 'page' => $page,
+            fn ($row) => $this->listing($row, $quotes), $rows), 'total' => $total, 'page' => $page,
             'pages' => max(1, (int) ceil($total / self::PAGE_SIZE))];
     }
 
@@ -116,7 +117,7 @@ final class PublicCatalogue
     {
         $row = $this->legacyText($row, ['name', 'first_name', 'headline', 'tagline']);
         $id = (int) $row['group_id'];
-        $description = trim((string) ($row['seo_description'] ?? '')) ?: PublicContent::plain($row['tagline'] ?: $row['headline']);
+        $description = $this->groupDescription($row['seo_description'] ?? '', $row['tagline'], $row['headline']);
         return ['id' => $id, 'name' => $row['name'], 'first_name' => $row['first_name'],
             'title' => trim((string) ($row['seo_title'] ?? '')) ?: $row['name'].' | '.$this->site->name(),
             'description' => $description ?: $row['name'].'商品、配置与公开报价。',
@@ -126,16 +127,37 @@ final class PublicCatalogue
             'updated_at' => max((int) ($row['update_time'] ?? 0), (int) ($row['updated_at'] ?? 0))];
     }
 
+    private function meaningful(string $text): string
+    {
+        return preg_match('/[^\s\x{FEFF}.。．…:：]/u', $text) ? trim($text) : '';
+    }
+
+    private function groupDescription(string $seo, string $tagline, string $headline): string
+    {
+        return $this->meaningful($seo) ?: $this->meaningful(PublicContent::plain($tagline))
+            ?: $this->meaningful(PublicContent::plain($headline));
+    }
+
+    private function listing(array $row, array $quotes): array
+    {
+        return ['id' => (int) $row['id'], 'name' => html_entity_decode($row['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+            'currency' => $quotes['currency'] ?? [], 'quote' => $quotes['products'][$row['id']]
+                ?? ['offers' => [], 'trial' => null, 'default_offer' => null, 'configuration' => []],
+            'in_stock' => StockAvailability::quantity($row) !== 0,
+            'url' => $this->site->url('/catalog/products/'.$row['id'])];
+    }
+
     private function productData(array $row, array $quotes): array
     {
-        $row = $this->legacyText($row, ['name', 'group_name', 'first_name', 'group_headline', 'group_tagline']);
-        $row['description'] = (string) ($row['description'] ?? '');
-        $groupDescription = trim((string) ($row['group_seo_description'] ?? ''))
-            ?: PublicContent::plain($row['group_tagline'] ?: $row['group_headline']);
+        $listing = $this->listing($row, $quotes);
+        $row = $this->legacyText($row, ['group_name', 'first_name', 'group_headline', 'group_tagline']);
+        $row['name'] = $listing['name'];
+        $specification = $this->content->specification((string) ($row['description'] ?? ''));
+        $groupDescription = $this->groupDescription($row['group_seo_description'] ?? '', $row['group_tagline'], $row['group_headline']);
         $values = ['{product_name}' => $row['name'], '{group_name}' => $row['group_name'],
             '{site_name}' => $this->site->name(), '{group_description}' => $groupDescription];
         $titleTemplate = $row['product_title_template'];
-        $descriptionTemplate = $row['product_description_template'];
+        $descriptionTemplate = $this->meaningful($row['product_description_template'] ?? '');
         if (PublicationSettings::isTemplateHelpText($titleTemplate)) {
             $titleTemplate = '';
         }
@@ -144,18 +166,20 @@ final class PublicCatalogue
         }
         $title = trim((string) ($row['publication_seo_title'] ?? ''))
             ?: strtr($titleTemplate ?: '{product_name} - {group_name} | {site_name}', $values);
-        $description = trim((string) ($row['publication_seo_description'] ?? ''))
-            ?: strtr($descriptionTemplate ?: '{product_name}：{group_description}', $values);
-        $description = preg_replace('/^[\s\x{FEFF}：:]+|[\s\x{FEFF}：:]+$/u', '', $description) ?? '';
-        $quote = $quotes['products'][$row['id']] ?? ['offers' => [], 'trial' => null, 'default_offer' => null, 'configuration' => []];
-        return ['id' => (int) $row['id'], 'group_id' => (int) $row['gid'], 'name' => $row['name'], 'title' => $title,
-            'description' => $description ?: mb_substr(PublicContent::plain($row['description']), 0, 300),
+        $defaultTemplate = '{product_name}：{group_description}';
+        $introduction = $this->meaningful($row['publication_seo_description'] ?? '');
+        $template = $descriptionTemplate ?: $defaultTemplate;
+        if ($introduction === '' && ($groupDescription !== '' || $template !== $defaultTemplate)) {
+            $introduction = strtr($template, $values);
+        }
+        $introduction = preg_replace('/^[\s\x{FEFF}：:]+|[\s\x{FEFF}：:]+$/u', '', $introduction) ?? '';
+        $fallback = $this->meaningful($specification['summary']) ?: $row['group_name'].'商品配置与公开报价。';
+        return $listing + ['group_id' => (int) $row['gid'], 'title' => $title,
+            'description' => $introduction ?: $row['name'].'：'.$fallback, 'introduction' => $introduction,
             'keywords' => $this->keywords($row['group_seo_keywords'] ?? '', $row['publication_seo_keywords'] ?? ''),
-            'group_name' => $row['group_name'], 'first_name' => $row['first_name'], 'description_html' => $row['description'],
+            'group_name' => $row['group_name'], 'first_name' => $row['first_name'], 'specification' => $specification['markdown'],
             'group_content_markdown' => $row['group_content_markdown'] ?? '', 'content_markdown' => $row['publication_content_markdown'] ?? '',
-            'currency' => $quotes['currency'] ?? [], 'quote' => $quote,
-            'in_stock' => StockAvailability::quantity($row) !== 0,
-            'url' => $this->site->url('/catalog/products/'.$row['id']), 'group_url' => $this->site->url('/catalog/groups/'.$row['gid']),
+            'group_url' => $this->site->url('/catalog/groups/'.$row['gid']),
             'purchase_url' => $this->site->url('/cart?action=configureproduct&pid='.$row['id']),
             'updated_at' => max((int) $row['update_time'], (int) ($row['publication_updated_at'] ?? 0),
                 (int) $row['group_business_updated_at'], (int) ($row['group_updated_at'] ?? 0))];

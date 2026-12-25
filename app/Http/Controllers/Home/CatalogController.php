@@ -54,7 +54,7 @@ final class CatalogController extends Controller
         }
         return $this->html('catalog.product', ['product' => $product, 'title' => $product['title'], 'description' => $product['description'],
             'keywords' => $product['keywords'], 'canonical' => $product['url'], 'documentUrl' => $product['url'].'.md',
-            'body' => $this->content->html($markdown), 'structured' => $this->content->structuredProduct($product)]);
+            'body' => $this->content->html($markdown, tables: true), 'structured' => $this->content->structuredProduct($product)]);
     }
 
     public function documents(Request $request): Response

@@ -66,6 +66,64 @@ final class PublicCatalogPagesTest extends TestCase
         $this->get('/catalog/index.md')->assertOk()->assertSee('/catalog/groups/2.md');
     }
 
+    public static function specifications(): iterable
+    {
+        $list = '<li>核心：2核</li><li>内存：2GB</li>';
+        foreach (['raw', 'encoded', 'double encoded'] as $type) {
+            yield $type => [$list, "- 核心：2核\n- 内存：2GB", '<li>内存：2GB</li>', '核心：2核 内存：2GB'];
+            $list = htmlspecialchars($list);
+        }
+        yield 'line breaks' => ['CPU：&lt;strong&gt;2核&lt;/strong&gt;&lt;br/&gt;内存：2G',
+            "CPU：**2核**  \n内存：2G", '<strong>2核</strong><br', 'CPU：2核 内存：2G'];
+        yield 'table' => ['<table><tr><td>规格</td><td>容量</td></tr><tr><td>磁盘</td><td>60G</td></tr></table>',
+            '| 磁盘 | 60G |', '<td>60G</td>', '规格 容量 磁盘 60G'];
+        yield 'native' => ["### 用途\n\n- **建站**\n- [教程](/guide)", '- **建站**', '<a href="/guide">教程</a>', '用途 建站 教程'];
+        yield 'native table' => ["|配置|默认|\n|---|---|\n|CPU|2核|", '| CPU | 2核 |', '<td>2核</td>', '配置 默认 CPU 2核'];
+        yield 'plain' => ['2 &lt; 3 &amp; 5 &gt; 4', '2 &lt; 3', '2 &lt; 3 &amp; 5 &gt; 4', '2 < 3 & 5 > 4'];
+    }
+
+    #[DataProvider('specifications')]
+    public function test_public_specifications_preserve_structure_and_supply_plain_metadata(string $source, string $markdown, string $html, string $summary): void
+    {
+        DB::table('products')->where('id', 3)->update(['description' => $source]);
+        DB::table('product_groups')->where('id', 2)->update(['headline' => '。', 'tagline' => '.']);
+        $settings = app(PublicationSettings::class);
+        $settings->save('group', 2, ['seo_description' => ' . ', 'product_description_template' => '{product_name}：{group_description}']);
+        $settings->save('product', 3, ['content_markdown' => 'Product **notes**']);
+        $page = $this->get('/catalog/products/3')->assertOk()->assertSee($html, false)
+            ->assertSee('Product <strong>notes</strong>', false)->assertSee('Group <strong>notes</strong>', false)
+            ->assertSee('content="'.e('Product 3：'.$summary).'"', false)->assertDontSee('&lt;li&gt;', false);
+        $this->assertSame('Product 3：'.$summary, $this->graph($page->getContent())[0]['description']);
+        $this->get('/catalog/products/3.md')->assertOk()->assertSee($markdown, false)
+            ->assertSee('Product **notes**', false)->assertSee('Group **notes**', false)->assertSee('10.30 CNY');
+        $this->assertSame($source, DB::table('products')->where('id', 3)->value('description'));
+    }
+
+    public function test_default_descriptions_skip_placeholders_and_obey_explicit_overrides(): void
+    {
+        $settings = app(PublicationSettings::class);
+        $settings->save('group', 2, ['seo_description' => '.', 'product_description_template' => '']);
+        DB::table('product_groups')->where('id', 2)->update(['tagline' => '<p>。 </p>']);
+        $this->get('/catalog/groups/2')->assertOk()->assertSee('content="Plan heading"', false);
+        $this->get('/catalog/products/3')->assertOk()->assertSee('Product 3：Plan heading');
+        DB::table('product_groups')->where('id', 2)->update(['headline' => '']);
+        $this->get('/catalog/products/3')->assertOk()->assertSee('Product 3：Public specification');
+        $settings->save('product', 3, ['seo_description' => 'My own summary']);
+        $this->get('/catalog/products/3')->assertOk()->assertSee('content="My own summary"', false);
+    }
+
+    public function test_untrusted_or_unfinished_descriptions_cannot_hide_the_generated_purchase_section(): void
+    {
+        foreach (['&lt;script&gt;bad()&lt;/script&gt;&lt;b&gt;Facts&lt;/b&gt;', "[Facts](javascript:bad)\n\n```\ncode"] as $source) {
+            DB::table('products')->where('id', 3)->update(['description' => $source]);
+            foreach (['', '.md'] as $suffix) {
+                $this->get('/catalog/products/3'.$suffix)->assertOk()->assertSee('Facts')->assertDontSee('bad()')
+                    ->assertDontSee('javascript:bad')->assertSee($suffix ? '## 公开原价' : '<h2>公开原价</h2>', false)
+                    ->assertSee('10.30 CNY')->assertSee('前往订购');
+            }
+        }
+    }
+
     public static function emptyDescriptions(): iterable
     {
         yield 'legacy null' => [null];

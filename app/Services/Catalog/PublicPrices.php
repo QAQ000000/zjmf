@@ -160,6 +160,12 @@ final class PublicPrices
                 $value = $display = '否';
             } else {
                 $value = $display = $this->text($price['sub_name'] ?? '');
+                if (judgeNoc($option['option_type']) || judgeOs($option['option_type'])) {
+                    $parts = explode('^', $value);
+                    if (trim($parts[1] ?? '') !== '') {
+                        $display = trim(implode(' ', array_slice($parts, 1)));
+                    }
+                }
             }
             $labels[] = $label + ['value' => $value, 'label' => $display];
         }

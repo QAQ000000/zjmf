@@ -33,7 +33,7 @@ QRuser 公共页头保持原有 Logo 与导航布局，不固定插入“商品�
 | 商品关键词 | 追加到分组公共关键词后，按原顺序去重 |
 | 补充介绍 | 分组与商品分别保存，在商品页依次显示；不替代原商品说明 |
 
-模板只支持 `{product_name}`、`{group_name}`、`{site_name}`、`{group_description}`。默认商品标题为 `{product_name} - {group_name} | {site_name}`，描述为 `{product_name}：{group_description}`。分组描述优先使用公开搜索描述，否则使用原副标题或标题；商品最终没有描述时使用原商品说明的纯文本摘要。
+模板只支持 `{product_name}`、`{group_name}`、`{site_name}`、`{group_description}`。默认商品标题为 `{product_name} - {group_name} | {site_name}`，描述为 `{product_name}：{group_description}`。分组描述依次取公开搜索描述、副标题和标题，忽略空白和单独的句点。默认模板缺少有效分组描述时，商品页用商品名和原说明前 160 字的纯文本生成搜索摘要，原说明也为空时回退到分组名与配置报价提示。单独填写的商品搜索描述和自定义模板优先。
 
 配置以嵌套 `publication` 对象保存到 `shd_catalog_publications`，不复制商品和价格数据。旧调用未提交该对象时保持原保存行为；部分更新只改明确提交的字段。缺表时旧编辑读取默认值、旧业务保存仍可用，尝试保存非空发布配置则提示先升级，不在 HTTP 请求中建表。
 
@@ -60,6 +60,10 @@ QRuser 公共页头保持原有 Logo 与导航布局，不固定插入“商品�
 canonical 与 sitemap 使用后台配置的站点域名，回退为应用 URL，不信任请求 Host；开放目录前必须配置合法 HTTP(S) 域名。分组分页使用对应页的 canonical。原购物车分组入口在符合公开条件时增加指向介绍页的 canonical 响应头；配置、搜索和提交等动作入口标记 `noindex, follow`，原购买路由和表单继续工作。
 
 `/llms.txt` 以纯文本提供与 `/catalog/index.md` 首页相同的公开文档索引，链接到分组 Markdown 和后续分页。
+
+公开商品页在读取时将原说明转为 Markdown，支持旧版 HTML、实体编码 HTML、原生 Markdown 和普通文本。列表、加粗、换行和表格随正文一起显示。未闭合的代码块在说明内结束，分组和商品的 Markdown 补充介绍继续独立展示。原说明留空时省略该小节。此转换不回写商品表，不改变购物车、上游接口及后台编辑器的格式。
+
+默认配置中的机房和操作系统显示名称不带图标代码，机房的区域信息保留。报价计算和配置原值不变。
 
 Markdown 渲染复用已有 `league/commonmark` 与 `ThemeOutput`，移除原始 HTML、阻止危险链接，并按输出上下文转义元数据与 JSON-LD。原商品业务说明保留在业务表中；公开正文只使用经过处理的内容。Composer 和后台 npm 依赖清单、锁文件均无新增。
 

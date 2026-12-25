@@ -97,6 +97,24 @@ final class PublicCatalogPricesTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_only_os_and_region_labels_hide_internal_codes_without_changing_values_or_prices(): void
+    {
+        $this->product(1);
+        $this->price(1, ['monthly' => '10.17', 'msetupfee' => '0.13']);
+        $this->configuration(1);
+        foreach ([[5, 'CentOS^CentOS 7', 'CentOS 7'], [12, 'JP^东京^二区', '东京 二区'],
+            [12, 'HK^香港', '香港'], [1, '2^8', '2^8'], [5, 'Ubuntu', 'Ubuntu']] as [$type, $raw, $display]) {
+            DB::table('product_config_options')->where('id', 11)->update(['option_type' => $type]);
+            DB::table('product_config_options_sub')->where('id', 111)->update(['option_name' => 'id|'.$raw]);
+            [$actual] = $this->read($this->products());
+            $product = $actual['products'][1];
+            $label = array_column($product['configuration'], null, 'option_id')[11];
+            $this->assertSame($raw, $label['value']);
+            $this->assertSame($display, $label['label']);
+            $this->assertSame('12.20', $product['default_offer']['price']);
+        }
+    }
+
     public function test_all_available_cycles_are_separate_and_trials_do_not_replace_a_formal_default_offer(): void
     {
         $this->product(1, ['pay_type' => json_encode([
