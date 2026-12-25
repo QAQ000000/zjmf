@@ -5,17 +5,17 @@ namespace App\Services\Logic;
 final class FinanceInvoiceLookup
 {
     /** Read the original bill only. Never replace a business rejection or conflicting identity with a second answer. */
-    public static function read(array $host, int $invoiceId, string $type, int $remoteId = 0): array
+    public static function read(array $host, int $invoiceId, string $type, int $remoteId = 0, int $timeout = 30): array
     {
         if ($invoiceId <= 0) {
             return [];
         }
-        $result = HostDriverDispatcher::remote($host, '/get_invoices_detail', ['id' => $invoiceId], 30, 'GET');
+        $result = HostDriverDispatcher::remote($host, '/get_invoices_detail', ['id' => $invoiceId], $timeout, 'GET');
         $finance = ($host['api_type'] ?? '') === 'zjmf_api';
         $fallback = $finance && self::unavailable($result);
         if ($fallback) {
             // zjmfCurl adds the separator. This route groups invoice items by rel_id.
-            $result = HostDriverDispatcher::remote($host, 'invoices/'.$invoiceId, [], 10, 'GET');
+            $result = HostDriverDispatcher::remote($host, 'invoices/'.$invoiceId, [], min(10, $timeout), 'GET');
         }
         if (!HostDriverDispatcher::succeeded($result) || isset($result['http_code']) || !empty($result['uncertain'])) {
             return [];

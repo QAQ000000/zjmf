@@ -175,6 +175,56 @@ trait QueuedRenewalCases
         $this->assertLocal('Completed');
     }
 
+    public function test_queued_renewal_survives_a_backlog_longer_than_an_hour(): void
+    {
+        $this->assertSame(1001, $this->pay(false));
+        $this->paidTime = (int) DB::table('invoices')->find(71)->paid_time;
+        $this->enableRetryQueue();
+        $this->supplierFunded = true;
+        $id = $this->failedTasks()[0]['id'];
+        $this->assertSame(202, $this->repeat($id));
+        $this->travel(61)->minutes();
+        \Illuminate\Support\Facades\Cache::put('zjmf_finance_jwt_5', 'synthetic', 3600);
+        $this->assertSame(202, $this->repeat($id));
+        $this->assertDatabaseCount('laravel_jobs', 1);
+        $this->processRetry();
+        $this->assertLocal('Completed');
+        $this->assertSame(1, $this->remoteDebits);
+    }
+
+    public static function lostMarkers(): array
+    {
+        return [['expired'], ['cleared'], ['newer result'], ['completed']];
+    }
+
+    #[DataProvider('lostMarkers')]
+    public function test_queued_renewal_reports_a_lost_marker_only_for_the_original_failure(string $scenario): void
+    {
+        $this->assertSame(1001, $this->pay(false));
+        $this->enableRetryQueue();
+        $before = $this->calls;
+        $id = $this->failedTasks()[0]['id'];
+        $this->assertSame(202, $this->repeat($id));
+        if ($scenario === 'expired') {
+            $this->travel(25)->hours();
+        } else {
+            \Illuminate\Support\Facades\Cache::forget('zjmf:renewal-retry:'.$id);
+        }
+        if ($scenario === 'newer result' || $scenario === 'completed') {
+            DB::table('run_maping')->where('id', $id)->update(['description' => '最新结果', 'status' => (int) ($scenario === 'completed')]);
+        }
+        $this->processRetry();
+        $this->assertDatabaseEmpty('laravel_jobs');
+        $this->assertSame($before, $this->calls);
+        if ($scenario === 'newer result' || $scenario === 'completed') {
+            $this->assertDatabaseHas('run_maping', ['id' => $id, 'description' => '最新结果', 'status' => (int) ($scenario === 'completed')]);
+            return;
+        }
+        $this->assertStringContainsString('任务已过期', $this->failedTasks()[0]['description']);
+        $this->assertSame(202, $this->repeat($id));
+        $this->assertDatabaseCount('laravel_jobs', 1);
+    }
+
     public function test_queued_renewal_expired_job_cannot_consume_new_request_or_changed_payment(): void
     {
         $this->assertSame(1001, $this->pay(false));
@@ -182,13 +232,14 @@ trait QueuedRenewalCases
         $before = $this->calls;
         $id = $this->failedTasks()[0]['id'];
         $this->assertSame(202, $this->repeat($id));
-        $this->travel(61)->minutes();
+        $this->travel(25)->hours();
         $this->assertSame(202, $this->repeat($id));
         $this->processRetry();
         $this->assertSame('queued', $this->failedTasks()[0]['retry_state']);
         DB::table('invoices')->increment('paid_time');
         $this->processRetry();
         $this->assertNull($this->failedTasks()[0]['retry_state']);
+        $this->assertStringContainsString('原账单或上游绑定已变化', $this->failedTasks()[0]['description']);
         $this->assertSame($before, $this->calls);
         $this->assertDatabaseEmpty('laravel_jobs');
     }

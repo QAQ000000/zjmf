@@ -158,7 +158,7 @@ final class PaidUpstreamRenewal
         if ($record->state !== 'paid_pending' && !$this->advance($itemId, $record->state, 'paid_pending')) {
             return $this->review('上游续费状态已变更');
         }
-        $observed = $this->remoteDue($host);
+        $observed = $this->remoteDue($host, 10);
         $this->record($itemId)->where('state', 'paid_pending')->update([
             'remote_due_observed' => $observed, 'updated_at' => time(),
         ]);
@@ -171,18 +171,18 @@ final class PaidUpstreamRenewal
         return $this->finishInvoice($itemId, $host, (int) $record->supplier_invoice_id, $invoice);
     }
 
-    private function remoteDue(array $host): int
+    private function remoteDue(array $host, int $timeout = 30): int
     {
-        $result = HostDriverDispatcher::remote($host, '/host/header', ['host_id' => $host['dcimid']], 30, 'GET');
+        $result = HostDriverDispatcher::remote($host, '/host/header', ['host_id' => $host['dcimid']], $timeout, 'GET');
 
         return HostDriverDispatcher::succeeded($result) && !isset($result['http_code']) && empty($result['uncertain'])
             ? ExpiryUpstream::timestamp($result['data']['host_data']['nextduedate'] ?? null)
             : 0;
     }
 
-    private function remoteInvoice(array $host, int $invoiceId): array
+    private function remoteInvoice(array $host, int $invoiceId, int $timeout = 15): array
     {
-        return FinanceInvoiceLookup::read($host, $invoiceId, 'renew', (int) $host['dcimid']);
+        return FinanceInvoiceLookup::read($host, $invoiceId, 'renew', (int) $host['dcimid'], $timeout);
     }
 
     private function paid(array $invoice): bool
@@ -195,7 +195,7 @@ final class PaidUpstreamRenewal
         // Persist the acknowledged payment even if invoice detail or cost calculation later fails.
         $success = $this->finish($itemId);
         try {
-            $cost = $this->cost($host, $invoice ?? $this->remoteInvoice($host, $invoiceId));
+            $cost = $this->cost($host, $invoice ?? $this->remoteInvoice($host, $invoiceId, 5));
             if ($cost !== '') {
                 $this->record($itemId)->update(['cost' => $cost]);
             }

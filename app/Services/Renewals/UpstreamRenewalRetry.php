@@ -51,7 +51,8 @@ final class UpstreamRenewalRetry
                     return $this->accepted($current['state']);
                 }
                 $token = bin2hex(random_bytes(16));
-                $job = new RetryUpstreamRenewalJob($id, $token, $this->fingerprint($task), QueueRequestContext::capture([]));
+                $job = new RetryUpstreamRenewalJob($id, $token, $this->fingerprint($task), QueueRequestContext::capture([]),
+                    $this->taskVersion($task));
                 $this->mark($key, $token, 'queued');
                 try {
                     Queue::pushOn('billing', $job);
@@ -71,6 +72,13 @@ final class UpstreamRenewalRetry
     {
         return ['status' => 202, 'msg' => $state === 'running' ? '续费重试执行中' : '续费重试已加入队列',
             'data' => ['retry_state' => $state]];
+    }
+
+    // Keep a separate snapshot so stale jobs cannot overwrite a newer task's failure reason.
+    public function taskVersion(array $task): string
+    {
+        return hash('sha256', json_encode([(int) $task['host_id'], (int) $task['user_id'], (int) $task['create_time'],
+            $task['active_type_param'], $task['description'], (int) $task['last_execute_time']], JSON_THROW_ON_ERROR));
     }
 
     // A delayed click must not authorize a replacement task or a different payment.
@@ -94,17 +102,21 @@ final class UpstreamRenewalRetry
 
     private function mark(string $key, string $token, string $state): void
     {
-        if (!Cache::put($key, compact('token', 'state'), $state === 'queued' ? 3600 : 180)) {
+        if (!Cache::put($key, compact('token', 'state'), $state === 'queued' ? 86400 : 180)) {
             throw new RuntimeException('Unable to record upstream renewal retry');
         }
     }
 
     // Only the owner may consume or clear a marker. Never hold this lock during supplier requests.
-    public function transition(int $id, string $token, ?string $next): bool
+    public function transition(int $id, string $token, ?string $next, ?callable $onMissing = null): bool
     {
         $key = $this->key($id);
-        return Cache::lock($key.':lock', 10)->block(2, function () use ($key, $token, $next) {
+        return Cache::lock($key.':lock', 10)->block(2, function () use ($key, $token, $next, $onMissing) {
             $current = Cache::get($key);
+            if ($current === null && $onMissing) {
+                $onMissing();
+                return false;
+            }
             if (($current['token'] ?? null) !== $token || $current['state'] === $next) {
                 return false;
             }
