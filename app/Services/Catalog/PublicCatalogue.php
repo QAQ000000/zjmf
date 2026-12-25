@@ -11,6 +11,7 @@ final class PublicCatalogue
 {
     public const PAGE_SIZE = 20;
     public const SITEMAP_SIZE = 1000;
+    private const HOMEPAGE_GROUPS = 8;
 
     public function __construct(private readonly PublicSite $site, private readonly PublicPrices $prices,
         private readonly PublicContent $content) {}
@@ -27,11 +28,22 @@ final class PublicCatalogue
         }
 
         // One row per group with a public product. Do not calculate prices on the homepage.
-        $groups = $this->productQuery()->distinct()->orderBy('g.order')->orderBy('g.id')->limit(32)
-            ->get(['g.id', 'g.gid', 'g.order', 'g.name', 'g.headline', 'g.tagline', 'gp.seo_description']);
+        $groups = $this->productQuery()->distinct()->orderBy('g.order')->orderBy('g.id')
+            ->select(['g.id', 'g.gid', 'g.order', 'g.name', 'g.headline', 'g.tagline', 'gp.seo_description'])->cursor();
 
         // Give each top-level category a place before filling remaining slots in catalogue order.
-        return $groups->unique('gid')->values()->concat($groups)->unique('id')->take(8)->values()
+        $first = $remaining = [];
+        foreach ($groups as $group) {
+            if (!isset($first[$group->gid])) {
+                $first[$group->gid] = $group;
+                if (count($first) === self::HOMEPAGE_GROUPS) {
+                    break;
+                }
+            } elseif (count($remaining) < self::HOMEPAGE_GROUPS - 1) {
+                $remaining[] = $group;
+            }
+        }
+        return collect($first)->values()->concat($remaining)->take(self::HOMEPAGE_GROUPS)
             ->map(function ($group) {
                 $row = $this->legacyText((array) $group, ['name', 'headline', 'tagline']);
                 $description = $this->groupDescription($row['seo_description'] ?? '', $row['tagline'], $row['headline']);

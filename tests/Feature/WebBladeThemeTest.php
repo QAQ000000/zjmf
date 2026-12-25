@@ -129,8 +129,8 @@ final class WebBladeThemeTest extends TestCase
         app(CatalogPublicationSchema::class)->ensure();
         $settings = app(PublicationSettings::class);
         DB::table('product_first_groups')->insert([['id' => 1, 'name' => 'Cloud'], ['id' => 2, 'name' => 'Servers']]);
-        foreach (range(1, 14) as $id) {
-            DB::table('product_groups')->insert(['id' => $id, 'gid' => $id === 14 ? 2 : 1, 'order' => $id,
+        foreach (range(1, 42) as $id) {
+            DB::table('product_groups')->insert(['id' => $id, 'gid' => $id === 42 ? 2 : 1, 'order' => $id,
                 'name' => 'Group &amp; '.$id, 'tagline' => '.', 'headline' => 'Heading '.$id, 'order_frm_tpl' => 'qrccart']);
             $settings->save('group', $id, ['publish_mode' => $id === 1 ? 'off' : 'on']);
             if ($id !== 2) {
@@ -139,18 +139,19 @@ final class WebBladeThemeTest extends TestCase
             }
         }
         $settings->save('product', 5, ['publish_mode' => 'off']);
-        DB::table('products')->insert(['id' => 20, 'gid' => 6, 'name' => 'Another plan', 'type' => 'other']);
+        DB::table('products')->insert(['id' => 50, 'gid' => 6, 'name' => 'Another plan', 'type' => 'other']);
         DB::table('news_menu')->insert(['id' => 23, 'parent_id' => 12, 'title' => 'Draft', 'hidden' => 1]);
         DB::enableQueryLog();
-        $html = $this->get('/')->assertOk()->assertSeeInOrder(['Group &amp; 6', 'Group &amp; 14', 'Group &amp; 7'], false)
+        $html = $this->get('/')->assertOk()->assertSeeInOrder(['Group &amp; 6', 'Group &amp; 42', 'Group &amp; 7'], false)
             ->assertSee('Heading 6')->assertSee('href="/catalog"', false)->assertSee('href="/knowledgebaseview?id=22"', false)
             ->assertSee('Fixture Help')->assertDontSee('Fixture News')->assertDontSee('Draft')->getContent();
         $queries = collect(DB::getQueryLog())->pluck('query');
         DB::disableQueryLog();
-        $this->assertSame(1, $queries->filter(fn ($sql) => str_contains($sql, 'shd_catalog_publications') && !str_contains($sql, 'sqlite_master'))->count());
+        $this->assertSame(1, $queries->filter(fn ($sql) => str_contains($sql, 'shd_catalog_publications')
+            && !str_contains($sql, 'sqlite_master') && !str_contains($sql, 'information_schema.tables'))->count());
         $this->assertFalse($queries->contains(fn ($sql) => str_contains($sql, 'shd_pricing')));
         preg_match_all('~href="/catalog/groups/(\d+)"~', $html, $matches);
-        $this->assertSame(['6', '14', '7', '8', '9', '10', '11', '12'], $matches[1]);
+        $this->assertSame(['6', '42', '7', '8', '9', '10', '11', '12'], $matches[1]);
         DB::table('product_first_groups')->update(['hidden' => 1]);
         DB::table('news_type')->where('id', 12)->update(['hidden' => 1]);
         $this->get('/index.html')->assertOk()->assertDontSee('class="qr-container qr-discover"', false);
