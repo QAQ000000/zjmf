@@ -170,11 +170,11 @@ final class PaidRenewalFulfillment
 			}
 		});
 		if ($completed) {
-			DB::afterCommit(function () use ($module, $host) {
+			DB::afterCommit(function () use ($host) {
 				app(\App\Services\Bots\BotNotifications::class)->hostChanged((int) $host['hostid'], 'renewed',
 					'host:renewed:'.$host['hostid'].':'.$host['nextduedate']);
 				try {
-					$this->notifyRenewal($module, $host);
+					$this->notifyRenewal($host);
 				} catch (\Throwable $error) {
 					report($error);
 				}
@@ -206,35 +206,12 @@ final class PaidRenewalFulfillment
 			"description" => $description . " Host ID:" . $hostId,
 		], $completed ? 1 : 0, $host["api_type"] === "zjmf_api" ? 400 : 300, 5);
 	}
-	public function notifyRenewal(Host $Host, array $res): void
+	private function notifyRenewal(array $res): void
 	{
 		$hostId = (int) $res["hostid"];
 		$next_time = $res["nextduedate"];
 		if ($res["domainstatus"] == "Suspended" && !!$this->context->configuration("cron_host_unsuspend")) {
-			$result = $Host->unsuspend($res["hostid"], $this->context->configuration("cron_host_unsuspend_send") ?? 0);
-			$logic_run_map = new RunMap();
-			$model_host = new \app\common\model\HostModel();
-			$data_i = [];
-			$data_i["host_id"] = $res["hostid"];
-			$data_i["active_type_param"] = [$res["hostid"], $this->context->configuration("cron_host_unsuspend_send") ?? 0, "", 0];
-			$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-			if ($result["status"] == 200) {
-				$data_i["description"] = " 产品续费 - 解除暂停 Host ID:{$data_i["host_id"]}的产品成功";
-				if ($is_zjmf) {
-					$logic_run_map->saveMap($data_i, 1, 400, 3);
-				}
-				if (!$is_zjmf) {
-					$logic_run_map->saveMap($data_i, 1, 300, 3);
-				}
-			} else {
-				$data_i["description"] = " 产品续费 - 解除暂停 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
-				if ($is_zjmf) {
-					$logic_run_map->saveMap($data_i, 0, 400, 3);
-				}
-				if (!$is_zjmf) {
-					$logic_run_map->saveMap($data_i, 0, 300, 3);
-				}
-			}
+			RenewalSuspension::resume($hostId, (int) $res["uid"], (int) $this->context->configuration("cron_host_unsuspend_send"));
 		} else {
 			if ($this->context->configuration("shd_allow_email_send")) {
 				$email = new Email();

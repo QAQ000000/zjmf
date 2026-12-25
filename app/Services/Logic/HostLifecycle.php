@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Renewals\RenewalSuspension;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -106,7 +107,7 @@ trait HostLifecycle
 			$this->requireManagementPermission();
 		}
 		$query = DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type", "b.type", "c.email", "a.uid", "a.domain", "a.nextinvoicedate", "a.suspendreason", "b.api_type", "b.zjmf_api_id", "b.server_group", "a.dedicatedip", "a.port", "b.name")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id);
-		if (in_array($type, ["flow", "用量超额"], true)) {
+		if (in_array($type, ["flow", "用量超额", "due"], true)) {
 			$query->addSelect("a.serverid");
 		}
 		$host = (array) $query->first();
@@ -122,9 +123,13 @@ trait HostLifecycle
 				return $result;
 			}
 		}
-		$flowSuspension = null;
-		if (in_array($type, ["flow", "用量超额"], true)) {
-			$flowSuspension = DB::table("host")->where("id", $id)->where("uid", $host["uid"])
+		$suspensionGuard = null;
+		if ($type === "due") {
+			$suspensionGuard = RenewalSuspension::eligible((int) $id, (int) $host["uid"])
+				->where("serverid", $host["serverid"])->where("dcimid", $host["dcimid"])
+				->where("suspendreason", $host["suspendreason"]);
+		} elseif (in_array($type, ["flow", "用量超额"], true)) {
+			$suspensionGuard = DB::table("host")->where("id", $id)->where("uid", $host["uid"])
 				->where("serverid", $host["serverid"])->where("dcimid", $host["dcimid"])->where("domainstatus", "Suspended")
 				->where("suspendreason", $host["suspendreason"])
 				->where(function (Builder $query): void {
@@ -145,7 +150,7 @@ trait HostLifecycle
 		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
-		if ($flowSuspension !== null && !$flowSuspension->exists()) {
+		if ($suspensionGuard !== null && !$suspensionGuard->exists()) {
 			return ["status" => 400, "msg" => "不能解除该暂停"];
 		}
 		$module_res = HostDriverDispatcher::run("unsuspend", $host, $this->is_admin, provision: $provision);
@@ -156,9 +161,9 @@ trait HostLifecycle
 			} else {
 				$sms_template = "Service_Unsuspension_Notification";
 			}
-			$updated = DB::transaction(static function () use ($flowSuspension, $id, $host): bool {
-				$update = $flowSuspension ?? DB::table("host")->where("id", $id);
-				if ($update->update(["domainstatus" => "Active", "suspendreason" => ""]) !== 1 && $flowSuspension !== null) {
+			$updated = DB::transaction(static function () use ($suspensionGuard, $id, $host): bool {
+				$update = $suspensionGuard ?? DB::table("host")->where("id", $id);
+				if ($update->update(["domainstatus" => "Active", "suspendreason" => ""]) !== 1 && $suspensionGuard !== null) {
 					return false;
 				}
 				active_log_final(sprintf("模块命令:解除暂停成功 - Host ID:%d", $id), $host["uid"], 2, $id, afterCommit: true);

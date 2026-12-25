@@ -154,7 +154,10 @@ final class ModuleOperations
 				} elseif ($name == "ChangePackage") {
 					$params["old_configoptions"] = $this->context->otherParameters()["old_config"];
 				}
-				if ($module === "bthosts" && $name === "Renew") {
+				// Both Kangle Renew callbacks only call UnsuspendAccount. Leave that to the guarded step.
+				if ($name === "Renew" && in_array($module, ["kanglehost", "wlkanglepro"], true) && $params["domainstatus"] === "Suspended") {
+					$res = ["status" => "success", "msg" => "保留暂停状态"];
+				} elseif ($module === "bthosts" && $name === "Renew") {
 					$res = (new BthostsRenewal())->renew($params);
 				} elseif ($name == "CrackPassword") {
 					$res = call_user_func($function, $params, $this->context->otherParameters()["new_pass"]);

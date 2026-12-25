@@ -16,7 +16,9 @@ final class BthostsRenewal
 
         // The bundled Renew callback drops the HTTP status and reports rejection as success.
         $payload = ['id' => $hostId];
-        foreach (['host_recovery', 'host_start'] as $action) {
+        // Suspended hosts must go through the separate, reason-checked unsuspend step.
+        $actions = $params['domainstatus'] === 'Active' ? ['host_recovery', 'host_start'] : [];
+        foreach ($actions as $action) {
             // An explicit rejection of recovery or start does not prevent setting the date.
             if ($this->post($params, $action, $payload) === null) {
                 return ['status' => 409, 'msg' => '模块结果待确认', 'uncertain' => true];

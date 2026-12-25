@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Services\Renewals\UpstreamRenewalRetry;
+use App\Services\Renewals\RenewalSuspension;
 
 /**
  * @title 任务队列API支持
@@ -183,6 +184,17 @@ class RunMapController extends AdminBaseController
 				$result = $host_logic->suspend($active_type_param[0], $active_type_param[1], $active_type_param[2], $active_type_param[3]);
 				break;
 			case 3:
+				$description = trim($res_data["description"]);
+				// Older balance renewals used the generic paid-invoice label and an empty reason.
+				if (($active_type_param[2] ?? null) === "due" || str_starts_with($description, "产品续费 - 解除暂停")
+					|| str_starts_with($description, "账单支付 - 解除暂停")) {
+					$hostId = (int) $res_data["host_id"];
+					if ($hostId !== (int) ($active_type_param[0] ?? 0) || !configuration("cron_host_unsuspend")
+						|| !RenewalSuspension::eligible($hostId, (int) $res_data["user_id"])->exists()) {
+						return ["status" => 400, "msg" => "当前产品不符合续费解暂停条件"];
+					}
+					return $host_logic->unsuspend($hostId, (int) ($active_type_param[1] ?? 0), "due");
+				}
 				$result = $host_logic->unsuspend($active_type_param[0], $active_type_param[1], $active_type_param[2], $active_type_param[3]);
 				break;
 			case 4:

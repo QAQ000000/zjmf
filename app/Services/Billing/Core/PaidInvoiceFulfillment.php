@@ -12,6 +12,7 @@ use App\Services\Logic\PaidInvoiceEffects;
 use App\Services\Logic\PaidUpstreamRenewal;
 use App\Services\Logic\RunMap;
 use App\Services\Renewals\PaidRenewalFulfillment;
+use App\Services\Renewals\RenewalSuspension;
 use App\Support\QueueRequestContext;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -142,7 +143,7 @@ final class PaidInvoiceFulfillment
 			return ["status" => 409, "msg" => $result["msg"]];
 		}
 		if ($host["domainstatus"] === "Suspended" && $this->context->getConfig("cron_host_unsuspend")) {
-			$this->fulfillStep($steps, $hostId, "unsuspend", fn () => $this->unsuspendPaidHost($hostId, $this->context->getConfig("cron_host_unsuspend_send") ?? 0));
+			$this->fulfillStep($steps, $hostId, "unsuspend", fn () => RenewalSuspension::resume($hostId, (int) $host["uid"], (int) $this->context->getConfig("cron_host_unsuspend_send")));
 		} elseif ($host["domainstatus"] === "Active") {
 			$steps->resumeConfirmed($hostId, "unsuspend");
 		}

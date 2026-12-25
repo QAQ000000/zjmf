@@ -188,6 +188,25 @@ final class BthostsPaidRenewalTest extends TestCase
         $this->assertAccounting();
     }
 
+    public function test_restricted_host_only_updates_expiry_without_starting_the_host(): void
+    {
+        DB::table('host')->update(['domainstatus' => 'Suspended', 'suspendreason' => 'other-违规']);
+        Http::fake([self::ENDPOINT.'host_endtime' => Http::response(['code' => 1])]);
+        $this->assertSame(200, (new Host())->renew(51)['status']);
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => $request->url() === self::ENDPOINT.'host_endtime');
+    }
+
+    public function test_suspended_kangle_renewal_does_not_call_the_unsuspend_callback(): void
+    {
+        DB::table('host')->update(['domainstatus' => 'Suspended', 'suspendreason' => 'flow-超额']);
+        foreach (['kanglehost', 'wlkanglepro'] as $module) {
+            DB::table('servers')->update(['type' => $module]);
+            $this->assertSame('保留暂停状态', (new Provision())->renew(51)['msg']);
+        }
+        Http::assertNothingSent();
+    }
+
     public function test_unknown_preparation_result_stops_before_writing_expiry(): void
     {
         Http::fake([self::ENDPOINT.'host_recovery' => Http::response(['code' => 1], 504)]);
