@@ -397,7 +397,7 @@ class UpstreamHostListCompatibilityTest extends TestCase
         });
         Schema::create('product_config_options', function (Blueprint $table) {
             $table->integer('id')->primary();
-            foreach (['gid', 'option_type', 'qty_minimum', 'is_discount', 'is_rebate', 'hidden'] as $field) {
+            foreach (['gid', 'option_type', 'qty_minimum', 'is_discount', 'is_rebate', 'hidden', 'order'] as $field) {
                 $table->integer($field)->default(0);
             }
             $table->string('option_name')->default('');
