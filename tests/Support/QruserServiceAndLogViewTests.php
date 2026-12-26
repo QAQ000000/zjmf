@@ -158,6 +158,7 @@ trait QruserServiceAndLogViewTests
                         'console' => [['func' => 'vnc', 'type' => 'console', 'name' => 'VNC']],
                         'control' => [['func' => 'crack_pass', 'type' => 'default', 'name' => 'Reset password']],
                     ],
+                    'local_security_groups' => $type === 'dcimcloud',
                     'module_client_area' => [['key' => 'fixture-tab', 'name' => 'Module tab']],
                     'module_client_main_area' => [['name' => 'Fixture domain', 'value' => $marker]],
                     'config_options' => [['name' => 'Spec', 'sub_name' => 'Fixture value']],
@@ -170,6 +171,10 @@ trait QruserServiceAndLogViewTests
             $data['Lang']['copy_succeeded'] = $marker;
             $html = $renderer->renderBlade('themes.clientarea.QRuser.servicedetail', $data, config: ['autoinclude' => true]);
             $xpath = $this->htmlXPath($html);
+            $expectedSecurityPanel = $type === 'dcimcloud' ? 1 : 0;
+            $this->assertCount($expectedSecurityPanel, $xpath->query('//a[@href="#local-security-groups"]'));
+            $this->assertCount($expectedSecurityPanel, $xpath->query('//*[@id="local-security-groups"]//form[@data-sg="editor"]'));
+            $this->assertCount($expectedSecurityPanel, $xpath->query('//script[contains(@src,"service-detail-security-groups.js?v=")]'));
             foreach ($ids as $id) {
                 $this->assertCount(1, $xpath->query('//*[@id="'.$id.'"]'), $type.' #'.$id);
             }

@@ -5,6 +5,7 @@ namespace App\Services\Provisioning\Home;
 use App\Http\HostOperationRequest;
 use App\Services\Logic\HostDriverDispatcher;
 use App\Services\Logic\HostUpstreamBinding;
+use App\Services\SecurityGroups\ProxyCloud;
 use App\Support\ContactPermissions;
 use Closure;
 use function Illuminate\Support\defer;
@@ -201,7 +202,7 @@ final class ClientOperations
 			$result["msg"] = "ID错误";
 			return json($result);
 		}
-		if ($host["domainstatus"] != "Active" || request()->uid != $host["uid"]) {
+		if ($host["domainstatus"] != "Active" || request()->uid != $host["uid"] || ProxyCloud::blocks($host, $func)) {
 			$result["status"] = 406;
 			$result["msg"] = "不能执行该操作";
 			return json($result);
@@ -266,7 +267,7 @@ final class ClientOperations
 			->field("h.id,h.serverid,h.dcimid,h.uid,p.type,p.api_type,p.zjmf_api_id,p.config_option1")
 			->leftJoin("products p", "h.productid=p.id")->where("h.id", $hostid)->where("h.uid", $uid)->find();
 		$host = $host === null ? null : HostUpstreamBinding::apply($host);
-		if (!$host) {
+		if (!$host || ProxyCloud::blocks($host, $func)) {
 			return jsonrule(["status" => 406, "msg" => lang("ID_ERROR")]);
 		}
 		if ($host["api_type"] == "zjmf_api") {

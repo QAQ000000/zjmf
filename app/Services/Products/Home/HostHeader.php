@@ -223,7 +223,7 @@ final class HostHeader
 					);
 				}
 				if ($zjmf || $upstream_data !== []) {
-					$returndata = array_replace($returndata, HostHeaderUpstream::moduleSections($upstream_data, $zjmf));
+					$returndata = array_replace($returndata, HostHeaderUpstream::moduleSections($upstream_data, $zjmf, $host_data));
 				}
 				if ($nat) {
 					return $finish($returndata);

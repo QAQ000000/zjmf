@@ -3,6 +3,7 @@
 namespace App\Services\Provisioning\Home;
 
 use App\Services\Logic\HostUpstreamBinding;
+use App\Services\SecurityGroups\ProxyCloud;
 use Closure;
 
 final class ClientContent
@@ -78,7 +79,7 @@ final class ClientContent
 		if (empty($host)) {
 			return \think\Response::create("")->code(200);
 		}
-		if ($checkJwtToken["id"] != $host["uid"]) {
+		if ($checkJwtToken["id"] != $host["uid"] || ProxyCloud::blocks($host, $key)) {
 			return \think\Response::create("")->code(200);
 		}
 		if (in_array($host["api_type"], ["zjmf_api", "resource"], true)) {
@@ -137,7 +138,7 @@ final class ClientContent
 			$result["msg"] = lang("ID_ERROR");
 			return jsonrule($result);
 		}
-		if ($uid != $host["uid"]) {
+		if ($uid != $host["uid"] || ProxyCloud::blocks($host, $key)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
 			return jsonrule($result);

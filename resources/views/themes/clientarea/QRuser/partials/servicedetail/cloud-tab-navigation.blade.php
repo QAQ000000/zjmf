@@ -80,6 +80,12 @@ data-toggle="tab" href="#dosage" role="tab">
 
 @endforeach
 
+@if(!empty($Detail['local_security_groups']))
+<li class="nav-item">
+  <a class="nav-link" data-toggle="tab" href="#local-security-groups" role="tab">安全组</a>
+</li>
+@endif
+
 <li class="nav-item">
 
   <a class="nav-link {{ (!($Detail['module_chart'] ?? null) && !($Detail['host_data']['allow_upgrade_config'] ?? null) && !($Detail['host_data']['allow_upgrade_product'] ?? null) && !($Detail['download_data'] ?? null) && !($Detail['host_data']['show_traffic_usage'] ?? null)) ? ('active') : '' }}"

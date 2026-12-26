@@ -304,6 +304,9 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::get("dcim/detail", [App\Http\Controllers\Home\DcimController::class, 'detail']);
     Route::post("dcim/hide_result", [App\Http\Controllers\Home\DcimController::class, 'hideLastResult']);
     Route::post("dcim/refresh_power_status", [App\Http\Controllers\Home\DcimController::class, 'refreshServerPowerStatus']);
+    Route::get('hosts/{id}/security-groups', [App\Http\Controllers\Home\SecurityGroupController::class, 'handle'])->whereNumber('id');
+    Route::post('hosts/{id}/security-groups/{action}', [App\Http\Controllers\Home\SecurityGroupController::class, 'handle'])
+        ->whereNumber('id')->whereIn('action', ['create', 'save', 'delete', 'apply', 'unlink']);
     Route::post("provision/default", [App\Http\Controllers\Home\ProvisionController::class, 'execute']);
     Route::post("provision/custom/{id}", [App\Http\Controllers\Home\ProvisionController::class, 'customFunc']);
     Route::get("provision/chart/{id}", [App\Http\Controllers\Home\ProvisionController::class, 'getChartData']);

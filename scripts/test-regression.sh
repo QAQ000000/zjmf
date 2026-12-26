@@ -10,7 +10,7 @@ shared=(ServerCredentialMigration AdminServerCredentialPersistence NotificationH
     OpenApiGateway CatalogueCurrencyAndGateway ClientOptionalRequestDefaults ContactRoutePermissions
     GatewayCallbackRouting AdminEmptyPluginLists AddonRetirementNavigation SecurityHardening
     ClientStatusDisplay TicketAttachmentWorkflow ResourceOperationAuthorization UploadValidationBoundary
-    HomeHostDetailReadProjection AdminListQueryBudget)
+    HomeHostDetailReadProjection AdminListQueryBudget ClientSecurityGroups)
 case ${1:-} in
     sqlite)
         export ZJMF_TEST_MYSQL=0 DB_CONNECTION=sqlite DB_DATABASE=:memory:

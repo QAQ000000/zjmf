@@ -211,6 +211,18 @@
 
 定位　`380/app/zjmf.php:291–316` · `380/app/v10.php:366` · [现有登录](../app/Support/legacy_zjmf.php#L200)
 
+### U21　代理云主机安全组隔离 · 待验收
+
+只对有有效绑定的 `Active`、`zjmf_api`、`dcimcloud` 主机展示 QRuser 本地安全组库。每位客户最多保存 50 组，每组最多 50 条 IPv4 放行规则。联系人查看需要 `products`，管理还需 `manageproducts`。前台和 OpenAPI 均拦截旧的共享安全组面板。资源池、直连模块和 NoKVM 保留原流程。
+
+**发布前**　先在目标库备份并运行[新增迁移](../database/migrations/2026_12_26_000001_create_client_security_groups.php)，再开放入口。迁移只建两张表。旧主机保留上游现状，不按组名认领。用获授权的测试机验证供应商支持 `/console/v1/security_group`、`/{id}/rule` 和 `/{id}/host/{host_id}` 的创建、应用、换组与解绑，确认登录和业务端口可达。未验证的供应商不能仅凭旧面板可见判定支持。
+
+**同步**　保存只更新 `client_security_groups`。客户确认应用后，按主机及版本单独创建远端组，逐条上传规则，最后切换主机关联。每个请求最多执行一个同步步骤。面板显示上次确认应用的快照，不实时读取上游。删除本地组或切换版本不会删除上游组，需留意供应商配额。回滚应用时保留两张表和已应用策略。
+
+**异常恢复**　按原客户、主机、供应商、远端主机和版本查 `client_security_deployments`。明确拒绝后可再次应用，从已确认的组和规则继续。`unknown` 或长时间 `sending` 时停止重放，先核实请求已结束，再按 `operation`、请求对应的 `remote_name`、远端 ID、规则及实际关联核对。确认未执行才可将该步骤标为 `failed`。已执行则先补齐对应 ID 或关联，确保同一主机仅一条已关联记录，再恢复 `ready`。证据不足时保留待核对状态，禁止按名称自动接管或回退共享接口。
+
+定位　[本地库](../app/Services/SecurityGroups/GroupLibrary.php) · [同步](../app/Services/SecurityGroups/GroupPublisher.php) · `380/app/common/logic/FinanceSecurityGroupProxyBridge.php` · `380/app/openapi/controller/LocalProxyCompatController.php`
+
 ## 回归入口与变更记录
 
 下列为已有测试的扩展起点，尚未覆盖全部新增场景。优先使用脱敏的旧版和 3.8.0 响应模拟供应商，断言请求次数、原单号、绑定及本地写入。涉及并发、事务回滚和任务恢复时按 [README](../README.md#开发与验证) 使用隔离 MySQL。测试不得向真实供应商下单或向客户发送通知。
@@ -223,6 +235,7 @@
 | U13、U15 | [SupplierTicketBindingWorkflowTest](../tests/Feature/SupplierTicketBindingWorkflowTest.php)、[TicketReplySyncMysqlConcurrencyTest](../tests/Feature/TicketReplySyncMysqlConcurrencyTest.php) | 明细权限、令牌刷新、双向附件及并发去重 |
 | U16、U18 | [DcimAddOnDeliveryTest](../tests/Feature/DcimAddOnDeliveryTest.php)、[UpstreamExpiryMonitorTest](../tests/Feature/UpstreamExpiryMonitorTest.php) | 增加两种状态查询样本，核对阈值和恢复通知 |
 | U19–U20 | [AdminUpstreamProductBoundaryTest](../tests/Feature/AdminUpstreamProductBoundaryTest.php) | 先验证导入分流，启用新协议时单独补端到端用例 |
+| U21 | [ClientSecurityGroupsTest](../tests/Feature/ClientSecurityGroupsTest.php)、[QRuser 浏览器用例](../tests/E2E/service-detail-security-groups-browser.cjs) | 两客户隔离、原绑定、换组、超时及写回失败 |
 
 ### 变更记录
 
@@ -238,3 +251,4 @@
 | 2026-12-23 | U08 | [财务升级原单恢复](../app/Services/Logic/FinanceUpgradeProgress.php)使用已有任务保存绑定、目标、订单、账单和支付进度。明确余额不足后核对原单才补付。支付不明只查单，缺单号转人工。旧站只有在确认同步成功且查询路由返回 HTTP 404 时回退 | `40882840` | [13 个恢复场景](../tests/Support/FinanceUpgradeCases.php)在 SQLite 及隔离 MySQL 5.7 通过，SQLite 组合回归 114 项、MySQL 升级通知 1 项通过。待核实旧站缺路由响应与 3.8 交付时序。同单多配置合并仍见 U12 |
 | 2026-12-23 | U09、U10 | [任务分发](../app/Services/Logic/RunMapRetry.php)核对身份、已付明细和原单。旧任务缺凭据、错标、换绑或多候选时要求人工核查。[后台配置任务](../app/Services/Upgrades/AdminConfigurationTask.php)以类型 6 独立记录原配置与目标。普通财务先保存远端进度，确认交付后再写本地配置 | `git log --grep=U09` | SQLite 组合回归 319 项通过，含[旧任务](../tests/Feature/BalanceRenewalFulfillmentTest.php)和[后台变更](../tests/Support/AdminConfigurationCases.php)。隔离 MySQL 5.7 升级与后台 16 项、到期巡检 16 项通过。PHPStan 项目范围与专项检查通过。存量实名方法超行数基线，未调整。尚未联调实际供应商及存量任务 |
 | 2026-12-25 | U04、U08、U11 | 续费、新购和升降级兼容分组账单。续费区分余额不足、查单失败和支付结果未知。保留现有任务恢复权限 | `git log --grep=原单备用查询` | [续费重试用例](../tests/Support/FinanceRenewalCases.php)覆盖补款、已付、超时、错单和混合明细。SQLite 组合回归 214 项、隔离 MySQL 5.7 专项 52 项通过。供应商三张续费原单的主接口返回 HTTP 400 HTML，备用接口均返回匹配的未付明细。未执行真实支付或重试 |
+| 2026-12-26 | U21 | QRuser 本地安全组库与按主机应用 | `git log --grep=U21` | 隔离 SQLite、MySQL 5.7 和浏览器模拟通过。尚未向真实供应商写入或验证策略生效。 |

@@ -47,7 +47,7 @@ class UpstreamHostHeaderCompatibilityTest extends TestCase
                     'username' => 'root', 'password' => 'fixture-os-password', 'port' => 22, 'os' => 'linux',
                 ],
                 'module_button' => ['control' => [], 'console' => []],
-                'module_client_area' => [], 'module_chart' => [], 'module_client_main_area' => [],
+                'module_client_area' => [['key' => 'security_groups'], ['key' => 'security_group'], ['key' => 'nat_acl']], 'module_chart' => [], 'module_client_main_area' => [],
                 'dcimcloud' => ['nat_acl' => '', 'nat_web' => ''],
                 'module_power_status' => true, 'reinstall_random_port' => false, 'reinstall_format_data_disk' => false,
             ]]);
@@ -62,6 +62,8 @@ class UpstreamHostHeaderCompatibilityTest extends TestCase
             ->assertJsonPath('data.host_data.assignedips', $expectedIps)
             ->assertJsonPath('data.host_data.ip_num', count($expectedIps))
             ->assertJsonPath('data.host_data.port', 22)
+            ->assertJsonPath('data.local_security_groups', true)
+            ->assertJsonPath('data.module_client_area', [['key' => 'nat_acl']])
             ->assertJsonPath('data.module_power_status', true);
 
         $host = DB::table('host')->find(41);

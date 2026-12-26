@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\SecurityGroups\ProxyCloud;
 use App\Support\ThinkDbBridge;
 use Throwable;
 
@@ -19,7 +20,17 @@ final class HostHeaderUpstream
             $parameters['nat'] = true;
         }
 
-        return self::read(static fn () => zjmfCurl($supplierId, '/host/header', $parameters, $timeout, 'GET'));
+        $data = self::read(static fn () => zjmfCurl($supplierId, '/host/header', $parameters, $timeout, 'GET'));
+        if ($data && ($host['type'] ?? '') === 'dcimcloud') {
+            $data['module_client_area'] = ProxyCloud::filter($data['module_client_area'], 'key');
+            foreach (['console', 'control'] as $section) {
+                if (is_array($data['module_button'][$section] ?? null)) {
+                    $data['module_button'][$section] = ProxyCloud::filter($data['module_button'][$section], 'func');
+                }
+            }
+        }
+
+        return $data;
     }
 
     public static function resource(array $host): array
@@ -74,7 +85,7 @@ final class HostHeaderUpstream
         return $data;
     }
 
-    public static function moduleSections(array $data, bool $hideSecurityGroups = false): array
+    public static function moduleSections(array $data, bool $hideSecurityGroups = false, array $host = []): array
     {
         $buttons = $data['module_button'] ?? [];
         $clientArea = $data['module_client_area'] ?? [];
@@ -84,7 +95,7 @@ final class HostHeaderUpstream
         }
         $nat = $data['dcimcloud'] ?? [];
 
-        return [
+        return (ProxyCloud::supports($host) ? ['local_security_groups' => true] : []) + [
             'module_button' => [
                 'control' => self::arraySection($buttons['control'] ?? null),
                 'console' => self::arraySection($buttons['console'] ?? null),

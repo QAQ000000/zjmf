@@ -136,6 +136,10 @@
 
 @endforeach
 
+@if(!empty($Detail['local_security_groups']))
+@include('theme::partials.servicedetail.security-groups')
+@endif
+
 @if(($Detail['host_data']['show_traffic_usage'] ?? null))
 <div
   class="tab-pane {{ (!($Detail['module_chart'] ?? null) && !($Detail['host_data']['allow_upgrade_config'] ?? null) && !($Detail['host_data']['allow_upgrade_product'] ?? null) && !($Detail['download_data'] ?? null)) ? ('active') : '' }}"

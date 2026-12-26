@@ -63,6 +63,8 @@ final class FreshMysqlInstallationTest extends TestCase
         ]), Artisan::output());
         $this->assertFileExists($this->root.'/data/install.lock');
         $this->assertFalse($this->app->isDownForMaintenance());
+        $this->assertTrue(Schema::hasTable('client_security_groups'));
+        $this->assertTrue(Schema::hasTable('client_security_deployments'));
         $rowFormats = collect(DB::select('SHOW TABLE STATUS'))->pluck('Row_format', 'Name');
         foreach (['certifi_company', 'certifi_person', 'clients', 'contacts', 'host', 'products', 'servers'] as $table) {
             $this->assertSame('Dynamic', $rowFormats->get($prefix.$table), $prefix.$table);

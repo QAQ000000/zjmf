@@ -9,6 +9,7 @@ use App\Services\Logic\ClientHostModuleDetails;
 use App\Services\Logic\HostDriverCapabilities;
 use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Logic\HostUpstreamBinding;
+use App\Services\SecurityGroups\ProxyCloud;
 use app\common\logic\ClientActivityLog;
 
 final class HostModule
@@ -250,7 +251,7 @@ final class HostModule
 		if (empty($host)) {
 			return \think\Response::create("host does not exist")->code(200);
 		}
-		if ($checkJwtToken["id"] != $host["uid"]) {
+		if ($checkJwtToken["id"] != $host["uid"] || ProxyCloud::blocks($host, $key)) {
 			return \think\Response::create("illegal parameter")->code(200);
 		}
 		if ($host["api_type"] == "zjmf_api") {
