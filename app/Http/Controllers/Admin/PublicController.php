@@ -90,7 +90,6 @@ class PublicController extends BaseController
 			curl_setopt($ch, CURLOPT_URL, $v["url"]);
 			if ($ssl) {
 				curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
-				// PHP 8 × OpenSSL 3 起 CURLOPT_SSL_VERIFYHOST 只接受 0 或 2，传 1 会抛 ErrorException
 				curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 			}
 			curl_setopt($ch, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"] ?? "ZJMF Async Worker");

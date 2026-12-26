@@ -14,7 +14,7 @@ shared=(RenewalPromotion ServerCredentialMigration AdminServerCredentialPersiste
 case ${1:-} in
     sqlite)
         export ZJMF_TEST_MYSQL=0 DB_CONNECTION=sqlite DB_DATABASE=:memory:
-        suite=(AppFileSize CartCredentials HostNotes UpstreamProvisioningState ManualResourceSaveCompatibility
+        suite=(AppFileSize DcimCloudPanelResponse UpstreamProductListCompatibility CartCredentials HostNotes UpstreamProvisioningState ManualResourceSaveCompatibility
             OpenApiHostModuleProjection HostUpstreamDispatch AdminHostDetailProjection AdminTicketHostMissingDefaults AdminBusinessMissingDefaults
             SecurityHeaders LegacyAdminQuerySource LegacyDebugOutput HpjGatewayReceipt
             UpstreamHostHeaderCompatibility HomeHostHeaderRegression OpenApiDocumentSignatureCompatibility

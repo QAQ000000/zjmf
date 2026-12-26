@@ -7,6 +7,17 @@ final class Transport
 {
     public function __construct(private readonly CloudContext $context) {}
 
+    /** A missing or malformed page must not be treated as a successful empty list. */
+    public static function pageRows(mixed $response): ?array
+    {
+        $rows = $response['data']['data'] ?? null;
+        if (($response['status'] ?? null) !== 'success' || !is_array($rows) || !array_is_list($rows)) {
+            return null;
+        }
+
+        return array_all($rows, static fn ($row) => is_array($row) && $row !== []) ? $rows : null;
+    }
+
 	public function curl($action = "", $data = [], $timeout = 30, $request = "POST", $relogin = true)
 	{
 		$this->context->setHttpCode(0);

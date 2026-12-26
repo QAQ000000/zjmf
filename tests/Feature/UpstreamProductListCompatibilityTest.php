@@ -71,6 +71,27 @@ class UpstreamProductListCompatibilityTest extends TestCase
         }
     }
 
+    public function test_old_product_without_billing_type_keeps_no_price_configured(): void
+    {
+        DB::table('products')->where('id', 11)->update(['pay_type' => '[]']);
+        $this->productList(['id' => 201])->assertJsonPath('data.product_count', 1)
+            ->assertJsonPath('data.products.First Alpha.Alpha group.0.billingcycle', '')
+            ->assertJsonPath('data.products.First Alpha.Alpha group.0.billingcycle_zh', lang('PRICE_NO_CONFIG'))
+            ->assertJsonPath('data.products.First Alpha.Alpha group.0.product_price', '0.00');
+    }
+
+    public function test_supplier_list_labels_v10_and_keeps_unknown_types_readable(): void
+    {
+        DB::table('zjmf_finance_api')->where('id', 201)->update(['type' => 'v10']);
+        DB::table('zjmf_finance_api')->where('id', 202)->update(['type' => 'custom']);
+        $response = $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/zjmf_finance_api?limit=100')
+            ->assertOk()->assertJsonPath('status', 200);
+        $types = array_column($response->json('data.list'), 'type_zh', 'id');
+        $this->assertSame('V10', $types[201]);
+        $this->assertSame('custom', $types[202]);
+        $this->assertSame('智简魔方', $types[203]);
+    }
+
     public static function filters(): array
     {
         return [

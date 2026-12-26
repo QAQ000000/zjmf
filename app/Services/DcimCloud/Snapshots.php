@@ -9,34 +9,30 @@ final class Snapshots
 
 	public function listSnapBackup($id)
     {
-        $result = ["status" => 200, "msg" => "获取成功", "data" => []];
-        $post = $this->context->input("post.");
+        $failure = ['status' => 400, 'msg' => '快照列表加载失败，请稍后重试'];
         $product = $this->context->findCloudHost($id, true);
-        if (empty($product)) {
-            return $result;
+        if (empty($product['dcimid'])) {
+            return $failure;
         }
-        if ($product["api_type"] == "zjmf_api") {
-            $result = $this->context->zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . (int) $product["dcimid"], $post);
-        } else {
-            $this->context->cloud->setUrl($product["serverid"]);
-            if ($this->context->cloud->error) {
-                return $result;
-            }
-            if (empty($product["dcimid"])) {
-                return $result;
-            }
-            $res = $this->context->cloud->curl("/clouds/" . $product["dcimid"] . "/snapshots", ["page" => 1, "per_page" => 9999], 30, "GET");
-            $snapshots = $res["data"]["data"] ?? [];
-            foreach ($snapshots as $k => $v) {
-                unset($snapshots[$k]["disk_remarks"]);
-                unset($snapshots[$k]["diskid"]);
-                unset($snapshots[$k]["real_file"]);
-                unset($snapshots[$k]["size"]);
-            }
-            $result["data"] = $snapshots;
+        if ($product['api_type'] == 'zjmf_api') {
+            return $this->context->zjmfCurl($product['zjmf_api_id'], '/provision/custom/'.(int) $product['dcimid'], $this->context->input('post.'));
         }
-        return $result;
+        $this->context->cloud->setUrl($product['serverid']);
+        if ($this->context->cloud->error) {
+            return $failure;
+        }
+        $res = $this->context->cloud->curl('/clouds/'.$product['dcimid'].'/snapshots', ['page' => 1, 'per_page' => 9999], 30, 'GET');
+        $snapshots = Transport::pageRows($res);
+        if ($snapshots === null) {
+            return $failure;
+        }
+        foreach ($snapshots as $k => $snapshot) {
+            unset($snapshots[$k]['disk_remarks'], $snapshots[$k]['diskid'], $snapshots[$k]['real_file'], $snapshots[$k]['size']);
+        }
+
+        return ['status' => 200, 'msg' => '获取成功', 'data' => $snapshots];
     }
+
 	public function createSnap($id)
 	{
 		$post = $this->context->input("post.");
