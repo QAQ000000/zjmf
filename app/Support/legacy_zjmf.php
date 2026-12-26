@@ -223,14 +223,14 @@ function zjmfCurl($api_id, $path, $data = [], $timeout = 30, $request = "POST")
 	$header = ["Authorization: Bearer " . $jwt["jwt"]];
 	$url = rtrim($url, "/") . "/" . $path;
 	$res = commonCurl($url, $data, $timeout, $request, $header);
-	if (is_array($res) && ($res["status"] ?? null) == 405) {
+	if (is_array($res) && in_array($res["status"] ?? null, [405, "405"], true)) {
 		$jwt = zjmfApiLogin($api_id, $login_url, $login_data, true);
 		if ($jwt["status"] != 200) {
 			return $jwt;
 		}
 		$header = ["Authorization: Bearer " . $jwt["jwt"]];
 		$res = commonCurl($url, $data, $timeout, $request, $header);
-		if (is_array($res) && ($res["status"] ?? null) == 405) {
+		if (is_array($res) && in_array($res["status"] ?? null, [405, "405"], true)) {
 			$res["status"] = 400;
 			$res["msg"] = "API账号密码错误";
 		}

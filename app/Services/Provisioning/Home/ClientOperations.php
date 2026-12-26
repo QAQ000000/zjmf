@@ -3,6 +3,7 @@
 namespace App\Services\Provisioning\Home;
 
 use App\Http\HostOperationRequest;
+use App\Services\Logic\HostDriverDispatcher;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Support\ContactPermissions;
 use Closure;
@@ -233,14 +234,12 @@ final class ClientOperations
 			$provision = new \app\common\logic\Provision();
 			$res = $provision->execCustomFunc($func, $id);
 		}
-		$result = $res;
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = $res["msg"] ?: "";
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?: "";
+		$result = HostDriverDispatcher::result($res);
+		if (!empty($result["uncertain"]) || isset($result["http_code"]) || $result["msg"] === "模块返回无效"
+			|| str_starts_with($result["msg"], "CURL ERROR:")) {
+			return json(["status" => 400, "uncertain" => true, "msg" => "操作结果未确认，请核对最新状态"]);
 		}
+		$result["status"] = HostDriverDispatcher::succeeded($result) ? 200 : 400;
 		return json($result);
 	}
 	/**

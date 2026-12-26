@@ -81,28 +81,17 @@ final class ClientContent
 		if ($checkJwtToken["id"] != $host["uid"]) {
 			return \think\Response::create("")->code(200);
 		}
-		if ($host["api_type"] == "zjmf_api") {
+		if (in_array($host["api_type"], ["zjmf_api", "resource"], true)) {
 			$post_data["id"] = $host["dcimid"];
 			$post_data["key"] = $key;
 			$post_data["api_url"] = request()->domain() . request()->rootUrl() . "/provision/custom/" . $id;
 			$post_data["now_jwt"] = $jwt;
-			$res = ($this->upstream)($host["zjmf_api_id"], "/zjmf_api/provision/custom/content?jwt=" . urlencode($jwt), $post_data);
-			if ($res["status"] == 200) {
-				$html = $res["data"]["html"];
-			} else {
-				$html = "";
-			}
-		} elseif ($host["api_type"] == "resource") {
-			$post_data["id"] = $host["dcimid"];
-			$post_data["key"] = $key;
-			$post_data["api_url"] = request()->domain() . request()->rootUrl() . "/provision/custom/" . $id;
-			$post_data["now_jwt"] = $jwt;
-			$res = HostUpstreamBinding::resourceCall($host, "/zjmf_api/provision/custom/content?jwt=" . urlencode($jwt), $post_data);
-			if ($res["status"] == 200) {
-				$html = $res["data"]["html"];
-			} else {
-				$html = "";
-			}
+			$path = "/zjmf_api/provision/custom/content?jwt=" . urlencode($jwt);
+			$res = $host["api_type"] === "resource"
+				? HostUpstreamBinding::resourceCall($host, $path, $post_data)
+				: ($this->upstream)($host["zjmf_api_id"], $path, $post_data);
+			$html = in_array($res["status"] ?? null, [200, "200"], true) && is_string($res["data"]["html"] ?? null)
+				? $res["data"]["html"] : "";
 		} elseif ($host["type"] == "dcimcloud") {
 			$dcimcloud = new \app\common\logic\DcimCloud();
 			$html = $dcimcloud->moduleClientAreaDetail($id, $key, "", $v10);
