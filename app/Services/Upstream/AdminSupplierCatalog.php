@@ -80,6 +80,8 @@ final class AdminSupplierCatalog
 			}, $v);
 			$v["type_zh"] = config("product_type")[$v["type"]];
 			$paytype = (array) json_decode($v["pay_type"]);
+			// 老站部分商品 pay_type 为空（[]），缺 pay_type 键会在下面的判断里抛 Undefined array key
+			$paytype["pay_type"] = $paytype["pay_type"] ?? "";
 			$pricing = $catalogue["products"][$v["id"]] ?? [];
 			if (!empty($paytype["pay_ontrial_status"])) {
 				if ($pricing["ontrial"] >= 0) {

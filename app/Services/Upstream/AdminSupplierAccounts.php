@@ -367,8 +367,8 @@ final class AdminSupplierAccounts
 			default => "a.$orderby",
 		};
 		$data = $suppliers->withAttr("type_zh", function ($value) {
-			$type = ["zjmf_api" => "智简魔方", "manual" => "手动", "whmcs" => "WHMCS"];
-			return $type[$value];
+			$type = ["zjmf_api" => "智简魔方", "manual" => "手动", "whmcs" => "WHMCS", "v10" => "V10"];
+			return $type[$value] ?? (string) $value;
 		})->order($sortColumn, $sort)->page($page)->limit($limit)->select()->toArray();
 		$max_page = ceil($count / $limit);
 		foreach ($data as $k => $v) {
