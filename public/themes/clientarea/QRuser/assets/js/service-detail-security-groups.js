@@ -14,10 +14,36 @@
         ui.message.classList.toggle('text-danger', error);
     }
 
+    function notify(type, text) {
+        if (type !== 'success' || !window.toastr) message(text, type !== 'success');
+        window.toastr?.[type](text, '', { escapeHtml: true });
+    }
+
+    function pendingButton(button, label) {
+        const original = button.textContent;
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        button.textContent = label;
+        const spinner = document.createElement('span');
+        spinner.className = 'spinner-border spinner-border-sm mr-1';
+        spinner.setAttribute('aria-hidden', 'true');
+        button.prepend(spinner);
+        return () => {
+            button.removeAttribute('aria-busy');
+            // A fresh render may already have replaced the label and disabled state.
+            if (button.contains(spinner)) {
+                button.textContent = original;
+                button.disabled = false;
+            }
+        };
+    }
+
     function confirmAction(text, callback) {
+        if (busy) return;
         getModalConfirm(text, () => {
+            if (busy || !$('#confirmModal').hasClass('show')) return;
             $('#confirmModal').modal('hide');
-            if (!busy) callback();
+            callback();
         });
     }
 
@@ -30,7 +56,7 @@
     }
 
     function action(parent, label, handler, danger = false) {
-        const button = element('button', label, parent, danger ? 'sg-link sg-danger' : 'sg-link');
+        const button = element('button', label, parent, danger ? 'btn btn-link sg-link sg-danger' : 'btn btn-link sg-link');
         button.type = 'button';
         button.onclick = handler;
         return button;
@@ -40,15 +66,15 @@
         return group.id === panel.current?.group_id;
     }
 
-    function apply(group) {
-        confirmAction('将替换本机现有安全组。请确认已放行远程登录和业务所需端口，否则可能无法连接。确认应用？', () => run('apply', group));
+    function apply(group, button) {
+        confirmAction('将替换本机现有安全组。请确认已放行远程登录和业务所需端口，否则可能无法连接。确认应用？', () => run('apply', group, null, button));
     }
 
     function applyButton(button, group) {
         const applied = isLinked(group) && group.revision === panel.current.revision;
         button.disabled = panel.blocked || applied || !group.rules.length;
         button.textContent = applied ? '已应用' : '应用到本机';
-        button.onclick = () => apply(group);
+        button.onclick = () => apply(group, button);
     }
 
     function association() {
@@ -57,7 +83,7 @@
         ui.current.textContent = linked ? `本机已关联：${linked.name} (#${linked.id})` +
             (panel.current.revision === linked.revision ? '' : ' · 有更改待应用') : '本机未关联安全组，上游配置保持不变';
         ui.unlink.hidden = !linked || panel.blocked || !panel.can_manage;
-        ui.unlink.onclick = () => confirmAction('解除本机关联可能改变网络访问权限，确认继续？', () => run('unlink', linked));
+        ui.unlink.onclick = () => confirmAction('解除本机关联可能改变网络访问权限，确认继续？', () => run('unlink', linked, null, ui.unlink));
         ui.snapshot.hidden = !linked;
         const list = ui.snapshot.querySelector('ul');
         list.replaceChildren();
@@ -75,13 +101,14 @@
         if (!panel.can_manage) return;
         applyButton(action(bar, '应用到本机'), group);
         action(bar, '编辑', () => openEditor('group', group));
-        action(bar, '删除', () => confirmAction('确认从本站安全组库删除此组及全部规则？', () => run('delete', group)), true).disabled = isLinked(group);
+        const remove = action(bar, '删除', () => confirmAction('确认从本站安全组库删除此组及全部规则？', () => run('delete', group, null, remove)), true);
+        remove.disabled = isLinked(group);
     }
 
     function ruleActions(bar, index) {
         action(bar, '编辑', () => openEditor('rule', selected, index));
-        action(bar, '删除', () => confirmAction('确认从安全组库删除此规则？本机已应用的规则不会立即改变。', () => {
-            saveRules(selected, selected.rules.filter((_, i) => i !== index));
+        const remove = action(bar, '删除', () => confirmAction('确认从安全组库删除此规则？本机已应用的规则不会立即改变。', () => {
+            saveRules(selected, selected.rules.filter((_, i) => i !== index), remove);
         }), true);
     }
 
@@ -203,8 +230,8 @@
         ui.error.scrollIntoView({ block: 'nearest' });
     }
 
-    function saveRules(group, rules) {
-        run('save', group, { name: group.name, description: group.description, rules });
+    function saveRules(group, rules, button) {
+        run('save', group, { name: group.name, description: group.description, rules }, button);
     }
 
     form.onsubmit = event => {
@@ -229,13 +256,27 @@
         saveRules(group, rules);
     };
 
-    async function run(action, group, changes) {
+    async function run(action, group, changes, button) {
         if (busy) return;
         busy = root.inert = form.inert = true;
         root.setAttribute('aria-busy', 'true');
         ui.error.hidden = true;
-        const submit = form.querySelector('[type=submit]');
-        if (editor) submit.textContent = '保存中…';
+        const trigger = button || (editor ? form.querySelector('[type=submit]') : ui.refresh);
+        const labels = { apply: '应用中…', unlink: '解除中…', delete: '删除中…', refresh: '刷新中…' };
+        // Removing one rule saves the remaining rules as a new revision.
+        const operation = action === 'save' && button ? 'delete' : action;
+        const restore = pendingButton(trigger, editor ? '保存中…' : labels[operation || 'refresh']);
+        let progress;
+        function report(text) {
+            if (!window.toastr || !['apply', 'unlink'].includes(action)) return message(text);
+            if (!progress) {
+                progress = window.toastr.info(text, '', { escapeHtml: true, timeOut: 0, extendedTimeOut: 0,
+                    tapToDismiss: false, closeButton: false, showDuration: 0 });
+                progress?.addClass('sg-progress').attr('role', 'status');
+            } else {
+                progress.find('.toast-message').text(text);
+            }
+        }
         let id = selected?.id;
         let result = '';
         try {
@@ -243,14 +284,15 @@
                 const body = { group_id: group?.id, revision: group?.revision, context: panel.context, ...changes };
                 const limit = action === 'apply' ? group.rules.length + 2 : 1;
                 for (let step = 1; step <= limit; step++) {
-                    if (!editor) message(action === 'apply' ? `正在同步安全组（${step}/${limit}）` : '正在处理…');
+                    if (action === 'apply') report(`正在应用安全组 · 第 ${step} 步`);
+                    if (action === 'unlink') report('正在解除安全组关联…');
                     const response = await $.ajax({ url: `${url}/${action}`, type: 'POST', contentType: 'application/json',
                         dataType: 'json', timeout: 45000, data: JSON.stringify({ ...body, step }) });
                     if (response.status === 202 && step < limit) continue;
                     if (response.status !== 200) {
-                        const error = response.msg || '操作未确认，请刷新核对';
+                        const error = typeof response.msg === 'string' && response.msg || '操作未确认，请刷新核对';
                         if (editor) editorError(error);
-                        else message(error, true);
+                        else notify('error', error);
                         return;
                     }
                     if (action === 'create') {
@@ -268,26 +310,32 @@
                     break;
                 }
             }
-            message('正在读取安全组…');
+            report(action ? '正在刷新安全组…' : '正在读取安全组…');
             const response = await $.ajax({ url, cache: false, dataType: 'json', timeout: 15000 });
             if (response.status !== 200) {
                 panel = null;
-                message(response.msg || '读取失败，请刷新重试', true);
+                const error = typeof response.msg === 'string' && response.msg || '读取失败，请刷新重试';
+                notify('warning', result ? `${result}，请刷新查看最新状态` : error);
                 return;
             }
             panel = response.data;
             if (!panel.groups.length) ui.search.value = '';
             render(panel.groups.find(item => item.id === id));
-            if (result && !panel.blocked) message(result);
-        } catch {
+            if (panel.blocked) notify('warning', ui.message.textContent);
+            else if (result) notify('success', result);
+        } catch (xhr) {
             panel = null;
             closeEditor();
-            message(result ? `${result}，请刷新查看最新状态` : action ? '请求结果未确认，请刷新核对后再操作' : '读取失败，请刷新重试', true);
+            if (result) notify('warning', `${result}，请刷新查看最新状态`);
+            else if ([401, 419].includes(xhr?.status)) notify('error', '登录或验证已失效，请刷新页面');
+            else if (xhr?.status === 403) notify('error', '无权执行该操作');
+            else notify('warning', action ? '操作结果未确认，请刷新核对，避免重复提交' : '读取失败，请刷新重试');
         } finally {
             if (!panel) {
                 ui.content.hidden = ui.heading.hidden = ui.new.hidden = ui.add.hidden = ui.batch.hidden = ui.search.hidden = true;
             }
-            submit.textContent = '保存';
+            progress?.remove();
+            restore();
             busy = root.inert = form.inert = false;
             root.removeAttribute('aria-busy');
         }

@@ -13,17 +13,19 @@
     #local-security-groups .sg-directions [aria-pressed=true] { color: var(--qr-color-link); border-color: currentColor; font-weight: 600; }
     #local-security-groups .sg-empty { text-align: center; padding: 44px 0; color: var(--qr-color-muted); }
     #local-security-groups .sg-empty svg { display: block; margin: 0 auto 12px; color: var(--qr-color-link); }
-    #local-security-groups table { width: 100%; text-align: left; }
-    #local-security-groups th { color: var(--qr-color-muted); background: var(--qr-color-surface-muted); font-weight: 500; white-space: nowrap; }
-    #local-security-groups :is(th,td) { padding: 10px 12px; border-bottom: 1px solid var(--qr-color-border); }
+    #local-security-groups th { white-space: nowrap; }
+    #local-security-groups td { vertical-align: middle; white-space: normal; }
     #local-security-groups td:first-child { font-weight: 600; }
     #local-security-groups :is(th,td):last-child { text-align: right; }
     #local-security-groups .sg-actions { justify-content: flex-end; gap: 4px 14px; }
     #local-security-groups .sg-link { padding: 6px 0; color: var(--qr-color-link); background: none; border: 0; white-space: nowrap; }
+    #local-security-groups button[aria-busy=true], #sg-dialog button[aria-busy=true] { opacity: 1; cursor: wait; }
     #local-security-groups .sg-link:hover { text-decoration: underline; }
-    #local-security-groups .sg-link:disabled { opacity: .55; cursor: not-allowed; text-decoration: none; }
+    #local-security-groups .sg-link:disabled:not([aria-busy]) { opacity: .55; cursor: not-allowed; text-decoration: none; }
     #local-security-groups .sg-danger { color: var(--qr-color-danger); }
+    #toast-container > .sg-progress { background-color: var(--qr-color-primary) !important; border-color: var(--qr-color-primary) !important; color: var(--qr-color-on-primary); opacity: 1; pointer-events: none; }
     #sg-dialog label { display: block; margin: 0 0 14px; }
+    #sg-dialog label:has([required])::before { content: '* '; color: var(--qr-color-danger); }
     #sg-dialog .qr-field { margin-top: 6px; }
     #sg-dialog .sg-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; margin: 6px 0 14px; }
     #sg-dialog .sg-presets label { display: flex; align-items: center; gap: 6px; margin: 0; padding: 9px; border: 1px solid var(--qr-color-border); border-radius: var(--qr-radius-control); cursor: pointer; }
@@ -49,8 +51,8 @@
         <h5 data-sg="title"></h5>
     </div>
     <div class="sg-bar">
-        <button type="button" class="btn qr-button btn-primary" data-sg="new" hidden>＋ 创建安全组</button>
-        <button type="button" class="btn qr-button btn-primary" data-sg="add" hidden>＋ 添加规则</button>
+        <button type="button" class="btn qr-button btn-primary" data-sg="new" hidden>创建安全组</button>
+        <button type="button" class="btn qr-button btn-primary" data-sg="add" hidden>添加规则</button>
         <button type="button" class="btn qr-button btn-outline-primary" data-sg="batch" hidden>批量添加</button>
         <button type="button" class="btn qr-button btn-outline-secondary" data-sg="refresh">刷新</button>
         <input type="search" class="form-control qr-field w-100 sg-search" data-sg="search" aria-label="搜索安全组" placeholder="搜索名称或备注" hidden>
@@ -60,7 +62,7 @@
         <div class="sg-status" data-sg="association" hidden>
             <div class="sg-bar">
                 <span data-sg="current" class="mr-auto"></span>
-                <button type="button" class="sg-link sg-danger" data-sg="unlink" hidden>解除关联</button>
+                <button type="button" class="btn btn-link sg-link sg-danger" data-sg="unlink" hidden>解除关联</button>
             </div>
             <details data-sg="snapshot" hidden>
                 <summary>查看上次应用的规则</summary>
@@ -71,7 +73,7 @@
             <button type="button" data-sg="in">入站规则</button>
             <button type="button" data-sg="out">出站规则</button>
         </div>
-        <table data-sg="table"><thead><tr></tr></thead><tbody></tbody></table>
+        <table class="table mb-0" data-sg="table"><thead class="thead-light"><tr></tr></thead><tbody></tbody></table>
         <div class="sg-empty" data-sg="empty" hidden>
             <svg aria-hidden="true" width="42" height="46" viewBox="0 0 42 46" fill="var(--qr-color-accent)" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
                 <path d="M21 2 39 9v11c0 11-8 19-18 24C11 39 3 31 3 20V9Z"/><path d="m13 22 6 6 11-12" fill="none"/>
