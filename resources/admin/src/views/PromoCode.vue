@@ -20,6 +20,9 @@
     </div>
     <el-table-column prop="id" label="ID" width="50" align="center"></el-table-column>
     <el-table-column prop="code" :label="$lang.promotion_code" width="100"></el-table-column>
+    <el-table-column label="适用场景" min-width="140">
+      <template slot-scope="e">{{ sceneLabel(e.row.promotion_scope) }}</template>
+    </el-table-column>
     <el-table-column prop="type" :label="$lang.type" width="120">
       <template slot-scope="e">
         <span v-if='"percent" === e.row.type'>{{ $lang.percentage }}</span>
@@ -87,6 +90,9 @@ export default function (t, e, n) {
         };
       },
       methods: {
+        sceneLabel: function (scope) {
+          return ['新购', '续费', '升级'].filter((label, index) => (Number(scope == null ? 5 : scope) & (1 << index)) !== 0).join('、');
+        },
         handleSizeChange: function (t) {
           this.paginationOptions.pageSize = t;
         },

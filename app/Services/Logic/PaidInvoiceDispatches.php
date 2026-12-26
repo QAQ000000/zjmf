@@ -15,11 +15,14 @@ final class PaidInvoiceDispatches
     public function record(int $invoiceId, bool $email, bool $isAdmin, string $operation = ''): ?int
     {
         $invoice = DB::table('invoices')->where('id', $invoiceId)
-            ->where('delete_time', 0)->where('status', 'Paid')->first(['paid_time']);
+            ->where('delete_time', 0)->where('status', 'Paid')->first();
         if ($invoice === null) {
             return null;
         }
 
+        if (!empty($invoice->renewal_usage_id)) {
+            \App\Services\Pricing\PromotionUsage::confirm((int) $invoice->renewal_usage_id, $invoiceId, (int) $invoice->paid_time);
+        }
         $request = request();
         $data = [
             'invoice_id' => $invoiceId,

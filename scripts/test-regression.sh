@@ -6,7 +6,7 @@ source scripts/php-cli.sh
 export APP_ENV=testing APP_DEBUG=false CACHE_STORE=array SESSION_DRIVER=array QUEUE_CONNECTION=sync MAIL_MAILER=array
 export APP_KEY="base64:$("$APP_PHP" -r 'echo base64_encode(random_bytes(32));')"
 export DB_URL='' DB_PREFIX=''
-shared=(ServerCredentialMigration AdminServerCredentialPersistence NotificationHostCredential HostPasswordWrite
+shared=(RenewalPromotion ServerCredentialMigration AdminServerCredentialPersistence NotificationHostCredential HostPasswordWrite
     OpenApiGateway CatalogueCurrencyAndGateway ClientOptionalRequestDefaults ContactRoutePermissions
     GatewayCallbackRouting AdminEmptyPluginLists AddonRetirementNavigation SecurityHardening
     ClientStatusDisplay TicketAttachmentWorkflow ResourceOperationAuthorization UploadValidationBoundary
@@ -22,7 +22,7 @@ case ${1:-} in
         runner=("$APP_PHP" -d disable_functions= -d opcache.enable_cli=0 -d memory_limit=1G vendor/bin/phpunit --do-not-cache-result)
         ;;
     mysql)
-        suite=(FreshMysqlInstallation RenewalBalancePaymentMysqlConcurrency CheckoutCartMysqlConcurrency
+        suite=(FreshMysqlInstallation RenewalPromotionMysqlConcurrency RenewalBalancePaymentMysqlConcurrency CheckoutCartMysqlConcurrency
             UpstreamExpiryMonitor "${shared[@]}")
         runner=(bash scripts/test-mysql57.sh)
         ;;

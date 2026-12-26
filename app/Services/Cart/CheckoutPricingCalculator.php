@@ -2,6 +2,7 @@
 
 namespace App\Services\Cart;
 
+use App\Services\Pricing\PromotionUsage;
 use App\Support\ThinkDbBridge;
 use app\common\model\ProductModel;
 
@@ -19,7 +20,12 @@ class CheckoutPricingCalculator
             return [];
         }
         $promo = ThinkDbBridge::name("promo_code")->where("code", $cartData["promo"])->find();
-        if (empty($promo)) {
+        if (empty($promo) || !PromotionUsage::allows($promo, PromotionUsage::PURCHASE)) {
+            return [];
+        }
+        try {
+            PromotionUsage::check($promo, $uid);
+        } catch (\DomainException) {
             return [];
         }
         if ($promo["start_time"] > 0 && $promo["start_time"] > time()) {

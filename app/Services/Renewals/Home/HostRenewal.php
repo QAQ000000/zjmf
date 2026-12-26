@@ -3,6 +3,7 @@
 namespace App\Services\Renewals\Home;
 
 use App\Services\Logic\ClientHostDetails;
+use App\Services\Renewals\RenewalPromotion;
 use Illuminate\Support\Facades\DB;
 
 final class HostRenewal
@@ -187,6 +188,7 @@ final class HostRenewal
 			}
 		}
 		foreach ($cycles as &$v) {
+            $v["renew_end"] = date("Y-m-d H:i", $renew->renewalEndTime($host, $v["billingcycle"]));
 			if ($v["billingcycle"] != $host["billingcycle"]) {
 				if ((new \app\common\model\ProductModel())->checkProductPrice($host["productid"], $v["billingcycle"], $currency_id)) {
 					$amount = $renew->calculatedPrice($hid, $v["billingcycle"], 1, $host["flag"]);
@@ -269,13 +271,13 @@ final class HostRenewal
 		}
 		$billingcycle = isset($params["billingcycles"]) ? $params["billingcycles"] : "";
 		$renew = new \app\common\logic\Renew();
-		$res = $renew->renew($hid, $billingcycle);
+		$res = $renew->renew($hid, $billingcycle, RenewalPromotion::fromInput($params));
 		$payment = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->value("payment");
 		$gateway_list = gateway_list("gateways");
 		$payment_name_list = array_column($gateway_list, "name");
-		$payment = $payment ?: $payment_name_list[0];
+		$payment = $payment ?: ($payment_name_list[0] ?? "");
 		if ($res["status"] == 200 || $res["status"] == 1001) {
-			$data["invoiceid"] = $res["data"]["invoice_id"];
+			$data["invoiceid"] = $res["data"]["invoice_id"] ?? 0;
 			$data["payment"] = $payment;
 			return jsons(["status" => 200, "msg" => "续费成功", "data" => $data]);
 		} else {
@@ -336,9 +338,18 @@ final class HostRenewal
 	public function postBatchRenewPage()
 	{
 		$params = $this->request->param();
-		return json((new \App\Services\Logic\OpenApiBatchRenewalPreview())->quoteForHosts(
-			(int) request()->uid, $params["host_ids"] ?? [], $params["cycles"] ?? [],
-		));
+        $uid = (int) request()->attributes->get('uid');
+        $result = (new \App\Services\Logic\OpenApiBatchRenewalPreview())->quoteForHosts(
+            $uid, $params['host_ids'] ?? [], $params['cycles'] ?? [],
+        );
+        if ($result['status'] === 200 && $this->request->isPost() && ($promo = RenewalPromotion::fromInput($params))) {
+            try {
+                $result['data'] = $promo->preview($uid, $result['data']);
+            } catch (\DomainException $e) {
+                return json(['status' => 400, 'msg' => $e->getMessage(), 'data' => $result['data']]);
+            }
+        }
+        return json($result);
 	}
 
 	/**
@@ -359,7 +370,7 @@ final class HostRenewal
 			$host_ids = $params["host_ids"] ?? [];
 			$billincycles = $params["cycles"] ?? [];
 			$renew_logci = new \app\common\logic\Renew();
-			$res = $renew_logci->batchRenew($host_ids, $billincycles);
+			$res = $renew_logci->batchRenew($host_ids, $billincycles, RenewalPromotion::fromInput($params));
 			if ($res["status"] == 200 || $res["status"] == 1001) {
 				$uid = \request()->uid;
 				$payment = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway");

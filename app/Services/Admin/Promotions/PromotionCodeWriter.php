@@ -93,6 +93,9 @@ final class PromotionCodeWriter
             }
             $data["upgrade_config"] = serialize($upgrades);
         }
+        if ($error = $this->scope($data, $params)) {
+            return jsonrule(['status' => 406, 'msg' => $error]);
+        }
         $r = ThinkDbBridge::name("promo_code")->insertGetId($data);
         if ($r) {
             active_log(lang("PROMO_CODE_ADD_SUCCESS", [$data["code"], $r]));
@@ -175,16 +178,10 @@ final class PromotionCodeWriter
         if (isset($data["value"]) && $data["value"] != $code_info["value"]) {
             $dec .= "价值由“" . $code_info["value"] . "”改为“" . $data["value"] . "”，";
         }
-        if (isset($params["start_time"])) {
-            $data["start_time"] = $params["start_time"];
-            if ($data["start_time"] != $code_info["start_time"]) {
-                $dec .= "开始时间由“" . date("Y-m-d", $code_info["start_time"]) . "”改为“" . date("Y-m-d", $data["start_time"]) . "”，";
-            }
-        }
-        if (isset($params["expiration_time"])) {
-            $data["expiration_time"] = $params["expiration_time"];
-            if ($data["expiration_time"] != $code_info["expiration_time"]) {
-                $dec .= "失效时间由“" . date("Y-m-d", $code_info["expiration_time"]) . "”改为“" . date("Y-m-d", $data["expiration_time"]) . "”，";
+        foreach (['start_time' => '开始时间', 'expiration_time' => '失效时间'] as $field => $label) {
+            if (isset($params[$field]) && $params[$field] != $code_info[$field]) {
+                $data[$field] = (int) $params[$field];
+                $dec .= $label.'由“'.date('Y-m-d', $code_info[$field]).'”改为“'.date('Y-m-d', $data[$field]).'”，';
             }
         }
         if (isset($params["appliesto"])) {
@@ -363,6 +360,12 @@ final class PromotionCodeWriter
         } else {
             $data["upgrade_config"] = "";
         }
+        if ($error = $this->scope($data, $params, $code_info)) {
+            return jsonrule(['status' => 406, 'msg' => $error]);
+        }
+        if (isset($data['promotion_scope']) && $data['promotion_scope'] !== (int) ($code_info['promotion_scope'] ?? 5)) {
+            $dec .= '修改适用场景，';
+        }
         $r = ThinkDbBridge::name("promo_code")->where("id", $params["id"])->update($data);
         if ($r) {
             if (empty($dec)) {
@@ -384,5 +387,33 @@ final class PromotionCodeWriter
         }
 
         return implode(",", ThinkDbBridge::name("products")->whereIn("id", $ids)->order("id")->column("name"));
+    }
+
+    private function scope(array &$data, array $params, array $old = []): ?string
+    {
+        if (array_key_exists('promotion_scope', $params)) {
+            $scope = filter_var($params['promotion_scope'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 7]]);
+            if (!$scope) {
+                return '请选择适用场景';
+            }
+            $data['promotion_scope'] = $scope;
+        }
+        $promo = $data + $old;
+        if (!\App\Services\Pricing\PromotionUsage::allows($promo, \App\Services\Pricing\PromotionUsage::RENEW)) {
+            return null;
+        }
+        $value = (string) $promo['value'];
+        if (!in_array($promo['type'], ['percent', 'fixed'], true) || !preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D', $value)
+            || bccomp($value, '0', 2) <= 0 || ($promo['type'] === 'percent' && bccomp($value, '100', 2) >= 0)) {
+            return '续费仅支持大于零的固定减免或低于 100% 的折扣，最多两位小数';
+        }
+        $limit = $params['max_times'] ?? $promo['max_times'];
+        if (!empty($promo['only_new_client']) || ($limit !== '' && filter_var($limit, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 2147483647]]) === false)) {
+            return '续费优惠不支持仅限新用户，使用次数须为非负整数';
+        }
+        if (trim($promo['code']) !== $promo['code'] || mb_strlen($promo['code']) > 50) {
+            return '请检查优惠码长度及首尾空格';
+        }
+        return null;
     }
 }

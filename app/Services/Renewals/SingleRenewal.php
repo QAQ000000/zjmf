@@ -11,7 +11,7 @@ final class SingleRenewal
 {
     public function __construct(private readonly RenewalContext $context) {}
 
-	public function renew($hid, $billingcycle)
+	public function renew($hid, $billingcycle, ?RenewalPromotion $promotion = null)
 	{
 		if ((!is_int($hid) && !is_string($hid)) || !ctype_digit((string) $hid) || intval($hid) <= 0) {
 			return ["status" => 400, "msg" => lang("ID_ERROR")];
@@ -24,21 +24,22 @@ final class SingleRenewal
 		if (!$uid) {
 			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
-		if ((!$this->context->renewal->is_admin && $uid !== (int) request()->uid) || ($this->context->renewal->is_admin && $this->context->renewal->uid && $uid !== (int) $this->context->renewal->uid)) {
+		if ((!$this->context->renewal->is_admin && $uid !== (int) request()->attributes->get('uid')) || ($this->context->renewal->is_admin && $this->context->renewal->uid && $uid !== (int) $this->context->renewal->uid)) {
 			return ["status" => 400, "msg" => "非法操作"];
 		}
 		try {
-			$expectedInvoices = (new RenewalInvoiceReplacement($this->context))->latestRenewalInvoices($uid, [$hid]);
-			return DB::transaction(fn () => $this->persistSingleRenewal($uid, $hid, $billingcycle, $expectedInvoices), 3);
+			$expectedInvoices = RenewalInvoiceReplacement::latestRenewalInvoices($uid, [$hid]);
+			return DB::transaction(fn () => $this->persistSingleRenewal($uid, $hid, $billingcycle, $expectedInvoices, $promotion), 3);
 		} catch (\Throwable $e) {
 			return (new RenewalInvoiceReplacement($this->context))->replacementError($e);
 		}
 	}
-	public function persistSingleRenewal(int $uid, int $hid, string $billingcycle, array $expectedInvoices): array
+	public function persistSingleRenewal(int $uid, int $hid, string $billingcycle, array $expectedInvoices, ?RenewalPromotion $promotion = null): array
 	{
 		if (!DB::table("clients")->where("id", $uid)->lockForUpdate()->first(["id"])) {
 			throw new \DomainException(lang("ID_ERROR"));
 		}
+        $promotion?->lockHosts($uid, [$hid]);
 		$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.uid,h.orderid,h.productid,h.domain,h.amount,h.promoid,h.payment,h.billingcycle,
             h.nextduedate,h.nextinvoicedate,h.domainstatus,h.dedicatedip,p.name as productname,p.pay_method,
             p.pay_type,i.status,h.flag,p.api_type,p.upstream_price_value")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("orders o", "h.orderid = o.id")->leftJoin("invoices i", "o.invoiceid = i.id")->where("h.id", $hid)->where("i.delete_time", 0)->where("o.delete_time", 0)->find();
@@ -66,24 +67,14 @@ final class SingleRenewal
 		if ($changedCycle && (!$currency_id || !(new \app\common\model\ProductModel())->checkProductPrice($pid, $billingcycle, $currency_id))) {
 			return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
 		}
-		if ($host_data["api_type"] == "resource") {
-			$amount1 = $this->context->renewal->resourceBatchPrice($hid, $billingcycle, (int) $host_data["flag"]);
-			$amount = $amount1["price_cycle"];
-			$userdiscount = 0;
-		} elseif ($changedCycle) {
-			$amount1 = $this->context->renewal->calculatedPrice($hid, $billingcycle, 1, $host_data["flag"]);
-			$amount = $amount1["price_cycle"];
-			$userdiscount = floatval($amount1["price_sale_cycle"]);
-		} else {
-			$amount = $host_data["amount"];
-			$userdiscount = 0;
-		}
-		$invoice_items1 = [];
-		if ($userdiscount > 0) {
-			$invoice_items1 = ["uid" => $uid, "type" => "discount", "description" => "客戶折扣", "amount" => "-" . $userdiscount, "rel_id" => $hid];
-		}
+        $price = (new RenewalQuote($this->context))->manualPrice($host_data, $billingcycle);
+        $amount = $price['price_cycle'];
+        $userdiscount = $price['price_sale_cycle'];
+        $discounts = [];
+        if ($userdiscount > 0) {
+            $discounts[] = ['uid' => $uid, 'type' => 'discount', 'description' => '客戶折扣', 'amount' => '-'.$userdiscount, 'rel_id' => $hid];
+        }
 		$amount = $amount < 0 ? 0 : $amount;
-		$pay_method = $host_data["pay_method"];
 		$domainstatus = $host_data["domainstatus"];
 		$create_time = $this->context->time();
 		$expire_time = $host_data["nextduedate"];
@@ -91,7 +82,7 @@ final class SingleRenewal
 		if (!in_array($domainstatus, ["Active", "Suspended"])) {
 			return ["status" => 400, "msg" => lang("产品状态必须是已激活或已暂停")];
 		}
-		if ($amount >= 0 && !in_array($billingcycle, ["free", "ontrial"]) && $pay_method == "prepayment" && in_array($domainstatus, ["Active", "Suspended"])) {
+		if ($amount >= 0 && !in_array($billingcycle, ["free", "ontrial"]) && $host_data["pay_method"] == "prepayment") {
 			$renewal_end = $this->context->renewal->renewalEndTime($host_data, $billingcycle);
 			if ($renewal_end === null) {
 				return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
@@ -107,6 +98,9 @@ final class SingleRenewal
 					$insert_invoices["handling"] = floatval($this->context->configuration("shd_resource_handling_model"));
 				}
 			}
+            $line = ['amount' => $amount, 'billingcycle' => $billingcycle] + $host_data;
+            $promotion?->apply($uid, [$hid => $line], $expectedInvoices, $insert_invoices, $discounts);
+            $amount = $insert_invoices['total'];
 			$amount_old = (new RenewalInvoiceReplacement($this->context))->removeReplaceableRenewalInvoices($uid, $expectedInvoices, [$hid => (int) $expire_time]);
 			if ($amount <= 0) {
 				if (!$this->context->renewHandleIn($billingcycle, $hid)) {
@@ -120,9 +114,10 @@ final class SingleRenewal
 			}
 			$invoice_id = ThinkDbBridge::name("invoices")->insertGetId($insert_invoices);
 			$invoice_items_id = ThinkDbBridge::name("invoice_items")->insertGetId($invoice_items + ["invoice_id" => $invoice_id]);
-			if ($invoice_items1) {
-				ThinkDbBridge::name("invoice_items")->insert($invoice_items1 + ["invoice_id" => $invoice_id]);
-			}
+            RenewalPromotion::link($insert_invoices, $invoice_id);
+            foreach ($discounts as $discount) {
+                ThinkDbBridge::name('invoice_items')->insert($discount + ['invoice_id' => $invoice_id]);
+            }
 			ThinkDbBridge::name("renew_cycle")->insert($renew_items + ["relid" => $invoice_items_id]);
 			if ($amount_old === null) {
 				$this->context->renewal->deleteHostUnpaidUpgradeInvoice($hid);

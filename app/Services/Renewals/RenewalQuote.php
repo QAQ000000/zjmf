@@ -12,6 +12,18 @@ final class RenewalQuote
 {
     public function __construct(private readonly RenewalContext $context) {}
 
+    public function manualPrice(array $host, string $cycle, ?string $custom = null): array
+    {
+        $id = (int) $host['id'];
+        if ($host['api_type'] === 'resource') {
+            return $this->context->renewal->resourceBatchPrice($id, $cycle, (int) $host['flag']);
+        }
+        if ($custom === null && $cycle !== $host['billingcycle']) {
+            return $this->context->renewal->calculatedPrice($id, $cycle, 1, $host['flag']);
+        }
+        return ['price_cycle' => $custom ?? $host['amount'], 'price_sale_cycle' => '0.00'];
+    }
+
 	public function resourceBatchPrice(int $hostId, string $cycle, int $flag): array
 	{
 		$price = $this->context->renewal->calculatedPrice($hostId, $cycle, 1, $flag);

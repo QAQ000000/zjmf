@@ -2,6 +2,7 @@
 
 namespace App\Services\Upgrades;
 
+use App\Services\Pricing\PromotionUsage;
 use Illuminate\Support\Facades\DB;
 
 final class UpgradePromotion
@@ -21,9 +22,14 @@ final class UpgradePromotion
 			return ["status" => 400, "msg" => lang("PLEASE_LOGIN_AGAIN")];
 		}
 		$promo = UpgradeQueryResults::firstRow(DB::table("promo_code")->where("code", $promo_code));
-		if (empty($promo)) {
+		if (empty($promo) || !PromotionUsage::allows($promo, PromotionUsage::UPGRADE)) {
 			return ["status" => 400, "msg" => lang("PROMO_CODE_NO_EXIST")];
 		}
+        try {
+            PromotionUsage::check($promo, (int) $uid);
+        } catch (\DomainException $e) {
+            return ['status' => 400, 'msg' => $e->getMessage()];
+        }
 		if ($promo["start_time"] && $this->context->time() < $promo["start_time"]) {
 			return ["status" => 400, "msg" => lang("PROMO_CODE_HAS_NOT_START")];
 		}

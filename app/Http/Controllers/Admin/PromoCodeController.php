@@ -247,7 +247,7 @@ class PromoCodeController extends AdminBaseController
 	public function getList(?\think\Request $request = null)
 	{
 		$type = ($request ?? $this->request)->get("type");
-		$db = \App\Support\ThinkDbBridge::name("promo_code")->field("id,code,type,value,recurring,max_times,used,start_time,expiration_time");
+		$db = \App\Support\ThinkDbBridge::name("promo_code")->field("id,code,type,value,recurring,max_times,used,start_time,expiration_time,promotion_scope");
 		$now = time();
 		if ($type == "all") {
 		} elseif ($type == "expired") {

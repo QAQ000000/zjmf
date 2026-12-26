@@ -69,16 +69,16 @@ class Renew
 		return true;
 	}
 	/** @see Renewal\BatchRenewal::batchRenew() */
-	public function batchRenew($hids, $billingcycles)
+	public function batchRenew($hids, $billingcycles, ?Renewal\RenewalPromotion $promotion = null)
 	{
 		$this->pricingInputs = [];
-		return (new Renewal\BatchRenewal($this->renewalContext()))->batchRenew($hids, $billingcycles);
+		return (new Renewal\BatchRenewal($this->renewalContext()))->batchRenew($hids, $billingcycles, $promotion);
 	}
 	/** @see Renewal\SingleRenewal::renew() */
-	public function renew($hid, $billingcycle)
+	public function renew($hid, $billingcycle, ?Renewal\RenewalPromotion $promotion = null)
 	{
 		$this->pricingInputs = [];
-		return (new Renewal\SingleRenewal($this->renewalContext()))->renew($hid, $billingcycle);
+		return (new Renewal\SingleRenewal($this->renewalContext()))->renew($hid, $billingcycle, $promotion);
 	}
 	/** @see Renewal\RenewalQuote::renewalEndTime() */
 	public function renewalEndTime(array $host, string $cycle): ?int

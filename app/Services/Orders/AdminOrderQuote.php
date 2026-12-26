@@ -2,6 +2,7 @@
 
 namespace App\Services\Orders;
 
+use App\Services\Pricing\PromotionUsage;
 use App\Services\Cart\Home\HomeCartContext;
 use App\Services\Cart\Home\ProductOptions;
 
@@ -99,9 +100,7 @@ final class AdminOrderQuote
 	public function getMultiTotal(array $params, callable $mayAccessClientId, mixed $allowSystem)
 	{
 		$line_pricing = new AdminOrderLinePricing();
-		$res = [];
-		$res["status"] = 200;
-		$res["msg"] = lang("SUCCESS MESSAGE");
+        $res = ['status' => 200, 'msg' => lang('SUCCESS MESSAGE')];
 		$uid = CheckoutCartInput::positiveInteger($params["uid"] ?? null);
 		if (!$mayAccessClientId((int) $uid)) {
 			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
@@ -110,8 +109,7 @@ final class AdminOrderQuote
 		if (!$client) {
 			return jsonrule(["status" => 400, "msg" => lang("用户不存在")]);
 		}
-		$credit = $client["credit"];
-		if ($credit > 0) {
+		if (($credit = $client["credit"]) > 0) {
 			$res["credit"] = $credit;
 		}
 		$currency_client = AdminOrderBilling::currency($client);
@@ -132,6 +130,9 @@ final class AdminOrderQuote
 		$total = $discount = $saleproduct = $subtotal = 0;
 		$one_time = false;
 		$promo = $promo_code === "" ? null : ThinkDbBridge::name("promo_code")->where("code", $promo_code)->find();
+        if ($promo && !PromotionUsage::allows($promo, PromotionUsage::PURCHASE)) {
+            return jsonrule(['status' => 400, 'msg' => '该优惠码不适用于新购']);
+        }
 		if (!is_array($pids) || empty($pids)) {
 			return jsonrule(["status" => 400, "msg" => lang("参数错误")]);
 		}

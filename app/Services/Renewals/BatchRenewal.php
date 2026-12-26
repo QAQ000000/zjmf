@@ -13,7 +13,7 @@ final class BatchRenewal
 {
     public function __construct(private readonly RenewalContext $context) {}
 
-	public function batchRenew($hids, $billingcycles)
+	public function batchRenew($hids, $billingcycles, ?RenewalPromotion $promotion = null)
 	{
 		if (empty($hids)) {
 			return ["status" => 400, "msg" => lang("ID_ERROR")];
@@ -25,7 +25,7 @@ final class BatchRenewal
 		if ($this->context->renewal->is_admin && !empty($this->context->parameters()) && is_array($this->context->parameters())) {
 			$amount_custom = $this->context->parameters();
 		}
-		$uid = intval($this->context->renewal->uid ?: request()->uid);
+		$uid = intval($this->context->renewal->uid ?: request()->attributes->get('uid'));
 		$hids = array_values(array_unique(array_filter(array_map("intval", (array) $hids), function ($hid) {
 			return $hid > 0;
 		})));
@@ -47,8 +47,8 @@ final class BatchRenewal
 					throw new \DomainException("非法操作");
 				}
 			}
-			$expectedInvoices = (new RenewalInvoiceReplacement($this->context))->latestRenewalInvoices($uid, $hids);
-			$res = DB::transaction(fn () => $this->persistBatchRenewal($uid, $hids, $billingcycles, $amount_custom, $expectedInvoices), 3);
+			$expectedInvoices = RenewalInvoiceReplacement::latestRenewalInvoices($uid, $hids);
+			$res = DB::transaction(fn () => $this->persistBatchRenewal($uid, $hids, $billingcycles, $amount_custom, $expectedInvoices, $promotion), 3);
 		} catch (\Throwable $e) {
 			return (new RenewalInvoiceReplacement($this->context))->replacementError($e);
 		}
@@ -69,18 +69,19 @@ final class BatchRenewal
 		});
 		return $res;
 	}
-	public function persistBatchRenewal(int $uid, array $hids, array $billingcycles, array $amount_custom, array $expectedInvoices): array
+	public function persistBatchRenewal(int $uid, array $hids, array $billingcycles, array $amount_custom, array $expectedInvoices, ?RenewalPromotion $promotion = null): array
 	{
 		$client = DB::table("clients")->where("id", $uid)->lockForUpdate()->first(["defaultgateway"]);
 		if (!$client) {
 			throw new \DomainException(lang("ID_ERROR"));
 		}
+        $promotion?->lockHosts($uid, $hids);
 		$payment = $client->defaultgateway;
 		if (!$payment) {
 			$payment_name_list = array_column($this->context->gateway_list("gateways"), "name");
 			$payment = $payment_name_list[0] ?? "";
 		}
-		$invoice_items_data = $renew_items_data = $discountedHosts = $dueDates = [];
+		$lines = $invoice_items1 = $invoice_items_data = $renew_items_data = $discountedHosts = $dueDates = [];
 		$total = 0;
 		foreach ($hids as $hid) {
 			$billingcycle = $billingcycles[$hid];
@@ -100,27 +101,17 @@ final class BatchRenewal
 			$host_data = HostUpstreamBinding::apply($host_data);
 			$currency_id = $this->context->getUserCurrency($uid)["id"] ?? null;
 			$pid = $host_data["productid"];
-			$userdiscount = 0;
 			$changedCycle = $billingcycle !== $host_data["billingcycle"];
 			if ($changedCycle && (!$currency_id || !(new \app\common\model\ProductModel())->checkProductPrice($pid, $billingcycle, $currency_id))) {
 				throw new \DomainException(lang("CYCLE_ERROR"));
 			}
 			$customAmount = Renew::customAmount($amount_custom, $hid);
-			if ($host_data["api_type"] == "resource") {
-				$amount1 = $this->context->renewal->resourceBatchPrice($hid, $billingcycle, (int) $host_data["flag"]);
-				$amount = $amount1["price_cycle"];
-			} elseif ($customAmount !== null) {
-				$amount = $customAmount;
-			} elseif ($changedCycle) {
-				$amount1 = $this->context->renewal->calculatedPrice($hid, $billingcycle, 1, $host_data["flag"]);
-				$amount = $amount1["price_cycle"];
-				$userdiscount = $amount1["price_sale_cycle"];
-				if ($userdiscount > 0) {
-					$invoice_items1[] = ["uid" => $uid, "type" => "discount", "rel_id" => $hid, "description" => "客戶折扣", "amount" => "-" . $userdiscount];
-				}
-			} else {
-				$amount = $host_data["amount"];
-			}
+            $price = (new RenewalQuote($this->context))->manualPrice($host_data, $billingcycle, $customAmount);
+            $amount = $price['price_cycle'];
+            $userdiscount = $price['price_sale_cycle'];
+            if ($userdiscount > 0) {
+                $invoice_items1[] = ['uid' => $uid, 'type' => 'discount', 'rel_id' => $hid, 'description' => '客戶折扣', 'amount' => '-'.$userdiscount];
+            }
 			$amount = $amount < 0 ? 0 : $amount;
 			$pay_method = $host_data["pay_method"];
 			$domainstatus = $host_data["domainstatus"];
@@ -131,6 +122,7 @@ final class BatchRenewal
 				throw new \DomainException(lang("产品状态必须是已激活或已暂停"));
 			}
 			if (!in_array($billingcycle, ["free", "ontrial"], true) && $pay_method === "prepayment") {
+                $lines[$hid] = ['amount' => $amount, 'billingcycle' => $billingcycle] + $host_data;
 				$total = bcadd($total, $amount, 2);
 				$renewal_end = $this->context->renewal->renewalEndTime($host_data, $billingcycle);
 				if ($renewal_end === null) {
@@ -149,10 +141,6 @@ final class BatchRenewal
 				$discountedHosts[] = $hid;
 			}
 		}
-		$amount_old = (new RenewalInvoiceReplacement($this->context))->removeReplaceableRenewalInvoices($uid, $expectedInvoices, $dueDates);
-		if ($discountedHosts) {
-			DB::table("host")->whereIn("id", $discountedHosts)->where("flag", "<>", 1)->update(["flag" => 1]);
-		}
 		$menu = new Menu();
 		if (count($hids) > 1) {
 			$fpid = \App\Support\ThinkDbBridge::name("host")->where("id", $hids[0])->value("productid");
@@ -163,8 +151,15 @@ final class BatchRenewal
 			}
 		}
 		$insert_invoices = ["uid" => $uid, "create_time" => $create_time, "due_time" => $expire_time, "paid_time" => 0, "subtotal" => $total, "credit" => 0, "total" => $total, "status" => "Unpaid", "type" => "renew", "payment" => $payment, "url" => $url];
+        $promotion?->apply($uid, $lines, $expectedInvoices, $insert_invoices, $invoice_items1);
+        $total = $insert_invoices['total'];
+		$amount_old = (new RenewalInvoiceReplacement($this->context))->removeReplaceableRenewalInvoices($uid, $expectedInvoices, $dueDates);
+		if ($discountedHosts) {
+			DB::table("host")->whereIn("id", $discountedHosts)->where("flag", "<>", 1)->update(["flag" => 1]);
+		}
 		if ($total > 0) {
 			$invoice_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($insert_invoices);
+            RenewalPromotion::link($insert_invoices, $invoice_id);
 			if (!empty($invoice_items1)) {
 				foreach ($invoice_items1 as $k => $v) {
 					$invoice_items1[$k]["invoice_id"] = $invoice_id;

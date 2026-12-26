@@ -21,6 +21,16 @@
             </el-form-item>
           </el-col>
           <el-col :span="24">
+            <el-form-item label="适用场景">
+              <el-checkbox-group v-model="scenes" :min="1" @change="changeScenes">
+                <el-checkbox :label="1">新购</el-checkbox>
+                <el-checkbox :label="2">续费</el-checkbox>
+                <el-checkbox :label="4">升级</el-checkbox>
+              </el-checkbox-group>
+              <div v-if="scenes.includes(2)" class="el-form-item__tip">续费仅优惠本次。百分比填 90 表示九折，固定金额每单减免一次。</div>
+            </el-form-item>
+          </el-col>
+          <el-col v-if="scenes.includes(1)" :span="24">
             <el-form-item :label="$lang.is_it_revolving_offer" prop="recurring">
               <el-switch :active-value="1" :inactive-value="0" :active-text="$lang.start_using" v-model="formData.recurring"></el-switch>
             </el-form-item>
@@ -80,7 +90,7 @@
               <el-input :style='{   width: "100%" }' size="small" :placeholder="$lang.maximum_usage_pla" clearable="" v-model="formData.max_times"></el-input>
             </el-form-item>
           </el-col>
-          <el-col :span="24">
+          <el-col v-if="scenes.includes(4)" :span="24">
             <el-form-item :label="$lang.up_down_product_config" prop="lifelong">
               <el-switch :active-value="1" :inactive-value="0" :active-text="$lang.up_down_product_config_active" v-model="formData.lifelong"></el-switch>
             </el-form-item>
@@ -90,7 +100,7 @@
               <el-switch :active-value="1" :inactive-value="0" :active-text="$lang.onetime_active" v-model="formData.one_time"></el-switch>
             </el-form-item>
           </el-col>
-          <el-col :span="24">
+          <el-col v-if="!scenes.includes(2)" :span="24">
             <el-form-item :label="$lang.new_reg_user" prop="only_new_client">
               <el-switch :active-value="1" :inactive-value="0" :active-text="$lang.new_reg_user_active" v-model="formData.only_new_client"></el-switch>
             </el-form-item>
@@ -110,7 +120,7 @@
               <el-input :style='{   width: "100%" }' size="small" type="textarea" :placeholder="$lang.enter_admin_remark" :autosize="{   minRows: 4,   maxRows: 4 }" v-model="formData.notes"></el-input>
             </el-form-item>
           </el-col>
-          <el-col v-if="formData.upgrades" :span="24">
+          <el-col v-if="scenes.includes(4) && formData.upgrades" :span="24">
             <el-divider></el-divider>
             <el-row :gutter="15">
               <el-col v-if='"option" === formData.upgrade_type' :span="24">
@@ -156,6 +166,7 @@ export default function (e, t, r) {
       data: function () {
         return {
           clickGroup: [],
+          scenes: [1],
           formData: {
             is_discount: 1,
             code: void 0,
@@ -233,6 +244,13 @@ export default function (e, t, r) {
         };
       },
       methods: {
+        changeScenes: function (scenes) {
+          if (scenes.includes(2)) {
+            this.formData.only_new_client = 0;
+            if (!this.$route.query.id && !this.renewSelected) this.formData.is_discount = 0;
+          }
+          this.renewSelected = scenes.includes(2);
+        },
         selectedGroup: function (e, t, r, a, n) {
           var o = this;
           if (e.includes(t)) (function () {
@@ -283,9 +301,14 @@ export default function (e, t, r) {
             return;
           }
           var a = t.promo_code;
+          this.scenes = [1, 2, 4].filter(value => ((a.promotion_scope == null ? 5 : a.promotion_scope) & value) !== 0);
           "" === a.cycles && (a.cycles = []), this.objToArr(t.cycles, this.cyclesOptions), this.objToArr(t.type, this.typeOptions), this.objToArr(t.type_upgrade, this.upgrade_value_typeOptions), a.start_time = a.start_time ? 1e3 * a.start_time : null, a.expiration_time = a.expiration_time ? 1e3 * a.expiration_time : null, this.formData = a;
         },
         submitForm: function () {
+          this.formData.promotion_scope = this.scenes.reduce((mask, value) => mask | value, 0);
+          if (this.scenes.includes(2) && !['fixed', 'percent'].includes(this.formData.type)) {
+            return this.$message.error('续费仅支持百分比折扣或固定减免');
+          }
           var e = this;
           this.$route.query.id ? this.$route.query.id && this.$refs.elForm.validate(async function (t) {
             if (!t) {

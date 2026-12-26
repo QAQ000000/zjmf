@@ -65,6 +65,9 @@ final class FreshMysqlInstallationTest extends TestCase
         $this->assertFalse($this->app->isDownForMaintenance());
         $this->assertTrue(Schema::hasTable('client_security_groups'));
         $this->assertTrue(Schema::hasTable('client_security_deployments'));
+        $this->assertTrue(Schema::hasTable('promo_code_usage'));
+        $this->assertTrue(Schema::hasColumn('promo_code', 'promotion_scope'));
+        $this->assertTrue(Schema::hasColumn('invoices', 'renewal_usage_id'));
         $rowFormats = collect(DB::select('SHOW TABLE STATUS'))->pluck('Row_format', 'Name');
         foreach (['certifi_company', 'certifi_person', 'clients', 'contacts', 'host', 'products', 'servers'] as $table) {
             $this->assertSame('Dynamic', $rowFormats->get($prefix.$table), $prefix.$table);

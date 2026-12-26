@@ -82,6 +82,7 @@
 <div id="upgradeConfigDiv"></div>
 <div id="orderFlowDiv"></div>
 <div id="renewDiv"></div>
+@include('theme::partials.page-script', ['qrScript' => 'qruser-renew-promo'])
 
 @include('theme::partials.servicedetail.script', ['script' => 'shell'])
 <script src="@themeAsset('assets/legacy-default/js/servicedetail.js')"></script>

@@ -177,6 +177,7 @@ final class GatewayPayment
 			->where("delete_time", 0)->where("is_delete", 0)->update(["id" => $newId]) !== 1) {
 			throw new \RuntimeException("账单状态已变化，请刷新后重试");
 		}
+        \App\Services\Renewals\RenewalPromotion::link($invoice, (int) $newId);
 		return $newId;
 	}
 	public function recordGatewayInvoice(int $oldId, int $newId, string $total): void

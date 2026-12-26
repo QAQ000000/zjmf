@@ -10,7 +10,7 @@ final class RenewalInvoiceReplacement
 {
     public function __construct(private readonly RenewalContext $context) {}
 
-	public function latestRenewalInvoices(int $uid, array $hostIds, bool $lock = false): array
+	public static function latestRenewalInvoices(int $uid, array $hostIds, bool $lock = false): array
 	{
 		$invoices = [];
 		foreach ($hostIds as $hostId) {
@@ -29,7 +29,7 @@ final class RenewalInvoiceReplacement
 	{
 		$hostIds = array_keys($expectedInvoices);
 		$invoices = [];
-		foreach ($this->latestRenewalInvoices($uid, $hostIds, lock: true) as $hostId => $invoice) {
+		foreach (self::latestRenewalInvoices($uid, $hostIds, lock: true) as $hostId => $invoice) {
 			$expected = $expectedInvoices[$hostId];
 			if ($invoice?->id !== $expected?->id || $invoice?->status !== $expected?->status) {
 				throw new \DomainException("续费账单已变化，请刷新后重试");
@@ -65,6 +65,9 @@ final class RenewalInvoiceReplacement
 				throw new \DomainException("续费账单已被合并，无法替换");
 			}
 
+			if (!$cancelled && !empty($invoice->renewal_usage_id) && !RenewalInvoiceOffer::cycles($uid, (int) $invoice->id, true)) {
+                throw new \DomainException('该优惠续费账单已进入支付流程，请使用原账单');
+            }
 			$items = DB::table("invoice_items")->where("invoice_id", $invoice->id)->orderBy("id")->lockForUpdate()
 				->get(["id", "uid", "type", "rel_id"]);
 			foreach ($items as $item) {
@@ -77,7 +80,7 @@ final class RenewalInvoiceReplacement
 			$credit = (string) $invoice->credit;
 			if ($cancelled) {
 				// Keep the original invoice and all cycles intact, even when retrying only a subset of hosts.
-				if ($invoice->type !== "renew" || $invoice->payment_status !== "" || $invoice->paid_time || $invoice->use_credit_limit
+				if ($invoice->type !== "renew" || !in_array($invoice->payment_status, ["", "Unpaid"], true) || $invoice->paid_time || $invoice->use_credit_limit
 					|| bccomp($credit, "0", 2) !== 0 || DB::table("accounts")->where("invoice_id", $invoice->id)->lockForUpdate()->first(["id"])) {
 					throw new \DomainException("已取消的续费账单 #{$invoice->id} 需核对付款记录，请联系管理员");
 				}

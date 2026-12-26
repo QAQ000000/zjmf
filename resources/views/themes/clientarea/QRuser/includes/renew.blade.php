@@ -8,7 +8,7 @@
 </button>
 </div>
 <div class="modal-body">
-<form method="post" action="/servicedetail?id={{ $themeQuery['id'] ?? '' }}&action=renew">
+<form data-renew-form data-host="{{ $Renew['hostid'] ?? $themeQuery['id'] ?? '' }}" method="post" action="/servicedetail?id={{ $themeQuery['id'] ?? '' }}&action=renew">
 <input type="hidden" value="{{ $Token ?? '' }}" />
 <div class="form-group row mb-4">
 <label class="col-sm-2 col-form-label">付款周期</label>
@@ -16,14 +16,23 @@
 <div class="btn-group-toggle mt-2 mt-xl-0" data-toggle="buttons">
 @foreach(($Renew['cycle'] ?? []) as $key=>$item)
 <label class="btn btn-primary {{ ($key==0) ? ('active') : '' }} btn-radio-bill gr" data-billingcycle="{{ $item['billingcycle_zh'] ?? '' }}"
-   data-amount="{{ $item['amount'] ?? '' }}" data-billingcycleId="{{ $item['billingcycle'] ?? '' }}">
+   data-renew-end="{{ $item['renew_end'] ?? '' }}" data-amount="{{ $item['amount'] ?? '' }}" data-billingcycleId="{{ $item['billingcycle'] ?? '' }}">
 <input type="radio" name="billingcycles" value="{{ $item['billingcycle'] ?? '' }}" @checked($key==0)>{{ $item['billingcycle_zh'] ?? '' }}</label>
 @endforeach
 </div>
 </div>
 </div>
 <div class="form-group row">
-<label class="col-sm-2 col-form-label">金额</label>
+<label class="col-sm-2 col-form-label">续费后到期</label>
+<div class="col-sm-9 col-form-label" data-renew-end-display>{{ $Renew['cycle'][0]['renew_end'] ?? '' }}</div>
+</div>
+<div class="form-group row">
+<div class="col-sm-9 offset-sm-2">
+@include('theme::partials.renew-promo', ['renewCurrency' => $Renew['currency'] ?? []])
+</div>
+</div>
+<div class="form-group row">
+<label class="col-sm-2 col-form-label">应付金额</label>
 <div class="col-sm-9 d-flex align-items-baseline">
 <span class="text-primary font-size-24 mr-2">
   {{ $Renew['currency']['prefix'] ?? '' }}  <span id="cycle-amount">{{ $Renew['cycle'][0]['amount'] ?? '' }}</span>
@@ -34,7 +43,7 @@
 </div>
 <div class="form-group  row">
 <div class="offset-sm-2 col-sm-12">
-<button class="btn btn-primary rightBill" >立即续费</button>
+<button class="btn btn-primary rightBill" type="submit" @disabled(empty($Renew['cycle']))>立即续费</button>
 </div>
 </div>
 </form>
@@ -45,17 +54,4 @@
 </div>
 
 
-<script>
-$(function(){
-$('.btn-radio-bill').click(function(){
-var cycleAmount = $(this).data('amount')
-var billingcycle = $(this).data('billingcycle')
-var billingcycleId = $(this).data('billingcycleId')
-$('#cycle-amount').text(cycleAmount)
-$('#billingcycle').text(billingcycle)
-$('#billingcycle').data('billingcycleId',billingcycleId)
-})
-})
-</script>
-
-
+<script>window.qrRenewForm(document.querySelector('#modalRenew form'));</script>

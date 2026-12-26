@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Pricing\PromotionUsage;
 use Illuminate\Support\Facades\DB;
 
 final class UpgradeOrderWriter
@@ -36,7 +37,7 @@ final class UpgradeOrderWriter
                 }
                 $promoType = $promoValue = '';
                 if ($promoCode) {
-                    $promo = DB::table('promo_code')->where('code', $promoCode)->first(['upgrade_config', 'type', 'value']);
+                    $promo = (object) PromotionUsage::guardOrder($promoCode, $uid, PromotionUsage::UPGRADE);
                     $upgradeConfig = @unserialize($promo->upgrade_config ?? '', ['allowed_classes' => false]);
                     $upgradeConfig = is_array($upgradeConfig) ? $upgradeConfig : [];
                     $promoType = ($upgradeConfig['upgrade_value_type'] ?? '') ?: ($promo->type ?? '');
@@ -120,7 +121,7 @@ final class UpgradeOrderWriter
             $this->replaceUnpaidInvoices($hostId);
             $promoType = $promoValue = '';
             if ($promoCode && $promoQualifies) {
-                $promo = DB::table('promo_code')->where('code', $promoCode)->value('upgrade_config');
+                $promo = PromotionUsage::guardOrder($promoCode, $uid, PromotionUsage::UPGRADE)['upgrade_config'] ?? '';
                 $upgradeConfig = @unserialize($promo ?? '', ['allowed_classes' => false]);
                 $upgradeConfig = is_array($upgradeConfig) ? $upgradeConfig : [];
                 $promoType = $upgradeConfig['upgrade_value_type'] ?? '';

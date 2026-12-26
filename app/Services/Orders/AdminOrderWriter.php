@@ -2,6 +2,7 @@
 
 namespace App\Services\Orders;
 
+use App\Services\Pricing\PromotionUsage;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\Menu;
@@ -34,6 +35,9 @@ final class AdminOrderWriter
         return DB::transaction(function () use (
             $order, $items, $reserveStock, $includeInvoiceItems, $invoiceCredit, $promotion, $recordOrder,
         ) {
+            if ($promotion !== null) {
+                PromotionUsage::redeemPurchase((int) $promotion['id'], (int) $order['uid'], $promotion['uses']);
+            }
             $invoiceId = 0;
             $totalDue = $order['amount'];
             if ($invoiceCredit !== null) {
@@ -111,9 +115,6 @@ final class AdminOrderWriter
                 }
             }
 
-            if ($promotion !== null) {
-                DB::table('promo_code')->where('id', $promotion['id'])->increment('used', $promotion['uses']);
-            }
             $this->writeInvoiceUrl($invoiceId, $hosts);
             if ($invoiceId && bccomp($totalDue, '0', 2) === 0) {
                 $invoices = new Invoices();

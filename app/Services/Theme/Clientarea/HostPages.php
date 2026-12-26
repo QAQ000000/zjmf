@@ -346,9 +346,25 @@ final class HostPages
 
     public function mulitrenew(\think\Request $request)
     {
+        $source = ClientHostDetails::positiveId($request->param('renew_invoice'));
+        if ($source && $request->isGet()) {
+            $cycles = ClientHostDetails::canView(request()) && \App\Support\ContactPermissions::allows(request(), 'orders')
+                && \App\Support\ContactPermissions::allows(request(), 'invoices')
+                ? \App\Services\Renewals\RenewalInvoiceOffer::cycles((int) $request->uid, $source) : [];
+            if (!$cycles) {
+                return redirect('/billing');
+            }
+            $request = $request->withInput(['host_ids' => array_keys($cycles), 'cycles' => $cycles]);
+        }
+        $data['RenewInvoice'] = $source;
+        $code = $request->isPost() ? $request->param('renew_promo') : '';
+        $data['RenewPromoInput'] = is_string($code) ? mb_substr(trim($code), 0, 50) : '';
         $renewal = app(HostRenewal::class, ["request" => $request]);
         $preview = $renewal->postBatchRenewPage();
-        $data["MultiRenew"] = $preview["data"] ?? [];
+        $data['MultiRenew'] = $preview['data'] ?? [];
+        if ($request->isPost() && isset($data['MultiRenew']['original_total'])) {
+            $data['MultiRenew']['total'] = $data['MultiRenew']['original_total'];
+        }
         if ($preview["status"] != 200 || empty($data["MultiRenew"]["hosts"])) {
             $data["ErrorMsg"] = $preview["status"] != 200 ? ($preview["msg"] ?? lang("ERROR MESSAGE")) : lang("Host_EMPTY");
         } elseif ($request->isPost() && $request->param("action") === "batchrenew") {

@@ -24,6 +24,9 @@ final class InvoiceStatusTransitions
 		try {
 			\App\Support\ThinkDbBridge::transaction(function () use ($ids, $combination): void {
 				foreach ((new \App\Services\Billing\Admin\InvoiceMutationSupport($this->context))->lockInvoiceBatch($ids) as $invoice) {
+                    if (!empty($invoice['renewal_usage_id']) && $invoice['status'] !== 'Unpaid') {
+                        throw new \DomainException('优惠续费账单不可重新打开，请重新续费');
+                    }
 					if ($invoice["type"] === "combine" || $combination->isReserved($invoice)) {
 						throw new \DomainException("合并账单不能标为未支付");
 					}

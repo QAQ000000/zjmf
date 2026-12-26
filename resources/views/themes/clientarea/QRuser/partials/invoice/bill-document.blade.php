@@ -20,6 +20,9 @@
   @elseif(($ViewBilling['detail']['status'] ?? null) == 'Unpaid')
   <p class="mb-0"><h3 class="text-danger btnWidth text-style" style="margin-bottom:.25rem">{{ $Lang['unpaid'] ?? '' }}</h3></p>
 <p class="mb-0"><button class="btn btn-primary btnWidth" id="payamount" onclick="javascript: payamount({{ Js::encode(($Pay['invoiceid'] ?? null)) }});">{{ $Lang['pay_immediately'] ?? '' }}</button></p>
+  @if(!empty($RenewInvoice))
+    <a class="btn btn-link px-0" href="/mulitrenew?renew_invoice={{ $RenewInvoice }}">使用续费优惠码</a>
+  @endif
   @elseif(($ViewBilling['detail']['status'] ?? null) == 'Cancelled')
 <p class="mb-0"><h5 class="text-success btnWidth text-style text-img-center">{{ $Lang['cancelled'] ?? '' }}</h5></p>
   @elseif(($ViewBilling['detail']['status'] ?? null) == 'Refunded')

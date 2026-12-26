@@ -2,6 +2,7 @@
 
 namespace App\Services\Cart;
 
+use App\Services\Pricing\PromotionUsage;
 use App\Services\Logic\Invoices;
 
 use App\Services\Logic\HostUpstreamBinding;
@@ -87,6 +88,9 @@ final class CheckoutOrderWriter
                 $insertCart = $stored === null;
             }
 
+            if ($promo) {
+                PromotionUsage::redeemPurchase($promoId, $uid);
+            }
             $invoiceId = 0;
             if ($createInvoice) {
                 $invoiceId = DB::table('invoices')->insertGetId($invoiceData);
@@ -171,13 +175,6 @@ final class CheckoutOrderWriter
             } elseif ($cartData !== false) {
                 DB::table('cart_session')->where('uid', (string) $uid)
                     ->update(['cart_data' => $cartData, 'update_time' => time()]);
-            }
-            if ($promo) {
-                $redeemed = DB::table('promo_code')->where('id', $promoId)
-                    ->whereRaw('(`max_times` = 0 OR `used` < `max_times`)')->increment('used');
-                if ($redeemed !== 1) {
-                    throw new RuntimeException('优惠码不可用，请重新结算');
-                }
             }
             $this->showPurchasedProductGroups($uid, $products);
 

@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Pricing\PromotionUsage;
 use App\Services\Cart\CartCredentials;
 use App\Services\Cart\CartQuantityChange;
 use App\Services\Cart\CheckoutCartInput;
@@ -173,6 +174,14 @@ class Shop
 		if (!$data) {
 			return "您输入的优惠码不存在";
 		}
+        if (!PromotionUsage::allows($data, PromotionUsage::PURCHASE)) {
+            return '该优惠码不适用于新购';
+        }
+        try {
+            PromotionUsage::check($data, (int) $uid);
+        } catch (\DomainException $e) {
+            return $e->getMessage();
+        }
 		$id = $data["id"];
 		$maxuses = $data["max_times"];
 		$uses = $data["used"];

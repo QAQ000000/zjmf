@@ -91,6 +91,12 @@ final class BillingPages
             return redirect("/billing");
         }
         $status = $invoice["status"];
+        if ($status === 'Unpaid' && ($invoice['type'] ?? '') === 'renew' && empty($invoice['renewal_usage_id'])
+            && \App\Services\Logic\ClientHostDetails::canView(request()) && \App\Support\ContactPermissions::allows(request(), 'orders')
+            && \App\Support\ContactPermissions::allows(request(), 'invoices')
+            && \App\Services\Renewals\RenewalInvoiceOffer::cycles((int) $uid, (int) $invoiceid)) {
+            $data['RenewInvoice'] = (int) $invoiceid;
+        }
         $data["Pay"]["invoice_num"] = $invoice["invoice_num"];
         if ($status == "Paid") {
             $data["Pay"]["PayStatus"] = "Paid";
@@ -115,7 +121,8 @@ final class BillingPages
                 $credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
                 $subtotal = $invoice["subtotal"];
                 if ($credit <= 0) {
-                    $request->flag = false;
+                    // Rendering a renewal bill must not open a gateway order before the customer confirms.
+                    $request->flag = $invoice['type'] === 'renew';
                     $pay_data = app(BillingHome\GatewayPayment::class, ["context" => $paymentContext])->startPay($request);
                     if ($pay_data["status"] == 200) {
                         $data["Pay"] = $pay_data["data"] ?? [];

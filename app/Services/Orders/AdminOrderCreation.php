@@ -2,6 +2,7 @@
 
 namespace App\Services\Orders;
 
+use App\Services\Pricing\PromotionUsage;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Products\StockAvailability;
 
@@ -23,7 +24,7 @@ final class AdminOrderCreation
 		}
 		if (!empty($param["promo_code"])) {
 			$promo = \App\Support\ThinkDbBridge::name("promo_code")->where("code", $param["promo_code"])->find();
-			if (empty($promo)) {
+			if (empty($promo) || !PromotionUsage::allows($promo, PromotionUsage::PURCHASE)) {
 				return jsonrule(["status" => 400, "msg" => lang("优惠码不存在")]);
 			}
 		}
