@@ -1,60 +1,122 @@
+<style>
+    #local-security-groups { container-type: inline-size; overflow-wrap: anywhere; color: var(--qr-color-text); }
+    #local-security-groups .sg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    #local-security-groups [data-sg=content] > :is(.sg-status,table,[data-sg=pager],[data-sg=publish]) { margin-top: 16px; }
+    #local-security-groups .sg-search { margin-left: auto; flex: 0 1 240px; min-width: 0; }
+    #local-security-groups .sg-status { padding: 12px; background: var(--qr-color-surface-muted); border-radius: var(--qr-radius-control); }
+    #local-security-groups .sg-status summary { cursor: pointer; color: var(--qr-color-link); }
+    #local-security-groups .sg-status ul { padding-left: 20px; }
+    #local-security-groups [data-sg=message]:not(:empty) { margin-top: 12px; }
+    #local-security-groups [data-sg=title] { flex: 1; min-width: 0; margin: 0; }
+    #local-security-groups .sg-directions { gap: 20px; margin-top: 8px; border-bottom: 1px solid var(--qr-color-border); }
+    #local-security-groups .sg-directions button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--qr-color-muted); padding: 10px 0; }
+    #local-security-groups .sg-directions [aria-pressed=true] { color: var(--qr-color-link); border-color: currentColor; font-weight: 600; }
+    #local-security-groups .sg-empty { text-align: center; padding: 44px 0; color: var(--qr-color-muted); }
+    #local-security-groups .sg-empty svg { display: block; margin: 0 auto 12px; color: var(--qr-color-link); }
+    #local-security-groups table { width: 100%; text-align: left; }
+    #local-security-groups th { color: var(--qr-color-muted); background: var(--qr-color-surface-muted); font-weight: 500; white-space: nowrap; }
+    #local-security-groups :is(th,td) { padding: 10px 12px; border-bottom: 1px solid var(--qr-color-border); }
+    #local-security-groups td:first-child { font-weight: 600; }
+    #local-security-groups :is(th,td):last-child { text-align: right; }
+    #local-security-groups .sg-actions { justify-content: flex-end; gap: 4px 14px; }
+    #local-security-groups .sg-link { padding: 6px 0; color: var(--qr-color-link); background: none; border: 0; white-space: nowrap; }
+    #local-security-groups .sg-link:hover { text-decoration: underline; }
+    #local-security-groups .sg-link:disabled { opacity: .55; cursor: not-allowed; text-decoration: none; }
+    #local-security-groups .sg-danger { color: var(--qr-color-danger); }
+    #sg-dialog label { display: block; margin: 0 0 14px; }
+    #sg-dialog .qr-field { margin-top: 6px; }
+    #sg-dialog .sg-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; margin: 6px 0 14px; }
+    #sg-dialog .sg-presets label { display: flex; align-items: center; gap: 6px; margin: 0; padding: 9px; border: 1px solid var(--qr-color-border); border-radius: var(--qr-radius-control); cursor: pointer; }
+    @container (min-width: 681px) {
+        #local-security-groups .sg-actions { flex-wrap: nowrap; }
+    }
+    @container (max-width: 680px) {
+        #local-security-groups .sg-search { flex-basis: 100%; }
+        #local-security-groups :is(table,tbody,tr) { display: block; }
+        #local-security-groups thead { display: none; }
+        #local-security-groups tr { padding: 12px 0; border-top: 1px solid var(--qr-color-border); }
+        #local-security-groups td { display: flex; gap: 12px; padding: 4px 0; border: none; }
+        #local-security-groups td[data-label]::before { content: attr(data-label); flex: 0 0 4em; color: var(--qr-color-muted); }
+        #local-security-groups .sg-actions { justify-content: flex-start; }
+        #local-security-groups td:first-child[data-label] { font-weight: 400; }
+        #local-security-groups .sg-link { min-height: 40px; }
+        #local-security-groups .sg-bar > .btn { padding-inline: 10px; }
+    }
+</style>
 <div class="tab-pane" id="local-security-groups" role="tabpanel">
-    <div class="d-flex align-items-center flex-wrap mb-2">
-        <h5 class="mr-auto mb-2">安全组库</h5>
-        <button class="btn btn-light mb-2" type="button" data-sg="refresh">刷新</button>
-        <button class="btn btn-primary ml-2 mb-2" type="button" data-sg="new" hidden>新建安全组</button>
+    <div class="sg-bar mb-3" data-sg="heading" hidden>
+        <button class="sg-link" type="button" data-sg="back">← 返回列表</button>
+        <h5 data-sg="title"></h5>
     </div>
-    <div data-sg="message" role="status" class="mb-3"></div>
+    <div class="sg-bar">
+        <button type="button" class="btn qr-button btn-primary" data-sg="new" hidden>＋ 创建安全组</button>
+        <button type="button" class="btn qr-button btn-primary" data-sg="add" hidden>＋ 添加规则</button>
+        <button type="button" class="btn qr-button btn-outline-primary" data-sg="batch" hidden>批量添加</button>
+        <button type="button" class="btn qr-button btn-outline-secondary" data-sg="refresh">刷新</button>
+        <input type="search" class="form-control qr-field w-100 sg-search" data-sg="search" aria-label="搜索安全组" placeholder="搜索名称或备注" hidden>
+    </div>
+    <div data-sg="message" role="status"></div>
     <div data-sg="content" hidden>
-        <div class="bg-light rounded p-3 mb-3">
-            <div class="d-flex align-items-center flex-wrap">
-                <strong data-sg="current" class="mr-auto"></strong>
-                <button type="button" class="btn btn-link text-danger" data-sg="unlink" hidden>解除关联</button>
+        <div class="sg-status" data-sg="association" hidden>
+            <div class="sg-bar">
+                <span data-sg="current" class="mr-auto"></span>
+                <button type="button" class="sg-link sg-danger" data-sg="unlink" hidden>解除关联</button>
             </div>
             <details data-sg="snapshot" hidden>
                 <summary>查看上次应用的规则</summary>
                 <ul class="mb-0 mt-2"></ul>
             </details>
         </div>
-        <div class="row">
-            <div class="col-lg-3 mb-3">
-                <div class="list-group" data-sg="groups"></div>
-            </div>
-            <div class="col-lg-9">
-                <form data-sg="editor" hidden>
-                    <fieldset>
-                        <div class="form-row">
-                            <label class="col-sm-5">安全组名称<input class="form-control mt-1" name="name" required maxlength="60"></label>
-                            <label class="col-sm-7">备注<input class="form-control mt-1" name="description" maxlength="250"></label>
-                        </div>
-                        <div class="d-flex align-items-center mt-3 mb-2">
-                            <strong class="mr-auto">放行规则</strong>
-                            <button type="button" class="btn btn-sm btn-outline-primary" data-sg="add">添加规则</button>
-                        </div>
-                        <div data-sg="rules"></div>
-                        <p class="small">支持单个 IPv4 地址、/16 至 /32 网段。0.0.0.0/0 代表所有地址。</p>
-                    </fieldset>
-                    <div data-sg="actions" hidden>
-                        <p>保存只更新安全组库。应用到本机后，新规则才会生效。</p>
-                        <div class="d-flex flex-wrap">
-                            <button type="submit" class="btn btn-primary mr-2 mb-2">保存</button>
-                            <button type="button" class="btn btn-outline-primary mr-2 mb-2" data-sg="apply">应用到本机</button>
-                            <button type="button" class="btn btn-link text-danger ml-auto mb-2" data-sg="delete">删除安全组</button>
-                        </div>
-                    </div>
-                </form>
-            </div>
+        <div class="sg-bar sg-directions" data-sg="directions" role="group" aria-label="规则方向" hidden>
+            <button type="button" data-sg="in">入站规则</button>
+            <button type="button" data-sg="out">出站规则</button>
+        </div>
+        <table data-sg="table"><thead><tr></tr></thead><tbody></tbody></table>
+        <div class="sg-empty" data-sg="empty" hidden>
+            <svg aria-hidden="true" width="42" height="46" viewBox="0 0 42 46" fill="var(--qr-color-accent)" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <path d="M21 2 39 9v11c0 11-8 19-18 24C11 39 3 31 3 20V9Z"/><path d="m13 22 6 6 11-12" fill="none"/>
+            </svg>
+            <span data-sg="empty-text"></span>
+        </div>
+        <div class="sg-bar justify-content-end" data-sg="pager" hidden>
+            <button type="button" class="sg-link" data-sg="prev">上一页</button>
+            <span data-sg="page"></span>
+            <button type="button" class="sg-link" data-sg="next">下一页</button>
+        </div>
+        <div class="sg-bar" data-sg="publish" hidden>
+            <span class="mr-auto">保存只更新安全组库，应用后才会更改本机规则。</span>
+            <button type="button" class="btn qr-button btn-primary" data-sg="apply">应用到本机</button>
         </div>
     </div>
-    <template data-sg="row">
-        <div class="form-row mb-2 border-bottom pb-2">
-            <label class="col-6 col-md-2">方向<select class="form-control mt-1" name="direction"><option value="in">入站</option><option value="out">出站</option></select></label>
-            <label class="col-6 col-md-2">协议<select class="form-control mt-1" name="protocol"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP</option><option value="all">全部</option></select></label>
-            <label class="col-5 col-md-3">端口<input class="form-control mt-1" name="port" placeholder="443 或 80-90" maxlength="11" required></label>
-            <label class="col-7 col-md-5">来源或目标地址<input class="form-control mt-1" name="ip" placeholder="192.0.2.0/24" maxlength="18" required></label>
-            <div class="col-9"><input class="form-control" name="description" aria-label="规则备注" placeholder="规则备注（选填）" maxlength="250"></div>
-            <div class="col-3 text-right"><button type="button" class="btn btn-link text-danger" data-sg="remove">移除</button></div>
+    <div class="modal" id="sg-dialog" tabindex="-1" role="dialog" aria-labelledby="sg-dialog-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
+            <form class="modal-content" data-sg="editor">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="sg-dialog-title"></h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="关闭">×</button>
+                </div>
+                <div class="modal-body">
+                    <label>安全组名称<input class="form-control qr-field w-100" name="name" required maxlength="60" placeholder="请输入安全组名称"></label>
+                    <fieldset data-sg="rule-fields">
+                        <label>方向<select class="form-control qr-field w-100" name="direction"><option value="in">入站</option><option value="out">出站</option></select></label>
+                        <fieldset data-sg="single">
+                            <label>协议<select class="form-control qr-field w-100" name="protocol"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP</option><option value="all">全部</option></select></label>
+                            <label>端口<input class="form-control qr-field w-100" name="port" placeholder="443 或 80-90" maxlength="11" required></label>
+                        </fieldset>
+                        <div data-sg="presets">常用端口（TCP）<div class="sg-presets"></div></div>
+                        <label><span data-sg="ip-label"></span><input class="form-control qr-field w-100" name="ip" placeholder="192.0.2.1 或 192.0.2.0/24" maxlength="18" required>
+                            <small class="d-block mt-1">支持 IPv4、/16 至 /32 网段。填写 0.0.0.0/0 将放行所有地址。</small>
+                        </label>
+                    </fieldset>
+                    <label class="mb-0">备注<input class="form-control qr-field w-100" name="description" placeholder="选填" maxlength="250"></label>
+                    <div data-sg="error" class="text-danger mt-2" role="alert" hidden></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn qr-button btn-outline-secondary" data-dismiss="modal">取消</button>
+                    <button type="submit" class="btn qr-button btn-primary">保存</button>
+                </div>
+            </form>
         </div>
-    </template>
+    </div>
 </div>
 @include('theme::partials.servicedetail.script', ['script' => 'security-groups'])
