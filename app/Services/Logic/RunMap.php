@@ -88,26 +88,38 @@ class RunMap
 
 	public function checkoutCreation(int $hostId, int $orderId): ?object
 	{
-		return $this->recordQuery($hostId, 1, 0, $orderId)->first();
+		$tasks = $this->recordQuery($hostId, 1, 0, $orderId)->limit(2)->get();
+		return $tasks->count() === 1 ? $tasks->first() : null;
+	}
+
+	// Legacy tasks can contain plain text. Only parse valid JSON, regardless of key order or spacing.
+	private static function parameter(string $key): string
+	{
+		$value = "JSON_EXTRACT(CASE WHEN JSON_VALID(active_type_param) THEN active_type_param END, '$.{$key}')";
+		return DB::connection()->getDriverName() === 'sqlite' ? "CAST($value AS TEXT)" : "JSON_UNQUOTE($value)";
+	}
+
+	public static function waitingCheckouts(int $cutoff): Builder
+	{
+		return DB::table('run_maping')->where('from_type', 300)->where('active_type', 1)->where('status', 0)
+			->where('last_execute_time', '<=', $cutoff)
+			->whereRaw(self::parameter('checkout_order_id').' IS NOT NULL')
+			->whereRaw(self::parameter('state').' = ?', ['waiting']);
 	}
 
 	private function recordQuery(int $hostId, int $type, int $operationId, int $checkoutOrderId = 0): Builder
 	{
 		$query = DB::table("run_maping")->where("host_id", $hostId)->where("active_type", $type);
 		if ($checkoutOrderId > 0) {
-			return $query->where("active_type_param", "like", '{"checkout_order_id":' . $checkoutOrderId . ',%');
+			return $query->whereRaw(self::parameter('checkout_order_id').' = ?', [(string) $checkoutOrderId]);
 		}
 		if ($operationId > 0) {
-			return $query->where("active_type_param", "like", '{"paid_operation_id":' . $operationId . ',%');
+			return $query->whereRaw(self::parameter('paid_operation_id').' = ?', [(string) $operationId]);
 		}
-		return $query->where(function (Builder $query) {
-			$query->whereNull("active_type_param")->orWhere(function (Builder $query) {
-				$query->where("active_type_param", "not like", '{"paid_operation_id":%')
-					->where("active_type_param", "not like", '{"checkout_order_id":%')
-					->where("active_type_param", "not like", '{"admin_configuration":%')
-					->where("active_type_param", "not like", '{"upgrade_id":%');
-			});
-		});
+		foreach (['paid_operation_id', 'checkout_order_id', 'admin_configuration', 'upgrade_id'] as $key) {
+			$query->whereRaw(self::parameter($key).' IS NULL');
+		}
+		return $query;
 	}
 	/**
 	 * @param int $cron_type  定时任务类型（此记录声明的定时任务类型）

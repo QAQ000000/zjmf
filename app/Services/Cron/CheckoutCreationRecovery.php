@@ -4,7 +4,8 @@ namespace App\Services\Cron;
 
 use App\Services\Cart\CheckoutCompletion;
 use App\Services\Logic\CheckoutHostCreation;
-use Illuminate\Support\Facades\DB;
+use App\Services\Logic\RunMap;
+use Illuminate\Database\Query\Builder;
 
 final class CheckoutCreationRecovery
 {
@@ -16,9 +17,16 @@ final class CheckoutCreationRecovery
     public function run(): void
     {
         $cutoff = now()->timestamp - 300;
-        DB::table('run_maping')->where('from_type', 300)->where('active_type', 1)->where('status', 0)
-            ->where('last_execute_time', '<=', $cutoff)
-            ->where('active_type_param', 'like', '{"checkout_order_id":%,"state":"waiting",%')
+        RunMap::waitingCheckouts($cutoff)
+            // Skip stale rows in one query. claimWaiting still checks the live binding before dispatch.
+            ->whereExists(static function (Builder $query): void {
+                $query->selectRaw('1')->from('host')->join('orders', 'orders.id', '=', 'host.orderid')
+                    ->join('clients', 'clients.id', '=', 'orders.uid')
+                    ->whereColumn('host.id', 'run_maping.host_id')->whereColumn('host.uid', 'run_maping.user_id')
+                    ->whereColumn('orders.uid', 'host.uid')->where('orders.delete_time', 0)
+                    ->whereIn('orders.status', CheckoutHostCreation::CURRENT_ORDER_STATUSES)
+                    ->where('host.domainstatus', 'Pending')->where('host.dcimid', 0);
+            })
             ->chunkById(50, function ($tasks) use ($cutoff): void {
                 $payloads = [];
                 foreach ($tasks as $task) {

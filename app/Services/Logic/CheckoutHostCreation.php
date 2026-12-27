@@ -9,6 +9,8 @@ use Throwable;
 
 final class CheckoutHostCreation
 {
+    public const CURRENT_ORDER_STATUSES = ['Pending', 'Active', 'Completed'];
+
     private const ORDER = 'checkout_order_id';
     private const WAITING = 'waiting';
     private const STARTED = 'started';
@@ -86,12 +88,14 @@ final class CheckoutHostCreation
     public function execute(int $hostId, int $orderId, string $ip, array $host, Closure $create, bool $adminRetry = false): array
     {
         $task = $this->tasks->checkoutCreation($hostId, $orderId);
-        if (!$host || (int) $host['orderid'] !== $orderId || (!$task && $host['api_type'] !== ProductEditSupplier::NORMAL)
-            || ($task && !$this->matchesHost($task, $host)) || !$this->orderIsCurrent($orderId, (int) $host['uid'])) {
+        if (!$task) {
+            return ['status' => 409, 'msg' => self::VERIFY];
+        }
+        if (!$host || (int) $host['orderid'] !== $orderId || !$this->matchesHost($task, $host)
+            || !$this->orderIsCurrent($orderId, (int) $host['uid'])) {
             return $this->blocked($task, '订单或实例已变更，无法重发开通');
         }
 
-        $task ??= $this->ensureTask($host, $orderId, $ip);
         if ($this->state($task) === self::COMPLETED || $host['domainstatus'] === 'Active') {
             $this->transition($task, self::COMPLETED, '开通成功');
             return ['status' => 200, 'msg' => '实例已开通'];
@@ -175,7 +179,7 @@ final class CheckoutHostCreation
     {
         return DB::table('orders')->join('clients', 'clients.id', '=', 'orders.uid')
             ->where('orders.id', $orderId)->where('orders.uid', $userId)->where('orders.delete_time', 0)
-            ->whereIn('orders.status', ['Pending', 'Active', 'Completed'])->exists();
+            ->whereIn('orders.status', self::CURRENT_ORDER_STATUSES)->exists();
     }
 
     private function matchesHost(object $task, array $host): bool
@@ -189,7 +193,8 @@ final class CheckoutHostCreation
 
     private function state(object $task): string
     {
-        return json_decode($task->active_type_param, true)['state'];
+        $state = json_decode($task->active_type_param, true)['state'] ?? null;
+        return is_string($state) ? $state : self::UNKNOWN;
     }
 
     private function blocked(?object $task, string $message): array
