@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Downloads\DownloadAccess;
 use App\Http\HostOperationRequest;
 use App\Services\Products\OpenApi\HostCancellation;
 use App\Services\Products\OpenApi\HostDetails;
@@ -111,9 +112,9 @@ class HostController extends \cmf\controller\HomeBaseController
 
 	public function getHostDownloads($id = 0)
 	{
-		$uid = $this->request->uid;
+		$uid = (int) request()->attributes->get('uid');
 		$host_id = $id;
-		if (empty($host_id)) {
+		if (!$uid || empty($host_id)) {
 			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
 		$host_exists = \App\Support\ThinkDbBridge::name("host")->where("uid", $uid)->where("id", $host_id)->find();
@@ -134,8 +135,8 @@ class HostController extends \cmf\controller\HomeBaseController
 
 	public function hostDownloadFile($id = 0, $download = 0)
 	{
-		$uid = $this->request->uid;
-		if (empty($id)) {
+		$uid = (int) request()->attributes->get('uid');
+		if (!$uid || empty($id)) {
 			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
 		$host_exists = \App\Support\ThinkDbBridge::name("host")->where("uid", $uid)->where("id", $id)->find();
@@ -149,33 +150,18 @@ class HostController extends \cmf\controller\HomeBaseController
 		if (empty($download_data)) {
 			return json(["status" => 400, "msg" => "Download file not found"]);
 		}
-		$productdownload = $download_data["productdownload"];
-		if ($productdownload) {
-			$product_download_data = \App\Support\ThinkDbBridge::name("product_downloads")->field("id,product_id")->where("download_id", $download)->select()->toArray();
-			$need_product = array_column($product_download_data, "product_id");
-			if (!empty($need_product)) {
-				$exists_data = \App\Support\ThinkDbBridge::name("host")->field("id, domainstatus")->where("uid", $uid)->whereIn("productid", $need_product[0])->where("domainstatus", "Active")->select()->toArray();
-				if (empty($exists_data[0])) {
-					return json(["status" => 400, "msg" => "Download ID error"]);
-				}
-			} else {
-				return json(["status" => 400, "msg" => "Download ID error"]);
-			}
+		if ($download_data['productdownload'] && ($host_exists['domainstatus'] !== 'Active'
+			|| !in_array((int) $host_exists['productid'], DownloadAccess::products((int) $download), true))) {
+			return json(["status" => 400, "msg" => "Download ID error"]);
 		}
 		$filename = $download_data["location"];
 		if ($download_data["filetype"] == "remote") {
 			\App\Support\ThinkDbBridge::name("downloads")->where("id", $download)->setInc("downloads");
-			\ob_clean();
-			return json(["status" => 200, "data" => $this->redirect($download_data["locationname"], 302)]);
-			exit;
+			$this->redirect($download_data["locationname"], 302);
 		}
 		if (file_exists(UPLOAD_PATH_DWN . "support/" . $filename)) {
 			\App\Support\ThinkDbBridge::name("downloads")->where("id", $download)->setInc("downloads");
-			\ob_clean();
 			return download(UPLOAD_PATH_DWN . "support/" . $filename, $download_data["locationname"]);
-			return json(["status" => 200, "data" => $this->download(UPLOAD_PATH_DWN . "support/" . $filename, explode("^", $filename)[1])]);
-			exit;
-			return $this->download(UPLOAD_PATH_DWN . "support/" . $filename, $filename);
 		} else {
 			return json(["status" => 400, "msg" => "The resource is lost"]);
 		}

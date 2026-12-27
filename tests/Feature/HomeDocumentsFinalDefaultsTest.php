@@ -202,6 +202,8 @@ final class HomeDocumentsFinalDefaultsTest extends TestCase
             ['id' => 51, 'category' => 1, 'title' => 'First file', 'create_time' => 1700000000],
             ['id' => 52, 'category' => 2, 'title' => 'Second file', 'create_time' => 1700000000],
         ]);
+        $this->getJson('/download/cates?cate_id=1')->assertOk()->assertJsonPath('data.downloads.0.id', 51)
+            ->assertJsonMissingPath('data.downloads.0.location')->assertJsonMissingPath('data.downloads.0.locationname');
         $this->getJson('/openapi/downloads')->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.downloads.0.id', 51);
         $this->getJson('/openapi/downloads?cate_id=2')->assertOk()->assertJsonPath('status', 200)
@@ -215,6 +217,36 @@ final class HomeDocumentsFinalDefaultsTest extends TestCase
         $this->withHeader('Authorization', '');
         $this->getJson('/voucher/voucherdetail?uid=7')->assertOk()->assertJsonPath('status', 405);
         $this->getJson('/contract/contract_page?uid=7')->assertOk()->assertJsonPath('status', 405);
+    }
+
+    public function test_download_access_checks_all_linked_products_and_the_requested_host(): void
+    {
+        $this->createProductEditTables(['host', 'products', 'pricing', 'product_downloads']);
+        DB::table('products')->insert([['id' => 11, 'name' => 'First'], ['id' => 12, 'name' => 'Second']]);
+        DB::table('downloads')->insert(['id' => 4, 'clientsonly' => 1, 'productdownload' => 1, 'downloads' => 0,
+            'filetype' => 'remote', 'locationname' => 'https://example.invalid/fixture.zip']);
+        DB::table('product_downloads')->insert([['product_id' => 11, 'download_id' => 4], ['product_id' => 12, 'download_id' => 4]]);
+        DB::table('host')->insert([
+            ['id' => 21, 'uid' => 7, 'productid' => 12, 'domainstatus' => 'Active'],
+            ['id' => 22, 'uid' => 7, 'productid' => 11, 'domainstatus' => 'Suspended'],
+            ['id' => 23, 'uid' => 8, 'productid' => 11, 'domainstatus' => 'Active'],
+            ['id' => 24, 'uid' => 7, 'productid' => 13, 'domainstatus' => 'Active'],
+        ]);
+        $previews = ['/openapi/downloads/4?type=1', '/download/product_file?id=4&type=1'];
+        foreach ($previews as $uri) {
+            $this->getJson($uri)->assertOk()->assertJsonPath('status', 200);
+        }
+        foreach ([22, 23, 24] as $id) {
+            $this->getJson("/openapi/hosts/{$id}/downloads/4")->assertOk()->assertJsonPath('status', 400);
+        }
+        $this->getJson('/openapi/hosts/21/downloads/4')->assertRedirect('https://example.invalid/fixture.zip');
+        DB::table('host')->where('id', 21)->update(['domainstatus' => 'Terminated']);
+        foreach ($previews as $uri) {
+            $this->getJson($uri.'&uid=8')->assertOk()->assertJsonPath('type', 2);
+        }
+        DB::table('product_downloads')->delete();
+        $this->getJson($previews[0])->assertJsonPath('data.type', 3);
+        $this->assertSame(1, (int) DB::table('downloads')->value('downloads'));
     }
 
     private function authenticate(): void

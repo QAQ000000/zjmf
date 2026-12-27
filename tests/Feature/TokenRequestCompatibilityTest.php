@@ -204,6 +204,11 @@ class TokenRequestCompatibilityTest extends TestCase
         }
 
         config(['zjmf.jwt_key' => str_repeat('test', 8)]);
+        Schema::create('clients', function (Blueprint $table) {
+            $table->integer('id');
+            $table->integer('status');
+        });
+        DB::table('clients')->insert(['id' => 7, 'status' => 1]);
         $token = JWT::encode([
             'userinfo' => ['id' => 7, 'username' => 'download-test'],
             'nbf' => time() - 10, 'exp' => time() + 600, 'ip' => '127.0.0.1',

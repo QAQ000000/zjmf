@@ -22,7 +22,7 @@ class Download extends Model
 		}
 		$downloads = static::query()->where("hidden", 0)->where("category", $cate_id)
 			->orderByDesc("create_time")
-			->get(["id", "category", "type", "title", "description", "downloads", "location", "locationname", "clientsonly", "update_time", "create_time"])
+			->get(["id", "category", "type", "title", "description", "downloads", "clientsonly", "update_time", "create_time"])
 			->toArray();
 		foreach ($downloads as $key => $val) {
 			if (defined("VIEW_TEMPLATE_RETURN_ARRAY") && VIEW_TEMPLATE_RETURN_ARRAY === true) {

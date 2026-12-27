@@ -2,28 +2,15 @@
 
 namespace App\Services\Downloads\Home;
 
-use App\Services\Logic\ProductDisplayCycle;
+use App\Services\Downloads\DownloadAccess;
 
 final class ProductDownloads
 {
 
 	public function productFile(\think\Request $request)
 	{
-		$userGetCookie = userGetCookie();
-		if ($userGetCookie) {
-			$header["authorization"] = "JWT " . $userGetCookie;
-		} else {
-			$jwt = $request->jwt;
-			$header["authorization"] = "JWT " . $jwt;
-		}
+		$uid = DownloadAccess::clientId();
 		$type = $request->type;
-		$check = new \App\Http\Middleware\Check();
-		$res = $check->checkTokenDownloads($header);
-		if ($res["status"] < 1000) {
-			$uid = 0;
-		} else {
-			$uid = $res["id"];
-		}
 		$id = \intval($request->id);
 		if (empty($id)) {
 			return jsons(["status" => 406, "msg" => "下载id错误"]);
@@ -38,97 +25,12 @@ final class ProductDownloads
 			return jsons(["status" => 406, "msg" => "请先登录再下载", "type" => 1]);
 		}
 		if ($productdownload) {
-			$product_download_data = \App\Support\ThinkDbBridge::name("product_downloads")->field("id,product_id")->where("download_id", $id)->select()->toArray();
-			$need_product = array_column($product_download_data, "product_id");
-			if (!empty($need_product)) {
-				$exists_data = \App\Support\ThinkDbBridge::name("host")->field("id, domainstatus")->where("uid", $uid)->whereIn("productid", $need_product[0])->where("domainstatus", "Active")->select()->toArray();
-				if (empty($exists_data[0])) {
-					$product_data = \App\Support\ThinkDbBridge::name("products")->field("*")->whereIn("id", $need_product[0])->select()->toArray();
-					$currency = $this->currencyPriority("", $uid);
-					$currencyid = $currency["id"];
-					foreach ($product_data as $key => $v) {
-						if (!empty($v)) {
-							$paytype = (array) json_decode($v["pay_type"]);
-							$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $v["id"])->where("currency", $currencyid)->find();
-							if (!empty($paytype["pay_ontrial_status"])) {
-								if ($pricing["ontrial"] >= 0) {
-									$v["product_price"] = $pricing["ontrial"];
-									$v["setup_fee"] = $pricing["ontrialfee"];
-									$v["billingcycle"] = "ontrial";
-									$v["billingcycle_zh"] = lang("ONTRIAL");
-								} else {
-									$v["product_price"] = number_format(0, 2);
-									$v["setup_fee"] = number_format(0, 2);
-									$v["billingcycle"] = "";
-									$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
-								}
-							}
-							if ($paytype["pay_type"] == "free") {
-								$v["product_price"] = number_format(0, 2);
-								$v["setup_fee"] = number_format(0, 2);
-								$v["billingcycle"] = "free";
-								$v["billingcycle_zh"] = lang("FREE");
-							} elseif ($paytype["pay_type"] == "hour") {
-								if ($pricing["hour"] >= 0) {
-									$v["product_price"] = $pricing["hour"];
-									$v["setup_fee"] = $pricing["hsetupfee"];
-									$v["billingcycle"] = "hour";
-									$v["billingcycle_zh"] = lang("HOUR");
-								} else {
-									$v["product_price"] = number_format(0, 2);
-									$v["setup_fee"] = number_format(0, 2);
-									$v["billingcycle"] = "";
-									$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
-								}
-							} elseif ($paytype["pay_type"] == "day") {
-								if ($pricing["day"] >= 0) {
-									$v["product_price"] = $pricing["day"];
-									$v["setup_fee"] = $pricing["dsetupfee"];
-									$v["billingcycle"] = "day";
-									$v["billingcycle_zh"] = lang("DAY");
-								} else {
-									$v["product_price"] = number_format(0, 2);
-									$v["setup_fee"] = number_format(0, 2);
-									$v["billingcycle"] = "";
-									$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
-								}
-							} elseif ($paytype["pay_type"] == "onetime") {
-								if ($pricing["onetime"] >= 0) {
-									$v["product_price"] = $pricing["onetime"];
-									$v["setup_fee"] = $pricing["osetupfee"];
-									$v["billingcycle"] = "onetime";
-									$v["billingcycle_zh"] = lang("ONETIME");
-								} else {
-									$v["product_price"] = number_format(0, 2);
-									$v["setup_fee"] = number_format(0, 2);
-									$v["billingcycle"] = "";
-									$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
-								}
-							} elseif (!empty($pricing) && $paytype["pay_type"] == "recurring") {
-								$displayPrice = ProductDisplayCycle::select($pricing, includeShortCycles: false);
-								if ($displayPrice !== null) {
-									$v = array_replace($v, $displayPrice);
-								} else {
-									$v["product_price"] = number_format(0, 2);
-									$v["setup_fee"] = number_format(0, 2);
-									$v["billingcycle"] = "";
-									$v["billingcycle_zh"] = lang("PRICE_CONFIG_ERROR");
-								}
-							} else {
-								$v["product_price"] = number_format(0, 2);
-								$v["setup_fee"] = number_format(0, 2);
-								$v["billingcycle"] = "";
-								$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
-							}
-						}
-						$product_data[$key] = $v;
-					}
-					$product_name_arr = array_column($product_data, "name");
-					$info = "您需要购买并激活产品" . implode(",", $product_name_arr) . "才能下载此文件";
-					return jsons(["status" => 406, "msg" => $info, "type" => 2, "pid" => $need_product[0], "cylcle" => $product_data[0]["billingcycle"]]);
-				}
-			} else {
+			$products = DownloadAccess::products($id);
+			if (!$products) {
 				return jsons(["status" => 406, "msg" => "你所下载的文件还未绑定相关产品，暂时无法下载", "data" => ["type" => 3]]);
+			}
+			if (!DownloadAccess::ownsActiveProduct($uid, $products)) {
+				return jsons(["status" => 406] + DownloadAccess::purchaseHint($uid, $products));
 			}
 		}
 		if ($type == 1) {
@@ -137,9 +39,7 @@ final class ProductDownloads
 		$filename = $download_data["location"];
 		if ($download_data["filetype"] == "remote") {
 			\App\Support\ThinkDbBridge::name("downloads")->where("id", $id)->setInc("downloads");
-			\ob_clean();
 			throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($download_data["locationname"], 302));
-			exit;
 		}
 		if (file_exists(UPLOAD_PATH_DWN . "support/" . $filename)) {
 			\App\Support\ThinkDbBridge::name("downloads")->where("id", $id)->setInc("downloads");
@@ -149,39 +49,11 @@ final class ProductDownloads
 		}
 	}
 
-	private function currencyPriority($currencyId = "", $uid = "")
-	{
-		if (!empty($currencyId)) {
-			$currencyId = intval($currencyId);
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currencyId)->find();
-		} else {
-			$currency = \App\Support\ThinkDbBridge::name("clients")->field("currency")->where("id", $uid)->find();
-			if (!empty($currency["currency"])) {
-				$currency = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currency["currency"])->find();
-			} else {
-				$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
-			}
-		}
-		$currency = array_map(function ($v) {
-			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-		}, $currency);
-		unset($currency["format"]);
-		unset($currency["rate"]);
-		unset($currency["default"]);
-		return $currency;
-	}
-
 	public function cates(\think\Request $request)
 	{
 		$param = $request->param();
 		$cate_id = intval($param["cate_id"] ?? 0);
-		$check = new \App\Http\Middleware\Check();
-		$res = $check->checkToken($request);
-		if ($res["status"] < 1000) {
-			$uid = 0;
-		} else {
-			$uid = $res["id"];
-		}
+		$uid = DownloadAccess::clientId();
 		$returndata = ["downloads" => []];
 		$download_logic = new \app\common\logic\Download();
 		if ($cate_id == 0) {
