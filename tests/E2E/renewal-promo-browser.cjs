@@ -15,12 +15,16 @@ const views = JSON.parse(execFileSync(process.env.APP_PHP, ['-d', 'disable_funct
             const page = await browser.newPage({ viewport: { width: 360, height: 780 } });
             page.setDefaultTimeout(4000);
             const errors = [];
+            const renewUrl = 'https://renew.invalid/servicedetail?id=51&action=renew';
             page.on('pageerror', error => errors.push(error.message));
             const wait = Promise.withResolvers();
             await page.route('**/*', async route => {
                 const request = route.request();
                 if (request.url() === 'https://renew.invalid/') return route.fulfill({ contentType: 'text/html',
                     body: '<meta charset="utf-8"><meta name="csrf-token" content="test"><body class="qr-theme"><div id="renewDiv"></div>' });
+                if (single && request.url() === renewUrl && request.method() === 'GET') {
+                    return route.fulfill({ contentType: 'text/html', body: html });
+                }
                 if (request.url() !== 'https://renew.invalid/host/batchrenewpage' || request.method() !== 'POST') return route.abort();
                 assert.equal(request.headers()['x-csrf-token'], 'test');
                 const params = new URLSearchParams(request.postData());
@@ -42,12 +46,30 @@ const views = JSON.parse(execFileSync(process.env.APP_PHP, ['-d', 'disable_funct
                 await page.addScriptTag({ path: path.join(assets, file) });
             }
             const script = path.join(assets, 'js/qruser-renew-promo.js');
-            if (single) await page.addScriptTag({ path: script });
-            await page.evaluate(html => {
-                $('#renewDiv').html(html.replace(/<script src=[^>]+><\/script>/g, ''));
-                if ($('#modalRenew').length) $('#modalRenew').modal('show');
-            }, html);
-            if (!single) await page.addScriptTag({ path: script });
+            if (single) {
+                await page.addScriptTag({ path: script });
+                await page.addScriptTag({ path: path.join(assets, 'legacy-default/js/servicedetail.js') });
+                await page.evaluate(() => {
+                    window.setting_web_url = location.origin;
+                    $('<button type="button">续费</button>').on('click', function () { renew($(this), '51'); }).appendTo('body');
+                });
+                await page.getByRole('button', { name: '续费', exact: true }).click();
+                const form = page.locator('#modalRenew.show form[data-renew-form]');
+                await form.waitFor();
+                assert.equal(await form.evaluate(node => node.action), renewUrl);
+                assert.equal(await form.getAttribute('method'), 'post');
+                assert.equal(await form.getAttribute('data-host'), '51');
+                assert.equal(await form.locator('[name=billingcycles]:checked').inputValue(), 'monthly');
+                await form.locator('.btn-radio-bill').nth(1).click();
+                assert.equal(await form.locator('#cycle-amount').textContent(), '28.00');
+                assert.equal(await form.locator('[data-renew-end-display]').textContent(), '2027-03-10 15:00');
+                await form.locator('.btn-radio-bill').first().click();
+                assert.equal(await form.locator('#cycle-amount').textContent(), '10.00');
+                assert.equal(await form.locator('[data-renew-end-display]').textContent(), '2027-01-10 15:00');
+            } else {
+                await page.evaluate(html => $('#renewDiv').html(html.replace(/<script src=[^>]+><\/script>/g, '')), html);
+                await page.addScriptTag({ path: script });
+            }
             const submit = page.locator('[type=submit]');
             const amount = page.locator(single ? '#cycle-amount' : '.renewAmount');
             const input = page.locator('[data-promo-input]');

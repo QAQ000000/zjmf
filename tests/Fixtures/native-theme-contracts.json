@@ -632,9 +632,9 @@
       "styles": []
     },
     "test_all_installed_qruser_templates_keep_the_rendered_bytes/includes/renew/1": {
-      "markup": "70d010e71762b32fdd2c88aa6d91fe4cfe0b347548135e4ff575c55b00588a78",
+      "markup": "32015bd10dda5af741e4dbea0efbc1111b4180b9020c16f2e8e751d46414f991",
       "scripts": [
-        "f32cc61cccaef6c9cc94cab7066872f847a9ad71c4b24e58eedfaeae41eade8e"
+        "de66218f9a623cfa0e1e4c9beda4af4d4660e0b19ef417ce9f42a21e9301eaa3"
       ],
       "styles": []
     },
@@ -898,7 +898,7 @@
       "styles": []
     },
     "test_all_installed_qruser_templates_keep_the_rendered_bytes/mulitrenew/1": {
-      "markup": "9dc1634761fb3983fc153d84d893202dde415fcf5945948db125aeb423a2c6e2",
+      "markup": "86a054681764877e7043ab4820215f4a33d6e99df4abe533f050d3bee3ea87f0",
       "scripts": [
         "63f45c857a117f790cf80c9d85632bc560bb8ab25e080449a272a86f3734891d",
         "03d136d2a4b483b822e876d94a9bb3e2d2c91deb8a59fc1a5d13fbb2a00eeefb",
@@ -912,7 +912,7 @@
         "9414dced0f5a1c95c8eb4a57c4b676b17ef81fcd040ebb65bcb201c8866196ed",
         "b43d548cf74fbeeda3e13ad50b050d8ff7bfafbcbe0e24edf1717e61dea447f9",
         "6b5c4a511c276826a36a2c80184823a10507c8c9014355aeb7605751449995d7",
-        "c9ba69a372e31cc0e50164d129d424354230d5aee11a52057d3936b6aced0c3f",
+        "a1084cab5b64fd056f3497fc1b25ef86254fb3714ad29cf9760ef381962c7ba1",
         "05a4ff31f961cc597cd85fd9e7193796742cd21a375504ede64cb507170a8a93",
         "4424b0ce8b03942f8f657f298c3beb68b34078a45d4c8948be4d3de1096a7652",
         "3e1766c194363924339e350af5ec6f5e2ac20fd10e231619d8196f36460e9ca1"

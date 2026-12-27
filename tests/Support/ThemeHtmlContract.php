@@ -95,7 +95,7 @@ final class ThemeHtmlContract
             return $match[1].'"';
         }, $html);
         return preg_replace_callback(
-            '~((?:href|src)=")(/themes/clientarea/QRuser/(?:assets_custom/css/(?:theme-(?:tokens|components|layout|finance)|article)\.css|assets/js/(?:theme-mode|qruser-finance-sort)\.js))([^"]*)"~',
+            '~((?:href|src)=")(/themes/clientarea/QRuser/(?:assets_custom/css/(?:theme-(?:tokens|components|layout|finance)|article)\.css|assets/js/(?:theme-mode|qruser-finance-sort|qruser-renew-promo)\.js))([^"]*)"~',
             static function (array $match): string {
                 $filename = public_path(ltrim($match[2], '/'));
                 Assert::assertFileIsReadable($filename);

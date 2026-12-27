@@ -180,6 +180,8 @@ trait QruserServiceAndLogViewTests
             }
             foreach ([
                 '//meta[@name="csrf-token"]',
+                '//*[@id="renewDiv"]',
+                '//script[contains(@src, "/qruser-renew-promo.js?v=")]',
                 '//*[@id="modifyRemarkModal"]//input[@id="remarkInp"]',
                 '//form[@id="resetPassword"]//input[@name="password"]',
                 '//*[@id="moduleReinstall"]//input[@name="func" and @value="reinstall"]',
