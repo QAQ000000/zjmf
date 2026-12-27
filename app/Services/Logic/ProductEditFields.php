@@ -11,7 +11,7 @@ final class ProductEditFields
     {
         $autoConfiguration = self::configurationMode($input, $product, $checkLocalServer);
         $firstGroup = DB::table('product_groups')->where('id', $input['gid'])->value('gid');
-        $domain = request()->domain();
+        $domain = request()->getSchemeAndHttpHost();
         $shopUrl = $domain.'/cart?action=configureproduct&pid='.$input['id'];
         $groupUrl = $domain.'/cart?gid='.$input['gid'].'&fid='.$firstGroup;
         $payType = self::payType($input);

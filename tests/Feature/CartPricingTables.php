@@ -33,7 +33,8 @@ trait CartPricingTables
             $table->integer('default')->default(0);
         });
         Schema::create('cart_session', function (Blueprint $table): void {
-            $table->integer('uid')->primary();
+            $table->increments('id');
+            $table->string('uid');
             $table->text('cart_data');
             foreach (['status', 'create_time', 'update_time', 'expire_time'] as $field) {
                 $table->integer($field)->default(0);

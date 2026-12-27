@@ -189,22 +189,24 @@ class AdminProductEditWorkflowTest extends TestCase
         $this->seedEditProduct(5, 99);
         $this->asProductEditor();
 
-        $product = $this->getJson('/admin/edit_product_page/4')->assertOk()->assertJsonPath('status', 200)
+        $origin = 'https://shop.example.test:18090';
+        $product = $this->getJson($origin.'/admin/edit_product_page/4')->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.product.is_resource', 1)
             ->assertJsonPath('data.product.product_shopping_url', 'https://example.test/custom-buy')
-            ->assertJsonPath('data.product.product_group_url', 'http://localhost/cart?gid=2&fid=1')
+            ->assertJsonPath('data.product.product_group_url', $origin.'/cart?gid=2&fid=1')
             ->json('data.product');
-        $this->getJson('/admin/edit_product_page/5')->assertOk()->assertJsonPath('status', 200)
+        $this->getJson($origin.'/admin/edit_product_page/5')->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.product.is_resource', 0)
-            ->assertJsonPath('data.product.product_shopping_url', 'http://localhost/cart?action=configureproduct&pid=5');
+            ->assertJsonPath('data.product.product_shopping_url', $origin.'/cart?action=configureproduct&pid=5');
 
-        $this->postJson('/admin/edit_product', $this->editProductPayload([
+        $this->postJson($origin.'/admin/edit_product', $this->editProductPayload([
             'api_type' => $product['api_type'], 'server_group' => $product['server_group'],
             'product_shopping_url' => $product['product_shopping_url'],
-            'product_group_url' => $product['product_group_url'],
+            'product_group_url' => '',
         ]))->assertOk()->assertJsonPath('status', 200);
         $this->assertDatabaseHas('products', [
             'id' => 4, 'name' => 'Edited', 'product_shopping_url' => 'https://example.test/custom-buy',
+            'product_group_url' => $origin.'/cart?gid=2&fid=1',
         ]);
     }
 

@@ -45,10 +45,15 @@ final class AdminProductPayTypeCompatibilityTest extends TestCase
     public function test_created_product_can_be_opened_for_its_first_edit_without_saving_again(): void
     {
         $this->createProductEditTables(['product_first_groups']);
-        $created = $this->postJson('/admin/create_product', [
+        $origin = 'https://shop.example.test:18090';
+        $created = $this->postJson($origin.'/admin/create_product', [
             'type' => 'other', 'gid' => 2, 'ptype' => 5, 'productname' => 'New product',
         ])->assertOk()->assertJsonPath('status', 200);
         $id = $created->json('id');
+        $this->assertDatabaseHas('products', [
+            'id' => $id, 'product_shopping_url' => $origin.'/cart?action=configureproduct&pid='.$id,
+            'product_group_url' => $origin.'/cart?gid=2&fid=1',
+        ]);
         $payType = json_decode(DB::table('products')->where('id', $id)->value('pay_type'), true);
         $this->assertSame(0, $payType['pay_ontrial_num_rule']);
         $this->assertSame(0, $payType['clientscount_rule']);

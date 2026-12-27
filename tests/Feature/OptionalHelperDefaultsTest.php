@@ -106,14 +106,19 @@ final class OptionalHelperDefaultsTest extends TestCase
 
     public function test_system_info_omits_authorization_fields(): void
     {
-        DB::connection()->getPdo()->sqliteCreateFunction('VERSION', static fn () => '5.7.43-log', 0);
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('VERSION', static fn () => '5.7.43-log', 0);
+            $version = '5.7.43';
+        } else {
+            $version = str_replace('-log', '', DB::selectOne('SELECT VERSION() AS version')->version);
+        }
         $this->app->instance(SystemController::class, $this->controller(SystemController::class));
         $server = $_SERVER;
         $_SERVER['SERVER_NAME'] = 'localhost';
         $_SERVER['SERVER_PORT'] = '80';
         try {
             $response = $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/system/info')->assertOk()
-                ->assertJsonPath('status', 200)->assertJsonPath('data.mysql_version', '5.7.43');
+                ->assertJsonPath('status', 200)->assertJsonPath('data.mysql_version', $version);
             // The admin page no longer renders authorization state, so the payload must not
             // carry the fields the page used to read.
             foreach (['auth_status', 'auth_suspend_reason', 'auth_app', 'auth_due_time', 'service_due_time', 'system_license'] as $field) {

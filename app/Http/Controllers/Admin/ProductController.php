@@ -226,7 +226,7 @@ class ProductController extends AdminBaseController
 	 */
 	public function create(ProductCreateRequest $request)
 	{
-		return jsonrule($this->writer->create($request->validated(), $request->getScheme() . "://" . $request->getHost(), $this->lang["Product_admin_create"]));
+		return jsonrule($this->writer->create($request->validated(), $request->getSchemeAndHttpHost(), $this->lang["Product_admin_create"]));
 	}
 	/**
 	 * @title 获取上游产品
@@ -259,7 +259,7 @@ class ProductController extends AdminBaseController
 	 */
 	public function editPage(Request $request)
 	{
-		return jsonrule($this->catalog->editPage((int) $request->input("id", $request->route("id") ?? 0), (int) ($request->input("type_view") ?? 1), $request->getScheme() . "://" . $request->getHost()));
+		return jsonrule($this->catalog->editPage((int) $request->input("id", $request->route("id") ?? 0), (int) ($request->input("type_view") ?? 1), $request->getSchemeAndHttpHost()));
 	}
 	/**
 	 * @title 保存产品信息
