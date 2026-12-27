@@ -1,20 +1,14 @@
 {
   "PluginBladeThemeTest": {
     "test_module_fragments_match_frozen_dom_and_scripts/servers/bthosts/templates/information/1": {
-      "markup": "951821b197f657c5a7d2e073eb756f525731af5fcbd6f6e7f3cc22b2f12ae013",
+      "markup": "33883be2bfc4b70526cdc54c6b400c65641b7b9edbf4ccd27edc8418f9204612",
       "scripts": [],
-      "styles": [
-        "cb23d2da89c8bd04132e6af4b7811ba7669f08aefaeff3d87a0d2eca0e07043a"
-      ]
+      "styles": []
     },
     "test_module_fragments_match_frozen_dom_and_scripts/servers/bthosts/templates/status/1": {
-      "markup": "7a1e7904ef23844eb866814c7213f560576673ed77300795e6e3e1256e4776b7",
-      "scripts": [
-        "08ee8c555a190ff7f66ea33c928e15de754eece7defd6edc0d9f76d6dbc77a0b"
-      ],
-      "styles": [
-        "cb23d2da89c8bd04132e6af4b7811ba7669f08aefaeff3d87a0d2eca0e07043a"
-      ]
+      "markup": "c08c78915692ff5e7907a2d819c3c4a91674a5b0c1473e7f9de740ed3962586b",
+      "scripts": [],
+      "styles": []
     },
     "test_module_fragments_match_frozen_dom_and_scripts/servers/nokvm/templates/backups/1": {
       "markup": "3ff69d1b64f6bf5bf4244b26c35650603dd28008d5ab9e62ae43bfc8bb6367a3",
@@ -73,13 +67,9 @@
       ]
     },
     "test_module_fragments_match_frozen_dom_and_scripts/servers/wlkanglepro/templates/information/1": {
-      "markup": "f0fa8c43759a3aa5869d5a272474c09bea0f185aeb0ce34d27ca7fc3d118b23f",
-      "scripts": [
-        "08ee8c555a190ff7f66ea33c928e15de754eece7defd6edc0d9f76d6dbc77a0b"
-      ],
-      "styles": [
-        "cb23d2da89c8bd04132e6af4b7811ba7669f08aefaeff3d87a0d2eca0e07043a"
-      ]
+      "markup": "bdba804c119e950176a6fed202c1fda145a6609d3316c51e66c8cc0377eb1a0a",
+      "scripts": [],
+      "styles": []
     },
     "test_module_fragments_match_frozen_dom_and_scripts/servers/wlkanglepro/templates/tips/1": {
       "markup": "3013ca0f0a199df2e6d57d47394f9208ea06b1434c264403f9486a2e85eef56d",

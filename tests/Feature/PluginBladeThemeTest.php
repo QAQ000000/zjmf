@@ -3,13 +3,13 @@
 namespace Tests\Feature;
 
 use App\Services\Theme\PluginBladeView;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\HtmlString;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ProductEditDatabase;
+use Tests\Support\RenderedViewData;
+use Tests\Support\ThemeHtmlContract;
 use Tests\TestCase;
-use think\exception\TemplateNotFoundException;
 
 final class PluginBladeThemeTest extends TestCase
 {
@@ -18,7 +18,7 @@ final class PluginBladeThemeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        \Tests\Support\RenderedViewData::observe();
+        RenderedViewData::observe();
     }
 
     public static function moduleTemplates(): array
@@ -56,6 +56,54 @@ final class PluginBladeThemeTest extends TestCase
         $this->assertSame($results[0], $results[1]);
         $this->assertSame($results[0], $results[2]);
         $this->assertBladeContract($path, $results[0]);
+    }
+
+    public static function hostingPanels(): array
+    {
+        return [
+            ['kanglehost', 'information', '主机IP', '/vhost/index.php?c=session&a=login', 'passwd'],
+            ['wlkanglepro', 'information', '控制面板地址', '/vhost/index.php?c=session&a=login', 'passwd'],
+            ['skymnbt', 'information', '产品名', '/user/idcdl.php?gn=logine', 'password'],
+            ['bthosts', 'information', '数据库账号', '/api/vhost/host_login', 'password'],
+            ['bthosts', 'status', '15/500MB', '', ''],
+        ];
+    }
+
+    #[DataProvider('hostingPanels')]
+    public function test_hosting_panels_render_embeddable_fragments(string $module, string $name, string $marker, string $path, string $field): void
+    {
+        $html = PluginBladeView::renderModule([public_path("plugins/servers/{$module}")], [
+            'template' => "templates/{$name}.html",
+            'vars' => [
+                'params' => ['secure' => 1, 'port' => 8443, 'server_ip' => 'panel.test', 'password' => 'a&b'],
+                'info' => ['result' => 200, 'site_max' => 500, 'site_size' => 15],
+                'url' => 'https://panel.test:8443/user/idcdl.php?gn=logine',
+                'password' => 'a&b', 'note' => '<script>fixture</script>',
+            ],
+        ], '/provision/custom/123');
+
+        $this->assertNotNull($html);
+        $this->assertStringStartsWith('<div', ltrim($html));
+        $this->assertDoesNotMatchRegularExpression('~<(?:!doctype|html|head|body|script|style|meta)\b~i', $html);
+        $this->assertStringContainsString($marker, $html);
+        if ($path === '') {
+            $this->assertStringNotContainsString('<form', $html);
+        } else {
+            $this->assertStringContainsString('<form action="https://panel.test:8443'.$path.'" method="post" target="_blank">', $html);
+            $this->assertStringContainsString('name="'.$field.'" value="a&amp;b"', $html);
+        }
+    }
+
+    public function test_kangle_panel_displays_escaped_driver_error_without_login_form(): void
+    {
+        $html = PluginBladeView::renderModule([public_path('plugins/servers/kanglehost')], [
+            'template' => 'templates/information.html',
+            'vars' => ['info' => ['result' => 0, 'msg' => '连接失败 <retry>']],
+        ], '/provision/custom/123');
+
+        $this->assertNotNull($html);
+        $this->assertStringContainsString('连接失败 &lt;retry&gt;', $html);
+        $this->assertStringNotContainsString('<form', $html);
     }
 
     public static function kanglePanelEndpoints(): array
@@ -115,7 +163,7 @@ final class PluginBladeThemeTest extends TestCase
         $case = $this->name().'/'.$page;
         $index = $this->contractCalls[$case] = ($this->contractCalls[$case] ?? 0) + 1;
         $key = $case.'/'.$index;
-        $expected = \Tests\Support\ThemeHtmlContract::baseline(static::class, $key);
-        $this->assertSame($expected, \Tests\Support\ThemeHtmlContract::describe($html), $key);
+        $expected = ThemeHtmlContract::baseline(self::class, $key);
+        $this->assertSame($expected, ThemeHtmlContract::describe($html), $key);
     }
 }

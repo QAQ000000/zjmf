@@ -206,6 +206,12 @@ async function cloud({ page, tab, posts, gets, mock, submit, idle, confirmAction
     }
     assert.equal(await page.evaluate(() => window.sawTimeout), true);
     assert.equal(await page.locator('#other-script').textContent(), 'loaded');
+    for (const body of ['<!DOCTYPE html><html><body>Login</body></html>', '<html>Gateway</html>', '{"status":405}']) {
+        panels.broken = body;
+        await tab('broken').getByText('重新加载').click();
+        await idle();
+        assert.match(await tab('broken').textContent(), /面板加载失败/);
+    }
     panels.broken = '<div>recovered</div>';
     await tab('broken').locator('button').click();
     await idle();
