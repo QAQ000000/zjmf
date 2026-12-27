@@ -24,7 +24,9 @@ final class OptionalHelperDefaultsTest extends TestCase
     {
         parent::setUp();
         $this->createProductEditTables(['configuration', 'user', 'clients', 'certifi_person', 'sms_country']);
-        DB::connection()->getPdo()->sqliteCreateFunction('concat', static fn (...$parts) => implode('', $parts));
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('concat', static fn (...$parts) => implode('', $parts));
+        }
         DB::table('configuration')->insert([
             ['setting' => 'cookie_clientarea_nmae', 'value' => 'optional-helper-client'],
             ['setting' => 'language', 'value' => 'chinese'],
@@ -33,6 +35,26 @@ final class OptionalHelperDefaultsTest extends TestCase
         DB::table('user')->insert(['id' => 1, 'user_status' => 1]);
         DB::table('clients')->insert(['id' => 7, 'status' => 1]);
         $this->withoutExceptionHandling();
+    }
+
+    public static function registrationModes(): array
+    {
+        return [[1, 0, 0], [0, 1, 0], [0, 0, 0], [1, 1, 1]];
+    }
+
+    #[DataProvider('registrationModes')]
+    public function test_openapi_registration_uses_enabled_phone_mode(int $email, int $phone, int $global): void
+    {
+        $this->createProductEditTables(['customfields']);
+        foreach (['allow_register_email' => $email, 'allow_register_phone' => $phone,
+            'allow_login_register' => 1, 'shd_allow_sms_send_global' => $global] as $key => $value) {
+            updateConfiguration($key, (string) $value);
+        }
+        DB::table('sms_country')->insert(['phone_code' => 81, 'name_zh' => '日本']);
+        $data = $this->getJson('/openapi/register')->assertOk()->assertJsonPath('status', 200)->json('data');
+        $this->assertSame((bool) $email, isset($data['register_email']));
+        $this->assertSame((bool) $phone, isset($data['register_phone']));
+        $this->assertSame($phone ? ($global ? '+81' : '+86') : null, $data['sms_country'][0]['phone_code'] ?? null);
     }
 
     public static function validationMessages(): array
