@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Home;
 use App\Http\HostOperationRequest;
 use App\Services\Logic\ClientHostCharts;
 use App\Services\Logic\ClientHostDetails;
+use App\Services\Logic\UpstreamHostSnapshot;
 use App\Services\Provisioning\Home as ProvisionHome;
 
 /**
@@ -18,6 +19,19 @@ class ProvisionController extends CommonController
 	{
 		return (new ProvisionHome\ClientOperations($this->request, static fn (...$arguments) => zjmfCurl(...$arguments), static fn (...$arguments) => secondVerifyResultHome(...$arguments)))->execute();
 	}
+
+	/** Return a read-only, customer-scoped projection of current upstream details. */
+	public function upstreamInfo(\Illuminate\Http\Request $request)
+	{
+		$hostId = ClientHostDetails::positiveId($request->input("id"));
+		$host = ClientHostDetails::operationHost($request, $hostId);
+		if (!$host) {
+			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+		}
+
+		return json(app(UpstreamHostSnapshot::class)->read($host, (int) $request->attributes->get("uid")));
+	}
+
 	/** @see ProvisionHome\ClientContent::getClientAreaContent() */
 	public function getClientAreaContent()
 	{

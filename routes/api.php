@@ -36,3 +36,7 @@ Route::get("product/list", [App\Http\Controllers\Api\ProductController::class, '
 Route::get("product/upgrade_product", [App\Http\Controllers\Api\ProductController::class, 'getUpgradeProduct']);
 Route::get("product/{id}", [App\Http\Controllers\Api\ProductController::class, 'detail']);
 Route::get("product/{id}/resource", static fn () => abort(410));
+
+Route::get('mccert/video/{token}/{extension}/{expires}/{signature}', App\Http\Controllers\Api\MccertVideoAssetController::class)
+    ->where(['token' => '[a-f0-9]{64}', 'extension' => 'mp4|webm', 'expires' => '[0-9]{10}', 'signature' => '[a-f0-9]{64}'])
+    ->middleware('throttle:12,1')->name('mccert.video.asset');

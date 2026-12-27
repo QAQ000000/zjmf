@@ -33,7 +33,7 @@ final class HostHeaderUpstream
         return $data;
     }
 
-    public static function resource(array $host): array
+    public static function resource(array $host, int $timeout = 30): array
     {
         $upstreamHostId = (int) ($host['dcimid'] ?? 0);
         if ($upstreamHostId <= 0) {
@@ -41,7 +41,7 @@ final class HostHeaderUpstream
         }
 
         return self::read(static fn () => HostUpstreamBinding::resourceCall(
-            HostUpstreamBinding::apply($host), '/host/header', ['host_id' => $upstreamHostId], 30, 'GET'
+            HostUpstreamBinding::apply($host), '/host/header', ['host_id' => $upstreamHostId], $timeout, 'GET'
         ));
     }
 

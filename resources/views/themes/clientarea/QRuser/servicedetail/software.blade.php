@@ -172,6 +172,7 @@ data-target=".cancelrequire">{{ $Lang['out_service'] ?? '' }}</button>
   @endif
 </div>
 @endif
+@include('theme::partials.servicedetail.upstream-info')
 <!-- end:非免费 -->
   </div>
 </div>

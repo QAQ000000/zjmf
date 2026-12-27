@@ -31,13 +31,23 @@ final class BusinessDatabaseUpgrade
         return $preview + ['completed' => !$preview['missing_legacy_tables'] && $this->completed()];
     }
 
-    public function apply(string $backupRoot, bool $writersPaused = false, ?string $mysqlBinary = null, ?string $dumpBinary = null): array
-    {
+    public function apply(
+        string $backupRoot,
+        bool $writersPaused = false,
+        ?string $mysqlBinary = null,
+        ?string $dumpBinary = null,
+        bool $backupIfCurrent = false,
+    ): array {
         $this->requirePausedWriters($writersPaused);
-        return $this->exclusive(function () use ($backupRoot, $mysqlBinary, $dumpBinary): array {
+        return $this->exclusive(function () use ($backupRoot, $mysqlBinary, $dumpBinary, $backupIfCurrent): array {
             if ($this->preview()['completed']) {
                 app(DatabaseUpgradeCheck::class)->verifySchema();
-                return ['status' => 'already_current', 'version' => self::VERSION];
+                $result = ['status' => 'already_current', 'version' => self::VERSION];
+                // A combined overlay still needs a recovery point before its Laravel migrations.
+                if ($backupIfCurrent) {
+                    $result['backup_manifest'] = app(UpgradeSnapshot::class)->create($backupRoot, $mysqlBinary, $dumpBinary)['manifest'];
+                }
+                return $result;
             }
             $wasDown = app()->isDownForMaintenance();
             $changed = false;

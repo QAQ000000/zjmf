@@ -15,6 +15,28 @@ final class UpgradeSnapshot
     public const VERSION = 'database-refactor-20261206';
     private const SQL_FILE = 'database.sql';
 
+    /** Check prerequisites without creating backup files, touching the database, or changing maintenance mode. */
+    public function preflight(string $root): void
+    {
+        if (!function_exists('proc_open')) {
+            throw new RuntimeException('Enable proc_open for the PHP user that runs database snapshots.');
+        }
+        $this->binary(null, 'mysql');
+        $this->binary(null, 'mysqldump');
+        $parent = $root;
+        while (!is_dir($parent)) {
+            $next = dirname($parent);
+            if ($next === $parent || is_link($parent) || file_exists($parent)) {
+                throw new RuntimeException('Cannot resolve the private database snapshot directory.');
+            }
+            $parent = $next;
+        }
+        $this->requirePrivateRoot($parent);
+        if (!is_writable($parent)) {
+            throw new RuntimeException('The private database snapshot directory is not writable.');
+        }
+    }
+
     public function create(string $root, ?string $mysqlBinary = null, ?string $dumpBinary = null): array
     {
         $connection = $this->connection();
@@ -208,6 +230,16 @@ final class UpgradeSnapshot
         if (!is_dir($root) && !mkdir($root, 0700, true)) {
             throw new RuntimeException('Cannot create the database snapshot root directory.');
         }
+        $root = $this->requirePrivateRoot($root);
+        $directory = $root.'/database-refactor-'.date('YmdHis').'-'.bin2hex(random_bytes(6));
+        if (!mkdir($directory, 0700) || !chmod($directory, 0700)) {
+            throw new RuntimeException('Cannot create a private database snapshot directory.');
+        }
+        return $directory;
+    }
+
+    private function requirePrivateRoot(string $root): string
+    {
         $root = realpath($root);
         if ($root === false) {
             throw new RuntimeException('Cannot resolve the database snapshot root directory.');
@@ -218,11 +250,7 @@ final class UpgradeSnapshot
                 throw new RuntimeException('Database snapshots must be stored outside public web and public disk directories.');
             }
         }
-        $directory = $root.'/database-refactor-'.date('YmdHis').'-'.bin2hex(random_bytes(6));
-        if (!mkdir($directory, 0700) || !chmod($directory, 0700)) {
-            throw new RuntimeException('Cannot create a private database snapshot directory.');
-        }
-        return $directory;
+        return $root;
     }
 
     private function privateFile(string $path, string $contents): void

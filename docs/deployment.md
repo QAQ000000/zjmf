@@ -185,7 +185,26 @@ curl -sS -D - -o /dev/null -H 'Accept: application/json' 'http://127.0.0.1/opena
 
 部署前备份数据库，在隔离副本核对目标连接及待执行的升级。历史初始化 SQL 位于 `database/legacy/mysql-schema.sql`，包含 `DROP TABLE`，仅用于新建空库或隔离恢复。该文件应留在 `database/legacy/`，因为 Laravel 在没有迁移记录时会自动导入 `database/schema/` 下与连接名称对应的文件，即使指定了 `migrate --path`。
 
-发布代码并执行 `composer install --no-dev --optimize-autoloader`。本次发布要求执行专项升级时，按[原业务库升级流程](database-upgrade-script.md)运行 `scripts/upgrade-database.php --check` 并核对升级范围，再暂停写入者并应用专项升级。该脚本直接升级业务结构，使用独立升级记录。
+`/update` 是**源码覆盖后的数据库更新器**，不是代码上传或发布器。它要求超级管理员会话与 Laravel CSRF；预检确认 PHP 8.4.1+、已安装的 Laravel 与 `composer.lock` 一致、MySQL/`mysqldump` 可执行、私有备份目录可用，并检查业务库升级条件。POST 前还必须实际暂停并排空队列 worker、Cron、MySQL 事件、独立集成程序和其他数据库写入者，再勾选确认。维护模式不能停止已经运行的写入进程。
+
+构建源码覆盖包时，在完成全部代码、依赖锁文件和迁移后，以发布用 PHP 生成专用标记；发布 ID 只允许字母、数字、点、下划线和短横线：
+
+```bash
+/www/server/php/84/bin/php scripts/write-overlay-manifest.php overlay-2026-12-27-2
+```
+
+将生成的 `update/manifest.json` 随源码包覆盖到项目根目录。清单中的 `build_sha256` 绑定 Composer 文件、更新器关键代码和全部 Laravel 迁移，用来拒绝旧清单或不完整覆盖；清单不包含命令或脚本。覆盖代码、执行 `composer install --no-dev --optimize-autoloader` 并确认站点 PHP/FPM 使用目标 PHP 后，才访问 `/update`。更新页依次创建业务库私有备份、运行现有业务库专项升级并核验，然后执行 `migrate --force`。成功后仅删除项目根目录下只含 `manifest.json` 的 `update/` 空目录，不递归删除其他文件。预先处于维护模式的站点不会被更新器自动开放。
+
+更新器在 `storage/framework/overlay-update-state.json` 以 0600 权限保存发布、数据库目标、阶段及私有备份清单路径；它先取本机文件锁，再持有覆盖整个更新周期的 MySQL 命名锁，以串行化共享同一数据库的多节点更新。业务库阶段成功后会先持久化阶段和备份路径，再进入迁移；进入清理阶段后重试只清理目录和完成维护收尾，不会重跑数据库步骤。失败页面只显示追踪号，详细异常写入应用日志。若浏览器、PHP-FPM 或代理超时，先等待原请求退出并确认互斥锁已释放；然后以 Web 用户和同一套源码在命令行检查或继续同一进度：
+
+```bash
+/usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:overlay-update
+/usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:overlay-update --writers-paused
+```
+
+第一条只预检/报告进度；第二条会继续更新，因此仅在重新确认所有数据库写入者仍已暂停后使用。若 `update/` 有清单之外的文件，更新器拒绝递归删除；先人工核对这些文件，再移走确认无用的额外文件并重试。失败发生在迁移前或迁移中时，保持维护与停写，先查看带追踪号的应用日志；不要恢复 worker/Cron，也不要直接删除私有进度文件。必要时可通过 CLI 完成/恢复数据库阶段。更新页不下载、解压或执行包内任意脚本，也不替代代码/数据库预备份；旧在线覆盖/解压 API 仍保持禁用。
+
+本次发布要求执行专项升级时，按[原业务库升级流程](database-upgrade-script.md)运行 `scripts/upgrade-database.php --check` 并核对升级范围，再暂停写入者并应用专项升级。该脚本直接升级业务结构，使用独立升级记录。
 
 以 Web 用户应用待执行的 Laravel 迁移。如果本次发布同时要求两种升级，按照对应发布说明安排执行顺序，并先在隔离副本验证。生产库禁用 `migrate:fresh`、`migrate:refresh` 和指向历史初始化 SQL 的 `--schema-path`。
 

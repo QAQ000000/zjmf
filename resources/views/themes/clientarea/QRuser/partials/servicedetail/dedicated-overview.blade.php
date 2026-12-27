@@ -162,7 +162,7 @@
 
           @endif
 
-
+          @include('theme::partials.servicedetail.upstream-info')
 
           <!-- 结束 -->
         </div>
