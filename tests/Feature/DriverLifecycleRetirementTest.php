@@ -255,17 +255,19 @@ final class DriverLifecycleRetirementTest extends TestCase
         app(DriverLifecycleData::class)->ensure();
         // Simulate the pre-existing "active" state this conversion has to correct.
         DB::table(DriverLifecycle::TABLE)->where('module', 'gateways')
-            ->whereIn('name', ['alipay', 'epayalipay', 'usercustom'])->update(['state' => 'active']);
+            ->whereIn('name', ['alipay', 'usercustom'])->update(['state' => 'active']);
 
         (require database_path('migrations/2026_12_18_000001_retire_removed_gateways.php'))->up();
 
-        foreach ([801, 802, 803] as $id) {
+        foreach ([801, 803] as $id) {
             $this->assertDatabaseHas('plugin', ['id' => $id, 'status' => 0]);
         }
+        $this->assertDatabaseHas('plugin', ['id' => 802, 'status' => 1]);
         $this->assertDatabaseHas('plugin', ['id' => 804, 'status' => 1]);
-        foreach (['alipay', 'epayalipay', 'usercustom'] as $name) {
+        foreach (['alipay', 'usercustom'] as $name) {
             $this->assertDatabaseHas(DriverLifecycle::TABLE, ['module' => 'gateways', 'name' => $name, 'state' => 'retired']);
         }
+        $this->assertFalse(DriverLifecycle::isRetired('gateways', 'EpayAlipay'));
         $this->assertFalse(DriverLifecycle::isRetired('gateways', 'HpjAlipayPay'));
     }
 
