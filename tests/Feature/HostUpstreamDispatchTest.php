@@ -65,6 +65,64 @@ class HostUpstreamDispatchTest extends TestCase
         $this->app->instance('request', $request);
     }
 
+    public static function vncPayloads(): iterable
+    {
+        $socket = 'wss://console.example.invalid/websockify?token=~';
+        $password = 'fixture+&=#';
+        yield '3.8 structured' => [['vnc_url' => $socket, 'vnc_pass' => $password]];
+        yield 'empty primary url' => [['vnc_url' => '', 'url' => '', 'iframe_url' => $socket, 'vnc_pass' => $password]];
+        yield 'legacy dedicated' => [['url' => rawurlencode(base64_encode($socket)), 'password' => $password]];
+        yield 'legacy nested' => [['url' => 'https://supplier.example.invalid/dcim/novnc?'.http_build_query([
+            'password' => $password, 'url' => base64_encode($socket), 'host_token' => 'discard-me',
+        ])]];
+    }
+
+    #[DataProvider('vncPayloads')]
+    public function test_vnc_requests_more_and_converts_both_protocols_into_local_tickets(array $data): void
+    {
+        DB::table('host')->where('id', 42)->update(['domainstatus' => 'Active', 'dcimid' => 81]);
+        DB::table('products')->where('id', 3)->update(['type' => 'dcimcloud']);
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->with('https://supplier-5.example.invalid//provision/default', [
+                'id' => 81, 'func' => 'vnc', 'is_api' => 1, 'more' => 1,
+            ], 30, 'POST', ['Authorization: Bearer provider-token-5'])
+            ->andReturn(['status' => 200, 'data' => $data, 'password' => 'discard-me', 'msg' => 'discard-me']);
+        $result = (new Host())->vnc(42);
+        $this->assertSame(200, $result['status']);
+        $this->assertFalse($result['data']['zjmfcloud_out_vnc']);
+        $this->assertStringNotContainsString('discard-me', json_encode($result));
+        $this->assertMatchesRegularExpression('~^https://customer.example.invalid/dcim/novnc\?tmp_token=[0-9a-f]{64}$~D', $result['data']['url']);
+        parse_str(parse_url($result['data']['url'], PHP_URL_QUERY), $query);
+        request()->query->replace($query);
+        request()->attributes->set('uid', 8);
+        $this->assertSame(403, \App\Services\Logic\VncTicket::page(false)->getStatusCode());
+        request()->attributes->set('uid', 7);
+        request()->attributes->set('admin_id', 7);
+        $this->assertSame(403, \App\Services\Logic\VncTicket::page(true)->getStatusCode());
+        $page = \App\Services\Logic\VncTicket::page(false);
+        $this->assertSame(200, $page->getStatusCode());
+        $this->assertStringNotContainsString('discard-me', $page->getContent());
+        $process = new \Symfony\Component\Process\Process(['node', base_path('tests/Fixtures/vnc_page_script.cjs')]);
+        $process->setInput($page->getContent())->mustRun();
+        $this->assertSame(['url' => 'wss://console.example.invalid/websockify?token=~', 'password' => 'fixture+&=#'],
+            json_decode($process->getOutput(), true));
+    }
+
+    public function test_vnc_keeps_the_supplier_temporary_page_and_rejects_unsafe_or_incomplete_responses(): void
+    {
+        $host = HostUpstreamBinding::forHost(42);
+        $url = 'https://fixture.invalid/dcim/novnc?id=81&tmp_token=synthetic';
+        $result = \App\Services\Logic\DcimConsole::launch(['status' => 200, 'data' => ['url' => $url]], $host, false);
+        $this->assertSame(['url' => $url], $result['data']);
+        foreach (['https://fixture.invalid/panel?password=private', 'ws://fixture.invalid/insecure',
+            'wss://fixture.invalid/empty-password', 'malformed', ['unexpected']] as $value) {
+            $result = \App\Services\Logic\DcimConsole::launch(['status' => 200, 'url' => $value], $host, false);
+            $this->assertSame(400, $result['status']);
+            $this->assertArrayNotHasKey('data', $result);
+            $this->assertStringNotContainsString('private', $result['msg']);
+        }
+    }
+
     public function test_successfully_provisioned_host_keeps_its_supplier_after_product_rebind(): void
     {
         (require base_path(self::MIGRATION))->up();

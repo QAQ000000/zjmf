@@ -131,23 +131,7 @@ class UpperReaches
 			$result["msg"] = "资源配置控制方式有误";
 			return $result;
 		}
-		if ($res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = $res["msg"];
-			if ($re["control_mode"] == "ipmi") {
-				$result["url"] = $res["vnc_url"];
-			} elseif ($re["control_mode"] == "dcim_client") {
-				if ($this->is_admin) {
-					$result["url"] = request()->domain() . "/" . config("database.admin_application") . "/dcim/novnc?url=" . $res["data"]["url"] . "&password=" . $res["data"]["password"];
-				} else {
-					$result["url"] = request()->domain() . "/dcim/novnc?url=" . $res["data"]["url"] . "&password=" . $res["data"]["password"];
-				}
-			}
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"];
-		}
-		return $result;
+		return $res;
 	}
 	public function reinstall($id, $params = [])
 	{
@@ -366,22 +350,7 @@ class UpperReaches
 		$url = $re["dcim_client_url"] . "/index.php?a=api&id=" . $re["dcim_client_id"];
 		$data = ["func" => "novnc", "api_user" => $re["root"], "api_pass" => $re["pwd"]];
 		$res = $this->dcimClientRequest($url, $data, 30);
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "VNC开启成功";
-			$url = "";
-			if ($res["data"]["ssl"] == true) {
-				$url = "wss://" . $res["data"]["host"];
-			} else {
-				$url = "ws://" . $res["data"]["host"];
-			}
-			$url .= "/websockify_" . $res["data"]["house"] . "?token=" . $res["data"]["token"];
-			$result["data"]["password"] = $res["data"]["pass"];
-			$result["data"]["url"] = urlencode(base64_encode($url));
-		} else {
-			$result = ["status" => 400, "msg" => $res["msg"] ?? lang("ERROR MESSAGE")];
-		}
-		return $result;
+		return DcimConsole::manualConnection($res);
 	}
 	public function dcimClientReinstall($re, $params = [])
 	{

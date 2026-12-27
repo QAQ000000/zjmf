@@ -85,5 +85,5 @@
 @include('theme::partials.page-script', ['qrScript' => 'qruser-renew-promo'])
 
 @include('theme::partials.servicedetail.script', ['script' => 'shell'])
-<script src="@themeAsset('assets/legacy-default/js/servicedetail.js')"></script>
+<script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/legacy-default/js/servicedetail.js') }}"></script>
 @endsection

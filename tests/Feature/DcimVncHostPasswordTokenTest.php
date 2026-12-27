@@ -60,19 +60,17 @@ class DcimVncHostPasswordTokenTest extends TestCase
     }
 
     #[DataProvider('callers')]
-    public function test_direct_console_response_transports_the_host_password_separately_from_vnc_credentials(bool $admin): void
+    public function test_direct_console_response_contains_only_a_ticket(bool $admin): void
     {
+        request()->attributes->set($admin ? 'admin_id' : 'uid', $admin ? 1 : 7);
         $service = $this->service($admin);
 
         $result = $service->novnc(71);
 
         $this->assertSame(200, $result['status']);
-        $this->assertArrayHasKey('host_token', $result['data']);
-        $this->assertNotSame(self::HOST_PASSWORD, $result['data']['host_token']);
-        $this->assertSame(self::HOST_PASSWORD, aesPasswordDecode($result['data']['host_token']));
-        $this->assertSame(self::VNC_PASSWORD, $result['data']['password']);
-        $this->assertSame('wss://synthetic.example.invalid/websockify_house?token=synthetic-token',
-            base64_decode(urldecode($result['data']['url'])));
+        $this->assertSame(['url'], array_keys($result['data']));
+        $this->assertSame($admin ? '/admin/dcim/novnc' : '/dcim/novnc', parse_url($result['data']['url'], PHP_URL_PATH));
+        $this->assertMatchesRegularExpression('/^tmp_token=[a-f0-9]{64}$/D', parse_url($result['data']['url'], PHP_URL_QUERY));
         $this->assertSame([['server' => 5], ['action' => 'ipmiVnc', 'data' => ['id' => 97, 'hostid' => 71]]], $service->calls);
     }
 
@@ -91,19 +89,31 @@ class DcimVncHostPasswordTokenTest extends TestCase
     }
 
     #[DataProvider('callers')]
-    public function test_common_console_keeps_its_existing_page_url_and_encrypted_host_password(bool $admin): void
+    public function test_driver_passes_structured_vnc_data_to_the_dispatcher_without_a_host_password(bool $admin): void
     {
         $service = $this->service($admin);
 
         $result = $service->novnc(71, false, true);
 
         $this->assertSame(200, $result['status']);
-        $this->assertSame($admin ? '/admin/dcim/novnc' : '/dcim/novnc', parse_url($result['url'], PHP_URL_PATH));
-        parse_str(parse_url($result['url'], PHP_URL_QUERY), $query);
-        $this->assertSame(self::VNC_PASSWORD, $query['password']);
-        $this->assertSame(self::HOST_PASSWORD, aesPasswordDecode($query['host_token']));
-        $this->assertSame('wss://synthetic.example.invalid/websockify_house?token=synthetic-token', base64_decode($query['url']));
-        $this->assertArrayNotHasKey('host_token', $result['data'] ?? []);
+        $this->assertSame(['vnc_url' => 'wss://synthetic.example.invalid/websockify_house?token=synthetic%2Btoken%26%3D',
+            'vnc_pass' => self::VNC_PASSWORD], $result['data']);
+    }
+
+    public function test_ticket_expires_and_follows_the_original_host_binding(): void
+    {
+        request()->attributes->set('uid', 7);
+        $service = $this->service(false);
+        $ticket = $service->novnc(71)['data']['url'];
+        parse_str(parse_url($ticket, PHP_URL_QUERY), $query);
+        request()->query->replace($query);
+        DB::table('host')->where('id', 71)->update(['uid' => 8]);
+        $this->assertSame(403, \App\Services\Logic\VncTicket::page(false)->getStatusCode());
+        DB::table('host')->where('id', 71)->update(['uid' => 7, 'dcimid' => 99]);
+        $this->assertSame(403, \App\Services\Logic\VncTicket::page(false)->getStatusCode());
+        DB::table('host')->where('id', 71)->update(['dcimid' => 97]);
+        $this->travel(121)->seconds();
+        $this->assertSame(403, \App\Services\Logic\VncTicket::page(false)->getStatusCode());
     }
 
     public function test_client_request_cannot_obtain_another_owners_console_or_host_token_by_posting_their_uid(): void
@@ -119,6 +129,29 @@ class DcimVncHostPasswordTokenTest extends TestCase
         $this->assertArrayNotHasKey('host_token', $result['data'] ?? []);
         $this->assertArrayNotHasKey('url', $result['data'] ?? []);
         $this->assertStringNotContainsString(self::HOST_PASSWORD, json_encode($result));
+    }
+
+    public function test_manual_resource_rejects_incomplete_connection_data_and_preserves_special_characters(): void
+    {
+        $reply = ['status' => 'success', 'data' => ['host' => 'fixture.invalid', 'ssl' => true,
+            'house' => '42', 'token' => 'a+b&c', 'pass' => 'vnc+&=#']];
+        $data = \App\Services\Logic\DcimConsole::manualConnection($reply)['data'];
+        $this->assertSame('wss://fixture.invalid/websockify_42?token=a%2Bb%26c', $data['vnc_url']);
+        $this->assertSame('vnc+&=#', $data['vnc_pass']);
+        unset($reply['data']['host']);
+        $this->assertSame(400, \App\Services\Logic\DcimConsole::manualConnection($reply)['status']);
+    }
+
+    public function test_more_is_only_honored_for_authenticated_api_callers(): void
+    {
+        request()->attributes->set('uid', 7);
+        request()->query->replace(['more' => 1, 'is_api' => 1]);
+        $service = $this->service(false);
+        $this->assertSame(['url'], array_keys($service->novnc(71)['data']));
+        request()->attributes->set('is_api', 1);
+        $result = $service->novnc(71);
+        $this->assertSame(['vnc_url', 'vnc_pass'], array_keys($result['data']));
+        $this->assertSame(self::VNC_PASSWORD, $result['data']['vnc_pass']);
     }
 
     private function service(bool $admin): Dcim
@@ -145,7 +178,7 @@ class DcimVncHostPasswordTokenTest extends TestCase
         };
         $service->response = [
             'status' => 'success', 'msg' => 'Synthetic console ready', 'house_id' => 'house',
-            'token' => 'synthetic-token', 'pass' => self::VNC_PASSWORD,
+            'token' => 'synthetic+token&=', 'pass' => self::VNC_PASSWORD,
         ];
         $service->is_admin = $admin;
         return $service;

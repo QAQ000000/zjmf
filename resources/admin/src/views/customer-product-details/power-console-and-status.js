@@ -126,8 +126,7 @@
           return;
         }
 
-        const url = "dcim/novnc?password=".concat(data.data.password, "&url=")
-          .concat(data.data.url, "&host_token=", encodeURIComponent(data.data.host_token || ""));
+        const url = data.data.url;
         const width = 1100;
         const height = 550;
         const top = (window.screen.availHeight - 30 - height) / 2;

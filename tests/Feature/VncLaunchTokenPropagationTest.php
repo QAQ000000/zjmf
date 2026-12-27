@@ -17,34 +17,24 @@ class VncLaunchTokenPropagationTest extends TestCase
     }
 
     #[DataProvider('launchers')]
-    public function test_launch_preserves_encoded_host_token_and_existing_console_parameters(string $channel, string $path): void
+    public function test_launcher_preserves_only_the_supplied_ticket_url(string $channel, string $path): void
     {
-        $token = 'Synthetic+host/token=with+padding/==';
-        $result = $this->launch($channel, ['host_token' => $token]);
-
+        $url = 'https://fixture.invalid'.$path.'?tmp_token='.str_repeat('a', 64);
+        $result = $this->launch($channel, ['url' => $url]);
         $this->assertSame($path, $result['pathname']);
-        $this->assertSame('Synthetic-VNC-password', $result['password']);
-        $this->assertSame(base64_encode('wss://console.example.invalid/websockify'), $result['url']);
-        $this->assertSame($token, $result['host_token']);
+        $this->assertSame($url, $result['href']);
     }
 
     #[DataProvider('launchers')]
-    public function test_launch_accepts_legacy_responses_without_a_host_token(string $channel, string $path): void
+    public function test_launcher_does_not_wrap_a_supplier_page_again(string $channel, string $path): void
     {
-        $result = $this->launch($channel);
-
-        $this->assertSame($path, $result['pathname']);
-        $this->assertSame('Synthetic-VNC-password', $result['password']);
-        $this->assertSame(base64_encode('wss://console.example.invalid/websockify'), $result['url']);
-        $this->assertSame('', $result['host_token']);
+        $url = 'https://supplier.invalid/dcim/novnc?id=9&tmp_token=fixture';
+        $this->assertSame($url, $this->launch($channel, ['url' => $url])['href']);
     }
 
     private function launch(string $channel, array $parameters = []): array
     {
-        $response = ['status' => 200, 'data' => [
-            'password' => 'Synthetic-VNC-password',
-            'url' => base64_encode('wss://console.example.invalid/websockify'),
-        ] + $parameters];
+        $response = ['status' => 200, 'data' => $parameters];
         $process = new Process([
             'node', dirname(__DIR__).'/Fixtures/vnc_launch_script.cjs', $channel,
             json_encode($response, JSON_THROW_ON_ERROR),

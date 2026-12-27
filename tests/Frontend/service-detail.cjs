@@ -272,10 +272,10 @@ test('custom tabs preserve URL encoding and the existing console launcher keeps 
     assert.equal(url.searchParams.get('id'), '71');
     assert.ok(url.searchParams.has('date'));
 
-    const response = { status: 200, data: { password: 'console-fixture', url: 'host.example:5901', host_token: 'fixture-token' } };
+    const response = { status: 200, data: { url: '/dcim/novnc?tmp_token=fixture-token' } };
     const result = JSON.parse(execFileSync(process.execPath, [
         path.resolve(__dirname, '../Fixtures/vnc_launch_script.cjs'), 'client', JSON.stringify(response),
     ], { encoding: 'utf8' }));
     assert.equal(result.pathname, '/dcim/novnc');
-    assert.equal(result.host_token, 'fixture-token');
+    assert.equal(result.tmp_token, 'fixture-token');
 });

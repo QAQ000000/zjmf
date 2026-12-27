@@ -113,12 +113,6 @@
               this.$message.error(data.msg);
               return;
             }
-            this.vncDcim02({
-              password: data.data.password,
-              url: data.data.url
-            });
+            open(data.data.url);
           });
-        },
-        vncDcim02: async function (e) {
-          open("upper/dcim_client/vnc?password=".concat(e.password, "&url=").concat(e.url));
         },

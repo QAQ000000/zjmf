@@ -217,21 +217,27 @@ class DcimAdminBoundaryTest extends TestCase
             ->assertJsonStructure(['identify', 'action', 'is_sale', 'per_page_limit']);
     }
 
-    public function test_admin_dedicated_console_uses_the_legacy_credentials_shape(): void
+    public function test_admin_dedicated_console_uses_structured_supplier_data_and_one_time_ticket(): void
     {
         $this->asAdmin();
         $this->seedHost('zjmf_api');
         DB::table('host')->where('id', 11)->update(['password' => cmf_encrypt('fixture-host-password')]);
         \think\facade\Cache::set('zjmf_finance_jwt_51', 'fixture-token');
         $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
-            ->with('https://whmcs.example.invalid//dcim/novnc', ['id' => 81, 'is_api' => 1],
+            ->with('https://whmcs.example.invalid//dcim/novnc', ['id' => 81, 'is_api' => 1, 'more' => 1],
                 30, 'POST', ['Authorization: Bearer fixture-token'])
-            ->andReturn(['status' => 200, 'data' => ['password' => 'fixture-vnc-password', 'url' => 'fixture-vnc-url']]);
+            ->andReturn(['status' => 200, 'data' => ['vnc_pass' => 'fixture-vnc-password', 'vnc_url' => 'wss://fixture.invalid/socket']]);
 
         $response = $this->postJson('/admin/dcim/novnc', ['id' => 11])->assertOk()->assertJsonPath('status', 200)
-            ->assertJsonPath('data.password', 'fixture-vnc-password')->assertJsonPath('data.url', 'fixture-vnc-url')
-            ->assertJsonStructure(['data' => ['host_token'], 'identify', 'action', 'is_sale', 'per_page_limit']);
-        $this->assertSame('fixture-host-password', aesPasswordDecode($response->json('data.host_token')));
+            ->assertJsonStructure(['data' => ['url'], 'identify', 'action', 'is_sale', 'per_page_limit']);
+        $this->assertSame(['url'], array_keys($response->json('data')));
+        $url = $response->json('data.url');
+        $this->assertMatchesRegularExpression('~/admin/dcim/novnc\?tmp_token=[a-f0-9]{64}$~D', $url);
+        $page = $this->get($url)->assertOk()->assertDontSee('fixture-host-password');
+        $this->assertSame(1, preg_match('/let pasteTicket = .([a-f0-9]{64}).;/', $page->getContent(), $m));
+        $this->post('/admin/dcim/novnc/paste', ['ticket' => $m[1]])->assertOk()->assertJsonPath('password', 'fixture-host-password');
+        $this->post('/admin/dcim/novnc/paste', ['ticket' => $m[1]])->assertForbidden();
+        $this->get($url)->assertForbidden();
     }
 
     private function server(int $id, string $driver, string $accesshash): void

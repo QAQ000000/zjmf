@@ -3,6 +3,7 @@
 namespace App\Services\Products\OpenApi;
 
 use App\Http\HostOperationRequest;
+use App\Services\Logic\VncTicket;
 use App\Services\Logic\ClientDcimOperations;
 use App\Services\Logic\ConfigOptions;
 use App\Services\Logic\Dcim;
@@ -437,8 +438,7 @@ final class HostOperations
 	{
 		$host_id = HostOperationRequest::routeId(request());
 		$host = new \app\common\logic\Host();
-		$result = $host->vnc($host_id);
-		return json($result);
+		return json($host->vnc($host_id), 200, VncTicket::HEADERS);
 	}
 
 	private function usesDedicatedModule($hostId): bool

@@ -34,43 +34,28 @@ final class Console
 			return $this->consoleError(lang("ID_ERROR"));
 		}
 
-		if ($host["api_type"] === "zjmf_api") {
-			$result = HostDriverDispatcher::remote($host, "/dcim/novnc", ["id" => $remoteId, "is_api" => 1]);
-			if (!$is_common && HostDriverDispatcher::succeeded($result) && !empty($result["data"]["url"])) {
-				$result["data"]["host_token"] = DcimConsole::hostToken($host["password"]);
-			}
-			return $result;
-		}
-		if ($host["api_type"] === "whmcs") {
-			return $this->whmcsConsole($id, $host, $is_common);
-		}
-		return match ($host["config_option1"]) {
-			"rent" => $this->rentalConsole($id, $host, $restart, $is_common),
-			"bms" => $this->bmsConsole($host, $is_common),
-			default => $this->consoleError("产品为机柜租用，不支持该操作"),
+		$result = match ($host["api_type"]) {
+			"zjmf_api" => HostDriverDispatcher::remote($host, "/dcim/novnc", ["id" => $remoteId, "is_api" => 1, "more" => 1]),
+			"whmcs" => $this->whmcsConsole($id),
+			default => match ($host["config_option1"]) {
+				"rent" => $this->rentalConsole($id, $host, $restart),
+				"bms" => $this->bmsConsole($host),
+				default => $this->consoleError("产品为机柜租用，不支持该操作"),
+			},
 		};
+		return $is_common ? $result : DcimConsole::launch($result, $host, $this->context->driver->is_admin);
 	}
-	public function rentalConsole($id, array $host, bool $restart, bool $common): array
+	private function rentalConsole($id, array $host, bool $restart): array
 	{
 		$response = $this->context->driver->post($restart ? "ipmiVncRestart" : "ipmiVnc", ["id" => $host["dcimid"], "hostid" => $id]);
 		if (($response["status"] ?? null) !== "success" || !is_string($response["pass"] ?? null)
 			|| !is_scalar($response["house_id"] ?? null) || !is_scalar($response["token"] ?? null)) {
 			return $this->consoleError($this->context->driver->is_admin ? ($response["msg"] ?? "") ?: "novnc启动失败" : "novnc启动失败");
 		}
-		$socket = DcimConsole::socketBase($this->context->driver->url)."/websockify_".$response["house_id"]."?token=".$response["token"];
-		$result = ["status" => 200, "msg" => $response["msg"] ?? ""];
-		if ($common) {
-			return $result + ["pass" => $response["pass"], "url" => DcimConsole::pageUrl(
-				$socket, $response["pass"], $host["password"], $this->context->driver->is_admin, ["id" => $id, "type" => "dcim"]
-			)];
-		}
-
-		return $result + ["data" => [
-			"password" => $response["pass"], "url" => urlencode(base64_encode($socket)),
-			"host_token" => DcimConsole::hostToken($host["password"]),
-		]];
+		$socket = DcimConsole::socketBase($this->context->driver->url)."/websockify_".$response["house_id"]."?token=".rawurlencode((string) $response["token"]);
+		return DcimConsole::connection($socket, $response["pass"]);
 	}
-	public function bmsConsole(array $host, bool $common): array
+	private function bmsConsole(array $host): array
 	{
 		$response = $this->context->driver->bmsCurl("/bms/source/".$host["dcimid"]."/vnc");
 		$socket = $response["url"] ?? null;
@@ -79,25 +64,18 @@ final class Console
 		}
 		$password = is_string($response["vnc_pass"] ?? null) ? $response["vnc_pass"] : "";
 		if (!DcimConsole::isSocket($socket)) {
-			$parts = explode("?", $socket, 2);
-			$socket = DcimConsole::socketBase($this->context->driver->url);
-			$token = (string) ($response["token"] ?? "");
-			foreach (explode("&", $parts[1] ?? "") as $part) {
-				if (str_starts_with($part, "path=")) {
-					$socket .= "/".substr($part, 5);
-				} elseif (str_starts_with($part, "token=")) {
-					$token = $part;
-				} elseif (str_starts_with($part, "password=")) {
-					$password = substr($part, 9);
-				}
+			parse_str(str_replace("+", "%2B", (string) parse_url($socket, PHP_URL_QUERY)), $params);
+			$token = $params["token"] ?? $response["token"] ?? null;
+			$password = $params["password"] ?? $password;
+			$path = $params["path"] ?? "";
+			if (!is_string($path) || !is_string($password) || !is_scalar($token) || $token === "") {
+				return $this->consoleError(null);
 			}
-			$socket = rtrim($socket, "/")."?".$token;
+			$socket = rtrim(DcimConsole::socketBase($this->context->driver->url), "/")."/".ltrim($path, "/")."?token=".rawurlencode((string) $token);
 		}
-		$result = ["status" => 200, "url" => DcimConsole::pageUrl($socket, $password, $host["password"], $this->context->driver->is_admin)];
-
-		return $common ? $result + ["pass" => $password] : $result;
+		return DcimConsole::connection($socket, $password);
 	}
-	public function whmcsConsole($id, array $host, bool $common): array
+	private function whmcsConsole($id): array
 	{
 		$result = $this->context->whmcsCurlPost($id, "vnc", [], 120);
 		if (!in_array($result["status"] ?? null, [200, "200"], true) || !is_string($result["host"] ?? null)
@@ -105,18 +83,8 @@ final class Console
 			return $this->consoleError(($result["msg"] ?? "") ?: "vnc启动失败");
 		}
 		$password = $result["vnc_pass"];
-		$socket = (($result["ssl"] ?? null) === "on" ? "wss://" : "ws://").$result["host"]."/websockify_".$result["house"]."?token=".$result["token"];
-		$url = DcimConsole::pageUrl($socket, $password, $host["password"], $this->context->driver->is_admin);
-		$result["password"] = $password;
-		$result["url"] = $url;
-		$result["data"] = ["password" => $password, "url" => $url];
-		if ($common) {
-			$result["pass"] = $password;
-		} else {
-			$result["data"]["host_token"] = DcimConsole::hostToken($host["password"]);
-		}
-
-		return $result;
+		$socket = (($result["ssl"] ?? null) === "on" ? "wss://" : "ws://").$result["host"]."/websockify_".$result["house"]."?token=".rawurlencode((string) $result["token"]);
+		return DcimConsole::connection($socket, $password);
 	}
 	public function consoleError(mixed $message): array
 	{

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\DcimConsole;
+use App\Services\Logic\VncTicket;
 use App\Services\Admin\Suppliers\ManualResourceManager;
 use App\Services\Admin\Suppliers\ManualSupplierRegistry;
 
@@ -225,12 +227,15 @@ class UpperReachesController extends AdminBaseController
 		}
 		$data = ["ipmi_ip" => $re["ipmi"], "ipmi_user" => $re["root"], "ipmi_pwd" => $re["pwd"]];
 		$res = $this->ipmiRequest("vnc", $data);
-		if ($res["code"] == 200) {
-			$result = ["status" => 200, "msg" => "VNC开启成功", "vnc_url" => $res["vnc_url"]];
+		if (($res["code"] ?? 0) == 200) {
+			$result = DcimConsole::launch(["status" => 200, "vnc_url" => $res["vnc_url"] ?? ""], $re, true, true);
+			if ($result["status"] === 200) {
+				$result["vnc_url"] = $result["data"]["url"];
+			}
 		} else {
-			$result = ["status" => 400, "msg" => $res["msg"] ?? lang("ERROR MESSAGE")];
+			$result = ["status" => 400, "msg" => "VNC 启动失败，请稍后重试"];
 		}
-		return jsonrule($result);
+		return jsonrule($result, 200, VncTicket::HEADERS);
 	}
 	private function ipmiRequest($app = "", $data = [], $timeout = 30, $method = "POST")
 	{
@@ -379,7 +384,6 @@ class UpperReachesController extends AdminBaseController
 	 * @method post
 	 * @param .name:id type:int require:1  other: desc:资源id
 	 * @return data:基础数据@
-	 * @data  password:密码
 	 * @data  url:VNC地址
 	 */
 	public function dcimClientVnc()
@@ -396,39 +400,13 @@ class UpperReachesController extends AdminBaseController
 		$url = $re["dcim_client_url"] . "/index.php?a=api&id=" . $re["dcim_client_id"];
 		$data = ["func" => "novnc", "api_user" => $re["root"], "api_pass" => $re["pwd"]];
 		$res = $this->dcimClientRequest($url, $data, 30);
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "VNC开启成功";
-			$url = "";
-			if ($res["data"]["ssl"] == true) {
-				$url = "wss://" . $res["data"]["host"];
-			} else {
-				$url = "ws://" . $res["data"]["host"];
-			}
-			$url .= "/websockify_" . $res["data"]["house"] . "?token=" . $res["data"]["token"];
-			$result["data"]["password"] = $res["data"]["pass"];
-			$result["data"]["url"] = urlencode(base64_encode($url));
-		} else {
-			$result = ["status" => 400, "msg" => $res["msg"] ?? lang("ERROR MESSAGE")];
-		}
-		return jsonrule($result);
+		$result = DcimConsole::launch(DcimConsole::manualConnection($res), $re, true, true);
+		return jsonrule($result, 200, VncTicket::HEADERS);
 	}
-	/**
-	 * @title novnc页面
-	 * @description novnc页面
-	 * @url /admin/upper/dcim_client/vnc
-	 * @method  GET
-	 * @author xj
-	 * @version v1
-	 * @param   .name:password type:string require:1 desc:novnc返回的密码
-	 * @param   .name:url type:int require:1 desc:novnc返回的url
-	 */
+
 	public function dcimClientVncPage()
 	{
-		$password = input("get.password");
-		$url = input("get.url", "");
-		$url = base64_decode($url);
-		return view("home.dcim.novnc", ["url" => $url, "password" => $password])->render();
+		return VncTicket::page(true, true);
 	}
 	/**
 	 * @title DCIM客户端重装系统

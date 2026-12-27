@@ -421,6 +421,7 @@ Route::middleware(['user.check'])->group(function () {
     Route::post("set_saler", [App\Http\Controllers\Home\UserController::class, 'setSaler']);
     Route::get("dcim/download", [App\Http\Controllers\Home\DcimController::class, 'download']);
     Route::get("dcim/novnc", [App\Http\Controllers\Home\DcimController::class, 'novncPage']);
+    Route::post("dcim/novnc/paste", [App\Http\Controllers\Home\DcimController::class, 'novncPage']);
     Route::get("product_list_page", [App\Http\Controllers\Home\LoginController::class, 'getProuductlistPage']);
     Route::get("config_general/header", [App\Http\Controllers\Home\IndexController::class, 'getHeader']);
     Route::post("upload_image", [App\Http\Controllers\Home\UploadController::class, 'uploadImage']);

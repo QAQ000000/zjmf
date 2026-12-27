@@ -12,8 +12,6 @@
     noVNC is licensed under the MPL 2.0 (see LICENSE.txt)
     This file is licensed under the 2-Clause BSD license (see LICENSE.txt).
 
-    Connect parameters are provided in query string:
-        http://example.com/?host=HOST&port=PORT&scale=true
     -->
     <title>noVNC</title>
 
@@ -36,6 +34,7 @@
         }
 
         #top_bar {
+            text-align: center;
             background-color: #6e84a3;
             color: white;
             font: bold 12px Helvetica;
@@ -53,30 +52,7 @@
             padding: 5px 5px 4px 5px;
             cursor: pointer;
         }
-        #restart_vnc {
-            position: fixed;
-            top: 0px;
-            left: 0px;
-            border: none;
-            padding: 5px 5px 4px 5px;
-            cursor: pointer;
-        }
-        /*.vnc_jnlp{
-            position: fixed;
-            top: 0px;
-            left: 80px;
-            border: none;
-            padding: 5px 5px 4px 5px;
-            cursor: pointer;
-        }
-        .vnc_java_console{
-            position: fixed;
-            top: 0px;
-            left: 140px;
-            border: none;
-            padding: 5px 5px 4px 5px;
-            cursor: pointer;
-        }*/
+        #retry { margin-left: 8px; color: #222; }
         #paste {
             position: fixed;
             top: 0px;
@@ -85,7 +61,10 @@
             padding: 5px 5px 4px 5px;
             cursor: pointer;
         }
+        #pastePassword:disabled { opacity: .65; cursor: default; }
         #pastePassword{
+            background: none;
+            color: inherit;
             position: fixed;
             top: 0px;
             right: 170px;
@@ -135,13 +114,6 @@
             }
         }
 
-        $(function(){
-            var msg = @js($msg ?? '');
-            if(msg){
-                alert(msg)
-                window.close();
-            }
-        })
     </script>
 
     <!-- actual script modules -->
@@ -149,182 +121,103 @@
         // RFB holds the API to connect and communicate with a VNC server
         import RFB from {!! \Illuminate\Support\Js::encode(asset('vendor/noVNC/core/rfb.js')) !!};
 
+        const screen = document.getElementById('screen');
+        const retry = document.getElementById('retry');
+        const password = @js($password ?? '');
+        const url = @js($url ?? '');
+        let pasteTicket = @js($pasteTicket ?? '');
         let rfb;
-        let desktopName;
-        var _status = 0;
-        var check_phone_time = {
-            verify: 60,
-            bind: 60
-        };
-        const host = readQueryVariable('host', '');
-        // The connection URL already contains the console port.
-        const path = 'websockify'; //readQueryVariable('path', 'websockify');
-        
-        const password = @js($password ?? ''); //readQueryVariable('password', get_cookie("vnc_user") ? get_cookie("vnc_user") : getSearch() );
-        
-        const hostPassword = @js((string) ($host_token ?? ''));
+        let connected = false;
 
-        let url;
-        // When this function is called we have
-        // successfully connected to a server
-        function connectedToServer(e) {
-            status("Connected to " + desktopName);
-        }
-
-        // This function is called when we are disconnected
-        function disconnectedFromServer(e) {
-            if (e.detail.clean) {
-                status("Disconnected");
-            } else {
-                status("Something went wrong, connection is closed");
-            }
-            if(_status == 0){
-                window.close()
-            }
-        }
-
-        // When this function is called, the server requires
-        // credentials to authenticate
-        function credentialsAreRequired(e) {
-            const password = prompt("Password Required:");
-            rfb.sendCredentials({ password: password });
-        }
-
-        // When this function is called we have received
-        // a desktop name from the server
-        function updateDesktopName(e) {
-            desktopName = e.detail.name;
-        }
-
-        // Since most operating systems will catch Ctrl+Alt+Del
-        // before they get a chance to be intercepted by the browser,
-        // we provide a way to emulate this key sequence.
-        function sendCtrlAltDel() {
-            rfb.sendCtrlAltDel();
-            return false;
-        }
-        function get_cookie(name) {
-            var reg = new RegExp("(^| )"+name+"=([^;]*)(;|$)");
-            var arr = document.cookie.match(reg)
-            if(arr) return unescape(arr[2]); 
-            return null;        
-        }
-
-        // Show a status text in the top bar
         function status(text) {
             document.getElementById('status').textContent = text;
         }
 
-        // This function extracts the value of one variable from the
-        // query string. If the variable isn't defined in the URL
-        // it returns the default value instead.
-        function readQueryVariable(name, defaultValue) {
-            // A URL with a query parameter can look like this:
-            // https://www.example.com?myqueryparam=myvalue
-            //
-            // Note that we use location.href instead of location.search
-            // because Firefox < 53 has a bug w.r.t location.search
-            const re = new RegExp('.*[?&]' + name + '=([^&#]*)'),
-                  match = document.location.href.match(re);
-            if (typeof defaultValue === 'undefined') { defaultValue = null; }
-
-            if (match) {
-                // We have to decode the URL since want the cleartext value
-                return decodeURIComponent(match[1]);
+        function connect() {
+            connected = false;
+            retry.hidden = true;
+            status('正在连接…');
+            let authFailed = false;
+            try {
+                rfb = new RFB(screen, url, { credentials: { password } });
+            } catch {
+                status('无法建立连接，请返回产品页重新打开控制台');
+                retry.hidden = false;
+                return;
             }
-
-            return defaultValue;
+            const current = rfb;
+            // The bundled client retries the same failed handshake five times by default.
+            current.retry = 0;
+            const timer = setTimeout(() => {
+                if (connected || current !== rfb) return;
+                rfb = null;
+                current.disconnect();
+                status('连接超时，请检查网络或重新打开控制台');
+                retry.hidden = false;
+            }, 30000);
+            current.addEventListener('connect', () => {
+                if (rfb !== current) return;
+                clearTimeout(timer);
+                connected = true;
+                status('已连接');
+            });
+            current.addEventListener('securityfailure', () => {
+                authFailed = true;
+            });
+            current.addEventListener('disconnect', () => {
+                clearTimeout(timer);
+                if (rfb !== current) return;
+                status(authFailed ? 'VNC 认证失败，请返回产品页重新打开控制台'
+                    : connected ? '连接已断开' : '连接失败，请检查网络或重新打开控制台');
+                connected = false;
+                retry.hidden = false;
+            });
+            current.addEventListener('credentialsrequired', () => {
+                if (rfb !== current) return;
+                authFailed = true;
+                current.disconnect();
+            });
+            const params = new URLSearchParams(document.location.search);
+            current.viewOnly = ['1', 'true'].includes(params.get('view_only'));
+            current.scaleViewport = ['1', 'true'].includes(params.get('scale'));
         }
 
-	    function getSearch(){
-            let s = location.search;
-            let res = '';
-            if(s.indexOf('&') != -1){
-                let arr = s.split('&');
-                if(/p/.test(arr[1])){
-                    res = arr[1].replace('p=', '');
-                }
-            }
-            return res;
-        }
-
-        document.getElementById('sendCtrlAltDelButton')
-            .onclick = sendCtrlAltDel;
-
-        // Read parameters specified in the URL query string
-        // By default, use the host and port of server that served this file
-        // | | |         | | |
-        // | | | Connect | | |
-        // v v v         v v v
-
-        status("Connecting");
-
-        // Build the websocket URL used to connect
-        url = @js($url ?? '');
-
-        // Creating a new RFB object will start a new connection
-        rfb = new RFB(document.getElementById('screen'), url,
-                      { credentials: { password: password } });
-
-        rfb.addEventListener("connect", connectedToServer);
-        rfb.addEventListener("disconnect", disconnectedFromServer);
-        rfb.addEventListener("credentialsrequired", credentialsAreRequired);
-        rfb.addEventListener("desktopname", updateDesktopName);
-        
-        // Set parameters that can be changed on an active connection
-        rfb.viewOnly = readQueryVariable('view_only', false);
-        rfb.scaleViewport = readQueryVariable('scale', false);
-
-        $(document).on('click', '#restart_vnc', function(){
-            _status = 1;
-            status('正在刷新, 请耐心等待, 预计需要15秒...');
-            $('form').submit()
-        })
+        retry.onclick = connect;
+        document.getElementById('sendCtrlAltDelButton').onclick = () => {
+            if (connected) rfb.sendCtrlAltDel();
+        };
+        connect();
 
         $('#paste').click(function(){
-            var text = prompt("输入要发送到控制台的文本,(这不会发送回车键)");
-            if (!text) {
-                return false;
-            }
+            if (!connected) return;
+            const text = prompt('输入要发送到控制台的文本（不会发送回车键）');
+            if (!text) return;
             rfb.focus();
             paste(rfb, text.split(''));
-            return false;
-        })
+        });
 
-        $('#pastePassword').click(function(){
-            rfb.focus();
-            paste(rfb, hostPassword.split(''));
-        })
-
-        $(document).on('click', '.confirm_post', function(){
-            var url = $(this).data('url'),
-                msg = "确定要"+$(this).text().trim()+"吗?",
-                noverify = $(this).data('noverify'),
-                submit_form = function(){
-                    if(window.confirm(msg)){
-                        $.post(url, {}, function(res){
-                            alert(res.msg)
-                        }, 'json')
-                    }
-                } 
-            if(noverify){
-                submit_form()
-            }else{
-                isBindOrCheck(submit_form)
-            }
-        })
-
-        function isBindOrCheck(fn){
-            if(need_phone_check == 1){
-                if(client_phone){
-                    showPhoneCodeAlert(fn)
-                }else{
-                    showBindPhoneAlert(fn)
+        $('#pastePassword').click(async function(){
+            if (!connected || !pasteTicket || this.disabled) return;
+            const current = rfb;
+            this.disabled = true;
+            try {
+                const response = await fetch(document.location.pathname + '/paste', {
+                    method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+                    headers: {'X-CSRF-TOKEN': @js(csrf_token()), 'Accept': 'application/json'},
+                    body: new URLSearchParams({ticket: pasteTicket}),
+                });
+                const data = await response.json();
+                if (!response.ok || !data.password) throw new Error();
+                pasteTicket = data.ticket;
+                this.disabled = !pasteTicket;
+                if (connected && current === rfb) {
+                    current.focus();
+                    paste(current, data.password.split(''));
                 }
-            }else{
-                fn()
+            } catch {
+                status('无法获取主机密码，请重新打开控制台');
             }
-        }
+        });
 
         function paste(rfb, t) {
             if(!t || t.length == 0){
@@ -358,10 +251,10 @@
 
 <body>
     <div id="top_bar">
-        <!-- <div id="restart_vnc">强制刷新vnc</div> -->
-        <div id="status">Loading</div>
-        @if(!empty($host_token))
-        <div id="pastePassword">粘贴密码</div>
+        <span id="status">正在加载…</span>
+        <button id="retry" type="button" hidden>重新连接</button>
+        @if(!empty($pasteTicket))
+        <button type="button" id="pastePassword">粘贴密码</button>
         @endif
         <div id="paste">剪切板</div>
         <div id="sendCtrlAltDelButton">Send CtrlAltDel</div>

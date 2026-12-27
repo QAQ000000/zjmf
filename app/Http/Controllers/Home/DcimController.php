@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Http\HostOperationRequest;
+use App\Services\Logic\VncTicket;
 use App\Services\Dcim\Home\OsRecovery;
 use App\Services\Logic\ClientDcimOperations;
 use App\Services\Logic\ClientHostDetails;
@@ -436,7 +437,7 @@ class DcimController extends CommonController
 		ContactPermissions::require(request(), 'manageproducts');
 		$id = HostOperationRequest::id($request->post("id"));
 		$restart = HostOperationRequest::mode($request->post("restart", 0), 0, 1);
-		$uid = (int) $request->uid;
+		$uid = (int) request()->attributes->get('uid');
 		if ($restart === null || !HostOperationRequest::owns(request(), $id)) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
@@ -445,36 +446,11 @@ class DcimController extends CommonController
 			return json($check);
 		}
 
-		return json(app(Dcim::class)->novnc($id, $restart, false, $uid));
+		return json(app(Dcim::class)->novnc($id, $restart, false, $uid), 200, VncTicket::HEADERS);
 	}
-	/**
-	 * @time 2020-05-22
-	 * @title novnc页面
-	 * @description novnc页面
-	 * @url /dcim/novnc
-	 * @method  GET
-	 * @author huanghao
-	 * @version v1
-	 * @param   .name:password type:string require:1 desc:novnc返回的密码
-	 * @param   .name:url type:int require:1 desc:novnc返回的url
-	 */
 	public function novncPage()
 	{
-		$password = input("get.password");
-		$url = input("get.url", "");
-		$url = base64_decode($url);
-		$host_token = input("get.host_token");
-		$type = input("get.type");
-		$data = ["url" => $url, "password" => $password, "host_token" => !empty($host_token) ? legacyPasswordDecode($host_token) : "", "restart_vnc" => "", "id" => input("get.id", 0, "intval")];
-		if (!empty($host_token)) {
-			$data["paste_button"] = "<div id=\"pastePassword\">粘贴密码</div>";
-		} else {
-			$data["paste_button"] = "";
-		}
-		if ($type == "dcim") {
-			$data["restart_vnc"] = "<div id=\"restart_vnc\">强制刷新vnc</div>";
-		}
-		return view("home.dcim.novnc", $data)->render();
+		return VncTicket::page(false);
 	}
 
 	public function checkAllReinstallStatus(Request $request)

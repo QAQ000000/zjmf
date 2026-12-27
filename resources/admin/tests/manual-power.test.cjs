@@ -103,7 +103,7 @@ test('cancellation and request rejection keep their original errors on the confi
 test('VNC opens each successful console URL without refreshing and reports backend errors', async () => {
     const replies = [
         {status: 200, vnc_url: '/ipmi'},
-        {status: 200, data: {password: 'a&b', url: '/dcim?x=y'}},
+        {status: 200, data: {url: '/admin/upper/dcim_client/vnc?tmp_token=fixture'}},
         {status: 403, msg: 'Unavailable'},
     ];
     const {instance, events, confirmations} = fixture({
@@ -119,13 +119,8 @@ test('VNC opens each successful console URL without refreshing and reports backe
     }
     assert.deepEqual(events, [
         ['open', '/ipmi'],
-        ['open', 'upper/dcim_client/vnc?password=a&b&url=/dcim?x=y'],
+        ['open', '/admin/upper/dcim_client/vnc?tmp_token=fixture'],
         ['error', 'Unavailable'],
     ]);
-    const params = {password: 'a', url: '/dcim'};
-    assert.equal(await instance.vncDcim02(params), undefined);
-    assert.deepEqual(events.at(-1), ['open', 'upper/dcim_client/vnc?password=a&url=/dcim']);
-    const failure = new Error('open failed');
-    const failing = fixture({}, () => { throw failure; }).instance;
-    await assert.rejects(failing.vncDcim02(params), reason => reason === failure);
+
 });

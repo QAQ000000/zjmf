@@ -3,6 +3,7 @@
 namespace App\Services\Dcim\Admin;
 
 use App\Http\HostOperationRequest;
+use App\Services\Logic\VncTicket;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\HostUpstreamBinding;
@@ -407,7 +408,6 @@ final class PhysicalHostOperations
 	 * @author huanghao
 	 * @version v1
 	 * @param   .name:id type:int require:1 desc:host ID
-	 * @return  password:vnc密码
 	 * @return  url:vnc地址
 	 */
 	public function novnc(array $admin)
@@ -420,33 +420,12 @@ final class PhysicalHostOperations
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = true;
 		$result = $dcim->novnc($id, false, false, (int) $host["uid"]);
-		return jsonrule($result);
+		return jsonrule($result, 200, VncTicket::HEADERS);
 	}
 
-	/**
-	 * @time 2020-05-22
-	 * @title novnc页面
-	 * @description novnc页面
-	 * @url /admin/dcim/novnc
-	 * @method  GET
-	 * @author huanghao
-	 * @version v1
-	 * @param   .name:password type:string require:1 desc:novnc返回的密码
-	 * @param   .name:url type:int require:1 desc:novnc返回的url
-	 * @param   .name:host_token type:string require:1 desc:加密的密码
-	 */
 	public function novncPage()
 	{
-		$password = input("get.password");
-		$url = input("get.url", "");
-		$url = base64_decode($url);
-		$host_token = input("get.host_token");
-		$type = input("get.type");
-		$id = input("get.id", 0, "intval");
-		return view("home.dcim.novnc", [
-			"url" => $url, "password" => $password,
-			"host_token" => !empty($host_token) ? legacyPasswordDecode($host_token) : "",
-		])->render();
+		return VncTicket::page(true);
 	}
 
 	/**

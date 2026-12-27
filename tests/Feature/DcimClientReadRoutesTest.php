@@ -60,7 +60,7 @@ class DcimClientReadRoutesTest extends TestCase
         $this->withoutExceptionHandling();
     }
 
-    public function test_generic_home_and_openapi_vnc_return_pass_while_dedicated_vnc_keeps_its_shape(): void
+    public function test_home_openapi_and_dedicated_vnc_return_only_a_ticket(): void
     {
         $dcim = $this->partialMock(Dcim::class);
         $reply = ['status' => 'success', 'msg' => '', 'house_id' => '5', 'token' => 'synthetic-token', 'pass' => self::VNC_PASS];
@@ -72,19 +72,19 @@ class DcimClientReadRoutesTest extends TestCase
             $this->postJson('/provision/default', ['id' => 51, 'func' => 'vnc']),
             $this->putJson('/openapi/hosts/51/module/vnc'),
         ];
+        $generic[] = $this->postJson('/dcim/novnc', ['id' => 51, 'restart' => 1]);
         foreach ($generic as $result) {
-            $result->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.pass', self::VNC_PASS);
+            $result->assertOk()->assertJsonPath('status', 200)->assertJsonMissingPath('data.pass');
+            $this->assertSame(['url'], array_keys($result->json('data')));
             $url = $result->json('data.url');
             $this->assertSame('/dcim/novnc', parse_url($url, PHP_URL_PATH));
-            parse_str(parse_url($url, PHP_URL_QUERY), $query);
-            $this->assertSame(self::VNC_PASS, $query['password']);
-            $this->assertSame(self::HOST_PASS, aesPasswordDecode($query['host_token']));
-            $this->assertSame('wss://127.0.0.1:1/websockify_5?token=synthetic-token', base64_decode($query['url']));
+            $this->assertMatchesRegularExpression('/^tmp_token=[a-f0-9]{64}$/D', parse_url($url, PHP_URL_QUERY));
+            $page = $this->get($url)->assertOk()->assertHeader('Referrer-Policy', 'no-referrer');
+            $this->assertStringContainsString('no-store', $page->headers->get('Cache-Control'));
+            $this->assertStringNotContainsString(self::HOST_PASS, $page->getContent());
+            $this->assertStringNotContainsString('id="pastePassword"', $page->getContent());
+            $this->get($url)->assertForbidden();
         }
-        $dedicated = $this->postJson('/dcim/novnc', ['id' => 51, 'restart' => 1])->assertOk()
-            ->assertJsonPath('status', 200)->assertJsonPath('data.password', self::VNC_PASS)->assertJsonMissingPath('data.pass');
-        $this->assertSame(self::HOST_PASS, aesPasswordDecode($dedicated->json('data.host_token')));
-        $this->assertSame('wss://127.0.0.1:1/websockify_5?token=synthetic-token', base64_decode(urldecode($dedicated->json('data.url'))));
     }
 
     public function test_generic_and_dedicated_vnc_reject_a_read_only_contact_without_dispatch(): void
@@ -132,10 +132,9 @@ class DcimClientReadRoutesTest extends TestCase
             );
         $this->asClient(33);
         $result = $this->postJson('/provision/default', ['id' => 52, 'func' => 'vnc'])->assertOk()
-            ->assertJsonPath('status', 200)->assertJsonPath('data.zjmfcloud_out_vnc', false)->assertJsonPath('data.pass', self::VNC_PASS);
-        parse_str(parse_url($result->json('data.url'), PHP_URL_QUERY), $query);
-        $this->assertSame('wss://supplier.example.invalid/vnc', base64_decode($query['url']));
-        $this->assertSame(self::VNC_PASS, $query['password']);
+            ->assertJsonPath('status', 200)->assertJsonPath('data.zjmfcloud_out_vnc', false)->assertJsonMissingPath('data.pass');
+        $this->assertMatchesRegularExpression('/^tmp_token=[a-f0-9]{64}$/D', parse_url($result->json('data.url'), PHP_URL_QUERY));
+        $this->get($result->json('data.url'))->assertOk()->assertSee('supplier.example.invalid');
         $this->putJson('/openapi/hosts/52/module/vnc')->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.zjmfcloud_out_vnc', true)->assertJsonPath('data.url', 'http://supplier.example.invalid/vnc');
     }

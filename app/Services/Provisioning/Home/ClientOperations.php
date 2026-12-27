@@ -3,6 +3,7 @@
 namespace App\Services\Provisioning\Home;
 
 use App\Http\HostOperationRequest;
+use App\Services\Logic\VncTicket;
 use App\Services\Logic\HostDriverDispatcher;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\SecurityGroups\ProxyCloud;
@@ -66,8 +67,7 @@ final class ClientOperations
 		}
 		switch ($func) {
 			case "vnc":
-				$result = $host->vnc($id);
-				break;
+				return json($host->vnc($id), 200, VncTicket::HEADERS);
 			case "status":
 				$result = $host->status($id);
 				break;

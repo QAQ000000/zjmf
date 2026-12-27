@@ -7,8 +7,7 @@ const currencies = [
 ];
 const customer = {id: 71, username: 'Fixture DCIM customer', companyname: 'Fixture company', activation: 0};
 const host = {id: 83, name: 'Fixture server', domainstatus: {name: 'Active', color: ''}};
-const hostToken = 'fixture a+b/?#&%中';
-const consoleConnection = {password: 'fixture-console-password', url: 'wss://console.invalid/', host_token: hostToken};
+const consoleConnection = {url: '/admin/dcim/novnc?tmp_token=fixture'};
 const generalConfig = {
     seo_title: 'Cloud hosting', seo_desc: 'Cloud & hosting', seo_keywords: 'cloud,hosting',
     company_name: 'Fixture brand', domain: 'https://billing.invalid', system_url: 'https://website.invalid',
@@ -184,7 +183,7 @@ async function revenue(page, site, stylesheet) {
     }
 }
 
-async function vnc(page, site) {
+async function vnc(page, site, stylesheet, frozen) {
     const previousCalls = site.calls.length;
     // Exercise the console from an already opened customer record.
     await page.addInitScript(record => {
@@ -205,16 +204,15 @@ async function vnc(page, site) {
         await popup.waitForLoadState('domcontentloaded');
         const url = new URL(popup.url());
         assert.equal(url.pathname, '/admin/dcim/novnc');
-        assert.equal(url.searchParams.get('password'), consoleConnection.password);
-        assert.equal(url.searchParams.get('url'), consoleConnection.url);
-        assert.equal(url.searchParams.get('host_token'), hostToken);
+        if (!frozen) assert.equal(url.search, '?tmp_token=fixture');
         const requests = site.calls.slice(previousCalls).filter(call => call.endpoint.endsWith(' dcim/novnc'));
         assert.deepEqual(requests.map(call => call.endpoint), ['POST dcim/novnc', 'GET dcim/novnc']);
         assert.equal(requests[0].body.id, host.id);
-        assert.equal(requests[1].query.host_token, hostToken);
+        if (frozen) assert.equal(requests[1].query.url, consoleConnection.url);
+        else assert.deepEqual(requests[1].query, {tmp_token: 'fixture'});
         const target = await popup.evaluate(() => window.name);
         assert.equal(target, 'QRcodeWin' + host.id);
-        return {endpoint: url.pathname, query: Object.fromEntries(url.searchParams),
+        return {endpoint: url.pathname,
             requestedHost: requests[0].body.id, target};
     } finally {
         await popup.close();

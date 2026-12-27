@@ -5,6 +5,10 @@ namespace Tests\Feature;
 use App\Http\Controllers\Admin\DcimController as AdminDcimController;
 use App\Http\Controllers\Admin\UpperReachesController;
 use App\Http\Controllers\Home\DcimController as HomeDcimController;
+use App\Services\Logic\HostUpstreamBinding;
+use App\Services\Logic\VncTicket;
+use Firebase\JWT\JWT;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -97,19 +101,25 @@ class VncPageCompatibilityTest extends TestCase
     }
 
     #[DataProvider('hostPasswordPages')]
-    public function test_console_buttons_paste_the_decrypted_host_password_without_breaking_the_script(string $path, bool $admin): void
+    public function test_password_is_requested_only_upon_paste_and_the_ticket_is_single_use(string $path, bool $admin): void
     {
         $url = 'wss://console.example.invalid/websockify';
         $hostPassword = 'Host\'"\\</script><script>unwanted()</script>&+';
         $html = $this->page($path, $admin, $url, 'Synthetic-VNC-password', [
-            'host_token' => aesPasswordEncode($hostPassword), 'pass' => 'Untrusted-query-password',
+            'password' => cmf_encrypt($hostPassword),
         ]);
 
         $this->assertConsoleButton($html, 'paste', true);
         $this->assertConsoleButton($html, 'pastePassword', true);
         $this->assertStringNotContainsString('<script>unwanted()', $html);
+        $this->assertStringNotContainsString('unwanted', $html);
+        $this->assertSame(1, preg_match('/let pasteTicket = .([a-f0-9]{64}).;/', $html, $m));
+        $response = $this->post($path.'/paste', ['ticket' => $m[1]])->assertOk()->assertJsonPath('password', $hostPassword);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->post($path.'/paste', ['ticket' => $m[1]])->assertForbidden();
+        $this->post($path.'/paste', ['ticket' => $response->json('ticket')])->assertOk()->assertJsonPath('password', $hostPassword);
         $result = $this->consoleScriptResult($html, [
-            'click' => '#pastePassword',
+            'click' => '#pastePassword', 'reply' => $response->json(),
             'href' => 'http://synthetic.example.invalid'.$path.'?pass=Untrusted-query-password',
         ]);
 
@@ -122,13 +132,9 @@ class VncPageCompatibilityTest extends TestCase
     #[DataProvider('pages')]
     public function test_console_without_a_host_password_keeps_only_the_clipboard_button(string $path, bool $admin): void
     {
-        // An encrypted empty password must not turn the password button back on.
-        foreach ([[], ['host_token' => aesPasswordEncode('')]] as $parameters) {
-            $html = $this->page($path, $admin, 'wss://console.example.invalid/websockify', 'Synthetic-password', $parameters);
-
-            $this->assertConsoleButton($html, 'paste', true);
-            $this->assertConsoleButton($html, 'pastePassword', false);
-        }
+        $html = $this->page($path, $admin, 'wss://console.example.invalid/websockify', 'Synthetic-password');
+        $this->assertConsoleButton($html, 'paste', true);
+        $this->assertConsoleButton($html, 'pastePassword', false);
     }
 
     public function test_clipboard_button_sends_text_and_ignores_cancelled_or_empty_prompts(): void
@@ -148,7 +154,7 @@ class VncPageCompatibilityTest extends TestCase
     }
 
     #[DataProvider('pages')]
-    public function test_base64_plus_characters_survive_the_http_query_decode(string $path, bool $admin): void
+    public function test_socket_special_characters_survive_ticket_exchange(string $path, bool $admin): void
     {
         $url = 'wss://console.example.invalid/websockify?token=~';
         $this->assertStringContainsString('+', base64_encode($url));
@@ -185,6 +191,8 @@ class VncPageCompatibilityTest extends TestCase
             $table->integer('uid');
             $table->integer('productid');
             $table->integer('serverid');
+            $table->integer('dcimid')->default(80);
+            $table->string('domainstatus')->default('Active');
         });
         DB::table('host')->insert(['id' => 71, 'uid' => 7, 'productid' => 1, 'serverid' => 3]);
         Schema::create('products', fn (Blueprint $table) => $table->integer('id')->primary());
@@ -198,7 +206,7 @@ class VncPageCompatibilityTest extends TestCase
 
         $url = 'wss://console.example.invalid/websockify';
         $request = \Illuminate\Http\Request::create('/dcim/novnc', 'GET', [
-            'id' => 71, 'url' => base64_encode($url), 'password' => 'Synthetic-password',
+            'id' => 71,
         ]);
         $route = $this->app['router']->getRoutes()->match($request);
         $request->setRouteResolver(fn () => $route);
@@ -216,7 +224,10 @@ class VncPageCompatibilityTest extends TestCase
             throw new \ErrorException($message, 0, $severity, $file, $line);
         }, E_WARNING | E_NOTICE);
         try {
-            $html = (new HomeDcimController())->novncPage();
+            $ticket = VncTicket::issue(HostUpstreamBinding::forHost(71), false, $url, 'Synthetic-password');
+            parse_str(parse_url($ticket, PHP_URL_QUERY), $query);
+            $request->query->add($query);
+            $html = (new HomeDcimController())->novncPage()->getContent();
         } finally {
             restore_error_handler();
         }
@@ -325,13 +336,61 @@ class VncPageCompatibilityTest extends TestCase
 
     private function page(string $path, bool $admin, string $url, string $password, array $parameters = []): string
     {
+        $resource = str_contains($path, '/upper/');
         if ($admin) {
             $this->withSession(['ADMIN_ID' => 1]);
+            request()->attributes->set('admin_id', 1);
+        } else {
+            Schema::create('clients', function ($table) {
+                $table->integer('id');
+                $table->integer('status');
+            });
+            DB::table('clients')->insert(['id' => 7, 'status' => 1]);
+            $key = str_repeat('a', 32);
+            config(['zjmf.jwt_key' => $key]);
+            $token = JWT::encode(['userinfo' => ['id' => 7, 'username' => 'fixture'], 'exp' => time() + 60], $key, 'HS256');
+            Cache::put('client_user_login_token_'.$token, 7, 60);
+            $this->withHeader('Authorization', 'Bearer '.$token);
+            request()->attributes->set('uid', 7);
         }
-        // The real URL producer percent-encodes Base64 before putting it in a query.
-        return $this->get($path.'?'.http_build_query([
-            'url' => base64_encode($url), 'password' => $password, 'id' => '71', 'type' => 'dcim',
-        ] + $parameters))->assertOk()->getContent();
+        if ($resource) {
+            Schema::create('upper_reaches_res', fn ($table) => $table->integer('id'));
+            DB::table('upper_reaches_res')->insert(['id' => 71]);
+            $host = ['id' => 71];
+        } else {
+            Schema::create('products', function ($table) {
+                $table->integer('id');
+                $table->string('type');
+            });
+            DB::table('products')->insert(['id' => 1, 'type' => 'dcim']);
+            Schema::create('host', function ($table) {
+                foreach (['id', 'uid', 'serverid', 'dcimid', 'productid'] as $field) {
+                    $table->integer($field);
+                }
+                $table->string('domainstatus');
+                $table->text('password')->default('');
+            });
+            DB::table('host')->insert(['id' => 71, 'uid' => 7, 'productid' => 1, 'serverid' => 3,
+                'dcimid' => 9, 'domainstatus' => 'Active'] + $parameters);
+            $host = HostUpstreamBinding::forHost(71);
+        }
+        $location = VncTicket::issue($host, $admin, $url, $password, $resource);
+        $this->assertSame($path, parse_url($location, PHP_URL_PATH));
+        return $this->get($location)->assertOk()->getContent();
+    }
+
+    public function test_untrusted_old_query_cannot_supply_connection_or_password(): void
+    {
+        $this->get('/dcim/novnc?password=synthetic&url=fixture&uid=7')->assertForbidden()->assertDontSee('synthetic');
+    }
+
+    public function test_connection_failure_keeps_window_open_and_allows_retry(): void
+    {
+        $html = $this->page('/dcim/novnc', false, 'wss://console.example.invalid/websockify', 'Synthetic');
+        $this->assertStringNotContainsString('window.close', $html);
+        $result = $this->consoleScriptResult($html, ['fail' => true]);
+        $this->assertStringContainsString('认证失败', $result['status']);
+        $this->assertSame(2, $result['attempts']);
     }
 
     private function consoleArguments(string $html): array

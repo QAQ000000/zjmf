@@ -629,6 +629,7 @@ Route::post("dcim/unsuspend_reinstall", [App\Http\Controllers\Admin\DcimControll
 Route::post("dcim/traffic", [App\Http\Controllers\Admin\DcimController::class, 'traffic']);
 Route::post("dcim/novnc", [App\Http\Controllers\Admin\DcimController::class, 'novnc']);
 Route::get("dcim/novnc", [App\Http\Controllers\Admin\DcimController::class, 'novncPage']);
+Route::post("dcim/novnc/paste", [App\Http\Controllers\Admin\DcimController::class, 'novncPage']);
 Route::match(['GET', 'POST'], "dcim/detail", [App\Http\Controllers\Admin\DcimController::class, 'detail']);
 Route::get("dcim/sales", [App\Http\Controllers\Admin\DcimController::class, 'getSalesServer']);
 Route::post("dcim/assign", [App\Http\Controllers\Admin\DcimController::class, 'assignServer']);

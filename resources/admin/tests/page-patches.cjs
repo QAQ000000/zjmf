@@ -35,8 +35,7 @@ async function verifyVncConsole(directory, inventory) {
         screen: {availWidth: 1920, availHeight: 1080},
         open(url, target) { opened.push({url: new URL(url, 'https://fixture.invalid/admin/'), target}); },
     };
-    const token = 'a b+/?#&%中';
-    const connection = {password: 'temporary', url: 'wss://console.invalid/', host_token: token};
+    const connection = {url: '/admin/dcim/novnc?tmp_token=fixture'};
     let response = {data: {status: 200, data: connection}};
     const config = loadPage(directory, inventory, '71bc', window, {
         be12: {n(parameters) {
@@ -51,9 +50,7 @@ async function verifyVncConsole(directory, inventory) {
     assert.deepEqual(requests, [71]);
     assert.equal(opened[0].target, 'QRcodeWin71');
     assert.equal(opened[0].url.pathname, '/admin/dcim/novnc');
-    assert.equal(opened[0].url.searchParams.get('password'), connection.password);
-    assert.equal(opened[0].url.searchParams.get('url'), connection.url);
-    assert.equal(opened[0].url.searchParams.get('host_token'), token);
+    assert.equal(opened[0].url.search, '?tmp_token=fixture');
 
     response = {data: {status: 403, msg: 'Fixture denied'}};
     await config.methods.vncHandleClick.call(page);

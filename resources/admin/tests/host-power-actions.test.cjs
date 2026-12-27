@@ -220,7 +220,7 @@ test('KVM refreshes before launching a detached download and VNC preserves its p
     const {instance, events} = fixture({
         power: {
             m: () => reply(200, {name: 'console'}),
-            n: () => reply(200, {data: {password: 'a+b', url: 'ws://host:80', host_token: 'a+b&c'}}),
+            n: () => reply(200, {data: {url: '/admin/dcim/novnc?tmp_token=fixture'}}),
         },
         window: {screen: {availHeight: 1000, availWidth: 1600}, open: (...args) => events.push(args)},
     });
@@ -236,7 +236,7 @@ test('KVM refreshes before launching a detached download and VNC preserves its p
     download.resolve();
     assert.equal(await instance.vncHandleClick(), undefined);
     assert.deepEqual(events, ['refresh', 'console', [
-        'dcim/novnc?password=a+b&url=ws://host:80&host_token=a%2Bb%26c',
+        '/admin/dcim/novnc?tmp_token=fixture',
         'QRcodeWin42',
         'height=550, width=1100, top=210, left=245,toolbar=no, menubar=no,  scrollbars=yes,resizable=yes,location=no, status=no',
     ]]);

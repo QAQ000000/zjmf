@@ -36,16 +36,21 @@ final class Console
 			return $this->vncError($response["msg"] ?? null);
 		}
 		$password = is_string($data["vnc_pass"] ?? null) ? $data["vnc_pass"] : "";
-		$result = ["status" => 200, "msg" => $response["msg"] ?? "", "pass" => $password];
-		if (is_string($data["vnc_url_http"] ?? null) && $data["vnc_url_http"] !== ""
-			&& is_string($data["vnc_url_https"] ?? null) && $data["vnc_url_https"] !== "") {
-			return $result + ["url" => $data[request()->isSecure() ? "vnc_url_https" : "vnc_url_http"], "out" => true];
-		}
+		$page = $data[request()->isSecure() ? "vnc_url_https" : "vnc_url_http"] ?? $data["vnc_url_https"] ?? "";
 		$socket = $data["vnc_url"] ?? "";
 		if (!is_string($socket)) {
 			return $this->vncError();
 		}
+		if (request()->isSecure() && str_starts_with($socket, "ws://") && is_string($page) && str_starts_with($page, "https://")) {
+			return DcimConsole::connection($page, $password);
+		}
 		if (!DcimConsole::isSocket($socket)) {
+			if (is_string($page) && $page !== "") {
+				return DcimConsole::connection($page, $password);
+			}
+			if (str_starts_with($socket, "https://") || str_starts_with($socket, "http://")) {
+				return DcimConsole::connection($socket, $password);
+			}
 			if (!is_scalar($data["token"] ?? null)) {
 				return $this->vncError();
 			}
@@ -53,10 +58,10 @@ final class Console
 			if (substr_count($socket, "/") > 2) {
 				$socket = substr($socket, 0, strrpos($socket, "/"));
 			}
-			$socket .= "/cloud_ws1?token=".$data["token"];
+			$socket .= "/cloud_ws1?token=".rawurlencode((string) $data["token"]);
 		}
 
-		return $result + ["url" => DcimConsole::pageUrl($socket, $password, $host["password"], $this->context->cloud->is_admin), "out" => false];
+		return DcimConsole::connection($socket, $password);
 	}
 	public function vncError(mixed $message = null): array
 	{

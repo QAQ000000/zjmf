@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\HostOperationRequest;
+use App\Services\Logic\VncTicket;
 use App\Services\Logic\HostUpstreamBinding;
 
 /**
@@ -261,8 +262,7 @@ class ProvisionController extends AdminBaseController
 				$result = $host->reinstall($id, $os, ...$flags);
 				break;
 			case "vnc":
-				$result = $host->vnc($id);
-				break;
+				return jsonrule($host->vnc($id), 200, VncTicket::HEADERS);
 			case "status":
 				$result = $host->status($id);
 				break;

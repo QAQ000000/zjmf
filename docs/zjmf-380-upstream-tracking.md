@@ -148,9 +148,9 @@
 
 定位　`380/app/home/controller/LoginController.php:493–542` · `380/app/http/middleware/UpstreamApiCheck.php:25–49` · `380/app/http/middleware/Check.php:97–99` · [请求封装](../app/Support/legacy_zjmf.php#L200) · [账号检查](../app/Services/Upstream/AdminSupplierAccounts.php#L206)
 
-### U14　VNC 与救援系统 · 待处理
+### U14　VNC 与救援系统 · VNC 已通过隔离验证，救援待处理
 
-3.8.0 的 `/provision/default` 和 `/dcim/novnc` 支持 `more=1` 获取 `data.vnc_url/vnc_pass`，也可能返回带 `tmp_token` 的临时页面。当前云主机本地改写只识别 `?url=`。救援操作缺少从 `rescueSystem` 到 `rescue_system` 的远端名称映射。
+`/provision/default` 和 `/dcim/novnc` 请求 `more=1`。结构化连接信息和旧版可解析的 noVNC 链接统一换成本地一次性票据。仅返回供应商临时页面时保留其归属域名，供应商登录要求仍需联调。详见 [VNC 页面接入](vnc-page-compatibility-audit.md)。救援操作仍缺少从 `rescueSystem` 到 `rescue_system` 的远端名称映射。
 
 **验收**　云主机、物理机分别验证旧 URL、新临时页及结构化响应。过期授权和非所属账号不能打开控制台。救援只向正确的远端主机发送 `func=rescue_system`，本地模块调用保持原名。
 

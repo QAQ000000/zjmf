@@ -164,6 +164,8 @@ final class HostDriverDispatcher
             if ($port > 0 && $port <= 65535) {
                 $options['port'] = $port;
             }
+        } elseif ($action === 'vnc') {
+            $options = ['more' => 1];
         } elseif ($action === 'suspend') {
             $options = ['reason' => $options['reason']];
         } elseif ($action === 'rescueSystem') {

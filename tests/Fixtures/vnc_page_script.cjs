@@ -23,34 +23,53 @@ const jquery = selector => ({
         }
     },
 });
+const listeners = {};
+let attempts = 0;
 const context = {
+    URLSearchParams,
+    clearTimeout() {},
+    async fetch(path, init) {
+        if (!path.endsWith('/paste') || init.method !== 'POST' || !init.body.get('ticket')) throw new Error('Missing paste ticket');
+        return {ok: true, json: async () => options.reply};
+    },
     window: {addEventListener() {}},
     document: {
-        location: {href: options.href || 'http://synthetic.example.invalid/dcim/novnc'},
+        location: new URL(options.href || 'http://synthetic.example.invalid/dcim/novnc'),
         getElementById(id) {
             if (!nodes.has(id)) nodes.set(id, {});
             return nodes.get(id);
         },
     },
     RFB: class {
-        constructor(target, url, options) { connection = {url, password: options.credentials.password}; }
-        addEventListener() {}
+        constructor(target, url, options) { attempts++; connection = {url, password: options.credentials.password}; }
+        addEventListener(name, callback) { listeners[name] = callback; }
         focus() { focusCount++; }
         sendKey(keysym, code, down) { keys.push({keysym: Number(keysym), code, down}); }
     },
     prompt() { promptCount++; return options.prompt ?? null; },
-    setTimeout(callback) { timers.push(callback); },
+    setTimeout(callback, delay) { if (delay < 1000) timers.push(callback); },
     $: jquery,
 };
 vm.runInNewContext(source.replace(/^\s*import RFB from [^\n]+;\s*$/m, ''), context,
     {filename: 'rendered-novnc-module.js', timeout: 1000});
 if (!connection) throw new Error('The rendered page did not create its noVNC connection');
-if (options.click) {
-    const handler = clickHandlers.get(options.click);
-    if (!handler) throw new Error(`No clickable element or handler for ${options.click}`);
-    handler();
-    while (timers.length) timers.shift()();
-    process.stdout.write(JSON.stringify({connection, keys, focusCount, promptCount}));
-} else {
-    process.stdout.write(JSON.stringify(connection));
+async function execute() {
+    if (options.fail) {
+        listeners.securityfailure();
+        listeners.disconnect();
+        if (nodes.get('retry').hidden) throw new Error('Missing retry');
+        const status = nodes.get('status').textContent;
+        nodes.get('retry').onclick();
+        process.stdout.write(JSON.stringify({status, attempts}));
+    } else if (options.click) {
+        listeners.connect();
+        const handler = clickHandlers.get(options.click);
+        if (!handler) throw new Error(`No clickable element or handler for ${options.click}`);
+        await handler.call({});
+        while (timers.length) timers.shift()();
+        process.stdout.write(JSON.stringify({connection, keys, focusCount, promptCount}));
+    } else {
+        process.stdout.write(JSON.stringify(connection));
+    }
 }
+execute().catch(error => { console.error(error); process.exitCode = 1; });

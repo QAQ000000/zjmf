@@ -2,6 +2,8 @@
 
 namespace App\Services\Logic;
 
+use App\Support\AdminClientScope;
+use App\Support\AdminRequestRecord;
 use App\Support\ContactPermissions;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
@@ -76,6 +78,12 @@ trait HostConsole
 		if (!$host) {
 			return ["status" => 406, "msg" => "ID错误"];
 		}
+		if ($this->is_admin) {
+			$admin = AdminRequestRecord::read((int) $request->attributes->get('admin_id'));
+			if (!$admin || !AdminClientScope::allowsLegacyDetail($admin, $host['uid'])) {
+				return ["status" => 406, "msg" => "不能执行该操作"];
+			}
+		}
 		if (!$this->is_admin && ($host["domainstatus"] !== "Active" || !ClientHostDetails::stillOwned($id, $expectedUid))) {
 			return ["status" => 406, "msg" => "不能执行该操作"];
 		}
@@ -89,28 +97,13 @@ trait HostConsole
 			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
 		}
 		$moduleResult = HostDriverDispatcher::run("vnc", $host, $this->is_admin, ["expected_uid" => $expectedUid]);
-		if (!HostDriverDispatcher::succeeded($moduleResult)) {
-			active_log_final(sprintf("模块命令:vnc启动失败#Host ID:%d - 原因:%s", $id, $moduleResult["msg"]), $host["uid"], 2, $id);
-			return ["status" => 406, "msg" => $moduleResult["msg"]];
+		$result = DcimConsole::launch($moduleResult, $host, $this->is_admin);
+		if ($result["status"] !== 200) {
+			active_log_final(sprintf("模块命令:VNC 启动失败#Host ID:%d", $id), $host["uid"], 2, $id);
+			return ["status" => 406, "msg" => $result["msg"]];
 		}
-		active_log_final(sprintf("模块命令:vnc启动成功#Host ID:%d", $id), $host["uid"], 2, $id);
-		if (in_array($host["api_type"], ["zjmf_api", "resource"], true)) {
-			$data = $moduleResult["data"] ?? null;
-			if ($host["api_type"] === "zjmf_api" && $host["type"] === "dcimcloud" && is_array($data)
-				&& empty($data["zjmfcloud_out_vnc"]) && is_string($data["url"] ?? null)) {
-				$query = strpos($data["url"], "?url=");
-				if ($query !== false) {
-					$moduleResult["data"]["url"] = $request->domain().DcimConsole::pagePath($this->is_admin).substr($data["url"], $query);
-				}
-			}
-			return $moduleResult;
-		}
-
-		$data = ["url" => $moduleResult["url"] ?? "", "pass" => $moduleResult["pass"] ?? ""];
-		if ($host["type"] === "dcimcloud") {
-			$data["zjmfcloud_out_vnc"] = $moduleResult["out"] ?? false;
-		}
-		return ["status" => 200, "msg" => $moduleResult["msg"] ?: "vnc启动成功", "data" => $data];
+		active_log_final(sprintf("模块命令:VNC 地址已生成#Host ID:%d", $id), $host["uid"], 2, $id);
+		return $result;
 	}
 
 	public function reinstall($id, $os, $port = 0, ?int $confirm = null, ?int $formatDataDisk = null)
