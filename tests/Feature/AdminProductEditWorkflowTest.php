@@ -65,6 +65,21 @@ class AdminProductEditWorkflowTest extends TestCase
         $this->assertSame(0, DB::transactionLevel());
     }
 
+    public function test_edit_page_displays_v10_and_unknown_suppliers_without_enabling_new_drivers(): void
+    {
+        $this->seedEditProduct();
+        foreach ([71 => 'v10', 72 => 'custom'] as $id => $type) {
+            DB::table('zjmf_finance_api')->insert(['id' => $id, 'type' => $type, 'name' => 'Supplier']);
+        }
+        $list = $this->asProductEditor()->getJson('/admin/edit_product_page/4')
+            ->assertOk()->assertJsonPath('status', 200)->json('data.server_group.zjmf_api');
+        $names = array_column($list, 'name', 'id');
+        $this->assertSame('【V10】-Supplier', $names[71]);
+        $this->assertSame('【custom】-Supplier', $names[72]);
+        $this->postJson('/admin/edit_product', $this->editProductPayload(['api_type' => 'zjmf_api', 'server_group' => 71]))
+            ->assertOk()->assertJsonPath('status', 400);
+    }
+
     public function test_product_edit_routes_run_authentication_and_action_checks(): void
     {
         $this->seedEditProduct();

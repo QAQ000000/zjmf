@@ -16,6 +16,17 @@ class ProductEditSupplier
 
     private const ORDINARY_DRIVERS = [self::NORMAL, self::MANUAL, self::WHMCS, self::ZJMF_API];
 
+    public static function label(string $type): string
+    {
+        return match ($type) {
+            self::ZJMF_API => '智简魔方',
+            self::MANUAL => '手动',
+            self::WHMCS => 'WHMCS',
+            'v10' => 'V10',
+            default => $type,
+        };
+    }
+
     /** @return array{api_type: string, upper_reaches_id: int, check_local_server: bool} */
     public static function resolve(array $input, bool $resource): array
     {

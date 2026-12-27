@@ -11,9 +11,8 @@ function getAddressByApiType($api_type, $pid)
 	$list = [];
 	if ($api_type == "zjmf_api") {
 		$list = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->field("id,name,type")->select()->toArray();
-		$api_type = ["manual" => "手动", "zjmf_api" => "智简魔方", "whmcs" => "WHMCS"];
 		foreach ($list as &$v) {
-			$v["name"] = "【" . $api_type[$v["type"]] . "】-" . $v["name"];
+			$v["name"] = "【" . \App\Services\Logic\ProductEditSupplier::label((string) $v["type"]) . "】-" . $v["name"];
 		}
 	} elseif ($api_type == "resource") {
 	} else {
