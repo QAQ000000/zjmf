@@ -3,6 +3,7 @@
 namespace App\Services\Billing\Core;
 
 use App\Services\Logic\Host;
+use App\Services\Logic\CheckoutHostCreation;
 use App\Services\Logic\HostDriverCapabilities;
 use App\Services\Logic\HostDriverDispatcher;
 use App\Services\Logic\HostUpstreamBinding;
@@ -310,6 +311,17 @@ final class PaidInvoiceFulfillment
 			return;
 		}
 		$host = \App\Services\Logic\HostUpstreamBinding::apply($host);
+		// The free line is a delivery link only. It must not reset dates or send another payment receipt.
+		if ($host["billingcycle"] === "free") {
+			if ($host["domainstatus"] === "Pending" && (int) $host["uid"] === (int) $invoice["uid"]
+				&& CheckoutHostCreation::freeHostEligible($relid, (int) $invoice["id"])) {
+				$this->dispatchHostEffect($steps, $itemId, "create", "async_create", [
+					"hid" => $relid, "is_admin" => $this->context->invoices->is_admin,
+					"ip" => $this->context->get_client_ip6(), "free_invoice_id" => (int) $invoice["id"],
+				], $async, $tracked);
+			}
+			return;
+		}
 		$this->fulfillStep($steps, $itemId, "host_dates", function () use ($host, $invoice): void {
 			$payType = json_decode($host["pay_type"] ?? "", true) ?? [];
 			$registeredAt = (int) ($invoice["paid_time"] ?? 0) ?: $this->context->time();

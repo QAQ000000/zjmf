@@ -4,6 +4,12 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Home\CartController;
 use App\Http\Controllers\OpenApi\CartController as OpenApiCartController;
+use App\Services\Logic\CheckoutHostCreation;
+use App\Services\Logic\ClientNotifications;
+use App\Services\Logic\Email;
+use App\Services\Logic\HostDriverDispatcher;
+use App\Services\Logic\Invoices;
+use App\Services\Logic\PaidInvoiceDispatches;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -247,6 +253,60 @@ final class CheckoutChannelCompatibilityTest extends TestCase
         $this->assertRejectedWithoutWrites($original);
         $this->assertDatabaseHas('promo_code', ['code' => 'ZERO', 'used' => 0]);
         $this->assertDatabaseEmpty('paid_invoice_dispatches');
+    }
+
+    #[DataProvider('channels')]
+    public function test_mixed_cart_delivers_each_free_host_once_after_payment(string $channel): void
+    {
+        $this->createProductEditTables(['dcim_buy_record', 'zjmf_pushhost']);
+        (require database_path('migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
+        (require database_path('migrations/2026_12_02_000004_create_paid_invoice_effects_table.php'))->up();
+        config(['message_template_type' => [
+            ['id' => 1, 'name' => 'invoice_payment_confirmation'],
+            ['id' => 2, 'name' => 'default_product_welcome'],
+        ]]);
+        $this->mock(ClientNotifications::class)->shouldReceive('smsRecipient')->andReturn(false);
+        $this->mock(Email::class)->shouldReceive('sendEmailBaseFinal')->twice()->andReturn(['status' => 'success']);
+        $created = [];
+        app(HostDriverDispatcher::class)->register('normal', ['create'], static function ($action, $host) use (&$created) {
+            $created[] = (int) $host['id'];
+            return ['status' => 200, 'msg' => 'fixture'];
+        });
+        DB::table('products')->update(['auto_setup' => 'payment', 'api_type' => 'normal']);
+        DB::table('products')->insert([
+            'id' => 12, 'name' => 'Bonus', 'allow_qty' => 1, 'qty' => 5, 'type' => 'other', 'api_type' => 'normal',
+            'auto_setup' => 'payment', 'pay_type' => '{"pay_type":"free"}', 'host' => '{"show":0}', 'password' => '{"show":0}',
+        ]);
+        $free = $this->line(['pid' => 12, 'qty' => 2, 'billingcycle' => 'free']);
+        $this->saveCart($channel === 'home' ? [$free, $this->line()] : [$this->line(), $free]);
+        $result = $this->checkout($channel);
+        $this->assertSame(200, $result['status'], $result['msg']);
+        $invoice = DB::table('invoices')->sole();
+        $this->assertEquals(11.55, $invoice->total);
+        $this->assertEquals(11.55, DB::table('invoice_items')->sum('amount'));
+        $freeIds = DB::table('host')->where('billingcycle', 'free')->pluck('id')->all();
+        $this->assertCount(2, $freeIds);
+        $this->assertEqualsCanonicalizing($freeIds, DB::table('invoice_items')->where('type', 'host')
+            ->where('amount', 0)->where('invoice_id', $invoice->id)->pluck('rel_id')->all());
+        $this->assertFalse(CheckoutHostCreation::freeHostEligible($freeIds[0]));
+        $this->assertDatabaseEmpty('run_maping');
+        Queue::assertNotPushed(\App\Jobs\LegacyThinkJob::class);
+        $logic = new Invoices();
+        $this->assertFalse($logic->processPaidInvoiceFinal($invoice->id));
+        $this->assertSame([], $created);
+        $paidTime = time();
+        DB::table('invoices')->update(['status' => 'Paid', 'paid_time' => $paidTime]);
+        DB::table('orders')->update(['status' => 'Cancelled']);
+        $this->assertFalse(CheckoutHostCreation::freeHostEligible($freeIds[0], $invoice->id));
+        DB::table('orders')->update(['status' => 'Pending']);
+        $dispatch = app(PaidInvoiceDispatches::class)->record($invoice->id, true, false);
+        for ($i = 0; $i < 2; $i++) {
+            $this->assertTrue($logic->processPaidInvoiceFinal($invoice->id, true, $paidTime, $dispatch));
+        }
+        $this->assertEqualsCanonicalizing(DB::table('host')->pluck('id')->all(), $created);
+        $this->assertSame(3, DB::table('host')->where('domainstatus', 'Active')->count());
+        $this->assertSame(3, DB::table('paid_invoice_effects')->where('action', 'create')->where('status', 'completed')->count());
+        $this->assertSame(1, DB::table('paid_invoice_effects')->where('action', 'host_dates')->count());
     }
 
     private function checkout(string $channel, array $input = []): array

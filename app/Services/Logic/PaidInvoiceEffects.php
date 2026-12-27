@@ -139,6 +139,10 @@ final class PaidInvoiceEffects
             if ($state !== 'Pending') {
                 return $effects->run((int) $task['item_id'], $action, static fn () => false, true);
             }
+            if (isset($payload['free_invoice_id'])
+                && !CheckoutHostCreation::freeHostEligible((int) $dispatch->rel_id, (int) $payload['free_invoice_id'])) {
+                return $effects->run((int) $task['item_id'], $action, static fn () => false, true);
+            }
         }
 
         return $effects->run((int) $task['item_id'], $action, static function () use ($action, $payload, $dispatch): bool {

@@ -42,6 +42,27 @@ final class CheckoutHostCreation
         return (int) ($payload[self::ORDER] ?? 0);
     }
 
+    public static function freeHostEligible(int $hostId, ?int $invoiceId = null): bool
+    {
+        $order = DB::table('host as h')->join('orders as o', 'o.id', '=', 'h.orderid')
+            ->join('products as p', 'p.id', '=', 'h.productid')
+            ->where('h.id', $hostId)->where('h.billingcycle', 'free')->where('h.domainstatus', 'Pending')
+            ->whereColumn('o.uid', 'h.uid')->where('o.delete_time', 0)->whereIn('o.status', self::CURRENT_ORDER_STATUSES)
+            ->first(['o.invoiceid', 'o.uid', 'p.auto_setup']);
+        if (!$order) {
+            return false;
+        }
+        // Resource inventory can retry a lost order-time or invoice-less dispatch.
+        if ($invoiceId === null && ($order->auto_setup === 'order' || !$order->invoiceid)) {
+            return in_array($order->auto_setup, ['order', 'payment'], true);
+        }
+        return $order->auto_setup === 'payment' && ($invoiceId === null || (int) $order->invoiceid === $invoiceId)
+            && DB::table('invoices as i')->join('invoice_items as t', 't.invoice_id', '=', 'i.id')
+                ->where('i.id', $order->invoiceid)->where('i.uid', $order->uid)->where('i.status', 'Paid')
+                ->where('i.delete_time', 0)->where('i.is_delete', 0)->where('t.delete_time', 0)
+                ->where('t.uid', $order->uid)->where('t.type', 'host')->where('t.rel_id', $hostId)->where('t.amount', 0)->exists();
+    }
+
     /** Reserve only the next dispatch. The consumer claims execution under the host lock. */
     public function claimWaiting(object $task, int $cutoff): ?array
     {

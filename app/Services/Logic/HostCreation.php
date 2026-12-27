@@ -89,6 +89,7 @@ trait HostCreation
 				}
 			}
 			if ($this->pendingResourceRetry && ($host["domainstatus"] !== "Pending" || (int) $host["dcimid"] !== 0
+				|| ($host["billingcycle"] === "free" && !CheckoutHostCreation::freeHostEligible((int) $id))
 				|| $host["api_type"] !== "resource" || !HostUpstreamBinding::resourceMatchesProduct($host))) {
 				return ["status" => 200, "msg" => "实例绑定或状态已变更，跳过重试", "skipped" => true];
 			}
