@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 [$database, $uid, $hid] = json_decode(fgets(STDIN), true, flags: JSON_THROW_ON_ERROR);
-if (getenv('ZJMF_TEST_MYSQL') !== '1' || getenv('DB_HOST') !== '127.0.0.1' || getenv('DB_PORT') !== '15357'
+if (getenv('ZJMF_TEST_MYSQL') !== '1' || getenv('DB_HOST') !== '127.0.0.1' || getenv('DB_PORT') !== (getenv('ZJMF_TEST_MYSQL_PORT') ?: '15357')
     || ! preg_match('/^zjmf_test_[a-f0-9]{24}$/D', $database)) {
     throw new RuntimeException('Expected isolated MySQL test database.');
 }

@@ -57,7 +57,7 @@ try {
     $fixture = json_decode((string) fgets(STDIN), true, flags: JSON_THROW_ON_ERROR);
     $connection = $fixture['connection'];
     if (getenv('ZJMF_TEST_MYSQL') !== '1' || $connection['driver'] !== 'mysql'
-        || $connection['host'] !== '127.0.0.1' || (int) $connection['port'] !== 15357
+        || $connection['host'] !== '127.0.0.1' || (string) $connection['port'] !== (getenv('ZJMF_TEST_MYSQL_PORT') ?: '15357')
         || !preg_match('/^zjmf_test_[a-f0-9]{24}$/D', $connection['database'])) {
         throw new RuntimeException('Checkout worker requires an isolated MySQL fixture database.');
     }
