@@ -29,7 +29,7 @@ final class PaidInvoiceDispatches
             'paid_time' => $invoice->paid_time,
             'email' => $email,
             'is_admin' => $isAdmin,
-            'domain' => $request->attributes->get('queue_domain') ?? $request->domain(),
+            'domain' => $request->attributes->get('queue_domain') ?? $request->getSchemeAndHttpHost(),
             'root_url' => $request->attributes->get('queue_rootUrl') ?? $request->rootUrl(),
         ];
         if ($operation !== '') {

@@ -165,7 +165,7 @@ final class ResourceProductImport
 			$id = \App\Support\ThinkDbBridge::name("products")->insertGetId($product);
 			$ptype["ptype"] = $this->getProductType()[0]["id"];
 			$this->setProToNav($ptype, $id);
-			$up = ["product_shopping_url" => request()->domain() . "/cart?action=configureproduct&pid=" . $id, "product_group_url" => request()->domain() . "/cart?gid=" . $gid . "&fid=" . $fgid];
+			$up = ["product_shopping_url" => request()->getSchemeAndHttpHost() . "/cart?action=configureproduct&pid=" . $id, "product_group_url" => request()->getSchemeAndHttpHost() . "/cart?gid=" . $gid . "&fid=" . $fgid];
 			\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update($up);
 			$currencies = \App\Support\ThinkDbBridge::name("currencies")->field("id,code")->where("default", 1)->select()->toArray();
 			$product_pricings = $param["product_pricings"];

@@ -76,7 +76,7 @@ function shd_version()
 
 function getDomain()
 {
-	return request()->attributes->get("queue_domain") ?? request()->queue_domain ?? request()->domain();
+	return request()->attributes->get("queue_domain") ?? request()->queue_domain ?? request()->getSchemeAndHttpHost();
 }
 
 function getRootUrl()

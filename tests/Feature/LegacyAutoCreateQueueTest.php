@@ -51,7 +51,7 @@ class LegacyAutoCreateQueueTest extends TestCase
         }
         $this->createProvisioningTables();
 
-        $request = AutoCreateQueueRequest::createFrom(Request::create('https://queue-fixture.example.invalid/billing'));
+        $request = AutoCreateQueueRequest::createFrom(Request::create('https://queue-fixture.example.invalid:18090/billing'));
         $this->app->instance('request', $request);
         $this->host = new AutoCreateHostProbe();
         $this->app->instance(Host::class, $this->host);
@@ -325,7 +325,7 @@ class LegacyAutoCreateQueueTest extends TestCase
             'job' => AutoCreate::class,
             'data' => [
                 'hid' => self::HOST_ID, 'ip' => self::CLIENT_IP, 'is_admin' => $isAdmin,
-                'queue_req' => ['domain' => 'https://queue-fixture.example.invalid', 'rootUrl' => '/billing'],
+                'queue_req' => ['domain' => 'https://queue-fixture.example.invalid:18090', 'rootUrl' => '/billing'],
             ],
         ], $payload['data']);
         $this->assertSame(0, $queued->attempts);
@@ -343,7 +343,7 @@ class LegacyAutoCreateQueueTest extends TestCase
 
     private function expectedCall(bool $isAdmin = true): array
     {
-        return [self::HOST_ID, self::CLIENT_IP, $isAdmin, 'https://queue-fixture.example.invalid', '/billing', 1];
+        return [self::HOST_ID, self::CLIENT_IP, $isAdmin, 'https://queue-fixture.example.invalid:18090', '/billing', 1];
     }
 
     private function assertRunMap(int $status, int $origin, string $description): void
