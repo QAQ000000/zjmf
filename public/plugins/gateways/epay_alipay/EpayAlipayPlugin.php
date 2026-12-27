@@ -13,7 +13,7 @@ class EpayAlipayPlugin extends Plugin
         'title'       => '支付宝支付',
         'description' => '易支付-支付宝支付',
         'status'      => 1,
-        'author'      => 'xiaorecheng',
+        'author'      => 'XiaoTian',
         'version'     => '1.0',
         'module'        => 'gateways',
     );

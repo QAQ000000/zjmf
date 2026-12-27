@@ -13,7 +13,7 @@ class EpayUsdtPlugin extends Plugin
         'title'       => 'USDT',
         'description' => '易支付-USDT',
         'status'      => 1,
-        'author'      => 'xiaorecheng',
+        'author'      => 'XiaoTian',
         'version'     => '1.0',
         'module'      => 'gateways',
     );

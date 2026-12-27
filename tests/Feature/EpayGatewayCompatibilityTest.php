@@ -97,7 +97,7 @@ final class EpayGatewayCompatibilityTest extends TestCase
 
         $this->assertSame($name, $info['name']);
         $this->assertSame('gateways', $info['module']);
-        $this->assertSame('xiaorecheng', $info['author']);
+        $this->assertSame('XiaoTian', $info['author']);
     }
 
     #[DataProvider('gateways')]
