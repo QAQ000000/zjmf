@@ -11,5 +11,6 @@
 ## 验证与交付
 
 - 按 [README](README.md#开发与验证) 选择隔离验证，用 `"$APP_PHP"` 执行项目 PHP，保持 `storage/` 和 `bootstrap/cache/` 对 `www:www` 可写。业务 Cron、迁移和队列重放仅在对应任务中执行。
+- 可重建的测试副本和构建产物放在本次任务专用的临时目录，验证结束后清理。装有 `agent-scratch` 时优先用 `agent-scratch run` 和 `$AGENT_SCRATCH`，跨命令用 `agent-scratch new` 创建、`agent-scratch done "$dir"` 回收。未提交的唯一改动、备份和交付物保存在清理范围外。
 - 选择回归范围时用 `$zjmf-select-regression-tests`，核查资金与履约一致性时用 `$zjmf-review-billing-fulfillment`。区分实际验证结果与未测项。
 - 修改验证通过后，按可独立回滚的业务目标自动本地提交，合并同一目标的实现、测试、文档和必要产物。排除无关改动、部署配置、密钥和调试文件。仅在用户明确要求时推送。
