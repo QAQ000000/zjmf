@@ -10,15 +10,15 @@ final class HostUpdate
 {
 	public function save(array $param, callable $checkClient, array|string $lang): array
 	{
-		$validate = new \app\admin\validate\HostValidate();
-		$result = $validate->check($param);
 		$param += [
 			"username" => "", "password" => "", "termination_date" => 0, "initiative_renew" => 0,
 			"promoid" => 0, "dedicatedip" => "", "assignedips" => "", "overideautosuspend" => 0,
 			"overidesuspenduntil" => 0, "auto_terminate_reason" => "", "notes" => "", "custom" => [],
 		];
-		$hostid = $param["hostid"] ?? 0;
-		$hostid = intval($hostid);
+		$hostid = filter_var($param['hostid'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		if (!$hostid) {
+			return ['status' => 406, 'msg' => '产品未找到'];
+		}
 		$host_data = ThinkDbBridge::name("host")->where("id", $hostid)->find();
 		if (empty($host_data)) {
 			return ["status" => 406, "msg" => "产品未找到"];
@@ -45,7 +45,17 @@ final class HostUpdate
 			$log_desc .= "产品/服务由“" . ($product_info["name"] ?? "") . "”更改为“" . $target["name"] . "”，";
 			$productChanges = ["productid" => $productid] + HostUpstreamBinding::snapshot($target);
 		}
-		$udata = ["regdate" => $param["regdate"], "firstpaymentamount" => $param["firstpaymentamount"], "amount" => $param["amount"], "nextduedate" => $param["nextduedate"], "termination_date" => $param["termination_date"] ?? 0, "username" => $param["username"] ?? "", "password" => $param["password"] ? cmf_encrypt($param["password"]) : "", "billingcycle" => $param["billingcycle"], "payment" => $param["payment"], "domain" => $param["domain"], "domainstatus" => $param["domainstatus"], "promoid" => $param["promoid"] ?? 0, "dedicatedip" => $param["dedicatedip"] ?? "", "assignedips" => $param["assignedips"] ?? "", "overideautosuspend" => $param["overideautosuspend"] ?? 0, "overidesuspenduntil" => $param["overidesuspenduntil"] ?? 0, "auto_terminate_end_cycle" => $param["auto_terminate_end_cycle"] == "false" ? 0 : 1, "auto_terminate_reason" => $param["auto_terminate_reason"] ?? "", "notes" => \App\Support\Credentials\HostNotes::redact((string) ($param["notes"] ?? "")), "port" => $param["port"] ?? 0, "initiative_renew" => $param["initiative_renew"] ?? 0, "upstream_cost" => $param["upstream_cost"] ?? 0] + $productChanges;
+		$validate = new \app\admin\validate\HostValidate();
+		$param = $validate->normalize($param, $host_data);
+		if (!$validate->check($param)) {
+			return ['status' => 406, 'msg' => $validate->getError()];
+		}
+		foreach (['regdate', 'nextduedate', 'termination_date', 'overidesuspenduntil'] as $field) {
+			if (!is_numeric($param[$field]) || $param[$field] < 0 || $param[$field] > 2147483647) {
+				return ['status' => 406, 'msg' => '日期超出允许范围'];
+			}
+		}
+		$udata = ["regdate" => $param["regdate"], "firstpaymentamount" => $param["firstpaymentamount"], "amount" => $param["amount"], "nextduedate" => $param["nextduedate"], "termination_date" => $param["termination_date"] ?? 0, "username" => $param["username"] ?? "", "password" => $param["password"] ? cmf_encrypt($param["password"]) : "", "billingcycle" => $param["billingcycle"], "payment" => $param["payment"], "domain" => $param["domain"], "domainstatus" => $param["domainstatus"], "promoid" => $param["promoid"] ?? 0, "dedicatedip" => $param["dedicatedip"] ?? "", "assignedips" => $param["assignedips"] ?? "", "overideautosuspend" => $param["overideautosuspend"] ?? 0, "overidesuspenduntil" => $param["overidesuspenduntil"] ?? 0, "auto_terminate_end_cycle" => (int) $param["auto_terminate_end_cycle"], "auto_terminate_reason" => $param["auto_terminate_reason"] ?? "", "notes" => \App\Support\Credentials\HostNotes::redact((string) ($param["notes"] ?? "")), "port" => $param["port"] ?? 0, "initiative_renew" => $param["initiative_renew"] ?? 0, "upstream_cost" => $param["upstream_cost"] ?? 0] + $productChanges;
 
 		$product_type = $binding["type"];
 		if ($binding["api_type"] === "normal" && ($product_type == "dcimcloud" || $product_type == "dcim")) {
@@ -90,18 +100,9 @@ final class HostUpdate
 			$udata["flag"] = 1;
 			$udata["flag_cycle"] = $param["billingcycle"];
 		}
-		if (date("Y", $param["nextduedate"]) > 2099) {
-			$param["nextduedate"] = $host_data["nextduedate"];
-		} else {
-			if ($host_data["nextduedate"] != $param["nextduedate"]) {
-				$log_desc .= "下次到期时间由“" . Date("Y-m-d H:i:s", $host_data["nextduedate"]) . "“改为”" . Date("Y-m-d H:i:s", $param["nextduedate"]) . "”，";
-			}
-		}
-		if (date("Y", $param["termination_date"]) > 2099) {
-			$param["termination_date"] = $host_data["termination_date"];
-		} else {
-			if ($host_data["termination_date"] != $param["termination_date"]) {
-				$log_desc .= "终止时间由“" . Date("Y-m-d H:i:s", $host_data["termination_date"]) . "”改为“" . Date("Y-m-d H:i:s", $param["termination_date"]) . "”，";
+		foreach (["nextduedate" => "下次到期时间", "termination_date" => "终止时间"] as $field => $label) {
+			if ($host_data[$field] != $param[$field]) {
+				$log_desc .= $label . "由“" . date("Y-m-d H:i:s", $host_data[$field]) . "”改为“" . date("Y-m-d H:i:s", $param[$field]) . "”，";
 			}
 		}
 		if ($host_data["username"] != $param["username"]) {
@@ -134,7 +135,7 @@ final class HostUpdate
 		if ($host_data["promoid"] != $param["promoid"]) {
 			$new_product_data1 = ThinkDbBridge::name("promo_code")->field("code")->find($host_data["promoid"]);
 			$new_product_data = ThinkDbBridge::name("promo_code")->field("code")->find($param["promoid"]);
-			$log_desc .= "优惠码由“" . $new_product_data1["code"] . "”改为“" . $new_product_data["code"] . "”，";
+			$log_desc .= "优惠码由“" . ($new_product_data1["code"] ?? "") . "”改为“" . ($new_product_data["code"] ?? "") . "”，";
 		}
 		if ($host_data["dedicatedip"] != $param["dedicatedip"]) {
 			$log_desc .= "ip地址由“" . $host_data["dedicatedip"] . "”改为“" . $param["dedicatedip"] . "”，";
@@ -169,7 +170,7 @@ final class HostUpdate
 			if ($oldserver != $server) {
 				$server_data = ThinkDbBridge::name("servers")->field("name")->where("id", intval($server))->find();
 				$server_data1 = ThinkDbBridge::name("servers")->field("name")->where("id", intval($oldserver))->find();
-				$log_desc .= "服务器由“" . $server_data1["name"] . "”更改为“" . $server_data["name"] . "”，";
+				$log_desc .= "服务器由“" . ($server_data1["name"] ?? "") . "”更改为“" . ($server_data["name"] ?? "") . "”，";
 				$udata["serverid"] = $server;
 			}
 		}
@@ -239,9 +240,6 @@ final class HostUpdate
 		$provision_logic = new \app\common\logic\Provision();
 		$provision_logic->adminSave($hostid);
 		if (!empty($log_desc)) {
-			if (empty($log_desc)) {
-				$log_desc .= "什么也没修改";
-			}
 			active_log(sprintf($lang["ClientsServices_admin_postInfo"], $uid, $hostid, $log_desc), $uid);
 		}
 		if (!empty($old_traffic_bill_type) && $configoption[$old_traffic_bill_type["configid"]] != $old_traffic_bill_type["optionid"]) {

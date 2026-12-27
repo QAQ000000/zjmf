@@ -37,6 +37,24 @@ class ActiveHostConfigurationSaveTest extends TestCase
 
     }
 
+    public function test_invalid_host_fields_stop_before_inventory_module_or_host_writes(): void
+    {
+        $host = $this->hostAttributes();
+        DB::table('host')->insert($host);
+        DB::table('products')->insert(['id' => 11, 'type' => 'other', 'api_type' => '']);
+        $before = DB::table('host')->first();
+        $this->provision->shouldNotReceive('adminSave');
+        $payload = ['hostid' => 41, 'domainstatus' => 'Cancelled'] + $host;
+        foreach (['amount' => -1, 'firstpaymentamount' => 'abc', 'billingcycle' => 'invalid',
+            'nextduedate' => '2147483648000', 'dedicatedip' => 'invalid', 'regdate' => 'tomorrow',
+            'domainstatus' => 'missing', 'auto_terminate_end_cycle' => 'wrong'] as $field => $bad) {
+            $result = app(\App\Services\Admin\Hosts\HostUpdate::class)->save([$field => $bad] + $payload, fn () => true, []);
+            $this->assertSame(406, $result['status'], $field);
+        }
+        $this->assertEquals($before, DB::table('host')->first());
+        $this->assertDatabaseEmpty('activity_log');
+    }
+
     public static function configurationChanges(): array
     {
         return [
@@ -101,6 +119,8 @@ class ActiveHostConfigurationSaveTest extends TestCase
         }
         $validate = new \app\admin\validate\HostValidate();
         $this->assertTrue($validate->check($payload), (string) $validate->getError());
+        $payload = ['regdate' => '1700000000000', 'nextduedate' => '1702592000000',
+            'oldnextduedate' => '', 'oldproductid' => '', 'termination_date' => '', 'overidesuspenduntil' => null] + $payload;
         $controller = (new \ReflectionClass(ClientsServicesController::class))->newInstanceWithoutConstructor();
         $this->app->instance(ClientsServicesController::class, $controller);
         $this->provision->shouldReceive('adminSave')->with(41)->once()->andReturn(true);
@@ -109,6 +129,7 @@ class ActiveHostConfigurationSaveTest extends TestCase
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/clients_services/info', $payload)
             ->assertOk()->assertJson(['status' => 200, 'msg' => '更改保存成功！']);
 
+        $this->assertDatabaseHas('host', ['id' => 41, 'regdate' => 1700000000, 'nextduedate' => 1702592000]);
         $this->assertDatabaseHas('host_config_options', [
             'relid' => 41, 'configid' => 501, 'optionid' => $selection, 'qty' => 0,
         ]);
