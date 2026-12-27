@@ -125,6 +125,11 @@ namespace {
             'system_messages' => DB::table('system_message')->get()->toArray(),
         ], JSON_THROW_ON_ERROR);
     });
+    if ($mode === 'tls_probe') {
+        config(['zjmf.outbound_tls_verify' => false]);
+        curlTime('HTTPS://synthetic.example.invalid/probe');
+        exit;
+    }
     if ($mode === 'signatures') {
         $flat = ['z' => null, 'c' => true, 'b' => false, 'a' => 7, 'd' => '工单', 'e' => 1.25];
         ksort($flat);

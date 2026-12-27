@@ -64,12 +64,11 @@ function asyncCurlMulti($data, $timeout = 5)
 	$url = rtrim((string) configuration("domain"), "/") . "/" . adminAddress() . "/async_curl_multi";
 	$configuredTimeout = (int) configuration("curlTime");
 	$timeout = $configuredTimeout > 0 ? $configuredTimeout : max(1, (int) $timeout);
-	$ssl = substr($url, 0, 8) == "https://" ? true : false;
+	$ssl = stripos($url, "https://") === 0;
 	$curl = curl_init();
 	curl_setopt($curl, CURLOPT_URL, $url);
 	if ($ssl) {
-		curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, 0);
-		curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 2);
+		\App\Services\Http\OutboundTls::configureAsync($curl);
 	}
 	curl_setopt($curl, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"] ?? "ZJMF Async Worker");
 	curl_setopt($curl, CURLOPT_HEADER, 0);
@@ -104,12 +103,11 @@ function asyncCurlMulti($data, $timeout = 5)
 function curlTime($url, $timeout = 5)
 {
 	$data = [];
-	$ssl = substr($url, 0, 8) == "https://" ? true : false;
+	$ssl = stripos($url, "https://") === 0;
 	$curl = curl_init();
 	curl_setopt($curl, CURLOPT_URL, $url);
 	if ($ssl) {
-		curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, 0);
-		curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 1);
+		\App\Services\Http\OutboundTls::configureAsync($curl);
 	}
 	curl_setopt($curl, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"] ?? "ZJMF Async Worker");
 	curl_setopt($curl, CURLOPT_HEADER, 0);

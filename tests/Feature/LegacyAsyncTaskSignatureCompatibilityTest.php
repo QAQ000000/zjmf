@@ -83,6 +83,14 @@ class LegacyAsyncTaskSignatureCompatibilityTest extends TestCase
         $this->assertCount(1, $result['requests']);
     }
 
+    public function test_timeout_probe_always_verifies_https_even_when_supplier_verification_is_disabled(): void
+    {
+        $options = $this->runPipeline('tls_probe')['requests'][0];
+        $this->assertTrue($options[CURLOPT_SSL_VERIFYPEER]);
+        $this->assertSame(2, $options[CURLOPT_SSL_VERIFYHOST]);
+        $this->assertSame(CURLPROTO_HTTPS, $options[CURLOPT_REDIR_PROTOCOLS]);
+    }
+
     public function test_unconfigured_cli_timeout_is_bounded_and_the_custom_admin_worker_receives_the_task(): void
     {
         $result = $this->runPipeline('unconfigured_timeout', 'backoffice');
@@ -90,6 +98,11 @@ class LegacyAsyncTaskSignatureCompatibilityTest extends TestCase
         $this->assertCount(2, $result['requests']);
         $this->assertSame('https://synthetic.example.invalid/backoffice/async_curl_multi', $result['requests'][0][CURLOPT_URL]);
         $this->assertSame('https://synthetic.example.invalid/backoffice/async', $result['requests'][1][CURLOPT_URL]);
+        foreach ($result['requests'] as $options) {
+            $this->assertTrue($options[CURLOPT_SSL_VERIFYPEER]);
+            $this->assertSame(2, $options[CURLOPT_SSL_VERIFYHOST]);
+            $this->assertSame(CURLPROTO_HTTPS, $options[CURLOPT_REDIR_PROTOCOLS]);
+        }
         $this->assertSame(7, $result['requests'][0][CURLOPT_TIMEOUT]);
         $this->assertSame(200, $result['transfer']['http_code']);
         $this->assertSame('sendEmailBase', $result['effects'][0][0]);

@@ -86,11 +86,10 @@ class PublicController extends BaseController
 			$v["data"] = json_encode($data_v);
 			$v["url"] = $url . $v["url"];
 			$ch = curl_init();
-			$ssl = substr($url, 0, 8) == "https://" ? true : false;
+			$ssl = stripos($url, "https://") === 0;
 			curl_setopt($ch, CURLOPT_URL, $v["url"]);
 			if ($ssl) {
-				curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
-				curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+				\App\Services\Http\OutboundTls::configureAsync($ch);
 			}
 			curl_setopt($ch, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"] ?? "ZJMF Async Worker");
 			curl_setopt($ch, CURLOPT_HEADER, 0);
