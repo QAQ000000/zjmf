@@ -141,6 +141,34 @@ final class AdminDownloadWorkflowCompatibilityTest extends TestCase
         $this->assertStringContainsString('Deleted category 11 Root', DB::table('activity_log')->value('description'));
     }
 
+    public function test_edit_logs_actual_changes_and_repeated_save_keeps_the_file(): void
+    {
+        DB::table('downloadcats')->insert([['id' => 1, 'name' => 'Old'], ['id' => 2, 'name' => 'New']]);
+        DB::table('downloads')->insert(['id' => 21, 'category' => 1, 'type' => 1, 'filetype' => 'upload',
+            'title' => 'Archive', 'description' => 'Details', 'downloads' => 7, 'hidden' => 0, 'location' => 'old.zip']);
+        $path = $this->directory.'support/file.txt';
+        file_put_contents($path, 'fixture');
+        $input = ['id' => 21, 'cateid' => 2, 'type' => 3, 'filetype' => 'upload', 'title' => 'Text',
+            'description' => 'Details', 'downloads' => 8, 'hidden' => 1, 'uploadfile' => 'file.txt', 'uploadfilename' => 'file.txt'];
+        foreach ([200, 200] as $expected) {
+            $this->assertSame($expected, $this->callAction('postSaveFile', $input, 'POST')->getData(true)['status']);
+        }
+        $log = DB::table('activity_log')->sole()->description;
+        foreach (['分类由“Old”改为“New”', '文件类型由“压缩包”改为“文本类”', '文件下载次数由“7”改为“8”', '文件隐藏由“关闭”改为“开启”'] as $change) {
+            $this->assertStringContainsString($change, $log);
+        }
+        $this->assertStringNotContainsString('文件描述', $log);
+        foreach ([1 => 400, 9 => 406] as $type => $status) {
+            $this->assertSame($status, $this->callAction('postSaveFile', ['type' => $type] + $input, 'POST')->getData(true)['status']);
+        }
+        $this->assertSame(3, (int) DB::table('downloads')->value('type'));
+        $this->assertFileExists($path);
+        $url = 'https://example.invalid/download/1';
+        $remote = ['filetype' => 'remote', 'uploadfile' => $url, 'uploadfilename' => '1'] + $input;
+        $this->assertSame(200, $this->callAction('postSaveFile', $remote, 'POST')->getData(true)['status']);
+        $this->assertSame($url, DB::table('downloads')->value('locationname'));
+    }
+
     private function callAction(string $action, array $params, string $method, ?UploadedFile $file = null): mixed
     {
         $request = Request::create('https://fixture.example/admin/downloads', $method, $params,
@@ -148,7 +176,7 @@ final class AdminDownloadWorkflowCompatibilityTest extends TestCase
         $this->app->instance('request', $request);
         $controller = (new ReflectionClass(DownloadsController::class))->newInstanceWithoutConstructor();
         (new ReflectionProperty(\think\Controller::class, 'request'))->setValue($controller, new ThinkRequest($request));
-        $controller->lang = ['Download_admin_delcates' => 'Deleted category %s %s'];
+        $controller->lang = ['Download_admin_postsavefile' => 'Saved %s %s', 'Download_admin_delcates' => 'Deleted category %s %s'];
         return $controller->{$action}(new ThinkRequest($request));
     }
 }

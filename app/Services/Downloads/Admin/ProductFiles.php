@@ -2,8 +2,12 @@
 
 namespace App\Services\Downloads\Admin;
 
+use Illuminate\Support\Facades\DB;
+
 final class ProductFiles
 {
+    private const TYPES = [1 => '压缩包', 2 => '图片类', 3 => '文本类'];
+
     public function postAddFile(\think\Request $request, $lang)
     {
         try {
@@ -68,7 +72,9 @@ final class ProductFiles
     {
         $id = $request->param("id");
         $data = [];
-        $data["type"] = [["id" => 1, "name" => "压缩包"], ["id" => 2, "name" => "图片类"], ["id" => 3, "name" => "文本类"]];
+        foreach (self::TYPES as $key => $name) {
+            $data['type'][] = ['id' => $key, 'name' => $name];
+        }
         foreach ($data["type"] as $k => $v) {
             $data["type_info"][] = ["name" => $v["name"], "value" => config("download_ext")[$v["id"]]];
         }
@@ -92,103 +98,80 @@ final class ProductFiles
 
     public function postSaveFile(\think\Request $request, $lang)
     {
-        if ($request->isPost()) {
-            $rule = ["cateid" => "require|number", "id" => "require|number", "type" => "require", "title" => "require", "downloads" => "number", "clientsonly" => "in:0,1", "productdownload" => "in:0,1", "hidden" => "in:0,1"];
-            $msg = ["cateid.require" => "分类id不能为空", "cateid.number" => "分类id必须为数字", "type.require" => "文件类型不能为空", "title.require" => "标题不能为空"];
-            $param = $request->param();
-            $validate = new \think\Validate($rule, $msg);
-            $result = $validate->check($param);
-            if (!$result) {
-                return jsonrule(["status" => 406, "msg" => $validate->getError()]);
+        if (!$request->isPost()) {
+            return;
+        }
+        $param = $request->param();
+        $validate = new \think\Validate([
+            'cateid' => 'require|number', 'id' => 'require|number', 'type' => 'require|in:1,2,3',
+            'title' => 'require|string', 'description' => 'string', 'filename' => 'string', 'uploadfile' => 'string',
+            'uploadfilename' => 'string', 'filetype' => 'require|in:manual,upload,remote', 'downloads' => 'number',
+            'clientsonly' => 'in:0,1', 'productdownload' => 'in:0,1', 'hidden' => 'in:0,1',
+        ], ['cateid.require' => '分类id不能为空', 'cateid.number' => '分类id必须为数字',
+            'type.require' => '文件类型不能为空', 'type.in' => '文件类型不匹配', 'title.require' => '标题不能为空']);
+        if (!$validate->check($param)) {
+            return jsonrule(['status' => 406, 'msg' => $validate->getError()]);
+        }
+        $id = (int) $param['id'];
+        $old = (array) DB::table('downloads')->find($id);
+        if (!$old) {
+            return jsonrule(['status' => 406, 'msg' => '该文件信息不存在']);
+        }
+        $data = ['category' => (int) $param['cateid']] + array_intersect_key($param, array_flip([
+            'title', 'description', 'type', 'filetype', 'downloads', 'hidden', 'clientsonly', 'productdownload',
+        ]));
+        $mode = $data['filetype'];
+        $location = trim((string) ($mode === 'manual' ? ($param['filename'] ?? '') : ($param['uploadfile'] ?? '')));
+        if ($mode === 'remote' && $location === '') {
+            $location = trim((string) ($param['filename'] ?? ''));
+        }
+        if ($location === '' && $mode === $old['filetype']) {
+            $location = $old['location'];
+        }
+        if ($mode === 'remote') {
+            if (!filter_var($location, FILTER_VALIDATE_URL) || !in_array(strtolower(parse_url($location, PHP_URL_SCHEME)), ['http', 'https'], true)) {
+                return jsonrule(['status' => 400, 'data' => '远程文件地址无效']);
             }
-            $id = $param["id"];
-            $down_data = \App\Support\ThinkDbBridge::name("downloads")->where("id", $id)->find();
-            if (empty($down_data)) {
-                return jsonrule(["status" => 406, "msg" => "该文件信息不存在"]);
+        } else {
+            if ($location === '' || strpbrk($location, "/\\\0") !== false || !is_file(UPLOAD_PATH_DWN.'support/'.$location)) {
+                return jsonrule(['status' => 400, 'data' => '文件不存在，请检查文件名或重新上传']);
             }
-            $desc = "";
-            $cateid = $param["cateid"];
-            $type = $param["type"];
-            $title = $param["title"];
-            $description = $param["description"];
-            $downloads = $param["downloads"];
-            $clientsonly = $param["clientsonly"];
-            $productdownload = $param["productdownload"];
-            $hidden = $param["hidden"];
-            $filetype = $param["filetype"];
-            $filename = $param["filename"];
-            $uploadfile = $param["uploadfile"];
-            $uploadfilename = $param["uploadfilename"];
-            $udata = [];
-            $udata = ["category" => $cateid, "type" => $type, "title" => $title, "description" => $description, "downloads" => $downloads, "clientsonly" => $clientsonly, "hidden" => $hidden, "productdownload" => $productdownload, "filetype" => $filetype, "update_time" => time()];
-            if ($filetype == "manual") {
-                $udata["location"] = $filename;
-                $udata["locationname"] = $filename;
-                if (!file_exists(UPLOAD_PATH_DWN . "support/" . $filename)) {
-                    return jsonrule(["status" => 400, "data" => "downloads/support目录下不存在此文件，请检查文件名是否一致"]);
-                }
-            } else {
-                $udata["location"] = $uploadfile;
-                $udata["locationname"] = $uploadfilename;
-            }
-            if (empty($udata["location"])) {
-                return jsonrule(["status" => 400, "data" => "文件未上传成功，请等待"]);
-            }
-            if (strpos(config("download_ext")[$type], pathinfo($udata["location"])["extension"]) === false) {
-                return jsonrule(["status" => 400, "data" => "文件类型不匹配"]);
-            }
-            $downloads = \App\Support\ThinkDbBridge::name("downloads")->where("id", $id)->find();
-            if ($downloads["category"] != $cateid) {
-                $cat1 = \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $downloads["category"])->find();
-                $cat2 = \App\Support\ThinkDbBridge::name("downloadcats")->where("id", $cateid)->find();
-                $desc .= "分类由“" . $cat1["name"] . "”改为“" . $cat1["name"] . "”，";
-            }
-            if ($downloads["title"] != $title) {
-                $desc .= "文件标题由“" . $downloads["title"] . "”改为“" . $title . "”，";
-            }
-            if ($downloads["description"] != $title) {
-                $desc .= "文件描述由“" . $downloads["description"] . "”改为“" . $description . "”，";
-            }
-            if ($downloads["downloads"] != $title) {
-                $desc .= "文件下载次数由“" . $downloads["downloads"] . "”改为“" . $downloads . "”，";
-            }
-            if ($downloads["type"] != $type) {
-                $typearr = [[1 => "压缩包"], [2 => "图片类"], [3 => "文本类"]];
-                $desc .= "文件类型由“" . $typearr[$downloads["type"]] . "”改为“" . $typearr[$type] . "”，";
-            }
-            if ($downloads["hidden"] != $hidden) {
-                if ($downloads["hidden"] == 1) {
-                    $desc .= "文件隐藏由:“关闭”改为“开启”，";
-                } else {
-                    $desc .= "文件隐藏由:“开启”改为“关闭”，";
-                }
-            }
-            if ($downloads["clientsonly"] != $clientsonly) {
-                if ($downloads["clientsonly"] == 1) {
-                    $desc .= "客户必须登录才能下载由:“关闭”改为“开启”，";
-                } else {
-                    $desc .= "客户必须登录才能下载由:“开启”改为“关闭”，";
-                }
-            }
-            if ($downloads["productdownload"] != $productdownload) {
-                if ($downloads["productdownload"] == 1) {
-                    $desc .= "必须购买产品才能下载由:“关闭”改为“开启”，";
-                } else {
-                    $desc .= "必须购买产品才能下载由:“开启”改为“关闭”，";
-                }
-            }
-            if (empty($desc)) {
-                $desc .= "什么都没改";
-            }
-            $res = \App\Support\ThinkDbBridge::name("downloads")->where("id", $id)->update($udata);
-            if ($res) {
-                active_log(sprintf($lang["Download_admin_postsavefile"], $id, $desc));
-                return jsonrule(["status" => 200, "data" => "保存成功"]);
-            } else {
-                @unlink(UPLOAD_PATH_DWN . "support/" . $uploadfile);
-                return jsonrule(["status" => 400, "data" => "保存失败"]);
+            $allowed = explode(',', config('download_ext')[$data['type']] ?? '');
+            if (!isset(self::TYPES[$data['type']]) || !in_array(strtolower(pathinfo($location, PATHINFO_EXTENSION)), $allowed, true)) {
+                return jsonrule(['status' => 400, 'data' => '文件类型不匹配']);
             }
         }
+        $data['location'] = $location;
+        $data['locationname'] = $mode === 'upload'
+            ? ($param['uploadfilename'] ?? ($location === $old['location'] ? $old['locationname'] : $location)) : $location;
+        $changes = array_diff_assoc($data, $old);
+        if ($changes) {
+            DB::table('downloads')->where('id', $id)->update($changes + ['update_time' => time()]);
+            active_log(sprintf($lang['Download_admin_postsavefile'], $id, $this->describeChanges($old, $changes)));
+        }
+        return jsonrule(['status' => 200, 'data' => '保存成功']);
+    }
+
+    private function describeChanges(array $old, array $changes): string
+    {
+        $labels = ['category' => '分类', 'type' => '文件类型', 'title' => '文件标题', 'description' => '文件描述',
+            'downloads' => '文件下载次数', 'hidden' => '文件隐藏', 'clientsonly' => '客户必须登录才能下载',
+            'productdownload' => '必须购买产品才能下载', 'filetype' => '文件来源'];
+        $switch = ['关闭', '开启'];
+        $options = ['type' => self::TYPES, 'hidden' => $switch, 'clientsonly' => $switch, 'productdownload' => $switch];
+        if (isset($changes['category'])) {
+            $options['category'] = DB::table('downloadcats')->whereIn('id', [$old['category'], $changes['category']])->pluck('name', 'id')->all();
+        }
+        $log = [];
+        foreach (array_intersect_key($labels, $changes) as $key => $label) {
+            $from = $options[$key][$old[$key]] ?? $old[$key];
+            $to = $options[$key][$changes[$key]] ?? $changes[$key];
+            $log[] = "{$label}由“{$from}”改为“{$to}”";
+        }
+        if (isset($changes['location']) || isset($changes['locationname'])) {
+            $log[] = '文件地址或名称已更新';
+        }
+        return implode('，', $log);
     }
 
     public function deleteFile(\think\Request $request, $lang)
