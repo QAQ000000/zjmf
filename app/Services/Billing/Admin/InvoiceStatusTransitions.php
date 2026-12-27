@@ -2,6 +2,8 @@
 
 namespace App\Services\Billing\Admin;
 
+use Illuminate\Support\Facades\DB;
+
 final class InvoiceStatusTransitions
 {
     public function __construct(private readonly InvoiceContext $context) {}
@@ -126,46 +128,56 @@ final class InvoiceStatusTransitions
 
 	/**
 	 * @title 复制账单
-	 * @description 接口说明: 复制账单
-	 * @author wyh
+	 * @description 复制为未付手工账单，不复用原单付款与履约关系
 	 * @url admin/invoice/duplicate
-	 * @method get
-	 * @param .name:ids type:int require:0 default:1 other: desc:订单ID：ids或者ids[]
+	 * @method POST
+	 * @param .name:ids type:int require:1 desc:账单ID或ID数组
 	 */
 	public function duplicate()
 	{
-		$params = $this->context->request()->param();
-		if (!array_key_exists("ids", $params)) {
-			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		$support = new InvoiceMutationSupport($this->context);
+		$ids = $support->invoiceIds($this->context->request()->param("ids"));
+		if (!$ids) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$ids = $params["ids"];
-		if (!is_array($ids)) {
-			$ids = [$ids];
-		}
-		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			$invoices = \App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $ids)->where("delete_time", 0)->select()->toArray();
-			foreach ($invoices as $invoice) {
-				$invoice["create_time"] = $this->context->time();
-				$old_id = $invoice["id"];
-				unset($invoice["id"]);
-				$new_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoice);
-				$invoice_items = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $old_id)->where("delete_time", 0)->select()->toArray();
-				$invoice_items_new = [];
-				foreach ($invoice_items as $invoice_item) {
-					$invoice_item["invoice_id"] = $new_id;
-					unset($invoice_item["id"]);
-					$invoice_items_new[] = $invoice_item;
+			DB::transaction(function () use ($support, $ids) {
+				foreach ($support->lockInvoiceBatch($ids) as $source) {
+					$this->copyManualInvoice($source);
 				}
-				$this->context->active_log_final(sprintf($this->context->lang()["Invoice_admin_duplicate"], $invoice["uid"], $invoice["id"]), $invoice["uid"], 6, $invoice["id"]);
-				\App\Support\ThinkDbBridge::name("invoice_items")->insertAll($invoice_items_new);
-			}
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
+			});
+		} catch (\DomainException $error) {
+			return jsonrule(["status" => 400, "msg" => $error->getMessage()]);
+		} catch (\Throwable $error) {
+			report($error);
 			return jsonrule(["status" => 400, "msg" => lang("DUPLICATE FAIL")]);
 		}
 		return jsonrule(["status" => 200, "msg" => lang("DUPLICATE SUCCESS")]);
+	}
+
+	private function copyManualInvoice(array $source): void
+	{
+		$oldId = (int) $source['id'];
+		$uid = (int) $source['uid'];
+		$now = $this->context->time();
+		$due = max($now, (int) $source['due_time']);
+		// Copy the charges only. A host, renewal or recharge item would replay the original fulfillment.
+		$copy = array_intersect_key($source, array_flip(['uid', 'payment', 'notes', 'subtotal', 'tax', 'tax2', 'taxrate', 'taxrate2']));
+		$newId = DB::table('invoices')->insertGetId($copy + [
+			'create_time' => $now, 'update_time' => 0, 'due_time' => $due, 'paid_time' => 0,
+			'last_capture_attempt' => 0, 'credit' => 0, 'total' => $source['subtotal'], 'invoice_num' => '',
+			'status' => 'Unpaid', 'payment_status' => 'Unpaid', 'type' => '', 'delete_time' => 0,
+		]);
+		$lines = DB::table('invoice_items')->where('invoice_id', $oldId)->where('delete_time', 0)
+			->orderBy('id')->lockForUpdate()->get(['description', 'amount', 'taxed', 'notes']);
+		if ($lines->isNotEmpty()) {
+			DB::table('invoice_items')->insert($lines->map(static fn ($line) => (array) $line + [
+				'invoice_id' => $newId, 'uid' => $uid, 'type' => '', 'rel_id' => 0, 'due_time' => $due,
+				'payment' => $source['payment'], 'delete_time' => 0,
+			])->all());
+		}
+		$description = sprintf($this->context->lang()['Invoice_admin_duplicate'], $uid, $oldId)." → #{$newId}";
+		$this->context->active_log_final($description, $uid, 6, $newId);
 	}
 
 }

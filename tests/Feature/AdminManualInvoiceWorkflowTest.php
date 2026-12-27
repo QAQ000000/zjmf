@@ -52,6 +52,35 @@ class AdminManualInvoiceWorkflowTest extends TestCase
         Queue::fake();
     }
 
+    public function test_duplicate_creates_one_unpaid_manual_copy_without_payment_or_fulfillment_links(): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['status' => 'Paid', 'payment_status' => 'Paid',
+            'paid_time' => time(), 'invoice_num' => 'original', 'credit' => '3.00', 'type' => 'recharge']);
+        foreach (['recharge', 'renew', 'host'] as $type) {
+            DB::table('invoice_items')->insert(['invoice_id' => 71, 'uid' => 7, 'type' => $type, 'rel_id' => 42,
+                'description' => $type, 'amount' => 5, 'delete_time' => $type === 'host' ? 1 : 0]);
+        }
+        $this->asAdmin(1)->postJson('/admin/invoice/duplicate', ['ids' => [71, 71]])->assertOk()->assertJsonPath('status', 200);
+        $copy = DB::table('invoices')->whereNotIn('id', [71, 81])->sole();
+        $this->assertDatabaseHas('invoices', ['id' => $copy->id, 'status' => 'Unpaid', 'payment_status' => 'Unpaid',
+            'type' => '', 'invoice_num' => '', 'credit' => 0, 'total' => 10, 'paid_time' => 0]);
+        $this->assertSame(['recharge', 'renew'], DB::table('invoice_items')->where('invoice_id', $copy->id)
+            ->where('type', '')->where('rel_id', 0)->orderBy('id')->pluck('description')->all());
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'credit' => 3]);
+        $this->assertDatabaseEmpty('accounts');
+        $this->assertDatabaseEmpty('paid_invoice_dispatches');
+        $this->assertTrue(DB::table('activity_log')->where('type_data_id', $copy->id)->where('description', 'like', '%71%')->exists());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_duplicate_rejects_missing_and_out_of_scope_batch_without_partial_writes(): void
+    {
+        foreach ([[81, 71], [81, 99], []] as $ids) {
+            $this->asAdmin(2)->postJson('/admin/invoice/duplicate', compact('ids'))->assertOk()->assertJsonPath('status', 400);
+        }
+        $this->assertDatabaseCount('invoices', 2);
+    }
+
     public function test_mark_paid_batch_and_repeated_request_write_one_receipt_and_debit_selected_balance_once(): void
     {
         $this->asAdmin(1)->postJson('/admin/invoice/paid', ['ids' => [71, 71]])
