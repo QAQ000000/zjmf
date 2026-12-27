@@ -233,6 +233,35 @@ class ZjmfHostCreateWorkflowTest extends TestCase
         ];
     }
 
+    public function test_checkout_failure_requires_manual_retry_and_reuses_supplier_instance(): void
+    {
+        $this->createProductEditTables(['run_maping', 'orders', 'server_groups']);
+        DB::table('orders')->insert(['id' => 81, 'uid' => 7, 'status' => 'Pending']);
+        DB::table('host')->where('id', 42)->update(['orderid' => 81, 'regdate' => time(), 'nextduedate' => 1900000000]);
+        $payload = app(\App\Services\Logic\CheckoutHostCreation::class)->prepare(42, 81, '');
+        $this->mock(ClientNotifications::class)->shouldReceive('smsRecipient')->once()->andReturn(false);
+        $this->mockUpstream([
+            '/user_info#first' => ['status' => 200],
+            '/cart/clear#first' => ['status' => 200, 'hostid' => 69, 'invoiceid' => 73],
+            '/apply_credit' => ['status' => 400, 'msg' => '余额不足'],
+        ] + $this->paidRetrySteps(['status' => 200, 'data' => ['host_data' => ['id' => 69, 'productid' => 31, 'domainstatus' => 'Active']]]));
+        $worker = new \app\queue\job\AutoCreate();
+        $this->assertFalse($worker->handle($payload));
+        $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 69, 'domainstatus' => 'Pending']);
+        $this->assertFalse($worker->handle($payload));
+        $this->assertCount(3, $this->events);
+        $task = DB::table('run_maping')->sole();
+        $request = LegacyRequest::create('https://customer.example.invalid/admin/run_map/repeat_task', 'POST', ['rm_id' => $task->id]);
+        $this->app->instance('request', $request);
+        $controller = (new \ReflectionClass(RunMapController::class))->newInstanceWithoutConstructor();
+        $reply = $controller->repeatTask(new \think\Request($request))->getData(true);
+        $this->assertSame(200, $reply['status'], $reply['msg']);
+        $this->assertTrue($worker->handle($payload));
+        $this->assertSame(['/user_info', '/cart/clear', '/apply_credit', '/user_info', '/cart/clear', '/host/header'], $this->events);
+        $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 69, 'domainstatus' => 'Active', 'nextduedate' => 1900000000]);
+        $this->assertSame(1, (int) DB::table('run_maping')->sole()->status);
+    }
+
     private function retryTask(): array
     {
         $this->createProductEditTables(['run_maping', 'server_groups']);

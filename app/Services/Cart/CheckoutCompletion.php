@@ -32,7 +32,7 @@ final class CheckoutCompletion
             });
         }
 
-        $this->provision($order['create_after_order'], $deferred, (int) $order['order_id']);
+        $this->provision($order['create_after_order'], $deferred);
 
         if ($total == 0) {
             $invoiceId = $order['invoice_id'];
@@ -105,17 +105,15 @@ final class CheckoutCompletion
             : (str_starts_with($code, '+') ? substr($code, 1) : $code).'-'.$number;
     }
 
-    private function provision(array $hosts, array &$deferred, int $orderId = 0): void
+    private function provision(array $hosts, array &$deferred): void
     {
         if (!$hosts) {
             return;
         }
         $useQueue = (bool) configuration('shd_allow_auto_create_queue');
-        foreach ($hosts as $hostId) {
-            $this->attempt(function () use ($hostId, $orderId, $useQueue, &$deferred): void {
-                $ip = get_client_ip6();
-                $creation = app(CheckoutHostCreation::class);
-                $data = $orderId > 0 ? $creation->prepare($hostId, $orderId, $ip) : ['hid' => $hostId, 'ip' => $ip];
+        foreach ($hosts as $entry) {
+            $this->attempt(function () use ($entry, $useQueue, &$deferred): void {
+                $data = is_array($entry) ? $entry : ['hid' => $entry, 'ip' => get_client_ip6()];
                 if (!$useQueue) {
                     $deferred[] = ['url' => 'async_create', 'data' => $data];
                     return;
@@ -123,7 +121,7 @@ final class CheckoutCompletion
                 try {
                     AutoCreate::push($data);
                 } catch (Throwable $error) {
-                    $creation->dispatchFailed($data, '开通任务入队失败，可从后台任务队列重发');
+                    app(CheckoutHostCreation::class)->dispatchFailed($data, '开通任务入队失败，可从后台任务队列重发');
                     throw $error;
                 }
             });

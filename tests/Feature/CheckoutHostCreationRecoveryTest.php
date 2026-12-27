@@ -91,6 +91,28 @@ final class CheckoutHostCreationRecoveryTest extends TestCase
 
     }
 
+    public function test_order_commit_alone_leaves_a_recoverable_task_without_running_completion(): void
+    {
+        $this->seedCart();
+        $order = app(\App\Services\Cart\CheckoutOrderWriter::class)->persist(
+            7, 5, '', '', true, [[
+                'qty' => 1, 'product_config' => [], 'customfields' => [], 'host' => 'fixture.invalid',
+                'password' => '', 'productid' => 11, 'uid' => 7, 'billingcycle' => 'monthly', 'domainstatus' => 'Pending',
+            ]], [], [], false, false, '', null, ['invoice' => '%d %d'], 'failed', static fn ($name) => $name
+        );
+        $this->assertSame(0, DB::transactionLevel());
+        $task = DB::table('run_maping')->sole();
+        $this->assertSame($order['order_id'], CheckoutHostCreation::orderId(json_decode($task->active_type_param, true)));
+        $calls = 0;
+        app(HostDriverDispatcher::class)->register('normal', ['create'], function () use (&$calls): array {
+            $calls++;
+            return ['status' => 200, 'msg' => 'synthetic allocation'];
+        });
+        $this->repeatTask($task->id, 200);
+        $this->assertTrue((new \app\queue\job\AutoCreate())->handle($order['create_after_order'][0]));
+        $this->assertSame(1, $calls);
+    }
+
     public static function faultModes(): array { return [['queue'], ['async']]; }
 
     private function inject(string $mode): void

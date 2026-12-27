@@ -27,6 +27,7 @@ class CartPricingBehaviorTest extends TestCase
     use CartPurchaseCases;
     use CartFulfillmentCases;
     use CartPricingTables;
+    use \Tests\Support\ProductEditDatabase;
 
     private array $originalCookies;
 
@@ -38,6 +39,7 @@ class CartPricingBehaviorTest extends TestCase
         $_COOKIE = [];
         Queue::fake();
         $this->createTables();
+        $this->createProductEditTables(['run_maping']);
         (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
         DB::table('configuration')->insert([
             ['setting' => 'cookie_clientarea_nmae', 'value' => 'synthetic-pricing-client'],

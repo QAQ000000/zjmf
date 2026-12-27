@@ -46,7 +46,7 @@
         "App\\Services\\Billing\\Admin\\InvoiceSummary::summary": 228,
         "App\\Services\\Billing\\Core\\PaidInvoiceFulfillment::processPaidInvoiceFinal": 124,
         "App\\Services\\Billing\\Home\\InvoiceLists::index": 253,
-        "App\\Services\\Cart\\CheckoutOrderWriter::persist": 191,
+        "App\\Services\\Cart\\CheckoutOrderWriter::persist": 187,
         "App\\Services\\Cart\\CheckoutProductItems::prepare": 124,
         "App\\Services\\Cart\\Home\\CartItems::addToShop": 149,
         "App\\Services\\Cart\\Home\\ProductOptions::getOptions": 162,

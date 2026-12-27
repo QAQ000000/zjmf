@@ -104,10 +104,12 @@ final class UpstreamHostActivation
         $server = DB::table('servers')->where('id', $host->serverid)->value('name');
         active_log_final(sprintf('开通host - User ID:%d - Host ID:%d - 服务器模块:%s - 接口:%s - IP:%s - 成功',
             $host->uid, $id, $group, $server, $host->dedicatedip), $host->uid, 2, $id);
-        app(RunMap::class)->saveMap([
-            'host_id' => $id, 'active_type_param' => [(string) $id, ''],
-            'description' => "订单 - 开通 Host ID:{$id}的产品成功",
-        ], 1, 400, 1);
+        if (! app(CheckoutHostCreation::class)->recordActivation((array) $host)) {
+            app(RunMap::class)->saveMap([
+                'host_id' => $id, 'active_type_param' => [(string) $id, ''],
+                'description' => "订单 - 开通 Host ID:{$id}的产品成功",
+            ], 1, 400, 1);
+        }
         if (! empty(json_decode($host->stream_info ?? '', true)['downstream_url'])) {
             pushHostInfo($id, 'domainstatus', 'create');
         }

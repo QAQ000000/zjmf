@@ -4,6 +4,11 @@ namespace App\Services\Cart;
 
 final class CheckoutEligibility
 {
+    public static function resourceAvailable(): bool
+    {
+        return function_exists('resourceUserGradePercent') && function_exists('resourceHostCreate') && function_exists('resourceCurl');
+    }
+
     public function check(int $uid, array $cart_data, array $user_info, mixed $payment, CheckoutChannel $channel, CheckoutCallbacks $callbacks): ?array
     {
         $prod = [];
@@ -11,6 +16,9 @@ final class CheckoutEligibility
             $product = \App\Support\ThinkDbBridge::name("products")->field("id,name,is_truename,clientscount,api_type,upstream_pid,zjmf_api_id,pay_type")->where("id", $value["pid"])->find();
             if (!$product) {
                 return $channel->error("product_missing");
+            }
+            if ($product['api_type'] === 'resource' && !self::resourceAvailable()) {
+                return $channel->error('resource_unavailable');
             }
             $api = \App\Support\ThinkDbBridge::name("api_user_product")->field("ontrial,qty")->where("uid", $uid)->where("pid", $value["pid"])->find();
             if (!empty($api)) {

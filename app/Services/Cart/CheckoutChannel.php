@@ -23,6 +23,7 @@ enum CheckoutChannel
             return match ($key) {
                 'forbidden' => 'This account is not allowed to place orders',
                 'client_missing' => 'Client does not exist',
+                'resource_unavailable' => 'Resource pool product is temporarily unavailable',
                 'product_missing' => 'Product does not exist',
                 'client_limit' => 'Exceeds the amount customers can buy',
                 'certification' => 'The product you purchased requires real-name authentication, please complete the real-name authentication before purchasing',
@@ -40,6 +41,7 @@ enum CheckoutChannel
         return match ($key) {
             'forbidden' => '当前账号无权下单',
             'client_missing' => '用户不存在',
+            'resource_unavailable' => '资源池商品暂不可购买，请联系管理员',
             'product_missing' => '商品不存在',
             'client_limit' => lang('CART_SETTLE_CLIENT_COUNT_ERROR', $arguments),
             'certification' => lang('CART_SETTLE_PRO_FLAG_ERROR', $arguments),

@@ -210,6 +210,7 @@ trait CartPriceCalculationCases
             'monthly' => '10.25', 'msetupfee' => '2.25',
         ]);
         if ($driver === 'resource') {
+            require_once __DIR__.'/../Fixtures/cart-resource-checkout.php';
             require_once __DIR__.'/../Fixtures/cart-resource-pricing.php';
             Schema::create('res_products', function (Blueprint $table): void {
                 $table->integer('productid')->primary();

@@ -28,7 +28,7 @@ final class CheckoutChannelCompatibilityTest extends TestCase
         $this->originalCookies = $_COOKIE;
         $_COOKIE = [];
         $this->createProductEditTables([
-            'configuration', 'clients', 'currencies', 'products', 'pricing', 'cart_session', 'host',
+            'configuration', 'clients', 'currencies', 'run_maping', 'products', 'pricing', 'cart_session', 'host',
             'api_user_product', 'customfields', 'customfieldsvalues', 'product_config_links',
             'product_config_groups', 'product_config_options', 'product_config_options_sub',
             'product_config_options_links', 'orders', 'invoices', 'invoice_items', 'user',
@@ -163,6 +163,35 @@ final class CheckoutChannelCompatibilityTest extends TestCase
         $this->assertArrayNotHasKey('msg_phone', $response);
         $this->assertArrayHasKey('shop_cookie', $_COOKIE);
         $this->assertRejectedWithoutWrites($original);
+    }
+
+    #[DataProvider('channels')]
+    public function test_unavailable_resource_adapter_is_rejected_before_checkout(string $channel): void
+    {
+        DB::table('products')->where('id', 11)->update(['api_type' => 'resource']);
+        $original = $this->saveCart([$this->line()]);
+        $response = $this->checkout($channel);
+        $this->assertSame($channel === 'home' ? 406 : 400, $response['status']);
+        $this->assertSame($channel === 'home' ? '资源池商品暂不可购买，请联系管理员'
+            : 'Resource pool product is temporarily unavailable', $response['msg']);
+        $this->assertRejectedWithoutWrites($original);
+    }
+
+    #[DataProvider('channels')]
+    public function test_order_task_failure_rolls_back_checkout(string $channel): void
+    {
+        DB::table('products')->where('id', 11)->update(['auto_setup' => 'order', 'api_type' => 'normal']);
+        $original = $this->saveCart([$this->line()]);
+        DB::connection()->beforeExecuting(static function (string $sql): void {
+            if (str_starts_with(strtolower($sql), 'insert') && str_contains($sql, 'run_maping')) {
+                throw new \RuntimeException('synthetic task failure');
+            }
+        });
+        $response = $this->checkout($channel);
+        $this->assertSame($channel === 'home' ? 406 : 400, $response['status']);
+        $this->assertSame('开通任务保存失败，请重试', $response['msg']);
+        $this->assertRejectedWithoutWrites($original);
+        $this->assertDatabaseEmpty('run_maping');
     }
 
     #[DataProvider('channels')]

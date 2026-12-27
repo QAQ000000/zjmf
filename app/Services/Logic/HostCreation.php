@@ -70,7 +70,8 @@ trait HostCreation
 			if ($orderId !== null) {
 				$host = $host ? HostUpstreamBinding::apply($host) : [];
 				return app(CheckoutHostCreation::class)->execute($id, $orderId, $ip, $host,
-					fn () => $this->provisionLocked($id, $ip, $host));
+					fn () => $this->provisionLocked($id, $ip, $host, $this->is_admin && $host['api_type'] === 'zjmf_api'),
+					adminRetry: (bool) $this->is_admin);
 			}
 			if (!$host) {
 				return $this->pendingResourceRetry

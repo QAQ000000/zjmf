@@ -12,6 +12,7 @@ final class CheckoutHostCreation
     private const ORDER = 'checkout_order_id';
     private const WAITING = 'waiting';
     private const STARTED = 'started';
+    private const FINANCE_RETRY = 'finance_retry';
     private const UNKNOWN = 'unknown';
     private const COMPLETED = 'completed';
     private const VERIFY = '开通结果待核对，请核对原模块或供应商的实例和订单记录';
@@ -22,16 +23,14 @@ final class CheckoutHostCreation
     {
         $host = HostUpstreamBinding::forHost($hostId);
         $payload = ['hid' => $hostId, 'ip' => $ip];
-        if (!$host || $host['api_type'] !== ProductEditSupplier::NORMAL || (int) $host['orderid'] !== $orderId) {
+        if (!$host || (int) $host['orderid'] !== $orderId) {
+            throw new RuntimeException('订单开通记录与主机不一致');
+        }
+        // The resource pool has its own pending-host recovery in HostInventory.
+        if ($host['api_type'] === ProductEditSupplier::RESOURCE) {
             return $payload;
         }
-
-        try {
-            $this->ensureTask($host, $orderId, $ip);
-        } catch (Throwable $error) {
-            // The consumer must also persist the task before invoking the module.
-            report($error);
-        }
+        $this->ensureTask($host, $orderId, $ip);
 
         return $payload + [self::ORDER => $orderId];
     }
@@ -59,10 +58,10 @@ final class CheckoutHostCreation
     }
 
     /** Runs inside the existing host creation lock. */
-    public function execute(int $hostId, int $orderId, string $ip, array $host, Closure $create): array
+    public function execute(int $hostId, int $orderId, string $ip, array $host, Closure $create, bool $adminRetry = false): array
     {
         $task = $this->tasks->checkoutCreation($hostId, $orderId);
-        if (!$host || (int) $host['orderid'] !== $orderId || $host['api_type'] !== ProductEditSupplier::NORMAL
+        if (!$host || (int) $host['orderid'] !== $orderId || (!$task && $host['api_type'] !== ProductEditSupplier::NORMAL)
             || ($task && !$this->matchesHost($task, $host)) || !$this->orderIsCurrent($orderId, (int) $host['uid'])) {
             return $this->blocked($task, '订单或实例已变更，无法重发开通');
         }
@@ -72,10 +71,12 @@ final class CheckoutHostCreation
             $this->transition($task, self::COMPLETED, '开通成功');
             return ['status' => 200, 'msg' => '实例已开通'];
         }
-        if ($this->state($task) !== self::WAITING) {
+        $finance = $host['api_type'] === ProductEditSupplier::ZJMF_API;
+        $retry = $finance && $adminRetry && $this->state($task) === self::FINANCE_RETRY;
+        if ($this->state($task) !== self::WAITING && !$retry) {
             return $this->blocked($task, self::VERIFY);
         }
-        if ($host['domainstatus'] !== 'Pending' || (int) $host['dcimid'] !== 0) {
+        if ($host['domainstatus'] !== 'Pending' || (!$retry && (int) $host['dcimid'] !== 0)) {
             return $this->blocked($task, '实例状态或分配已变更，请核对后处理');
         }
         if (!HostDriverDispatcher::supports($host, 'create')) {
@@ -88,18 +89,38 @@ final class CheckoutHostCreation
         }
         try {
             $result = $create();
+            // Only an explicit admin retry may reconcile an existing supplier order.
+            if ($finance && !HostDriverDispatcher::succeeded($result)) {
+                $this->transition($task, self::FINANCE_RETRY, $result['msg'] ?? self::VERIFY);
+                return $result;
+            }
         } catch (Throwable $error) {
             report($error);
             $result = ['status' => 406, 'msg' => ''];
         }
         if (HostDriverDispatcher::succeeded($result)) {
-            $this->transition($task, self::COMPLETED, '开通成功');
+            $this->transition($task, self::COMPLETED, !empty($result['pending']) ? $result['msg'] : '开通成功');
             return $result;
         }
 
         $detail = (string) ($result['msg'] ?? '');
         $this->transition($task, self::UNKNOWN, self::VERIFY.($detail === '' ? '' : '。'.$detail));
         return ['status' => 409, 'msg' => self::VERIFY];
+    }
+
+    public function recordActivation(array $host): bool
+    {
+        $orderId = (int) $host['orderid'];
+        if ($orderId <= 0) {
+            return false;
+        }
+        $task = $this->tasks->checkoutCreation((int) $host['id'], $orderId);
+        if (!$task || !$this->matchesHost($task, HostUpstreamBinding::apply($host))) {
+            return false;
+        }
+        $this->transition($task, self::COMPLETED, '开通成功');
+
+        return true;
     }
 
     private function ensureTask(array $host, int $orderId, string $ip): object
@@ -114,9 +135,11 @@ final class CheckoutHostCreation
             if (!$this->tasks->saveMap([
                 'host_id' => $hostId,
                 'description' => "订单 #{$orderId} 主机 #{$hostId} 等待开通执行",
-                'active_type_param' => [self::ORDER => $orderId, 'state' => self::WAITING, 'product_id' => (int) $host['productid'], 0 => $hostId, 1 => $ip],
+                'active_type_param' => [self::ORDER => $orderId, 'state' => self::WAITING, 'product_id' => (int) $host['productid'],
+                    'driver' => $host['api_type'], 'supplier' => (int) $host['zjmf_api_id'], 'pid' => (int) $host['upstream_pid'],
+                    0 => $hostId, 1 => $ip],
             ], 0, 300, 1)) {
-                throw new RuntimeException("Could not record checkout creation for host {$hostId}");
+                throw new RuntimeException('开通任务保存失败，请重试');
             }
 
             return $this->tasks->checkoutCreation($hostId, $orderId);
@@ -132,7 +155,10 @@ final class CheckoutHostCreation
     private function matchesHost(object $task, array $host): bool
     {
         $params = json_decode($task->active_type_param, true);
-        return (int) $task->user_id === (int) $host['uid'] && $params['product_id'] === (int) $host['productid'];
+        return (int) $task->user_id === (int) $host['uid'] && $params['product_id'] === (int) $host['productid']
+            && ($params['driver'] ?? ProductEditSupplier::NORMAL) === $host['api_type']
+            && (!isset($params['supplier']) || ($params['supplier'] === (int) $host['zjmf_api_id']
+                && $params['pid'] === (int) $host['upstream_pid']));
     }
 
     private function state(object $task): string
