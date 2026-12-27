@@ -20,7 +20,7 @@ final class CheckoutOrderWriter
      * @param array{order: string, invoice: string} $logFormats
      * @return array{cart_changed: true}|array{existing_host_id: int|string}|array{
      *     order_id: int, invoice_id: int, hosts: list<array{hid: int, billingcycle: string}>,
-     *     create_after_order: list<array>, create_after_payment: list<int>
+     *     create_after_order: list<array>, create_after_payment: list<array>
      * }
      */
     public function persist(
@@ -157,8 +157,8 @@ final class CheckoutOrderWriter
                     $hosts[] = ['hid' => $hostId, 'billingcycle' => $item['billingcycle']];
                     if ($product['auto_setup'] === 'order') {
                         $createAfterOrder[] = app(CheckoutHostCreation::class)->prepare($hostId, $orderId, (string) request()->ip());
-                    } elseif ($product['auto_setup'] === 'payment') {
-                        $createAfterPayment[] = $hostId;
+                    } elseif ($product['auto_setup'] === 'payment' && !$createInvoice && $orderData['amount'] == 0) {
+                        $createAfterPayment[] = app(CheckoutHostCreation::class)->prepare($hostId, $orderId, (string) request()->ip());
                     }
                     $this->writeHostChildren($hostId, $invoiceId, $invoiceItems, $configOptions, $customFields);
                 }

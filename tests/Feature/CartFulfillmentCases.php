@@ -169,8 +169,10 @@ trait CartFulfillmentCases
         $response->assertJsonPath('data.hostid', [$hostId]);
         if ($cycle === 'free') {
             $this->assertDatabaseCount('invoices', 0);
+            $this->assertDatabaseHas('run_maping', ['host_id' => $hostId, 'status' => 0, 'from_type' => 300]);
             $this->assertSame([[AutoCreate::class, $hostId]], $queued);
         } else {
+            $this->assertDatabaseEmpty('run_maping');
             $invoice = DB::table('invoices')->sole();
             $this->assertSame('Paid', $invoice->status);
             $this->assertSame('Paid', $invoice->payment_status);

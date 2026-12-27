@@ -40,6 +40,31 @@ final class CheckoutHostCreation
         return (int) ($payload[self::ORDER] ?? 0);
     }
 
+    /** Reserve only the next dispatch. The consumer claims execution under the host lock. */
+    public function claimWaiting(object $task, int $cutoff): ?array
+    {
+        $params = json_decode((string) $task->active_type_param, true);
+        $orderId = $params[self::ORDER] ?? null;
+        $hostId = (int) $task->host_id;
+        if (!is_int($orderId) || $orderId <= 0 || ($params['state'] ?? null) !== self::WAITING
+            || ($params[0] ?? null) !== $hostId || !is_string($params[1] ?? null)) {
+            return null;
+        }
+        $host = HostUpstreamBinding::forHost($hostId);
+        if (!$host || (int) $host['orderid'] !== $orderId || $host['domainstatus'] !== 'Pending'
+            || (int) $host['dcimid'] !== 0 || $host['api_type'] === ProductEditSupplier::RESOURCE
+            || !$this->matchesHost($task, $host) || !$this->orderIsCurrent($orderId, (int) $host['uid'])
+            || !HostDriverDispatcher::supports($host, 'create')) {
+            return null;
+        }
+
+        $claimed = DB::table('run_maping')->where('id', $task->id)->where('status', 0)
+            ->where('active_type_param', $task->active_type_param)->where('last_execute_time', '<=', $cutoff)
+            ->update(['last_execute_time' => now()->timestamp]);
+
+        return $claimed === 1 ? ['hid' => $hostId, 'ip' => $params[1], self::ORDER => $orderId] : null;
+    }
+
     public function dispatchFailed(array $payload, string $message): void
     {
         $orderId = self::orderId($payload);
@@ -148,17 +173,18 @@ final class CheckoutHostCreation
 
     private function orderIsCurrent(int $orderId, int $userId): bool
     {
-        return DB::table('orders')->where('id', $orderId)->where('uid', $userId)
-            ->whereNotIn('status', ['Cancelled', 'Fraud'])->exists();
+        return DB::table('orders')->join('clients', 'clients.id', '=', 'orders.uid')
+            ->where('orders.id', $orderId)->where('orders.uid', $userId)->where('orders.delete_time', 0)
+            ->whereIn('orders.status', ['Pending', 'Active', 'Completed'])->exists();
     }
 
     private function matchesHost(object $task, array $host): bool
     {
         $params = json_decode($task->active_type_param, true);
-        return (int) $task->user_id === (int) $host['uid'] && $params['product_id'] === (int) $host['productid']
+        return (int) $task->user_id === (int) $host['uid'] && ($params['product_id'] ?? null) === (int) $host['productid']
             && ($params['driver'] ?? ProductEditSupplier::NORMAL) === $host['api_type']
             && (!isset($params['supplier']) || ($params['supplier'] === (int) $host['zjmf_api_id']
-                && $params['pid'] === (int) $host['upstream_pid']));
+                && ($params['pid'] ?? null) === (int) $host['upstream_pid']));
     }
 
     private function state(object $task): string

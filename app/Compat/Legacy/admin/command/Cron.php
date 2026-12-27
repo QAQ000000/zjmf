@@ -74,6 +74,7 @@ class Cron extends \think\console\Command
 	}
 	public function fiveMinuteCronJob($config)
 	{
+		$this->runCronStep("dispatch-checkout-creations", fn () => app(\App\Services\Cron\CheckoutCreationRecovery::class)->run());
 		$this->hostInfo();
 	}
 	public function halfHourCronJob($config, $output)

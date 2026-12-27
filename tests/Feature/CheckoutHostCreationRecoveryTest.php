@@ -113,6 +113,66 @@ final class CheckoutHostCreationRecoveryTest extends TestCase
         $this->assertSame(1, $calls);
     }
 
+    public function test_cron_dispatches_lost_checkout_via_async_and_late_original_message_is_harmless(): void
+    {
+        require_once __DIR__.'/../Fixtures/checkout_recovery_cron_transport.php';
+        DB::table('configuration')->where('setting', 'shd_allow_auto_create_queue')->update(['value' => '0']);
+        $original = $this->seedTrackedHost();
+        $calls = 0;
+        app(HostDriverDispatcher::class)->register('normal', ['create'], function () use (&$calls): array {
+            $calls++;
+            return ['status' => 200, 'msg' => 'synthetic allocation'];
+        });
+        $sent = [];
+        $this->app->instance('test.checkout.cron.transport', function ($batch) use (&$sent) {
+            $sent[] = $batch;
+            return ['status' => 200];
+        });
+        $cron = new \app\admin\command\Cron();
+        DB::table('run_maping')->update(['last_execute_time' => time() - 301]);
+        $cron->fiveMinuteCronJob([]);
+        $cron->fiveMinuteCronJob([]);
+        $this->assertSame([[['url' => 'async_create', 'data' => $original]]], $sent);
+        $worker = new \app\queue\job\AutoCreate();
+        $this->assertTrue($worker->handle($sent[0][0]['data']));
+        $this->assertTrue($worker->handle($original));
+        $this->assertSame(1, $calls);
+        $this->assertSame(1, DB::table('run_maping')->sole()->status);
+        $this->assertDatabaseHas('host', ['id' => 51, 'domainstatus' => 'Active']);
+    }
+
+    public function test_recovery_excludes_unsafe_states_and_changed_orders_or_bindings(): void
+    {
+        $this->seedTrackedHost();
+        $recovery = app(\App\Services\Cron\CheckoutCreationRecovery::class);
+        $params = json_decode(DB::table('run_maping')->sole()->active_type_param, true);
+        $stale = time() - 301;
+        foreach (['started', 'unknown', 'finance_retry', 'completed'] as $state) {
+            DB::table('run_maping')->update(['last_execute_time' => $stale,
+                'active_type_param' => json_encode(array_replace($params, ['state' => $state]))]);
+            $recovery->run();
+        }
+        DB::table('run_maping')->update(['active_type_param' => json_encode($params)]);
+        foreach ([
+            ['orders', 'status', 'Cancelled'], ['orders', 'status', 'Fraud'], ['orders', 'uid', 8],
+            ['orders', 'status', 'Suspend'], ['orders', 'status', 'Terminated'], ['orders', 'delete_time', 1],
+            ['clients', 'id', 8],
+            ['host', 'uid', 8], ['host', 'orderid', 82], ['host', 'productid', 12],
+            ['host', 'domainstatus', 'Suspended'], ['host', 'dcimid', 901],
+            ['products', 'api_type', 'zjmf_api'], ['products', 'zjmf_api_id', 9], ['products', 'upstream_pid', 99],
+            ['run_maping', 'status', 1], ['run_maping', 'active_type', 5], ['run_maping', 'from_type', 400],
+        ] as [$table, $column, $value]) {
+            $before = DB::table($table)->value($column);
+            DB::table($table)->update([$column => $value]);
+            $recovery->run();
+            $this->assertSame($stale, DB::table('run_maping')->value('last_execute_time'), "$table.$column");
+            DB::table($table)->update([$column => $before]);
+        }
+        Queue::assertNothingPushed();
+        $recovery->run();
+        Queue::assertPushed(\App\Jobs\LegacyThinkJob::class, 1);
+    }
+
     public static function faultModes(): array { return [['queue'], ['async']]; }
 
     private function inject(string $mode): void
@@ -480,7 +540,7 @@ final class CheckoutHostCreationRecoveryTest extends TestCase
         });
         Schema::create('orders', function (Blueprint $table): void {
             $table->increments('id');
-            foreach (['uid', 'invoiceid', 'create_time', 'update_time'] as $field) {
+            foreach (['uid', 'invoiceid', 'create_time', 'update_time', 'delete_time'] as $field) {
                 $table->integer($field)->default(0);
             }
             foreach (['ordernum', 'status', 'payment', 'notes'] as $field) {

@@ -105,7 +105,7 @@ final class CheckoutCompletion
             : (str_starts_with($code, '+') ? substr($code, 1) : $code).'-'.$number;
     }
 
-    private function provision(array $hosts, array &$deferred): void
+    public function provision(array $hosts, array &$deferred): void
     {
         if (!$hosts) {
             return;

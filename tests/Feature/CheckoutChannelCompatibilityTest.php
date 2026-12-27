@@ -195,6 +195,39 @@ final class CheckoutChannelCompatibilityTest extends TestCase
     }
 
     #[DataProvider('channels')]
+    public function test_free_cart_recovers_only_after_the_dispatch_timeout(string $channel): void
+    {
+        DB::table('products')->where('id', 11)->update([
+            'auto_setup' => 'payment', 'api_type' => 'normal', 'pay_type' => '{"pay_type":"free"}',
+        ]);
+        $this->saveCart([$this->line(['billingcycle' => 'free'])]);
+        $response = $this->checkout($channel);
+        $this->assertSame(1001, $response['status'], $response['msg'] ?? '');
+        $this->assertDatabaseEmpty('invoices');
+        $task = DB::table('run_maping')->sole();
+        $orderId = (int) DB::table('orders')->sole()->id;
+        $params = json_decode($task->active_type_param, true);
+        $this->assertSame($orderId, $params['checkout_order_id']);
+        $this->assertSame('waiting', $params['state']);
+        Queue::assertPushed(\App\Jobs\LegacyThinkJob::class, 1);
+
+        // Simulate the first message never reaching a worker.
+        Queue::fake();
+        $recovery = app(\App\Services\Cron\CheckoutCreationRecovery::class);
+        $recovery->run();
+        Queue::assertNothingPushed();
+        DB::table('run_maping')->update(['last_execute_time' => time() - 301]);
+        $stale = DB::table('run_maping')->sole();
+        $recovery->run();
+        $this->assertNull(app(\App\Services\Logic\CheckoutHostCreation::class)->claimWaiting($stale, time() - 300));
+        $recovery->run();
+        Queue::assertPushed(\App\Jobs\LegacyThinkJob::class, 1);
+        Queue::assertPushed(\App\Jobs\LegacyThinkJob::class, static fn ($job, $queue, $data) =>
+            $data['job'] === \app\queue\job\AutoCreate::class && $data['data']['hid'] === (int) $task->host_id
+            && $data['data']['checkout_order_id'] === $orderId && $data['data']['ip'] === $params[1]);
+    }
+
+    #[DataProvider('channels')]
     public function test_failed_zero_invoice_registration_rolls_back_checkout(string $channel): void
     {
         DB::table('products')->where('id', 11)->update(['auto_setup' => 'order']);
