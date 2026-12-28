@@ -21,7 +21,7 @@
 | P2 | 8 | 特定商品、账单组合、操作入口或异常时序下出现偏差 |
 | P3 | 5 | 可维护性、性能和局部重复实现 |
 
-独立审查提出 10 项业务问题，交叉复核补充 P2-06 至 P2-08。另列 5 项代码质量观察。置信度指源码对判断的支持程度，与线上发生概率无关。
+独立审查提出 10 项业务问题，交叉复核补充 P2-06 至 P2-08。另列 5 项代码质量观察。原审查人 Meitner 对照基准版本复核了全部 18 项，保留原编号和分级。置信度指源码对判断的支持程度，与线上发生概率无关。
 
 ### 修复跟踪
 
@@ -53,9 +53,11 @@
 
 这是账务推演。此前对充值类账单禁止再次退至余额的保护仍有效，本项涉及普通商品收款。
 
-**最小修复**　将超收差额关联到具体收款流水。退款预览与写入共用扣除已返差额后的可退额度，历史记录无法分摊时转人工核对。同步检查退款后账单净收款和状态。
+**仅限制退款额度仍有风险。** 示例中即使只退 100 元，[现有净收款计算](../app/Services/Logic/InvoiceBalance.php#L26)仍会得到 120 − 100 = 20 元。[退款后状态判断](../app/Services/Billing/Admin/InvoiceRefunds.php#L199)可能把这笔已转入客户余额的差额算作账单余款，令全退账单保持 `Paid`。
 
-**隔离验收**　覆盖单笔超收、分笔到账、余额混付、部分退款后全退和重复请求。示例中已返 20 元后，原流水最多再退 100 元。已返差额与累计退款之和不得超过实收。
+**最小修复**　将超收差额关联到具体收款流水。退款预览、退款写入和账单净收款计算均应扣除已返差额，保留原始实收记录。历史记录无法分摊时转人工核对。
+
+**隔离验收**　覆盖单笔超收、分笔到账、余额混付、部分退款后全退和重复请求。逐笔确认已返差额与累计退款之和不超过实收。示例中已返 20 元后，原流水最多再退 100 元。全退后账单净收款应为零，状态为 `Refunded`，[迟到的履约任务](../app/Services/Billing/Core/PaidInvoiceFulfillment.php#L176)不得再开通或续期。
 
 ## 三、P1 核心业务
 
@@ -67,16 +69,18 @@
 
 **最小修复**　对于异步交付或缺少明确期限证据的响应，复用 `paid_pending`。确认原单已付后只核对交付，不再次付款。缺失可比较的原期限时保留待核查状态。避免让供应商延迟影响客户本地续期。
 
+**本地期限的生效时点**　[自动余额续费](../app/Services/Billing/Core/RenewalBalancePayment.php#L78)在结算事务内同时更新账单和主机期限。[手动续费账单](../app/Services/Billing/Core/PaidInvoiceFulfillment.php#L212)由付款后的履约流程[更新本地期限](../app/Services/Renewals/PaidRenewalFulfillment.php#L81)，异步派发时可能晚于付款回执。两条路径都先更新本地期限，再尝试上游续期。
+
 | 场景 | 应保留或明确的行为 |
 | --- | --- |
-| 客户付款成功、上游余额不足 | 本地期限立即生效，保留原任务和期限差异通知，不用较早的上游日期覆盖本地 |
+| 客户已付、上游余额不足 | 保留已延长的本地期限、原任务、原上游账单和期限差异通知，不用较早的上游日期覆盖本地 |
 | 管理员补款后重试 | 核对原账单和实例绑定，避免重复采购、重复扣客户余额、重复延长本地期限 |
 | 上游已付，期限暂未更新 | 保留待确认状态，后续仅核对期限 |
 | 上游付款结果未知 | 查询原单，未确认前不再扣款 |
 
-**待明确的运营规则**　明确拒付与付款结果未知走不同分支。自动余额续费在[首次履约失败](../app/Services/Billing/Core/PaidInvoiceFulfillment.php#L25)后，可能经[待派发任务恢复](../app/Services/Logic/PaidInvoiceDispatches.php#L77)和 [Cron](../app/Compat/Legacy/admin/command/Cron.php#L38) 再次执行。[明确拒付且原单仍可支付](../app/Services/Logic/PaidUpstreamRenewal.php#L72)时，系统可能早于管理员操作尝试原单付款。是否仅允许管理员补付仍待确认，见 [U11](zjmf-380-upstream-tracking.md#L127)。未发现足以证明重复实际扣款的证据。
+**待明确的运营规则**　[自动余额续费](../app/Services/Billing/Core/PaidInvoiceFulfillment.php#L25)和[手动续费](../app/Services/Renewals/PaidRenewalFulfillment.php#L37)的履约任务都可能由[队列重试](../app/Jobs/InvoicePaidJob.php#L17)，也可能由 [Cron](../app/Compat/Legacy/admin/command/Cron.php#L38) 重新派发[到期的待处理任务](../app/Services/Logic/PaidInvoiceDispatches.php#L91)。若上游明确拒付且[原单仍可支付](../app/Services/Logic/PaidUpstreamRenewal.php#L72)，系统可能在管理员操作前再次尝试付款。付款结果未知时只查原单。管理员补款后可手动重试是已确认需求，是否仅允许管理员再次付款仍待决定，见 [U11](zjmf-380-upstream-tracking.md#L127)。未确认发生重复实扣。
 
-**隔离验收**　模拟付款成功但期限未变、稍后延长、初始期限查询失败、余额不足后补款、超时后查到已付。交叉执行队列恢复与人工重试，分别统计客户扣款、上游实扣、采购次数及本地期限变化。
+**隔离验收**　分别验证自动余额续费和手动续费。模拟付款成功但期限未变、稍后延长、初始期限查询失败、余额不足后补款、超时后查到已付。使用模拟供应商，在隔离环境中交叉执行 Cron 恢复、队列消费和人工重试，核对客户扣款、上游实扣、采购次数及本地期限变化。现有 [recoverDispatch()](../tests/Feature/BalanceRenewalFulfillmentTest.php#L470) 直接内联派发，未验证实际调度与队列并发时序。
 
 ### P1-02 网关账单换号后 DCIM 增值服务可能漏交付
 
@@ -84,7 +88,9 @@
 
 [增值服务交付](../app/Services/Logic/DcimAddOnDelivery.php#L67)用新编号查询不到记录，[履约判断](../app/Services/Billing/Core/PaidInvoiceFulfillment.php#L183)又允许无购买记录时完成。客户可能已付款但未获得服务，预留库存也可能未释放。
 
-**最小修复与验收**　在同一换号事务内迁移对应购买记录。仅对明确属于增值服务的账单要求唯一匹配。验证换号后付款只交付一次，取消能释放预留，旧号回调和重复通知不会再次交付。
+**最小修复**　在同一换号事务内迁移对应购买记录。仅对明确属于增值服务的账单要求唯一匹配。[收款回调](../app/Http/Controllers/Home/OrderController.php#L61)按账单编号查找原单，换号后还要保留旧号真实到账的对账依据。
+
+**隔离验收**　验证新号付款只交付一次，未付取消能释放预留。分别模拟旧号真实到账、同一笔交易重复通知和新旧号各自到账。每笔实收都应可追溯，无法明确归属的款项转人工核对，同一购买记录最多交付一次。
 
 ### P1-03 后台代客创建混合订单时，免费主机可能漏开
 
@@ -106,12 +112,17 @@
 | --- | --- | --- |
 | P2-01 · 高 | [后台写单](../app/Services/Orders/AdminOrderWriter.php#L78)检查本地和上游库存，实际只扣本地 `qty`。供应商剩 1 件、本地剩 5 件时，两笔后台订单可能都通过。 | 共用[双重库存预留](../app/Services/Products/StockAvailability.php#L27)，保留后台对隐藏商品的合法操作。验证连续代客下单及跨入口并发只占用一次。 |
 | P2-02 · 高 | [批量续费](../app/Services/Renewals/BatchRenewal.php#L119)逐台记录到期日，[账单头](../app/Services/Renewals/BatchRenewal.php#L153)使用最后一台的日期。若 A 续费后的新期限等于 B 原期限，[本期已付判断](../app/Services/Billing/Core/RenewalInvoiceCreation.php#L192)可能误阻 A 下期出单。 | 优先按该主机的有效周期记录判断，仅旧单缺记录时回退到账单头。验证日期相同的已完成批次和真正待履约的同一期。 |
-| P2-03 · 高 | [自定义定价同步](../app/Services/Logic/Product.php#L441)在外币分支换算基础价，同源币种的配置项却直接累加，多个币种报价还可能混加。[成本比较](../app/Services/Logic/Product.php#L500)可能漏报亏损或清零库存。 | 选定一个报价币种后统一换算，复用十进制定价工具。验证外币配置项、多币种和售价等于成本的边界。与历史日本 BGP 库存异常的关联未确认。 |
-| P2-04 · 高 | [合并账单](../app/Services/Logic/InvoiceCombination.php#L79)只合并子单剩余应付。[退款分摊](../app/Services/Billing/Admin/InvoiceRefunds.php#L273)在合并份额退完时直接写入 Refunded，子单可能仍有独立收款或余额抵扣。 | 按全部资金来源重算子单净收款。验证合并前已部分支付、合并后分次退款及全退，核对账单状态、佣金和待履约处理。 |
+| P2-03 · 高 | [自定义定价同步](../app/Services/Logic/Product.php#L441)在外币分支换算基础价，同源币种的配置项却直接累加，多个币种报价还可能混加。[成本比较](../app/Services/Logic/Product.php#L500)可能漏报亏损或清零库存。 | 选定一个报价币种后统一换算，复用十进制定价工具。验证外币配置项、多币种和售价等于成本的边界。 |
+| P2-04 · 高 | [合并账单](../app/Services/Logic/InvoiceCombination.php#L79)只合并子单剩余应付。[退款分摊](../app/Services/Billing/Admin/InvoiceRefunds.php#L278)在合并份额退完时直接写入 `Refunded`，子单可能仍有独立收款或余额抵扣。 | 分别核算子单原有收款、余额抵扣和合并支付各自的未退金额，合计为零才判定全退。验证分次退款、全退后的状态、佣金和待履约处理。 |
 | P2-05 · 中高 | [主机释放](../app/Services/Logic/HostLifecycle.php#L269)后不再满足[有效实例条件](../app/Services/SecurityGroups/ProxyCloud.php#L11)。[安全组删除](../app/Services/SecurityGroups/GroupLibrary.php#L73)仍检查旧关联，未见释放时清理。旧组可能持续占用每客户 50 组的额度。 | 仅在确认释放后归档对应旧绑定，保留审计记录。验证其他实例仍关联时不可删除，未确认的操作继续阻止重放。 |
-| P2-06 · 高 | 后台[确认订单和发送邮件选项](../resources/admin/src/views/AddOrder.vue#L40)由[控制器接收](../app/Http/Controllers/Admin/OrderController.php#L344)，创建服务未按对应开关处理。[新订单邮件](../app/Services/Orders/AdminOrderCreation.php#L250)在取消勾选时仍可能派发。 | 明确两个开关各自控制的行为，落实或移除无效选项。覆盖勾选组合，分别核对订单状态、客户邮件及管理员通知。 |
-| P2-07 · 高 | 后台[已有优惠码下拉框](../resources/admin/src/views/AddOrder.vue#L32)未绑定重新报价事件，右侧仍显示旧金额。[提交](../resources/admin/src/views/add-order/quote-and-submit.js#L94)使用最新表单，可能与展示价不同。 | 选择、切换、清空后重新报价，等待有效报价再提交。验证快速切换时旧响应不会覆盖新结果。 |
-| P2-08 · 高 | 后台下单即开通及无账单零元开通走[提交后异步请求](../app/Services/Orders/AdminOrderCreation.php#L284)，未预建带订单标识的任务。[派发失败记录](../app/Support/LegacyFunctions/Common/AsyncRequests.php#L89)依赖该标识。中断或未送达时可能无法自动补发。 | 对符合条件的主机复用[事务内任务准备](../app/Services/Logic/CheckoutHostCreation.php#L24)。验证提交后中断、派发失败、重复恢复和已取消订单。保留资源池自己的恢复路径。 |
+| P2-06 · 高 | 后台[确认订单和发送邮件选项](../resources/admin/src/views/AddOrder.vue#L40)由[控制器接收](../app/Http/Controllers/Admin/OrderController.php#L344)，创建服务未按开关处理。取消勾选后仍可能[组装并派发新订单邮件](../app/Services/Orders/AdminOrderCreation.php#L250)，实际送达情况未验证。 | 先明确两个选项分别控制哪些行为，再落实或移除无效选项。覆盖四种勾选组合，分别核对订单状态、客户邮件和管理员通知。 |
+| P2-07 · 高 | 选择或清空[已有优惠码](../resources/admin/src/views/AddOrder.vue#L32)不会主动重新报价，[提交](../resources/admin/src/views/add-order/quote-and-submit.js#L94)却使用当前表单。[新建优惠码](../resources/admin/src/views/add-order/promotion-code.js#L35)会触发报价，设置[首付覆盖价](../app/Services/Orders/AdminOrderLinePricing.php#L162)时金额也可能不变。 | 选择、切换、清空后重新报价，取得当前有效报价后再提交。验证快速切换时旧响应不会覆盖新结果，报价失败时不沿用旧金额。 |
+| P2-08 · 高 | 后台下单即开通和无账单零元开通走[提交后异步请求](../app/Services/Orders/AdminOrderCreation.php#L284)。事务提交后至[消费者接手](../app/Http/Controllers/Admin/PublicController.php#L397)前若中断，可能缺少可补发的任务。[派发失败](../app/Support/LegacyFunctions/Common/AsyncRequests.php#L89)有通用日志，按订单记录失败还需要订单标识。 | 对符合条件的主机复用[事务内任务准备](../app/Services/Logic/CheckoutHostCreation.php#L24)，保留各入口的 [`is_admin` 和 IP](../app/Compat/Legacy/queue/job/AutoCreate.php#L24) 处理及资源池独立恢复路径。验证提交后中断、派发失败、重复恢复和取消订单。 |
+
+### 两个容易误判的验收场景
+
+- **P2-04 合并退款。** 子单分摊记录使用 `delete_time=1`，[普通净收款查询](../app/Services/Logic/InvoiceBalance.php#L27)只统计 `delete_time=0`。例如子单 100 元，已独立收款 20 元、抵扣余额 10 元，余下 70 元合并支付。退完这 70 元后，子单仍有 30 元未退。父单实际退款与子单分摊记录对应同一笔退款，汇总时只计一次。
+- **P2-08 开通恢复。** 自动补发仅限[仍符合条件的 waiting 任务](../app/Services/Logic/CheckoutHostCreation.php#L67)。同一任务重复恢复只开通一次。订单已取消或实例绑定已变更时不再派发。[已开始或结果未知的任务](../app/Services/Logic/CheckoutHostCreation.php#L120)保留人工核查，未经确认不得再次开通。
 
 ## 五、P3 代码质量与过度设计
 
@@ -125,7 +136,7 @@
 
 ### 值得保留的设计
 
-- [支付派发记录](../app/Services/Logic/PaidInvoiceDispatches.php#L38)和[分步履约记录](../app/Services/Logic/PaidInvoiceEffects.php#L16)分别追踪付款、执行及外部结果未知，降低重复交付风险。
+- [支付派发记录](../app/Services/Logic/PaidInvoiceDispatches.php#L38)和[分步履约记录](../app/Services/Logic/PaidInvoiceEffects.php#L17)分别追踪付款、执行及外部结果未知，降低重复交付风险。
 - [上游实例绑定快照](../app/Services/Logic/HostUpstreamBinding.php#L72)、[开通任务状态](../app/Services/Logic/CheckoutHostCreation.php#L14)和到期前复核具有实际保护作用。已开始但结果未知的开通应保留人工核对。
 - [续费解暂停条件](../app/Services/Renewals/RenewalSuspension.php#L13)区分到期、流量和违规暂停。保留上游期限差异通知及客户本地期限独立生效的规则。
 - [机器人独立投递](../app/Services/Bots/BotPublisher.php#L66)支持事件去重和失败恢复。保留仍有存量调用的 ThinkPHP 桥接、插件兼容及驱动协议适配。
