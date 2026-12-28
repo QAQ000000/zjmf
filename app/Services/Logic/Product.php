@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Models\Product as ProductModel;
 use App\Support\ThinkDbBridge;
 use App\Services\Products\Catalogue;
 use Illuminate\Support\Facades\Log;
@@ -406,23 +407,29 @@ class Product
 	{
 		$pid = $product["id"];
 		$group = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $product["gid"])->find();
-		$product_pricings = \App\Support\ThinkDbBridge::name("pricing")->alias("a")->field("a.*,b.pay_type")->leftJoin("products b", "a.relid = b.id")->where("a.type", "product")->where("b.id", $pid)->select()->toArray();
+		$product_pricings = ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $pid)->select()->toArray();
 		$configoptions_pricings = \App\Support\ThinkDbBridge::name("pricing")->alias("a")->field("a.*,f.type")->leftJoin("product_config_options_sub b", "a.relid = b.id")->leftJoin("product_config_options c", "b.config_id = c.id")->leftJoin("product_config_links d", "c.gid = d.gid")->leftJoin("product_config_groups e", "d.gid = e.id")->leftJoin("products f", "d.pid = f.id")->where("a.type", "configoptions")->where("f.id", $pid)->select()->toArray();
 		$currencies = \App\Support\ThinkDbBridge::name("currencies")->field("id,code")->where("default", 1)->select()->toArray();
 		$pay = json_decode($product["pay_type"], true);
+		if (!is_array($pay) || !is_string($pay["pay_type"] ?? null)) {
+			return ["status" => 400, "msg" => "本地商品计费方式无效"];
+		}
+		$basePrices = array_column($product_pricings, null, "currency");
 		$bilingcycle = config("billing_cycle");
 		$dec = [];
 		foreach ($currencies as $currency) {
-			$local = array_filter([...$product_pricings, ...$configoptions_pricings],
+			$base = $basePrices[$currency["id"]] ?? [];
+			if (!$base && $pay["pay_type"] !== "free") {
+				return ["status" => 400, "msg" => "本地商品缺少默认币种报价"];
+			}
+			$local = array_filter($configoptions_pricings,
 				static fn ($price) => $price["currency"] == $currency["id"]);
+			$local[] = $base;
 			$costs = UpstreamProductPricing::customCosts($upstream_product, $upstreamCurrency, $currency["code"], $rate);
 			foreach (config("price_type") as $u => $fields) {
-				$enabled = match ($u) {
-					"onetime" => $pay["pay_type"] === "onetime",
-					"ontrial" => !empty($pay["pay_ontrial_status"]),
-					default => $pay["pay_type"] === "recurring",
-				};
-				if ($enabled && bccomp(UpstreamProductPricing::cycleTotal($local, $fields), $costs[$u], 2) < 0) {
+				// A disabled cycle (-1) is not a zero-priced offer and must not clear stock for other cycles.
+				if (ProductModel::isPurchaseCycleAvailable($pay, $base, $u)
+					&& bccomp(UpstreamProductPricing::cycleTotal($local, $fields), $costs[$u], 2) < 0) {
 					$info = "系统检测到产品组'{$group["name"]}'中产品'{$product["name"]}'在货币为{$currency["code"]},周期为{$bilingcycle[$u]}时, 销售价低于成本价,已开启此产品库存控制,请尽快同步更新!";
 					$dec[] = $info;
 				}
