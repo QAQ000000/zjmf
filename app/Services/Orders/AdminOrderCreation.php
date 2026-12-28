@@ -30,17 +30,11 @@ final class AdminOrderCreation
 			}
 		}
 		$status = $param["status"] ?? "";
-		if (!in_array($status, array_keys(config("domainstatus")), true)) {
-			return jsonrule(["status" => 400, "msg" => lang("订单状态错误")]);
-		}
 		$invoiceOption = $param["admingenerateinvoice"] ?? 0;
-		if (!in_array($invoiceOption, [0, 1, "0", "1", false, true], true)) {
-			return jsonrule(["status" => 400, "msg" => "生成账单选项无效"]);
+		if ($error = $this->orderOptionsError($status, $invoiceOption, $param["ops"] ?? null)) {
+			return jsonrule(["status" => 400, "msg" => $error]);
 		}
 		$reserveStock = in_array($status, ["Pending", "Active", "Suspended"], true);
-		if (!is_array($param["ops"] ?? null) || empty($param["ops"][0])) {
-			return jsonrule(["status" => 400, "msg" => lang("未选择产品")]);
-		}
 		$currencyInfo = AdminOrderBilling::currency($user_info);
 		if (!$currencyInfo) {
 			return jsonrule(["status" => 400, "msg" => "客户币种未配置"]);
@@ -240,6 +234,17 @@ final class AdminOrderCreation
 		}
 
 		return $this->finishCreatedOrder($created, $product_items, $product_names, $subtotal);
+	}
+
+	private function orderOptionsError(mixed $status, mixed $invoiceOption, mixed $items): ?string
+	{
+		if (!in_array($status, array_keys(config("domainstatus")), true)) {
+			return lang("订单状态错误");
+		}
+		if (!in_array($invoiceOption, [0, 1, "0", "1", false, true], true)) {
+			return "生成账单选项无效";
+		}
+		return !is_array($items) || empty($items[0]) ? lang("未选择产品") : null;
 	}
 
 	private function finishCreatedOrder(array $created, array $product_items, array $product_names, int|float|string $subtotal)
