@@ -28,7 +28,6 @@
         "App\\Http\\Controllers\\OpenApi\\ClientLoginActions::attemptLogin": 159,
         "App\\Http\\Controllers\\OpenApi\\ProductController::getProducts": 196,
         "App\\Http\\Controllers\\OpenApi\\PublicController::sendCode": 172,
-        "App\\Http\\Controllers\\OpenApi\\RegistrationActions::register": 129,
         "App\\Http\\Controllers\\OpenApi\\TicketController::createTicket": 171,
         "App\\Http\\Requests\\Admin\\ProductEditRequest::rules": 112,
         "App\\Models\\Product::getProductCycle": 131,

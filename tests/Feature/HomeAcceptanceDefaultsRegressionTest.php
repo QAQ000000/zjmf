@@ -56,7 +56,7 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
             'allow_email_register_code' => '0', 'captcha_trigger_mode' => 'off', 'sale_reg_setting' => '0',
             'shd_allow_email_send_queue' => '1', 'marketing_emails_opt_in' => '0',
             'affiliate_enabled' => '1', 'affiliate_withdraw' => '10', 'affiliate_type' => '1',
-            'affiliate_bates' => '5', 'allow_resource_api' => '1', 'domain' => 'http://localhost', 'web_url' => 'http://localhost',
+            'affiliate_bates' => '5', 'allow_resource_api' => '1', 'domain' => url('/'), 'web_url' => url('/'),
         ] as $key => $value) {
             updateConfiguration($key, $value);
         }
@@ -77,7 +77,7 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
             'register with affiliate referral' => ['/register?aff=7', 'register'],
             'password reset' => ['/pwreset', 'pwreset'],
             'login' => ['/login', 'login'],
-            'login access token' => ['/loginAccessToken?redirect_url=http%3A%2F%2Flocalhost%2Fcallback', 'loginaccesstoken'],
+            'login access token' => ['/loginAccessToken', 'loginaccesstoken'],
         ];
     }
 
@@ -91,6 +91,9 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         };
         $this->app->instance(ViewClientsController::class, $page);
 
+        if ($path === '/loginAccessToken') {
+            $path .= '?redirect_url='.rawurlencode(url('/callback'));
+        }
         $this->getJson($path)->assertOk()->assertJsonPath('template', $template)->assertJsonPath('data.SmsCountry', []);
     }
 
@@ -285,6 +288,51 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         $this->postJson('/openapi/register', ['phone' => $phone + array_diff_key($payload, ['email' => true])])
             ->assertOk()->assertJsonPath('status', 200);
         $this->assertDatabaseHas('clients', ['phonenumber' => $phone['phone'], 'email' => '']);
+    }
+
+    public function test_openapi_optional_username_matches_the_saved_client_for_both_channels(): void
+    {
+        updateConfiguration('login_register_custom_require', '[{"name":"username","require":"0"}]');
+        $phone = '13800000009';
+        Cache::put('verification_code_register_phone86'.$phone, '123456', 600);
+        foreach ([
+            ['email', ['email' => 'alice@example.com'], 'alice'],
+            ['email', ['email' => 'bob@example.com', 'system_fields' => ['username' => '']], 'bob'],
+            ['phone', ['phone' => $phone, 'code' => '123456', 'system_fields' => []], $phone],
+        ] as [$channel, $payload, $expected]) {
+            $response = $this->postJson('/openapi/register', [$channel => $payload + ['password' => 'FixturePassword!23']])
+                ->assertOk()->assertJsonPath('status', 200);
+            $identity = \App\Support\ClientJwt::decode($response->json('jwt'))->userinfo;
+            $this->assertSame($expected, $identity->username);
+            $this->assertDatabaseHas('clients', ['id' => $identity->id, 'username' => $expected]);
+        }
+    }
+
+    public function test_openapi_validates_nested_profile_lengths_before_writing(): void
+    {
+        $payload = ['email' => 'profile@example.com', 'password' => 'FixturePassword!23'];
+        foreach (['username' => 20, 'qq' => 20, 'companyname' => 50, 'address1' => 100] as $name => $limit) {
+            $payload['system_fields'][$name] = str_repeat('字', $limit + 1);
+            $response = $this->postJson('/openapi/register', ['email' => $payload])
+                ->assertOk()->assertJsonPath('status', 400);
+            $this->assertStringContainsString($limit.' characters', $response->json('msg'));
+            $this->assertDatabaseCount('clients', 1);
+            $payload['system_fields'][$name] = str_repeat('字', $limit);
+        }
+        $this->postJson('/openapi/register', ['email' => $payload])->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('clients', $payload['system_fields']);
+    }
+
+    public function test_openapi_custom_field_failure_rolls_back_client_before_notifications(): void
+    {
+        DB::table('customfields')->insert(['id' => 81, 'type' => 'client', 'fieldname' => 'Example']);
+        $this->rejectDatabaseWrite('fail_profile', 'INSERT', 'customfieldsvalues', 'fixture profile failure');
+        $this->postJson('/openapi/register', ['email' => [
+            'email' => 'rollback@example.com', 'password' => 'FixturePassword!23', 'custom_fields' => [81 => 'abc'],
+        ]])->assertOk()->assertJsonPath('status', 400);
+        $this->assertDatabaseCount('clients', 1);
+        $this->assertDatabaseCount('customfieldsvalues', 0);
+        Bus::assertNotDispatched(SendMailJob::class);
     }
 
     private function enableEmailAllowlist(): void
