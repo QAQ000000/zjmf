@@ -4,6 +4,15 @@ parameters:
     bootstrapFiles:
         - scripts/phpstan-bootstrap.php
     paths:
+        - app/Http/Controllers/OpenApi/LoginController.php
+        - app/Http/Controllers/OpenApi/ClientLoginActions.php
+        - app/Http/Controllers/OpenApi/RegistrationActions.php
+        - app/Services/Settings/RegistrationFields.php
+        - app/Services/Clients/Home/ClientRegistration.php
+        - app/Services/Logic/UpstreamProductConfiguration.php
+        - app/Services/Logic/UpstreamProductPricing.php
+        - app/Services/Logic/Product.php
+        - app/Services/Orders/AdminOrderCreation.php
         - app/Support/Credentials
         - app/Services/Security/ServerCredentialMigration.php
         - app/Console/Commands/MigrateServerCredentialsCommand.php
@@ -29,6 +38,7 @@ parameters:
         - app/Services/Cart/CheckoutCartInput.php
         - app/Services/Cart/CheckoutCartSnapshot.php
         - app/Services/Pricing/PriceDecimal.php
+        - app/Services/Pricing/CustomOptionMargins.php
         - app/Services/Upstream/ExpiryMonitor.php
         - app/Services/Upstream/ExpiryMonitorSettings.php
         - app/Services/Upstream/ExpiryUpstream.php
@@ -44,6 +54,11 @@ parameters:
         - app/Support/cmf_helpers.php
     # The legacy API renderer reads HTTP verbs and response fields from PHPDoc tags.
     ignoreErrors:
+        -
+            identifier: phpDoc.parseError
+            message: '#^PHPDoc tag @(method|param) has invalid value #'
+            count: 8
+            path: app/Http/Controllers/OpenApi/LoginController.php
         -
             identifier: phpDoc.parseError
             message: '#^PHPDoc tag @(method|param|return) has invalid value #'

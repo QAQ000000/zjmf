@@ -210,6 +210,13 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         Bus::assertNotDispatched(SendMailJob::class);
     }
 
+    public function test_openapi_reset_page_without_login_channels_still_returns_data(): void
+    {
+        updateConfiguration('allow_login_email', '0');
+        updateConfiguration('allow_login_phone', '0');
+        $this->getJson('/openapi/pwreset')->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data', []);
+    }
+
     public function test_registration_messages_match_company_and_address_limits(): void
     {
         $common = ['password' => 'FixturePassword!23', 'checkPassword' => 'FixturePassword!23', 'code' => '123456'];

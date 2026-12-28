@@ -25,7 +25,7 @@
         "App\\Http\\Controllers\\Home\\OrderController::orderPayHandle": 116,
         "App\\Http\\Controllers\\Home\\ViewBaseController::view": 128,
         "App\\Http\\Controllers\\Home\\ViewController::index": 104,
-        "App\\Http\\Controllers\\OpenApi\\ClientLoginActions::attemptLogin": 159,
+        "App\\Http\\Controllers\\OpenApi\\ClientLoginActions::attemptLogin": 157,
         "App\\Http\\Controllers\\OpenApi\\ProductController::getProducts": 196,
         "App\\Http\\Controllers\\OpenApi\\PublicController::sendCode": 172,
         "App\\Http\\Controllers\\OpenApi\\TicketController::createTicket": 171,

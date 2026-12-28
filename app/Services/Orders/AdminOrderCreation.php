@@ -23,6 +23,7 @@ final class AdminOrderCreation
 		if (!in_array($payment, array_column(gateway_list(), "name"))) {
 			return jsonrule(["status" => 400, "msg" => lang("支付方式无效")]);
 		}
+		$promo = null;
 		if (!empty($param["promo_code"])) {
 			$promo = \App\Support\ThinkDbBridge::name("promo_code")->where("code", $param["promo_code"])->find();
 			if (empty($promo) || !PromotionUsage::allows($promo, PromotionUsage::PURCHASE)) {
@@ -45,7 +46,7 @@ final class AdminOrderCreation
 		$one_time = false;
 		$line_pricing = new AdminOrderLinePricing();
 		$all_product_pay_type = [];
-		$product_names = [];
+		$product_names = $product_items = [];
 		foreach ($param["ops"] as $k => $v) {
 			if (!is_array($v)) {
 				return jsonrule(["status" => 400, "msg" => lang("错误的购买周期")]);
@@ -174,20 +175,20 @@ final class AdminOrderCreation
 			}
 			$product_item["invoices_items"][] = ["uid" => $uid, "type" => "host", "description" => implode("\n", $item_desc), "description2" => implode("\n", $item_desc_home), "amount" => $initialOverride ?? $price_cycle, "due_time" => $nextduedate, "payment" => $payment];
 			$rule = getSaleProductUser($pid, $uid);
-			$sale = $line_pricing->sale($catalog, $rule, $initialOverride, $renewalOverride, $one_time ? null : ($promo ?? null));
+			$sale = $line_pricing->sale($catalog, $rule, $initialOverride, $renewalOverride, $one_time ? null : $promo);
 			$product_item["flag"] = $rule && $initialOverride === null && $sale["subtotal"] > 0 ? 1 : 0;
 			$product_item["flag_cycle"] = $billingcycle;
 			if ($sale["client_discount"] > 0) {
 				$product_item["invoices_items"][] = ["uid" => $uid, "type" => "discount", "description" => "客戶折扣", "description2" => "客戶折扣", "amount" => "-" . $sale["client_discount"], "due_time" => $nextduedate, "payment" => $payment];
 			}
-			$total = bcadd($total, bcmul($sale["total"], $qty, 2), 2);
+			$total = bcadd($total, bcmul($sale["total"], (string) $qty, 2), 2);
 			$discount_pricing = $sale["promotion_discount"];
 			$product_item["promoid"] = 0;
-			if ($discount_pricing > 0) {
+			if ($promo && $discount_pricing > 0) {
 				$one_time = $promo["one_time"] == 1;
 				$uses = $one_time ? 1 : $qty;
 				$promo_used += $uses;
-				$total = bcsub($total, bcmul($discount_pricing, $uses, 2), 2);
+				$total = bcsub($total, bcmul($discount_pricing, (string) $uses, 2), 2);
 				$description = promoCodeDesc($promo);
 				$promo_item = ["uid" => $uid, "type" => "promo", "description" => $description, "description2" => $description, "amount" => "-" . $discount_pricing, "due_time" => $nextduedate, "payment" => $payment];
 				if ($one_time) {
@@ -210,8 +211,7 @@ final class AdminOrderCreation
 			$result["msg"] = implode("\n", $product_error);
 			return jsonrule($result);
 		}
-		$total = $total > 0 ? $total : 0;
-		$subtotal = $total;
+		$subtotal = $total = $total > 0 ? $total : 0;
 		$order_data = ["uid" => $uid, "ordernum" => cmf_get_order_sn(), "status" => $status, "create_time" => time(), "update_time" => 0, "amount" => $total, "payment" => $payment];
 		if ($promo_used > 0) {
 			$order_data["promo_code"] = $promo["code"];

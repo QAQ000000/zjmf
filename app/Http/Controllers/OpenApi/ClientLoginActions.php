@@ -150,14 +150,12 @@ trait ClientLoginActions
 			$comparePasswordResult = cmf_compare_password($data["password"], $client["password"]);
 			$active_log_final = "ID密码";
 			$account = $client["id"];
+		} else {
+			return json(["status" => 400, "msg" => "illegal parameter"]);
 		}
 		if ($comparePasswordResult) {
 			$second_verify_action_home = explode(",", (string) (configuration("second_verify_action_home") ?? ""));
-			if (in_array("login", $second_verify_action_home)) {
-				$second_verify_login = 1;
-			} else {
-				$second_verify_login = 0;
-			}
+			$second_verify_login = in_array("login", $second_verify_action_home);
 			$second_verify_home = configuration("second_verify_home");
 			$verification_success_1 = \think\facade\Cache::get("verification_success" . $client["phone_code"] . $client["phonenumber"]);
 			$verification_success_2 = \think\facade\Cache::get("verification_success" . $client["email"]);
