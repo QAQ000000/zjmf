@@ -30,8 +30,12 @@ final class AdminOrderCreation
 			}
 		}
 		$status = $param["status"] ?? "";
-		if (!in_array($status, array_keys(config("domainstatus")))) {
+		if (!in_array($status, array_keys(config("domainstatus")), true)) {
 			return jsonrule(["status" => 400, "msg" => lang("订单状态错误")]);
+		}
+		$invoiceOption = $param["admingenerateinvoice"] ?? 0;
+		if (!in_array($invoiceOption, [0, 1, "0", "1", false, true], true)) {
+			return jsonrule(["status" => 400, "msg" => "生成账单选项无效"]);
 		}
 		$reserveStock = in_array($status, ["Pending", "Active", "Suspended"], true);
 		if (!is_array($param["ops"] ?? null) || empty($param["ops"][0])) {
@@ -221,7 +225,6 @@ final class AdminOrderCreation
 			$order_data["promo_value"] = $promo["value"];
 		}
 		$payTypes = array_unique($all_product_pay_type);
-		$invoiceOption = $param["admingenerateinvoice"] ?? 0;
 		$generateInvoice = $invoiceOption && (count($payTypes) != 1 || !in_array("free", $payTypes));
 		$invoiceCredit = $generateInvoice
 			? (empty($param["use_credit"]) ? 0 : min($subtotal, max(0, $user_info["credit"])))
@@ -229,7 +232,7 @@ final class AdminOrderCreation
 		$promotion = $promo_used > 0 ? ["id" => (int) $promo["id"], "uses" => $promo_used] : null;
 		try {
 			$created = (new AdminOrderWriter())->persist(
-				$order_data, $product_items, $reserveStock, $invoiceOption == 1, $invoiceCredit, $promotion,
+				$order_data, $product_items, $reserveStock, $generateInvoice, $invoiceCredit, $promotion,
 				fn (int $orderId) => $log($uid, $orderId),
 			);
 		} catch (\Throwable $e) {

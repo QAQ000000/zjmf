@@ -323,9 +323,7 @@ class OrderController extends GetUserController
 	 * @param .name:payment type:string require:1  other: desc:支付方式
 	 * @param .name:promo_code type:string require:0  other: desc:优惠码
 	 * @param .name:status type:string require:0  other: desc:订单状态
-	 * @param .name:adminorderconf type:string require:0  other: desc:确认订单
 	 * @param .name:admingenerateinvoice type:string require:0  other: desc:生成账单
-	 * @param .name:adminsendinvoice type:string require:0  other: desc:发送邮件
 	 * @param .name:use_credit type:int require:0  other: desc:使用余额(1or0)
 	 *
 	 * @param .name:ops{} type:string require:1  other: desc:产品配置
@@ -343,7 +341,7 @@ class OrderController extends GetUserController
 	 */
 	public function save()
 	{
-		$param = request()->only(["ops", "uid", "promo_code", "payment", "use_credit", "status", "adminorderconf", "admingenerateinvoice", "adminsendinvoice"]);
+		$param = request()->only(["ops", "uid", "promo_code", "payment", "use_credit", "status", "admingenerateinvoice"]);
 		return app(AdminOrderCreation::class)->create($param, $this->mayAccessClientId(...),
 			function (int $uid, int $orderId): void {
 				$log = sprintf($this->lang["Order_admin_save_success"], $uid, $orderId);
