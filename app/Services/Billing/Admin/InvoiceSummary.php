@@ -202,7 +202,7 @@ final class InvoiceSummary
 			return $data["prefix"] . $value . $data["suffix"];
 		})->where("a.invoice_id", $id)->where("a.delete_time", 0)->select()->toArray();
 		$refund_accounts = $activeAccounts->filter(static fn ($row): bool => (bool) $row->refundable)->pluck("id")->all();
-		$remaining = InvoiceRefundAmount::remainingByReceipt(array_column($accounts, "_amount_in", "id"));
+		$remaining = InvoiceRefundAmount::remainingByReceipt($id, array_column($accounts, "_amount_in", "id"));
 		$ledger = app(\App\Services\Billing\Core\CreditLedger::class);
         [$creditCondition, $creditBindings] = $ledger->displayCondition($id);
         $creditColumns = "id,create_time as pay_time,amount,amount as amount_in,description as gateway,relid";

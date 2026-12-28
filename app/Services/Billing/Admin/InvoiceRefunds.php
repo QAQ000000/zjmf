@@ -35,6 +35,11 @@ final class InvoiceRefunds
 		}
 		$credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
 		$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("id,currency,pay_time as create_time,trans_id,amount_in")->where("invoice_id", $id)->where("delete_time", 0)->where("refund", 0)->where("gateway", "<>", "")->select()->toArray();
+		$remaining = InvoiceRefundAmount::remainingByReceipt($id, array_column($accounts, "amount_in", "id"));
+		foreach ($accounts as $key => $account) {
+			$accounts[$key]["received_amount"] = $account["amount_in"];
+			$accounts[$key]["amount_in"] = $remaining[$account["id"]] ?? "0.00";
+		}
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "accounts" => array_values($accounts), "credit" => $credit]);
 	}
 
@@ -110,7 +115,10 @@ final class InvoiceRefunds
 				if ($type === "addascredit" && $this->containsRecharge($invoice)) {
 					return ["status" => 400, "msg" => "充值已计入余额，不能再次退至余额，请核对原充值流水"];
 				}
-				$available = InvoiceRefundAmount::remainingByReceipt([$id => $account["amount_in"]], lock: true)[$id];
+				$available = InvoiceRefundAmount::remainingByReceipt($invoice_id, [$id => $account["amount_in"]], lock: true)[$id];
+				if ($available === null) {
+					return ["status" => 400, "msg" => "超收返还无法匹配原流水，请人工核对"];
+				}
 				$amount = bccomp($requestedAmount, "0", 2) === 0 ? $available : $requestedAmount;
 				if (bccomp($amount, "0", 2) <= 0 || bccomp($available, $amount, 2) < 0) {
 					return ["status" => 400, "msg" => lang("退款过多")];
@@ -250,7 +258,7 @@ final class InvoiceRefunds
 			$limits[$link->rel_id] = bcadd($limits[$link->rel_id] ?? "0.00", (string) $link->amount, 2);
 		}
 		$children = \Illuminate\Support\Facades\DB::table("invoices")->whereIn("id", array_keys($limits))->where("uid", $uid)
-			->where("id", "<>", $parentId)->where("delete_time", 0)->orderBy("id")->lockForUpdate()->pluck("id");
+			->where("id", "<>", $parentId)->where("delete_time", 0)->orderBy("id")->lockForUpdate()->get(["id", "credit", "status"])->keyBy("id");
 		if ($children->isEmpty()) {
 			return [];
 		}
@@ -262,15 +270,17 @@ final class InvoiceRefunds
 					$query->where("receipt.invoice_id", $parentId)->where("receipt.uid", $uid)->where("receipt.refund", 0);
 				});
 			})
-			->whereIn("allocation.invoice_id", $children)->where("allocation.uid", $uid)->where("allocation.delete_time", 1)
+			->whereIn("allocation.invoice_id", $children->keys())->where("allocation.uid", $uid)->where("allocation.delete_time", 1)
 			->orderBy("allocation.id")->lockForUpdate()->get(["allocation.invoice_id", "allocation.amount_out"]);
 		foreach ($prior as $allocation) {
 			$limits[$allocation->invoice_id] = bcsub($limits[$allocation->invoice_id], (string) $allocation->amount_out, 2);
 		}
 
+		// Shadow allocations carry only the parent's share. Child receipts and wallet credit remain independent.
+		$ownReceipts = app(InvoiceBalance::class)->netReceiptsByInvoice($children->keys()->all(), lock: true);
 		$remaining = $ledger["amount_out"];
 		$affected = [];
-		foreach (array_intersect_key($limits, array_fill_keys($children->all(), true)) as $childId => $available) {
+		foreach (array_intersect_key($limits, $children->all()) as $childId => $available) {
 			if (bccomp($available, "0", 2) <= 0) {
 				continue;
 			}
@@ -280,7 +290,9 @@ final class InvoiceRefunds
 				"invoice_id" => $childId, "delete_time" => 1,
 			]));
 			$affected[] = $childId;
-			if (bccomp($portion, $available, 2) === 0) {
+			if (bccomp($portion, $available, 2) === 0 && $children[$childId]->status === "Paid"
+				&& bccomp((string) $children[$childId]->credit, "0", 2) === 0
+				&& bccomp($ownReceipts[$childId] ?? "0", "0", 2) === 0) {
 				\Illuminate\Support\Facades\DB::table("invoices")->where("id", $childId)->update(["status" => "Refunded"]);
 			}
 			$remaining = bcsub($remaining, $portion, 2);

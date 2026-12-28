@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Billing\Core\GatewayOverpayments;
 use App\Support\ThinkDbBridge;
 use App\Support\ThinkQueryBuilder;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +33,10 @@ class InvoiceBalance
         foreach ($receipts->cursor() as $receipt) {
             $net = bcsub((string) $receipt->amount_in, (string) $receipt->amount_out, 2);
             $amounts[$receipt->invoice_id] = bcadd($amounts[$receipt->invoice_id] ?? '0.00', $net, 2);
+        }
+
+        foreach (GatewayOverpayments::entries(array_keys($amounts), $lock) as [$id, , $returned]) {
+            $amounts[$id] = bcsub($amounts[$id], $returned, 2);
         }
 
         return $amounts;

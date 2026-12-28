@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Billing\Core\GatewayOverpayments;
 use App\Services\Billing\Core\PaidInvoicePublication;
 use App\Services\Logic\Currencies;
 use App\Services\Logic\InvoiceBalance;
@@ -104,7 +105,7 @@ class OrderController extends CommonController
 				$settled = bccomp($received, $cashRequired, 2) >= 0;
 				$now = time();
 
-				ThinkDbBridge::name("accounts")->insertGetId([
+				$receiptId = ThinkDbBridge::name("accounts")->insertGetId([
 					"uid" => $uid, "currency" => $clientCurrency, "gateway" => $selectedGateway, "create_time" => $now,
 					"pay_time" => $paidTime, "amount_in" => $received, "amount_out" => 0, "fees" => 0,
 					"rate" => 1, "refund" => 0, "trans_id" => $transactionId,
@@ -116,8 +117,12 @@ class OrderController extends CommonController
 					$wallet = ThinkDbBridge::name("clients")->where("id", $uid);
 					$overpayment = bcsub($received, $cashRequired, 2);
 					if (bccomp($overpayment, "0", 2) > 0) {
-						$wallet->setInc("credit", (float) $overpayment);
-						credit_log(["uid" => $uid, "desc" => "Invoice #{$invoiceId} Overpayment", "amount" => $overpayment, "relid" => $invoiceId, "operation_type" => "overpayment", "invoice_id" => $invoiceId]);
+						if ($wallet->setInc("credit", $overpayment) !== 1
+							|| !credit_log(["uid" => $uid, "desc" => "Invoice #{$invoiceId} Overpayment", "amount" => $overpayment,
+								"relid" => $invoiceId, "operation_type" => "overpayment", "invoice_id" => $invoiceId,
+								"notes" => GatewayOverpayments::reference($receiptId)])) {
+							throw new \RuntimeException("Could not post gateway overpayment");
+						}
 					}
 					if (bccomp($walletCredit, "0", 2) > 0) {
 						$wallet->setDec("credit", (float) $walletCredit);
