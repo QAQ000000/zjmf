@@ -89,7 +89,8 @@ trait QueuedRenewalCases
             function ($url, $payload) use (&$attempts, &$orders, &$paid, &$running): array {
                 switch ('/'.ltrim(parse_url($url, PHP_URL_PATH), '/')) {
                     case '/host/header':
-                        return ['status' => 200, 'data' => ['host_data' => ['nextduedate' => $this->oldDue]]];
+                        $due = in_array($payload['host_id'] + 100, $paid, true) ? $this->newDue : $this->oldDue;
+                        return ['status' => 200, 'data' => ['host_data' => ['nextduedate' => $due]]];
                     case '/host/renew':
                         $orders[] = $payload['hostid'];
                         return ['status' => 200, 'data' => ['invoiceid' => $payload['hostid'] + 100]];

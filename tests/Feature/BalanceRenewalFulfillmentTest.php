@@ -122,7 +122,7 @@ final class BalanceRenewalFulfillmentTest extends TestCase
                     return ['status' => 400, 'msg' => '余额不足：上游模拟余额不足'];
                 }
                 $this->remoteSettle();
-                return ['status' => 1001];
+                return $this->response === 'delayed' && $this->paymentReply ? $this->paymentReply : ['status' => 1001];
             case '/get_invoices_detail':
                 $this->assertSame('GET', $verb);
                 $this->assertSame(['id' => 123], $payload);
@@ -144,7 +144,10 @@ final class BalanceRenewalFulfillmentTest extends TestCase
         $this->assertSame('Unpaid', $this->remoteStatus, '上游重复支付');
         $this->remoteDebits++;
         $this->remoteStatus = 'Paid';
-        $this->remoteDue = $this->newDue;
+        $this->remoteDue = $this->response === 'delayed' ? $this->remoteDue : $this->newDue;
+        if (isset($this->alternateReply['data']['invoices'])) {
+            $this->alternateReply['data']['invoices']['status'] = 'Paid';
+        }
     }
 
     private function pay(bool $auto): int
@@ -508,7 +511,7 @@ final class BalanceRenewalFulfillmentTest extends TestCase
         $this->supplierFunded = true;
         if ($scenario === 'rejected') {
             $this->assertTrue($retry());
-            $this->assertSame(['/get_invoices_detail', '/apply_credit', '/get_invoices_detail'], array_slice($this->calls, -3));
+            $this->assertSame(['/get_invoices_detail', '/apply_credit', '/get_invoices_detail', '/host/header'], array_slice($this->calls, -4));
         } elseif (in_array($scenario, ['paid_after_timeout', 'rejected_already_paid'], true)) {
             if ($scenario === 'rejected_already_paid') {
                 $this->remoteSettle(); // Operator paid the existing supplier invoice independently.

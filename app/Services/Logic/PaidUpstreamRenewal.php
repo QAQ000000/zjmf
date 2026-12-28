@@ -33,13 +33,43 @@ final class PaidUpstreamRenewal
         }
     }
 
-    private function withLock(int $itemId, array $host, string $cycle, array $options): array
+    // The operator supplies the original expiry from supplier history. Never infer it from today's date.
+    public function restoreBaseline(int $itemId, int $invoiceId, int $remoteId, int $before): bool
     {
-        $paid = DB::table('invoice_items as item')->join('invoices as invoice', 'invoice.id', '=', 'item.invoice_id')
+        $hostId = (int) $this->record($itemId)->value('host_id');
+        if (!$hostId || $before <= 0) {
+            return false;
+        }
+        return Cache::lock('zjmf:upstream-renew-host:'.$hostId, 300)->get(function () use ($itemId, $invoiceId, $remoteId, $before, $hostId) {
+            $record = $this->record($itemId)->where('host_id', $hostId)->where('supplier_invoice_id', $invoiceId)
+                ->where('state', 'paid_pending')->where('remote_due_before', 0)->where('remote_due_expected', 0)->first();
+            $host = HostUpstreamBinding::forHost($hostId);
+            if (!$record || !$host || (int) $host['dcimid'] !== $remoteId || $record->binding !== self::binding($host)
+                || !$this->bindingIsCurrent($host) || !$this->paidItem($itemId, $host)
+                || !DB::table('renew_cycle')->where('relid', $itemId)->where('delete_time', 0)->where('paid', 'Y')
+                    ->where('new_cycle', $record->cycle)->where('status', 'Pending')->exists()) {
+                return false;
+            }
+            $expected = $this->expectedDue($record, $before);
+
+            return $expected > $before && $this->paid($this->remoteInvoice($host, $invoiceId))
+                && $this->remoteDue($host, 10) === $expected && $this->bindingIsCurrent($host)
+                && $this->paidItem($itemId, $host) && $this->saveBaseline($record, $before, $expected);
+        });
+    }
+
+    private function paidItem(int $itemId, array $host): bool
+    {
+        return DB::table('invoice_items as item')->join('invoices as invoice', 'invoice.id', '=', 'item.invoice_id')
             ->where('item.id', $itemId)->where('item.rel_id', $host['id'])->where('item.uid', $host['uid'])
             ->where('item.type', 'renew')->where('item.delete_time', 0)
-            ->whereColumn('invoice.uid', 'item.uid')->where('invoice.status', 'Paid')->where('invoice.delete_time', 0)->exists();
-        if (!$paid) {
+            ->whereColumn('invoice.uid', 'item.uid')->where('invoice.status', 'Paid')
+            ->where('invoice.delete_time', 0)->where('invoice.is_delete', 0)->exists();
+    }
+
+    private function withLock(int $itemId, array $host, string $cycle, array $options): array
+    {
+        if (!$this->paidItem($itemId, $host)) {
             return ['status' => 400, 'msg' => '续费账单明细未付款或已变更'];
         }
 
@@ -61,15 +91,19 @@ final class PaidUpstreamRenewal
             $observedDue = $this->remoteDue($host);
             $this->record($itemId)->update(['remote_due_observed' => $observedDue, 'updated_at' => time()]);
             // Only a matching term anchored before this order is evidence that its work is fulfilled.
-            if ($record->state === 'creating' && $observedDue > (int) $record->remote_due_before
-                && $observedDue === (int) $record->remote_due_expected) {
+            if ($record->state === 'creating' && (int) $record->remote_due_before > 0
+                && $observedDue > (int) $record->remote_due_before
+                && $observedDue === (int) $record->remote_due_expected && $this->bindingIsCurrent($host)) {
                 return $this->finish($itemId);
             }
 
             return $this->review('上游续费账单未确认，请核对上游记录');
         }
 
-        if (in_array($record->state, ['paying', 'payment_rejected', 'invoice_ready', 'paid_pending'], true)) {
+        if ($record->state === 'paid_pending') {
+            return $this->verifyPaidTerm($itemId, $host, $record);
+        }
+        if (in_array($record->state, ['paying', 'payment_rejected', 'invoice_ready'], true)) {
             $invoice = $this->remoteInvoice($host, (int) $record->supplier_invoice_id);
             if (!$invoice) {
                 return $this->review("上游账单 #{$record->supplier_invoice_id} 查询失败或明细不匹配，未再次付款");
@@ -79,6 +113,14 @@ final class PaidUpstreamRenewal
             }
             if (in_array($record->state, ['invoice_ready', 'payment_rejected'], true)
                 && in_array($invoice['data']['detail']['status'] ?? null, InvoiceBalance::PAYABLE_STATUSES, true)) {
+                // Older unpaid orders may have been created without a usable expiry snapshot.
+                if ($this->requiresTerm($record) && !(int) $record->remote_due_before) {
+                    $before = $this->remoteDue($host);
+                    $expected = $this->expectedDue($record, $before);
+                    if ($expected <= $before || !$this->saveBaseline($record, $before, $expected)) {
+                        return $this->review('上游续费前期限未确认，暂未付款');
+                    }
+                }
                 return $this->pay($itemId, $host, (int) $record->supplier_invoice_id, $record->state);
             }
 
@@ -90,12 +132,11 @@ final class PaidUpstreamRenewal
             return $this->review('同一产品有尚未确认的上游续费');
         }
 
-        $before = $this->remoteDue($host);
-        $expected = $before > 0 && !in_array($record->cycle, ['onetime', 'free', 'ontrial'], true)
-            ? (in_array($record->cycle, ['day', 'hour'], true)
-                ? $before + (int) $record->cycle_seconds
-                : getNextTime($record->cycle, 0, $before))
-            : 0;
+        $before = $this->requiresTerm($record) ? $this->remoteDue($host) : 0;
+        $expected = $this->expectedDue($record, $before);
+        if ($this->requiresTerm($record) && $expected <= $before) {
+            return $this->review('上游续费前期限未确认，暂未采购，请稍后重试');
+        }
 
         if (!$this->bindingIsCurrent($host) || !$this->advance($itemId, 'pending', 'creating', [
             'remote_due_before' => $before, 'remote_due_expected' => $expected,
@@ -127,11 +168,8 @@ final class PaidUpstreamRenewal
             || ClientHostDetails::positiveId($result['data']['invoiceid'] ?? $invoiceId) !== $invoiceId) {
             return $this->review('上游账单支付结果未确认，请核对上游记录');
         }
-        if (in_array($status, [1001, '1001'], true) && ($result['data']['PayStatus'] ?? 'Paid') === 'Paid'
-            && in_array($result['data']['paid'] ?? 1, [1, '1'], true)) {
-            return $this->finishInvoice($itemId, $host, $invoiceId);
-        }
-        if (($result['data']['PayStatus'] ?? null) === 'Paid') {
+        // A balance response can precede both settlement and delivery. Read the original bill.
+        if (in_array($status, [1001, '1001'], true) || ($result['data']['PayStatus'] ?? null) === 'Paid') {
             $invoice = $this->remoteInvoice($host, $invoiceId);
             if ($this->paid($invoice)) {
                 $record = $this->record($itemId)->where('state', 'paying')->where('supplier_invoice_id', $invoiceId)->first();
@@ -152,31 +190,71 @@ final class PaidUpstreamRenewal
         return $this->review('上游账单支付结果未确认，请核对上游记录');
     }
 
-    private function verifyPaidTerm(int $itemId, array $host, object $record, array $invoice): array
+    private function verifyPaidTerm(int $itemId, array $host, object $record, ?array $invoice = null): array
     {
         // Once payment is confirmed, even a later conflicting bill must never authorize another debit.
         if ($record->state !== 'paid_pending' && !$this->advance($itemId, $record->state, 'paid_pending')) {
             return $this->review('上游续费状态已变更');
         }
-        $observed = $this->remoteDue($host, 10);
-        $this->record($itemId)->where('state', 'paid_pending')->update([
-            'remote_due_observed' => $observed, 'updated_at' => time(),
-        ]);
-        $before = (int) $record->remote_due_before;
-        if (!$before || $observed <= $before || $observed !== (int) $record->remote_due_expected
-            || !$this->bindingIsCurrent($host)) {
-            return $this->review("上游账单 #{$record->supplier_invoice_id} 已支付，续费期限待核对，重试不会再次付款");
+        if ($this->requiresTerm($record)) {
+            $observed = $this->remoteDue($host, 10);
+            $this->record($itemId)->where('state', 'paid_pending')->update([
+                'remote_due_observed' => $observed, 'updated_at' => time(),
+            ]);
+            $before = (int) $record->remote_due_before;
+            if (!$before) {
+                return $this->review("上游账单 #{$record->supplier_invoice_id} 已支付，缺少续费前期限，请核对原单并补录");
+            }
+            if ($observed <= $before || $observed !== (int) $record->remote_due_expected) {
+                return $this->review("上游账单 #{$record->supplier_invoice_id} 已支付，续费期限待核对，重试不会再次付款");
+            }
+        }
+        // While waiting for delivery only poll expiry. Recheck the original line and cost at completion.
+        $invoice ??= $this->remoteInvoice($host, (int) $record->supplier_invoice_id);
+        if (!$this->paid($invoice)) {
+            return $this->review("上游账单 #{$record->supplier_invoice_id} 支付记录待核对，重试不会再次付款");
+        }
+        if (!$this->bindingIsCurrent($host)) {
+            return $this->review('本地产品或上游绑定已变更');
         }
 
-        return $this->finishInvoice($itemId, $host, (int) $record->supplier_invoice_id, $invoice);
+        return $this->finishInvoice($itemId, $host, $invoice);
+    }
+
+    private function requiresTerm(object $record): bool
+    {
+        return !in_array($record->cycle, ['onetime', 'free', 'ontrial'], true);
+    }
+
+    private function expectedDue(object $record, int $before): int
+    {
+        if (!$before || !$this->requiresTerm($record)) {
+            return 0;
+        }
+
+        return in_array($record->cycle, ['day', 'hour'], true)
+            ? $before + (int) $record->cycle_seconds
+            : (int) getNextTime($record->cycle, 0, $before);
+    }
+
+    private function saveBaseline(object $record, int $before, int $expected): bool
+    {
+        return $this->record($record->invoice_item_id)->where('state', $record->state)
+            ->where('binding', $record->binding)->where('supplier_invoice_id', $record->supplier_invoice_id)
+            ->where('remote_due_before', 0)->where('remote_due_expected', 0)
+            ->update(['remote_due_before' => $before, 'remote_due_expected' => $expected, 'updated_at' => time()]) === 1;
     }
 
     private function remoteDue(array $host, int $timeout = 30): int
     {
         $result = HostDriverDispatcher::remote($host, '/host/header', ['host_id' => $host['dcimid']], $timeout, 'GET');
+        $data = $result['data']['host_data'] ?? [];
+        if (isset($data['id']) && ClientHostDetails::positiveId($data['id']) !== (int) $host['dcimid']) {
+            return 0;
+        }
 
         return HostDriverDispatcher::succeeded($result) && !isset($result['http_code']) && empty($result['uncertain'])
-            ? ExpiryUpstream::timestamp($result['data']['host_data']['nextduedate'] ?? null)
+            ? ExpiryUpstream::timestamp($data['nextduedate'] ?? null)
             : 0;
     }
 
@@ -190,12 +268,12 @@ final class PaidUpstreamRenewal
         return ($invoice['data']['detail']['status'] ?? null) === 'Paid';
     }
 
-    private function finishInvoice(int $itemId, array $host, int $invoiceId, ?array $invoice = null): array
+    private function finishInvoice(int $itemId, array $host, array $invoice): array
     {
-        // Persist the acknowledged payment even if invoice detail or cost calculation later fails.
+        // Cost calculation cannot undo confirmed delivery.
         $success = $this->finish($itemId);
         try {
-            $cost = $this->cost($host, $invoice ?? $this->remoteInvoice($host, $invoiceId, 5));
+            $cost = $this->cost($host, $invoice);
             if ($cost !== '') {
                 $this->record($itemId)->update(['cost' => $cost]);
             }
@@ -276,7 +354,7 @@ final class PaidUpstreamRenewal
 
     private function finish(int $itemId): array
     {
-        if ($this->record($itemId)->whereIn('state', ['creating', 'paying', 'paid_pending'])
+        if ($this->record($itemId)->whereIn('state', ['creating', 'paid_pending'])
             ->update(['state' => 'completed', 'updated_at' => time()]) !== 1) {
             throw new RuntimeException('Unable to confirm upstream renewal');
         }
