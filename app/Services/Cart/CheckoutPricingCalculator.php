@@ -127,7 +127,8 @@ class CheckoutPricingCalculator
         array $promo,
         bool &$oneTimeApplied,
         string &$total,
-        bool $zeroRecurringOnFreePromo = false
+        bool $zeroRecurringOnFreePromo = false,
+        ?CheckoutPageQuote $pageQuote = null
     ): array {
         $qty = $item["qty"];
         $productItem = $this->baseHostPayload($product, $item, $uid, $payment, $item["billingcycle"]);
@@ -170,6 +171,7 @@ class CheckoutPricingCalculator
         $productItem["amount"] = $quote["sale_cycle"];
         $productItem["promoid"] = 0;
         $purchase = $linePricing->purchase($quote, $promo, $item, $oneTimeApplied, $zeroRecurringOnFreePromo);
+        $pageQuote?->addLine($product, $item, $quote, $purchase);
         $total = bcadd($total, $purchase["total"], 2);
         if ($purchase["promo_unit"] > 0) {
             $oneTime = !empty($promo["one_time"]);

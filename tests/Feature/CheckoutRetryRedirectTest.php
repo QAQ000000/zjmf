@@ -2,11 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Services\Cart\Home\CartContents;
-use App\Services\Cart\Home\CartConfigurationDetails;
 use App\Http\Controllers\Home\ViewCartController;
 use App\Jobs\InvoicePaidJob;
 use App\Services\Logic\InvoiceBalance;
+use App\Services\Logic\Shop;
+use App\Services\Theme\BladeRenderer;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +27,7 @@ final class CheckoutRetryRedirectTest extends TestCase
 
     private array $originalCookies;
     private int $constructedPages = 0;
+    private string $version;
 
     protected function setUp(): void
     {
@@ -42,7 +43,7 @@ final class CheckoutRetryRedirectTest extends TestCase
             'product_config_options_links', 'orders', 'invoices', 'invoice_items', 'user',
             'plugin', 'certifi_person', 'certifi_company', 'activity_log', 'activity_log_home',
             'admin_log', 'affiliates', 'user_product_bates', 'user_products', 'server_groups',
-            'servers', 'nav_group', 'nav_group_user', 'host_config_options', 'accounts', 'credit',
+            'servers', 'nav_group', 'nav_group_user', 'host_config_options', 'accounts', 'credit', 'promo_code',
         ]);
         DB::statement('CREATE TABLE options (option_name TEXT, option_value TEXT)');
         (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
@@ -62,25 +63,24 @@ final class CheckoutRetryRedirectTest extends TestCase
         ]);
         DB::table('pricing')->insert(['type' => 'product', 'relid' => 11, 'currency' => 1, 'monthly' => '10.00', 'msetupfee' => 0]);
         $this->fillCart();
+        $this->version = (new Shop(7, false))->getCheckoutPageData()['checkout_version'];
 
         // Keep the real base constructor, checkout, order writer and wallet actions.
-        // Only final page rendering and unrelated display/account helpers are replaced.
+        // Render the real cart fragment without the unrelated customer layout.
         $this->app->bind(ViewCartController::class, function () {
             $this->constructedPages++;
             return new class extends ViewCartController {
                 public function view($tplName, $data = [], $config = [])
                 {
-                    return response()->json(['template' => $tplName, 'error' => (string) ($data['ErrorMsg'] ?? '')]);
+                    $html = app(BladeRenderer::class)->renderBlade('themes.cart.qrccart.viewcart', $data + [
+                        'Userinfo' => ['user' => $data['client']], 'ErrorMsg' => '', 'Setting' => [], 'Lang' => [],
+                    ], config: ['autoinclude' => false]);
+
+                    return response()->json(['template' => $tplName, 'error' => (string) ($data['ErrorMsg'] ?? ''), 'html' => $html]);
                 }
 
                 public function cartGroupTpl(\think\Request $request, $order_frm_tpl = '', $tpl_type = '') {}
             };
-        });
-        $this->app->bind(CartContents::class, fn () => new class {
-            public function getShopDataPage(\think\Request $request) { return ['status' => 200, 'data' => []]; }
-        });
-        $this->app->bind(CartConfigurationDetails::class, fn () => new class {
-            public function setConfToShopData($data, $req) { return $data; }
         });
         $key = str_repeat('checkout-retry-key', 2);
         config(['zjmf.jwt_key' => $key]);
@@ -193,7 +193,7 @@ final class CheckoutRetryRedirectTest extends TestCase
         $cookie = json_encode(['products' => [$line]]);
         $_COOKIE['shop_cookie'] = $cookie;
 
-        $this->checkout(['cart_data' => array_replace($line, ['pid' => 13]), 'pos' => [0]])->assertRedirect();
+        $this->checkout(['cart_data' => array_replace($line, ['pid' => 13]), 'pos' => [0], 'terms' => '1', 'paymt' => 'credit'])->assertRedirect();
         $this->assertSame($original, (array) DB::table('cart_session')->sole());
         $this->assertSame($cookie, $_COOKIE['shop_cookie']);
         $this->assertDatabaseCount('orders', 1);
@@ -224,12 +224,133 @@ final class CheckoutRetryRedirectTest extends TestCase
         Queue::assertNotPushed(InvoicePaidJob::class);
     }
 
-    private function form(): array
+    public function test_old_balance_form_cannot_charge_for_an_added_product_or_changed_quantity_until_reconfirmed(): void
     {
-        return ['terms' => '1', 'paymt' => 'credit', 'notes' => ''];
+        DB::table('clients')->update(['credit' => '1000.00']);
+        DB::table('products')->update(['allow_qty' => 1]);
+        DB::table('pricing')->update(['monthly' => '50.00']);
+        $other = (array) DB::table('products')->sole();
+        DB::table('products')->insert(array_replace($other, ['id' => 12, 'name' => 'Second plan']));
+        DB::table('pricing')->insert(['type' => 'product', 'relid' => 12, 'currency' => 1, 'monthly' => '100.00']);
+        $line = ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly'];
+        $this->saveCart([$line]);
+        $old = $this->displayedForm($this->get('/cart?action=viewcart'), '50.00');
+        $this->assertSame('0', $old['i']);
+        $this->assertSame('1', $old['qty']);
+
+        $this->saveCart([$line, array_replace($line, ['pid' => 12])]);
+        $this->assertRejected($old);
+        $this->saveCart([array_replace($line, ['qty' => 3])]);
+        $reconfirmed = $this->displayedForm($this->assertRejected($old), '150.00');
+        $this->assertNotSame($old['checkout_version'], $reconfirmed['checkout_version']);
+        $this->checkout($reconfirmed)->assertRedirect();
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('host', 3);
+        $this->assertDatabaseHas('invoices', ['status' => 'Paid', 'credit' => '150.00']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '850.00']);
+        $this->assertDatabaseCount('credit', 1);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
-    private function checkout(array $parameters = []): \Illuminate\Testing\TestResponse
+    public function test_checkout_checks_the_selected_configured_line_and_actual_discount_even_when_totals_match(): void
+    {
+        DB::table('clients')->update(['credit' => '1000.00']);
+        DB::table('product_config_groups')->insert(['id' => 1]);
+        DB::table('product_config_links')->insert(['pid' => 11, 'gid' => 1]);
+        DB::table('product_config_options')->insert(['id' => 31, 'gid' => 1, 'option_name' => 'Region', 'option_type' => 1]);
+        foreach ([131, 132] as $option) {
+            DB::table('product_config_options_sub')->insert(['id' => $option, 'config_id' => 31, 'option_name' => 'Zone '.$option]);
+            DB::table('pricing')->insert(['type' => 'configoptions', 'relid' => $option, 'currency' => 1, 'monthly' => '2.00', 'msetupfee' => 0]);
+        }
+        DB::table('promo_code')->insert(['id' => 1, 'code' => 'SAVE', 'type' => 'fixed', 'value' => 1, 'recurring' => 0, 'appliesto' => '', 'cycles' => '']);
+        $line = ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [31 => 131]];
+        $other = array_replace($line, ['configoptions' => [31 => 132]]);
+        $this->saveCart([$line, $other], 'SAVE');
+        $form = $this->displayedForm($this->get('/cart?action=viewcart&pos[]=1'), '11.00');
+        $this->assertSame(['1'], $form['pos']);
+        $this->assertRejected(array_diff_key($form, ['checkout_version' => true]));
+        $this->assertRejected(array_replace($form, ['checkout_version' => [$form['checkout_version']]]));
+        $forged = substr($form['checkout_version'], 0, 64).str_repeat('0', 64);
+        $this->assertRejected(array_replace($form, ['checkout_version' => $forged]));
+        $this->assertRejected(array_replace($form, ['pos' => ['0']]));
+        $this->assertRejected(array_diff_key($form, ['pos' => true]));
+        $this->saveCart([$other, $other], 'SAVE');
+        $this->assertRejected($form);
+        $this->saveCart([$line, $line], 'SAVE');
+        $this->assertRejected($form);
+        $this->saveCart([$line, $other], 'SAVE');
+        DB::table('product_config_options_sub')->where('id', 132)->update(['hidden' => 1]);
+        $this->assertStringContainsString('Zone 131', $this->assertRejected($form)->json('html'));
+        DB::table('product_config_options_sub')->where('id', 132)->update(['hidden' => 0]);
+        DB::table('pricing')->where('type', 'product')->update(['monthly' => '90.00']);
+        $this->assertRejected($form);
+        DB::table('pricing')->where('type', 'product')->update(['monthly' => '9.00', 'msetupfee' => '1.00']);
+        $this->assertRejected($form);
+        DB::table('pricing')->where('type', 'product')->update(['monthly' => '10.00', 'msetupfee' => '0.00']);
+        DB::table('promo_code')->update(['recurring' => 1]);
+        $this->assertRejected($form);
+        DB::table('promo_code')->update(['recurring' => 0, 'value' => 2]);
+        $updated = $this->displayedForm($this->assertRejected($form), '10.00');
+        $this->assertDatabaseHas('promo_code', ['used' => 0]);
+        $this->checkout($updated)->assertRedirect();
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '990.00']);
+        $this->assertDatabaseHas('promo_code', ['used' => 1]);
+        $this->assertDatabaseCount('host', 1);
+        $this->assertDatabaseHas('host_config_options', ['configid' => 31, 'optionid' => 132]);
+        $this->assertSame([$line], json_decode(DB::table('cart_session')->value('cart_data'), true)['products']);
+    }
+
+    private function saveCart(array $products, string $promo = ''): void
+    {
+        DB::table('cart_session')->where('uid', 7)->update(['cart_data' => json_encode(compact('products', 'promo'), JSON_THROW_ON_ERROR)]);
+    }
+
+    private function assertRejected(array $form): \Illuminate\Testing\TestResponse
+    {
+        $before = DB::table('cart_session')->value('cart_data');
+        $response = $this->checkout($form)->assertOk()->assertJsonPath('error', '购物车或报价已变更，请重新确认后提交');
+        $this->assertSame($before, DB::table('cart_session')->value('cart_data'));
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '1000.00']);
+        $this->assertDatabaseHas('products', ['id' => 11, 'qty' => 5]);
+        foreach (['orders', 'invoices', 'host', 'credit', 'accounts', 'paid_invoice_dispatches'] as $table) {
+            $this->assertDatabaseEmpty($table);
+        }
+        Queue::assertNothingPushed();
+
+        return $response;
+    }
+
+    private function displayedForm(\Illuminate\Testing\TestResponse $response, string $total): array
+    {
+        $document = new \DOMDocument();
+        $document->loadHTML($response->assertOk()->json('html'), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $this->assertSame($total, $xpath->evaluate('string(//span[@class="price-num"])'));
+        $this->assertCount(1, $xpath->query('//form[@id="submit-form"]//input[@name="paymt" and @checked]'));
+        $form = ['terms' => '1'];
+        foreach ($xpath->query('//form[@id="submit-form"]//input[@name and not(@disabled)]') as $input) {
+            $name = $input->getAttribute('name');
+            if (in_array($input->getAttribute('type'), ['radio', 'checkbox'], true) && !$input->hasAttribute('checked')) {
+                continue;
+            }
+            if ($name === 'pos[]') {
+                $form['pos'][] = $input->getAttribute('value');
+            } else {
+                $form[$name] = $input->getAttribute('value');
+            }
+        }
+        $this->assertNotEmpty($form['checkout_version']);
+        $this->assertSame('credit', $form['paymt']);
+
+        return $form;
+    }
+
+    private function form(): array
+    {
+        return ['terms' => '1', 'paymt' => 'credit', 'notes' => '', 'checkout_version' => $this->version];
+    }
+
+    private function checkout(?array $parameters = null): \Illuminate\Testing\TestResponse
     {
         foreach (Route::getRoutes() as $route) {
             if ($route->uri() === 'cart') {
@@ -237,7 +358,9 @@ final class CheckoutRetryRedirectTest extends TestCase
             }
         }
         $this->withCookie(session()->getName(), session()->getId());
-        return $this->post('/cart?action=viewcart&statuscart=checkout', $parameters + $this->form(), ['Referer' => 'http://localhost/cart?action=viewcart']);
+        $form = $parameters ?? $this->form();
+
+        return $this->post('/cart?action=viewcart&statuscart=checkout', $form, ['Referer' => 'http://localhost/cart?action=viewcart']);
     }
 
     private function fillCart(): void

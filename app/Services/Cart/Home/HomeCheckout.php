@@ -6,10 +6,11 @@ use App\Services\Cart\CartCredentials;
 use App\Services\Cart\CheckoutCallbacks;
 use App\Services\Cart\CheckoutChannel;
 use App\Services\Cart\CheckoutOrchestrator;
+use App\Services\Cart\CheckoutPageQuote;
 
 final class HomeCheckout
 {
-    public function settle(\think\Request $request, \think\Request $inputRequest, ?array $lang = null): array
+    public function settle(\think\Request $request, \think\Request $inputRequest, ?array $lang = null, ?CheckoutPageQuote $pageQuote = null): array
     {
         return app(CheckoutOrchestrator::class)->checkout(
             $request, $inputRequest, CheckoutChannel::Home,
@@ -26,6 +27,7 @@ final class HomeCheckout
                 trialAllowed: static fn (...$arguments) => judgeOntrialNum(...$arguments),
                 forgetGuestCart: CartCredentials::forgetGuest(...),
             ),
+            $pageQuote,
         );
     }
 }

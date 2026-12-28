@@ -5,7 +5,7 @@ namespace App\Services\Cart\Pages;
 use App\Services\Billing\Home\BalancePayment;
 use App\Services\Billing\Home\HomePaymentContext;
 use App\Services\Captcha\CaptchaManager;
-use App\Services\Cart\Home\CartConfigurationDetails;
+use App\Services\Cart\CheckoutPageQuote;
 use App\Services\Cart\Home\CartContents;
 use App\Services\Cart\Home\CartPromotions;
 use App\Services\Cart\Home\HomeCartContext;
@@ -78,6 +78,8 @@ final class CheckoutPage
             } elseif (!$param["terms"]) {
                 $data["ErrorMsg"] = "请勾选服务条款";
             } else {
+                // An inline login must compare the guest quote against the merged account cart.
+                $pageQuote = new CheckoutPageQuote((int) $request->uid);
                 if (!$request->uid) {
                     $phoneLogin = !empty($param["phone_code"]);
                     $result = match ($param["register_or_login"] ?? "") {
@@ -88,7 +90,6 @@ final class CheckoutPage
                     if (($result["status"] ?? null) == 200) {
                         userSetCookie($result["jwt"]);
                         $request->uid = $context->viewModel()->userinfo($result["jwt"])["uid"];
-                        $contents->getShopDataPage($request);
                     } elseif ($result !== null) {
                         $data["ErrorMsg"] = $result["msg"];
                     }
@@ -101,7 +102,7 @@ final class CheckoutPage
                         throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($completed["url"]));
                     }
                     (new ProfileUpdates($request, home_system_lang()))->setSaler();
-                    $settle = app(HomeCheckout::class)->settle($request, $cartContext->request);
+                    $settle = app(HomeCheckout::class)->settle($request, $cartContext->request, pageQuote: $pageQuote);
                     if ($settle["status"] == 200) {
                         $url = $context->viewModel()->domain . "/viewbilling?id=" . $settle["data"]["invoiceid"] . "&wakeup=1";
                         // Persist the destination before payment: a retry must not create or pay a second order.
@@ -154,9 +155,8 @@ final class CheckoutPage
             $data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
             $data["Register"] = $dataRegister;
         }
-        $getShopDataPage = $contents->getShopDataPage($request);
+        $getShopDataPage = $contents->getShopDataPage($request, true);
         $data["ShopData"] = $getShopDataPage["data"];
-        $data["ShopData"] = app(CartConfigurationDetails::class, ["context" => $cartContext])->setConfToShopData($getShopDataPage["data"], $param);
         $data["Title"] = get_title_lang("title_productFun");
         $data["promocode"] = $param["promocode"] ?? "";
         $data["sale"] = think_cookie("sale_param");

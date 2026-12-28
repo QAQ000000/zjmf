@@ -7,7 +7,7 @@ use App\Services\Products\StockAvailability;
 
 final class CheckoutProductItems
 {
-    public function prepare(int $uid, array $cart_data, array $user_info, mixed $payment, mixed $checkout, bool $is_direct_purchase, CheckoutChannel $channel, CheckoutCallbacks $callbacks): array
+    public function prepare(int $uid, array $cart_data, array $user_info, mixed $payment, mixed $checkout, bool $is_direct_purchase, CheckoutChannel $channel, CheckoutCallbacks $callbacks, ?CheckoutPageQuote $pageQuote = null): array
     {
         $product_items = [];
         $product_error = [];
@@ -91,8 +91,8 @@ final class CheckoutProductItems
             }
             $nextduedate = time();
             $customfields = \App\Support\ThinkDbBridge::name("customfields")->where("relid", $v["pid"])->where("type", "product")->order("sortorder", "asc")->select()->toArray();
-            $item_desc = [];
             if ($v["billingcycle"] === "free") {
+                $pageQuote?->addLine($product, $v);
                 $product_items[] = $pricingCalculator->buildFreeProductItem(
                     $product,
                     $v,
@@ -116,7 +116,7 @@ final class CheckoutProductItems
                         $promo,
                         $one_time,
                         $total,
-                        $channel === CheckoutChannel::OpenApi
+                        $channel === CheckoutChannel::OpenApi, $pageQuote
                     );
                 } catch (\DomainException) {
                     return ["error" => $channel->error("cycle", status: 400)];
@@ -129,6 +129,6 @@ final class CheckoutProductItems
             return ["error" => $result];
         }
         $total = $total > 0 ? $total : 0;
-        return compact('product_items', 'products', 'promo', 'total', 'create_invoice');
+        return compact('product_items', 'products', 'promo', 'total', 'create_invoice', 'currency');
     }
 }

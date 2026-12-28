@@ -25,7 +25,7 @@ final class CheckoutCartInput
         return is_string($permissions) && in_array('orders', array_map('trim', explode(',', $permissions)), true);
     }
 
-    public function prepare(int $uid, array $params, string $positionKey, bool $includeGuest): array
+    public function prepare(int $uid, array $params, string $positionKey, bool $includeGuest, ?CheckoutPageQuote $pageQuote = null): array
     {
         if (array_key_exists('cart_data', $params)) {
             return [
@@ -55,6 +55,12 @@ final class CheckoutCartInput
             $products = $selected;
         }
 
+        if ($pageQuote !== null) {
+            $pageQuote->capture($cart['products'], $cart['promo'] ?? '', array_keys($products));
+            if (!$pageQuote->matchesCart($params['checkout_version'] ?? null)) {
+                throw new InvalidArgumentException(CheckoutPageQuote::CHANGED);
+            }
+        }
         foreach ($products as $key => $line) {
             $products[$key] = $this->normalizeLine($uid, $line, false);
         }

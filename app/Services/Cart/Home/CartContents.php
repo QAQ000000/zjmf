@@ -43,7 +43,7 @@ final class CartContents
 	 * @return  total_price:合计
 	 * @return  total_desc:合计（带价格单位）
 	 */
-	public function getShopDataPage(\think\Request $request)
+	public function getShopDataPage(\think\Request $request, bool $checkoutPage = false)
 	{
 		$param = $request->param();
 		$currency = intval($param["currency"] ?? 0);
@@ -53,7 +53,19 @@ final class CartContents
 		}
 		$uid = $request->uid;
 		$shop = new \app\common\logic\Shop($uid, false);
-		$pagedata = $shop->getShopPageData($currency, $pos);
+		if ($checkoutPage) {
+			$products = $shop->getShoppingCart()["products"] ?? [];
+			$pagedata = $shop->getCheckoutPageData($currency, $pos);
+			// Use the effective options after validation, including replacement defaults.
+			$validated = $shop->getShoppingCart()["products"] ?? [];
+			foreach (array_keys($pagedata["cart_products"]) as $position) {
+				$products[$position]["configoptions"] = $validated[$position]["configoptions"];
+			}
+			$pagedata = app(CartConfigurationDetails::class, ["context" => $this->context])
+				->setConfToShopData($pagedata, $param, $products);
+		} else {
+			$pagedata = $shop->getShopPageData($currency, $pos);
+		}
 		$pagedata["gateway_list"] = gateway_list("gateways");
 		$pagedata["default_gateway"] = getGateway($uid);
 		$client_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");

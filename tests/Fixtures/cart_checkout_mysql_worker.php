@@ -86,6 +86,11 @@ try {
     $session->setId(str_repeat($fixture['session'], 40));
     $request->setLaravelSession($session);
     $app->instance('request', $request);
+    if ($channel === 'page' && !$fixture['direct']) {
+        $display = (new \App\Services\Logic\Shop($fixture['uid'], false))->getCheckoutPageData(0, $form['pos'] ?? []);
+        $form['checkout_version'] = $display['checkout_version'];
+        $request->request->add(['checkout_version' => $form['checkout_version']]);
+    }
     $legacyRequest = new ThinkRequest($request);
 
     DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');

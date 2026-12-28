@@ -4,6 +4,7 @@ namespace App\Services\Logic;
 
 use App\Services\Pricing\PromotionUsage;
 use App\Services\Cart\CartCredentials;
+use App\Services\Cart\CheckoutPageQuote;
 use App\Services\Cart\CartQuantityChange;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Cart\CartQuoteInput;
@@ -281,7 +282,12 @@ class Shop
 		return $this->quoteCartPage($currency, $pos, true);
 	}
 
-	private function quoteCartPage($currency, array $positions, bool $openApi): array
+	public function getCheckoutPageData(int $currency = 0, array $positions = []): array
+	{
+		return $this->quoteCartPage($currency, $positions, false, new CheckoutPageQuote($this->uid));
+	}
+
+	private function quoteCartPage($currency, array $positions, bool $openApi, ?CheckoutPageQuote $quote = null): array
 	{
 		$currency = $this->uid <= 0 && $currency
 			? ThinkDbBridge::name("currencies")->where("id", $currency)->find()
@@ -333,13 +339,22 @@ class Shop
 		$selected = array_intersect_key($selected, $priced);
 		$code = $this->cart_data["promo"] ?? "";
 		$promo = app(CheckoutPricingCalculator::class)->resolveCartPromo($this->uid, ["products" => $selected, "promo" => $code], 0);
+		$quote?->capture($items, $code, array_keys($selected));
 		$groupDiscount = $promoAmount = $payable = "0.00";
 		$once = false;
 		foreach ($selected as $position => $item) {
 			$purchase = $calculator->purchase($priced[$position], $promo, $item, $once);
+			$quote?->addLine($input->products[(int) $item["pid"]], $item, $priced[$position], $purchase);
 			$groupDiscount = bcadd($groupDiscount, $purchase["group_discount"], 2);
 			$promoAmount = bcadd($promoAmount, $purchase["promo_total"], 2);
 			$payable = bcadd($payable, $purchase["total"], 2);
+		}
+		if ($quote !== null) {
+			$page["cart_products"] = array_intersect_key($page["cart_products"], $selected);
+			$page["checkout_version"] = $quote->version($currencyId, $promo, $payable);
+			if ($positions || count($selected) !== count($items)) {
+				$page["checkout_positions"] = array_keys($selected);
+			}
 		}
 		$page["saleproducts"] = $groupDiscount;
 		$page["total_price"] = $payable;

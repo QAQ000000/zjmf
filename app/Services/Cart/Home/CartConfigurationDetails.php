@@ -8,13 +8,11 @@ final class CartConfigurationDetails
 {
     public function __construct(private readonly HomeCartContext $context) {}
 
-	public function setConfToShopData($data, $req)
+	public function setConfToShopData($data, $req, ?array $conf = null)
 	{
 		$cart_data = $data["cart_products"];
-		$shop = new \app\common\logic\Shop(request()->uid, false);
-	$conf = $shop->getShoppingCart();
-	$conf = $conf["products"] ?? [];
-	$currency = getUserCurrency(request()->uid);
+		$conf ??= (new \app\common\logic\Shop(request()->uid, false))->getShoppingCart()["products"] ?? [];
+		$currency = $data["currency"] ?? getUserCurrency(request()->uid);
 		$optionIds = $subIds = [];
 		foreach (array_keys($cart_data) as $key) {
 			$selected = $conf[$key]["configoptions"] ?? [];

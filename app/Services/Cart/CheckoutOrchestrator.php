@@ -10,7 +10,7 @@ use think\Request;
 /** Coordinate checkout without moving the writer's transaction or completion effects. */
 final class CheckoutOrchestrator
 {
-    public function checkout(Request $request, Request $inputRequest, CheckoutChannel $channel, Closure $logFormats, CheckoutCallbacks $callbacks): array
+    public function checkout(Request $request, Request $inputRequest, CheckoutChannel $channel, Closure $logFormats, CheckoutCallbacks $callbacks, ?CheckoutPageQuote $pageQuote = null): array
     {
         $uid = (int) $request->uid;
         if (!CheckoutCartInput::canOrder($uid, (int) $request->contactid)) {
@@ -39,7 +39,7 @@ final class CheckoutOrchestrator
         try {
             $input = app(CheckoutCartInput::class)->prepare(
                 $uid, $params, $channel === CheckoutChannel::Home ? 'pos' : 'position',
-                $channel === CheckoutChannel::Home && !$isDownstream,
+                $channel === CheckoutChannel::Home && !$isDownstream, $pageQuote,
             );
         } catch (\InvalidArgumentException $error) {
             return $channel->inputError($error->getMessage());
@@ -48,11 +48,20 @@ final class CheckoutOrchestrator
         if ($error !== null) {
             return $error;
         }
+        if ($input['direct']) {
+            $pageQuote = null;
+        }
         $prepared = app(CheckoutProductItems::class)->prepare(
-            $uid, $input['cart'], $user, $payment, $checkout, $input['direct'], $channel, $callbacks,
+            $uid, $input['cart'], $user, $payment, $checkout, $input['direct'], $channel, $callbacks, $pageQuote,
         );
         if (isset($prepared['error'])) {
             return $prepared['error'];
+        }
+        if ($pageQuote !== null && !hash_equals(
+            $pageQuote->version($prepared['currency'], $prepared['promo'], $prepared['total']),
+            $params['checkout_version'],
+        )) {
+            return $channel->inputError(CheckoutPageQuote::CHANGED);
         }
         try {
             $order = app(CheckoutOrderWriter::class)->persist(

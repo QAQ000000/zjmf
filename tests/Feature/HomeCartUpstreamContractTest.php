@@ -224,6 +224,7 @@ final class HomeCartUpstreamContractTest extends TestCase
         };
         $this->app->instance(ViewCartController::class, $page);
         $input = ['action' => 'viewcart', 'statuscart' => 'checkout', 'terms' => 1, 'pos' => $twoLines ? [0, 1] : [0]];
+        $input['checkout_version'] = (new \App\Services\Logic\Shop(7, false))->getCheckoutPageData(0, $input['pos'])['checkout_version'];
         if ($payment !== null) {
             $input['paymt'] = $payment;
         }

@@ -13,6 +13,12 @@ rel="stylesheet" />
 @include('cartTheme::partials.colors')
 <form id="submit-form" class="qr-cart-checkout" method="post" action="cart?action=viewcart&statuscart=checkout">
 <input type="hidden" name="register_or_login" value="register">
+@if(!empty($ShopData['checkout_version']))
+<input type="hidden" name="checkout_version" value="{{ $ShopData['checkout_version'] }}">
+@foreach($ShopData['checkout_positions'] ?? [] as $position)
+<input type="hidden" name="pos[]" value="{{ $position }}">
+@endforeach
+@endif
 <div class="row">
 <div class="col-md-8">
 @if($ErrorMsg)
