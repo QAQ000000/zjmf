@@ -210,6 +210,17 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         Bus::assertNotDispatched(SendMailJob::class);
     }
 
+    public function test_registration_messages_match_company_and_address_limits(): void
+    {
+        $common = ['password' => 'FixturePassword!23', 'checkPassword' => 'FixturePassword!23', 'code' => '123456'];
+        foreach (['/register_email' => ['email' => 'new@example.com'], '/register_phone' => ['phone' => '13800000009']] as $route => $fields) {
+            foreach (['companyname' => [50, '公司名'], 'address1' => [100, '地址']] as $key => [$limit, $label]) {
+                $this->postJson($route, $common + $fields + [$key => str_repeat('字', $limit + 1)])
+                    ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', $label.'不超过'.$limit.'个字符');
+            }
+        }
+    }
+
     public function test_email_registration_rechecks_the_allowlist_even_with_an_issued_code(): void
     {
         $this->enableEmailAllowlist();

@@ -232,7 +232,7 @@ final class HomeCartUpstreamContractTest extends TestCase
         if ($failed) {
             $expectedError = match (true) {
                 $payment === 'credit_limit' => '信用额支付已停用，请选择其他支付方式',
-                $shortage => sprintf(lang('CART_SETTLE_PRO_STOCK_CONTROL'), 'Fixture upstream product'),
+                $shortage => '产品Fixture upstream product库存不足',
                 default => '上游购买限制响应异常，请稍后重试',
             };
             $result->assertOk()->assertJsonPath('template', 'viewcart')->assertJsonPath('data.ErrorMsg', $expectedError);

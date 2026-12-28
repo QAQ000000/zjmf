@@ -114,8 +114,8 @@ final class CheckoutChannelCompatibilityTest extends TestCase
         $this->assertSame(410, $response['status']);
         $this->assertSame($channel === 'home' ? ['status', 'msg', 'msg_phone', 'is_aff'] : ['status', 'msg', 'msg_phone'], array_keys($response));
         if ($channel === 'home') {
-            $this->assertSame(lang('CART_SETTLE_PRO_FLAG_ERROR', ['Plan Alpha']), $response['msg']);
-            $this->assertSame(lang('CART_SETTLE_PRO_PHONE_ERROR', ['Plan Alpha，Plan Alpha']), $response['msg_phone']);
+            $this->assertSame('您购买的 “Plan Alpha” 产品需要实名认证,请完成实名认证后进行购买', $response['msg']);
+            $this->assertSame('您购买的 “Plan Alpha，Plan Alpha” 产品需要绑定手机,请绑定手机后进行购买', $response['msg_phone']);
         } else {
             $this->assertSame('The product you purchased requires real-name authentication, please complete the real-name authentication before purchasing', $response['msg']);
             $this->assertSame('The product you purchased needs to be bound with a mobile phone number, please bind the mobile phone number before purchasing', $response['msg_phone']);
@@ -142,6 +142,14 @@ final class CheckoutChannelCompatibilityTest extends TestCase
 
         $this->assertSame($status, $response['status']);
         $this->assertSame($channel === 'home' ? lang('CART_SETTLE_PRO_BILL_ERROR') : 'Cycle is error', $response['msg']);
+        $this->assertRejectedWithoutWrites($original);
+    }
+
+    public function test_retired_product_error_names_the_product_without_writing_an_order(): void
+    {
+        DB::table('products')->where('id', 11)->update(['retired' => 1]);
+        $original = $this->saveCart([$this->line()]);
+        $this->assertSame('产品Plan Alpha已下架', $this->checkout('home')['msg']);
         $this->assertRejectedWithoutWrites($original);
     }
 
@@ -193,7 +201,7 @@ final class CheckoutChannelCompatibilityTest extends TestCase
 
         $this->assertSame(415, $response['status']);
         $this->assertSame($channel === 'home'
-            ? lang('CART_SETTLE_PRO_PHONE_ERROR', ['Plan Alpha'])
+            ? '您购买的 “Plan Alpha” 产品需要绑定手机,请绑定手机后进行购买'
             : 'The product you purchased needs to be bound with a mobile phone number, please bind the mobile phone number before purchasing', $response['msg']);
         $this->assertArrayNotHasKey('msg_phone', $response);
         $this->assertArrayHasKey('shop_cookie', $_COOKIE);
