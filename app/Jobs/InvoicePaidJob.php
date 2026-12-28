@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Services\Logic\InvoiceFulfillmentBusy;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\PaidInvoiceDispatches;
+use App\Support\QueueRequestContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
@@ -84,17 +85,7 @@ class InvoicePaidJob implements ShouldQueue
 
     private function fulfill(array $data, ?int $expectedPaidTime, ?int $dispatchId = null): bool
     {
-        $attributes = request()->attributes;
-        $previous = [];
-        foreach (['domain', 'rootUrl'] as $name) {
-            if (isset($data['queue_req'][$name])) {
-                $key = 'queue_' . $name;
-                $previous[$key] = $attributes->get($key);
-                $attributes->set($key, $data['queue_req'][$name]);
-            }
-        }
-
-        try {
+        return QueueRequestContext::run($data, static function () use ($data, $expectedPaidTime, $dispatchId): bool {
             $invoice = new Invoices();
             $invoice->is_admin = (bool) ($data['is_admin'] ?? false);
 
@@ -103,14 +94,6 @@ class InvoicePaidJob implements ShouldQueue
             }
 
             return $invoice->processPaidInvoiceFinal($data['invoiceid'] ?? 0, $data['email'] ?? true, $expectedPaidTime, $dispatchId);
-        } finally {
-            foreach ($previous as $key => $value) {
-                if ($value === null) {
-                    $attributes->remove($key);
-                } else {
-                    $attributes->set($key, $value);
-                }
-            }
-        }
+        });
     }
 }

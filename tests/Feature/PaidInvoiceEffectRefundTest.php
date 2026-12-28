@@ -46,6 +46,33 @@ final class PaidInvoiceEffectRefundTest extends TestCase
         (new PaidInvoiceEffects(61))->prepare(21, 'create');
     }
 
+    public function test_inline_invoice_job_restores_null_and_absent_domain_attributes_even_on_failure(): void
+    {
+        $attributes = request()->attributes;
+        $attributes->set('queue_domain', null);
+        $seen = [];
+        DB::listen(static function ($query) use ($attributes, &$seen) {
+            if (str_contains($query->sql, 'invoices')) {
+                $seen[] = $attributes->get('queue_domain');
+            }
+        });
+        foreach (['one.test:8080', 'two.test:9000'] as $domain) {
+            (new \App\Jobs\InvoicePaidJob(['invoiceid' => 999, 'queue_req' => ['domain' => $domain, 'rootUrl' => '/app']]))->handle();
+            $this->assertTrue($attributes->has('queue_domain'));
+            $this->assertNull($attributes->get('queue_domain'));
+            $this->assertFalse($attributes->has('queue_rootUrl'));
+        }
+        $this->assertSame(['one.test:8080', 'two.test:9000'], $seen);
+        Schema::drop('invoices');
+        try {
+            (new \App\Jobs\InvoicePaidJob(['invoiceid' => 999, 'queue_req' => ['domain' => 'broken.test']]))->handle();
+            $this->fail('Expected invoice read to fail');
+        } catch (\Illuminate\Database\QueryException) {
+            $this->assertTrue($attributes->has('queue_domain'));
+            $this->assertNull($attributes->get('queue_domain'));
+        }
+    }
+
     public function test_receiver_rejects_late_provisioning_after_full_refund(): void
     {
         $this->mock(Host::class)->shouldNotReceive('createFinal');
