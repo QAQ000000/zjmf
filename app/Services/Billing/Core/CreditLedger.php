@@ -85,6 +85,11 @@ final class CreditLedger
             ->groupBy('invoice.id')->pluck('amount', 'invoice.id')->all();
     }
 
+    public function overpaymentCondition(int $invoiceId): array
+    {
+        return $this->condition($invoiceId, self::OVERPAYMENT, 'relid = ? AND description = ?', [$invoiceId, "Invoice #{$invoiceId} Overpayment"]);
+    }
+
     public function displayCondition(int $invoiceId): array
     {
         $legacy = "description LIKE ? OR description LIKE ? OR description LIKE ? OR (description = ? AND relid = ?)";

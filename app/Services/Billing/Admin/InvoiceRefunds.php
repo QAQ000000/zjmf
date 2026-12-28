@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Admin;
 
+use App\Services\Billing\Core\GatewayOverpayments;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceFulfillmentBusy;
 use App\Services\Logic\InvoiceFulfillmentLock;
@@ -35,7 +36,7 @@ final class InvoiceRefunds
 		}
 		$credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
 		$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("id,currency,pay_time as create_time,trans_id,amount_in")->where("invoice_id", $id)->where("delete_time", 0)->where("refund", 0)->where("gateway", "<>", "")->select()->toArray();
-		$remaining = InvoiceRefundAmount::remainingByReceipt($id, array_column($accounts, "amount_in", "id"));
+		$remaining = InvoiceRefundAmount::remainingByReceipt(array_column($accounts, "amount_in", "id"), GatewayOverpayments::byReceipt($id, false));
 		foreach ($accounts as $key => $account) {
 			$accounts[$key]["received_amount"] = $account["amount_in"];
 			$accounts[$key]["amount_in"] = $remaining[$account["id"]] ?? "0.00";
@@ -115,7 +116,7 @@ final class InvoiceRefunds
 				if ($type === "addascredit" && $this->containsRecharge($invoice)) {
 					return ["status" => 400, "msg" => "充值已计入余额，不能再次退至余额，请核对原充值流水"];
 				}
-				$available = InvoiceRefundAmount::remainingByReceipt($invoice_id, [$id => $account["amount_in"]], lock: true)[$id];
+				$available = InvoiceRefundAmount::remainingByReceipt([$id => $account["amount_in"]], GatewayOverpayments::byReceipt($invoice_id, true), lock: true)[$id];
 				if ($available === null) {
 					return ["status" => 400, "msg" => "超收返还无法匹配原流水，请人工核对"];
 				}

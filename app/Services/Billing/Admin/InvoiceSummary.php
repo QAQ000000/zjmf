@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Admin;
 
+use App\Services\Billing\Core\GatewayOverpayments;
 use App\Services\Billing\Core\InvoiceRefundDisplay;
 use Illuminate\Support\Facades\DB;
 
@@ -138,6 +139,47 @@ final class InvoiceSummary
 		$amount = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $id)->where("delete_time", 0)->sum("amount");
 		$invoices["notes"] = htmlspecialchars_decode($invoices["notes"] ?? "");
 		$invoices["subtotal"] = $currency["prefix"] . bcsub($amount, 0, 2) . $currency["suffix"];
+		$ledger = app(\App\Services\Billing\Core\CreditLedger::class);
+        [$creditCondition, $creditBindings] = $ledger->displayCondition($id);
+        [$overpayment, $bindings] = $ledger->overpaymentCondition($id);
+        $creditColumns = "id,notes,create_time as pay_time,amount,amount as amount_in,description as gateway,relid";
+        if ($ledger->hasProvenance()) {
+            $creditColumns .= ",operation_type";
+        }
+        $credit_log_uses = \App\Support\ThinkDbBridge::name("credit")->field($creditColumns)->withAttr("amount_in", function ($value) use($currency) {
+			return $currency["prefix"] . $value . $currency["suffix"];
+		})->withAttr("gateway", function ($value, $data) use($id) {
+            $operation = $data["operation_type"] ?? "";
+            if ($operation !== "") {
+                return match ($operation) {
+                    \App\Services\Billing\Core\CreditLedger::APPLY => lang("已使用余额"),
+                    \App\Services\Billing\Core\CreditLedger::REMOVE => lang("已移除余额"),
+                    \App\Services\Billing\Core\CreditLedger::RENEW => lang("余额支付续费账单"),
+                    default => $value,
+                };
+            }
+			if ($value == "Credit Applied to Invoice #{$id}") {
+				return lang("已使用余额");
+			}
+			if ($value == "Credit Removed from Invoice #{$id}") {
+				return lang("已移除余额");
+			}
+			if ($value == "Credit Applied to Renew Invoice #{$id}") {
+				return lang("余额支付续费账单");
+			}
+			return $value;
+		})->whereRaw("($creditCondition) OR (uid = ? AND amount > 0 AND ($overpayment))", [...$creditBindings, $uid, ...$bindings])->select()->toArray();
+        $returned = [];
+        foreach ($credit_log_uses as $key => $entry) {
+            unset($credit_log_uses[$key]["notes"]);
+            if (($entry["operation_type"] ?? "") === "overpayment" || $entry["gateway"] === "Invoice #{$id} Overpayment") {
+                $returned[] = [$id, $entry["notes"] ?? "", $entry["amount"]];
+                $netReceipts = bcsub($netReceipts, $entry["amount"], 2);
+                $interfacePay = bcsub($interfacePay, $entry["amount"], 2);
+                unset($credit_log_uses[$key]);
+            }
+        }
+
 		$creditRefund = $this->creditRefund($id, $invoices["type"]);
 		$paid = bcadd($netReceipts, $creditRefund, 2);
 		$surplus = bcsub($amount, $paid, 2);
@@ -202,36 +244,9 @@ final class InvoiceSummary
 			return $data["prefix"] . $value . $data["suffix"];
 		})->where("a.invoice_id", $id)->where("a.delete_time", 0)->select()->toArray();
 		$refund_accounts = $activeAccounts->filter(static fn ($row): bool => (bool) $row->refundable)->pluck("id")->all();
-		$remaining = InvoiceRefundAmount::remainingByReceipt($id, array_column($accounts, "_amount_in", "id"));
-		$ledger = app(\App\Services\Billing\Core\CreditLedger::class);
-        [$creditCondition, $creditBindings] = $ledger->displayCondition($id);
-        $creditColumns = "id,create_time as pay_time,amount,amount as amount_in,description as gateway,relid";
-        if ($ledger->hasProvenance()) {
-            $creditColumns .= ",operation_type";
-        }
-        $credit_log_uses = \App\Support\ThinkDbBridge::name("credit")->field($creditColumns)->withAttr("amount_in", function ($value) use($currency) {
-			return $currency["prefix"] . $value . $currency["suffix"];
-		})->withAttr("gateway", function ($value, $data) use($id) {
-            $operation = $data["operation_type"] ?? "";
-            if ($operation !== "") {
-                return match ($operation) {
-                    \App\Services\Billing\Core\CreditLedger::APPLY => lang("已使用余额"),
-                    \App\Services\Billing\Core\CreditLedger::REMOVE => lang("已移除余额"),
-                    \App\Services\Billing\Core\CreditLedger::RENEW => lang("余额支付续费账单"),
-                    default => $value,
-                };
-            }
-			if ($value == "Credit Applied to Invoice #{$id}") {
-				return lang("已使用余额");
-			}
-			if ($value == "Credit Removed from Invoice #{$id}") {
-				return lang("已移除余额");
-			}
-			if ($value == "Credit Applied to Renew Invoice #{$id}") {
-				return lang("余额支付续费账单");
-			}
-			return $value;
-		})->whereRaw($creditCondition, $creditBindings)->select()->toArray();
+        $receipts = $accountRows->filter(static fn ($row) => !$row->refund && $row->amount_in > 0)->pluck("id")->all();
+        $credited = GatewayOverpayments::byReceipt($id, false, $returned, $receipts);
+		$remaining = InvoiceRefundAmount::remainingByReceipt(array_column($accounts, "_amount_in", "id"), $credited);
 		if ($accounts) {
 			$accounts = array_column($accounts, null, "id");
 			foreach (array_keys($accounts) as $key) {

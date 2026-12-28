@@ -416,10 +416,13 @@ class AdminManualInvoiceWorkflowTest extends TestCase
     {
         $this->gatewaySetup();
         DB::table('invoices')->where('id', 71)->update(['subtotal' => 100, 'total' => 100]);
+        DB::table('invoice_items')->insert(['invoice_id' => 71, 'uid' => 7, 'amount' => 100]);
         $receipt = $this->receive('120', 'overpayment');
         $this->assertDatabaseHas('accounts', ['id' => $receipt, 'amount_in' => 120, 'gateway_amount' => 120]);
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 40]);
         $this->asAdmin(1)->getJson('/admin/invoice/refund_page?id=71')->assertJsonPath('accounts.0.amount_in', '100.00');
+        $this->getJson('/admin/invoice/summary/71')->assertJsonPath('accounts.0.diff_amount', '100.00')
+            ->assertJsonPath('invoices.surplus', '0.00')->assertJsonCount(1, 'accounts');
         $this->postJson('/admin/invoice/refund', ['id' => $receipt, 'amount' => '100.01'])->assertJsonPath('status', 400);
         $request = ['id' => $receipt, 'amount' => 30, 'request_id' => 'overpayment-partial'];
         foreach ([$request, $request, ['id' => $receipt]] as $input) {

@@ -54,11 +54,10 @@ final class GatewayOverpayments
     }
 
     /** A historical credit without an unambiguous receipt needs manual reconciliation. */
-    public static function byReceipt(int $invoiceId, bool $lock): ?array
+    public static function byReceipt(int $invoiceId, bool $lock, ?array $entries = null, ?array $receipts = null): ?array
     {
-        $receipts = null;
         $amounts = [];
-        foreach (self::entries([$invoiceId], $lock) as [, $reference, $amount]) {
+        foreach ($entries ?? self::entries([$invoiceId], $lock) as [, $reference, $amount]) {
             $receipts ??= DB::table('accounts')->where('invoice_id', $invoiceId)
                 ->where('amount_in', '>', 0)->where('refund', 0)->when($lock, fn ($q) => $q->lockForUpdate())
                 ->pluck('id')->all();

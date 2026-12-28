@@ -2,7 +2,6 @@
 
 namespace App\Services\Billing\Admin;
 
-use App\Services\Billing\Core\GatewayOverpayments;
 use Illuminate\Support\Facades\DB;
 
 final class InvoiceRefundAmount
@@ -15,14 +14,13 @@ final class InvoiceRefundAmount
         return $refund > 0 || DB::table('accounts')->where('refund', $id)->lockForUpdate()->first(['id']) !== null;
     }
 
-    public static function remainingByReceipt(int $invoiceId, array $amounts, bool $lock = false): array
+    public static function remainingByReceipt(array $amounts, ?array $credited, bool $lock = false): array
     {
         if ($amounts === []) {
             return [];
         }
 
         $remaining = array_map(static fn ($amount): string => bcadd((string) $amount, '0', 2), $amounts);
-        $credited = GatewayOverpayments::byReceipt($invoiceId, $lock);
         if ($credited === null) {
             return array_fill_keys(array_keys($amounts), null);
         }
