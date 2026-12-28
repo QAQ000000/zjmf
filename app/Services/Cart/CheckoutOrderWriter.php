@@ -135,7 +135,7 @@ final class CheckoutOrderWriter
                 }
                 $item['payment'] = empty($item['payment']) ? ($defaultPayment ?? '') : $item['payment'];
                 // Mixed carts need one zero-value delivery line per payment-triggered free host.
-                $invoiceItems = $this->hostInvoiceItems($item, $product, $invoiceId, $invoiceData['due_time']);
+                $invoiceItems = CheckoutHostCreation::invoiceItems($item, $product, $invoiceId, $invoiceData['due_time']);
                 unset($item['invoices_items']);
                 if ($product['api_type'] === 'resource') {
                     $item = $this->resourcePricing($item, $uid, $productId);
@@ -209,19 +209,6 @@ final class CheckoutOrderWriter
                 'create_after_payment' => $createAfterPayment,
             ];
         });
-    }
-
-    private function hostInvoiceItems(array $item, array $product, int $invoiceId, int $dueTime): array
-    {
-        if (!$invoiceId || $item['billingcycle'] !== 'free' || $product['auto_setup'] !== 'payment') {
-            return $item['invoices_items'] ?? [];
-        }
-        $description = $product['name'].'（免费）';
-
-        return [[
-            'uid' => $item['uid'], 'type' => 'host', 'amount' => 0, 'payment' => $item['payment'],
-            'description' => $description, 'description2' => $description, 'due_time' => $dueTime,
-        ]];
     }
 
     private function resourcePricing(array $item, int $uid, int $productId): array

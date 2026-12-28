@@ -2,10 +2,11 @@
 
 namespace App\Services\Orders;
 
-use App\Services\Pricing\PromotionUsage;
+use App\Services\Logic\CheckoutHostCreation;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\Menu;
+use App\Services\Pricing\PromotionUsage;
 use App\Services\Products\StockAvailability;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ final class AdminOrderWriter
      * @return array{
      *     order_id: int, invoice_id: int, total_due: int|float|string,
      *     hosts: list<array{hid: int, billingcycle: string}>,
-     *     create_after_order: list<int>, create_after_payment: list<int>
+     *     creation_tasks: list<array>
      * }
      */
     public function persist(
@@ -48,17 +49,14 @@ final class AdminOrderWriter
             $orderId = DB::table('orders')->insertGetId($order);
 
             $hosts = [];
-            $createAfterOrder = [];
-            $createAfterPayment = [];
-            $unprocessedStock = [];
-            if ($reserveStock) {
-                foreach ($items as $item) {
-                    $productId = $item['productid'];
-                    $unprocessedStock[$productId] = ($unprocessedStock[$productId] ?? 0) + $item['qty'];
-                }
-            }
+            $creationTasks = [];
+            $products = $this->orderProducts($items, $reserveStock);
+            $createWithoutInvoice = !$invoiceId && bccomp($totalDue, '0', 2) === 0;
             foreach ($items as $item) {
-                $invoiceItems = $includeInvoiceItems ? ($item['invoices_items'] ?? []) : [];
+                $product = $products[$item['productid']];
+                $invoiceItems = $includeInvoiceItems && $invoiceId
+                    ? CheckoutHostCreation::invoiceItems($item, $product, $invoiceId, $order['create_time'])
+                    : [];
                 $configOptions = $item['product_config'];
                 $customFields = $item['customfields'];
                 $quantity = $item['qty'];
@@ -69,27 +67,8 @@ final class AdminOrderWriter
                 );
                 $item['orderid'] = $orderId;
 
-                $productId = $item['productid'];
-                $productRow = DB::table('products')->where('id', $productId)->first();
-                if ($productRow === null) {
-                    throw new RuntimeException('产品不存在');
-                }
-                $product = (array) $productRow;
-                if ($reserveStock) {
-                    if ($unprocessedStock[$productId] > (StockAvailability::quantity($product) ?? PHP_INT_MAX)) {
-                        throw new RuntimeException('产品'.$product['name'].'库存不足');
-                    }
-                    $unprocessedStock[$productId] -= $quantity;
-                }
                 $item = array_replace($item, HostUpstreamBinding::snapshot($product));
                 $item['serverid'] = HostUpstreamBinding::localServerId($product);
-                if ($reserveStock && !empty($product['stock_control'])) {
-                    $reserved = DB::table('products')->where('id', $productId)
-                        ->where('stock_control', 1)->where('qty', '>=', $quantity)->decrement('qty', $quantity);
-                    if ($reserved !== 1) {
-                        throw new RuntimeException('产品'.$product['name'].'库存不足');
-                    }
-                }
                 $hostRule = json_decode((string) ($product['host'] ?? ''), true);
                 $hostRule = is_array($hostRule) ? $hostRule : [];
                 $passwordRule = json_decode((string) ($product['password'] ?? ''), true);
@@ -106,10 +85,11 @@ final class AdminOrderWriter
                     $item['password'] = cmf_encrypt(generateHostPassword($passwordRule, $product['type']));
                     $hostId = DB::table('host')->insertGetId($item);
                     $hosts[] = ['hid' => $hostId, 'billingcycle' => $item['billingcycle']];
-                    if ($product['auto_setup'] == 'order') {
-                        $createAfterOrder[] = $hostId;
-                    } elseif ($product['auto_setup'] == 'payment') {
-                        $createAfterPayment[] = $hostId;
+                    if ($order['status'] === 'Pending' && ($product['auto_setup'] === 'order'
+                        || ($product['auto_setup'] === 'payment' && $createWithoutInvoice))) {
+                        $creationTasks[] = app(CheckoutHostCreation::class)->prepare(
+                            $hostId, $orderId, (string) request()->ip(), isAdmin: true,
+                        );
                     }
                     $this->writeHostChildren($invoiceId, $hostId, $invoiceItems, $configOptions, $customFields);
                 }
@@ -132,10 +112,33 @@ final class AdminOrderWriter
                 'invoice_id' => $invoiceId,
                 'total_due' => $totalDue,
                 'hosts' => $hosts,
-                'create_after_order' => $createAfterOrder,
-                'create_after_payment' => $createAfterPayment,
+                'creation_tasks' => $creationTasks,
             ];
         });
+    }
+
+    private function orderProducts(array $items, bool $reserveStock): array
+    {
+        $quantities = [];
+        foreach ($items as $item) {
+            $id = $item['productid'];
+            $quantities[$id] = ($quantities[$id] ?? 0) + $item['qty'];
+        }
+        ksort($quantities, SORT_NUMERIC);
+        $products = [];
+        foreach ($quantities as $id => $quantity) {
+            $query = DB::table('products')->where('id', $id);
+            $product = (array) ($reserveStock ? $query->lockForUpdate() : $query)->first();
+            if (!$product) {
+                throw new RuntimeException('产品不存在');
+            }
+            if ($reserveStock && !StockAvailability::reserve($product, $quantity, allowHidden: true)) {
+                throw new RuntimeException('产品'.$product['name'].'库存不足');
+            }
+            $products[$id] = $product;
+        }
+
+        return $products;
     }
 
     private function writeInvoice(array $order, int|float|string $credit, string $totalDue): int

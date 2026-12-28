@@ -25,7 +25,7 @@ class AutoCreate extends \app\queue\common\JobCommon
 		$host_logic->pendingResourceRetry = !empty($data["pending_resource_retry"]);
 		$orderId = CheckoutHostCreation::orderId($data);
 		if ($orderId > 0) {
-			return $host_logic->createForCheckout($data["hid"], $data["ip"], $orderId)["status"] === 200;
+			return $host_logic->createForCheckout($data["hid"], $data["ip"], $orderId, fromQueue: true)["status"] === 200;
 		}
 		$result = isset($data['retry_owner'])
 			? $host_logic->retryCreation($data['hid'], $data['ip'], (int) $data['retry_owner'], fromQueue: true)

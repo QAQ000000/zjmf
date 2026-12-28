@@ -52,12 +52,13 @@ trait HostCreation
 		return $this->createLocked($id, $ip);
 	}
 
-	public function createForCheckout(int $id, string $ip, int $orderId): array
+	public function createForCheckout(int $id, string $ip, int $orderId, bool $fromQueue = false): array
 	{
-		return $this->createLocked($id, $ip, $orderId);
+		// An admin-originated automatic delivery is not an explicit supplier retry.
+		return $this->createLocked($id, $ip, $orderId, adminRetry: $this->is_admin && !$fromQueue);
 	}
 
-	private function createLocked($id, $ip, ?int $orderId = null, ?int $retryOwner = null)
+	private function createLocked($id, $ip, ?int $orderId = null, ?int $retryOwner = null, bool $adminRetry = false)
 	{
 		$createLock = Cache::lock("HOST_DEFAULT_ACTION_CREATE_" . $id, 300);
 		if (!$createLock->get()) {
@@ -70,8 +71,8 @@ trait HostCreation
 			if ($orderId !== null) {
 				$host = $host ? HostUpstreamBinding::apply($host) : [];
 				return app(CheckoutHostCreation::class)->execute($id, $orderId, $ip, $host,
-					fn () => $this->provisionLocked($id, $ip, $host, $this->is_admin && $host['api_type'] === 'zjmf_api'),
-					adminRetry: (bool) $this->is_admin);
+					fn () => $this->provisionLocked($id, $ip, $host, $adminRetry && $host['api_type'] === 'zjmf_api'),
+					adminRetry: $adminRetry);
 			}
 			if (!$host) {
 				return $this->pendingResourceRetry

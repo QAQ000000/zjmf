@@ -8,6 +8,8 @@ namespace Tests\Support {
 
     trait AdminOrderFixture
     {
+        use ProductEditDatabase;
+
         private function prepareStockOrder(array $quantities, string $status = 'Pending'): void
         {
             $items = array_map(static fn (int $quantity): array => ['pid' => 11, 'billingcycle' => 'monthly', 'qty' => $quantity], $quantities);
@@ -100,6 +102,7 @@ namespace Tests\Support {
 
         private function createTables(): void
         {
+            $this->createProductEditTables(['run_maping']);
             Schema::create('user', function (Blueprint $table) {
                 $table->unsignedTinyInteger('user_status')->default(1);
                 $table->integer('id')->primary();
@@ -115,6 +118,7 @@ namespace Tests\Support {
             });
             Schema::create('clients', function (Blueprint $table) {
                 $table->integer('id')->primary();
+                $table->string('username')->default('');
                 $table->integer('currency');
                 $table->integer('groupid');
                 $table->string('defaultgateway')->default('');
@@ -131,7 +135,7 @@ namespace Tests\Support {
             Schema::create('plugin', function (Blueprint $table) {
                 $table->integer('id')->primary();
                 foreach (['name', 'title', 'module', 'url', 'author_url'] as $column) {
-                    $table->text($column)->default('');
+                    $table->string($column)->default('');
                 }
                 $table->integer('status');
                 $table->integer('order')->default(0);
@@ -139,7 +143,7 @@ namespace Tests\Support {
             Schema::create('products', function (Blueprint $table) {
                 $table->integer('id')->primary();
                 foreach (['name', 'pay_type', 'api_type', 'host', 'password', 'type', 'auto_setup', 'upstream_price_type'] as $column) {
-                    $table->text($column)->default('');
+                    $table->string($column)->default('');
                 }
                 foreach (['server_group', 'upstream_pid', 'zjmf_api_id', 'stock_control', 'qty', 'upstream_version'] as $column) {
                     $table->integer($column)->default(0);
@@ -175,7 +179,7 @@ namespace Tests\Support {
                     $table->integer($column)->default(0);
                 }
                 foreach (['payment', 'billingcycle', 'domainstatus', 'auto_terminate_reason', 'os', 'os_url', 'domain', 'username', 'password', 'flag_cycle'] as $column) {
-                    $table->text($column)->default('');
+                    $table->string($column)->default('');
                 }
                 $table->decimal('firstpaymentamount')->default(0);
                 $table->decimal('amount')->default(0);
@@ -224,6 +228,7 @@ namespace Tests\Support {
                 $table->decimal('value');
                 $table->integer('recurring')->default(0);
                 $table->integer('one_time')->default(0);
+                $table->integer('max_times')->default(0);
                 $table->integer('used')->default(0);
             });
             Schema::create('user_product_bates', function (Blueprint $table) {
@@ -243,13 +248,14 @@ namespace Tests\Support {
                     $table->integer($column);
                 }
                 foreach (['ordernum', 'status', 'payment', 'promo_code', 'promo_type'] as $column) {
-                    $table->text($column)->default('');
+                    $table->string($column)->default('');
                 }
                 $table->decimal('amount');
                 $table->decimal('promo_value')->default(0);
             });
             Schema::create('invoices', function (Blueprint $table) {
                 $table->increments('id');
+                $table->integer('is_delete')->default(0);
                 $table->integer('delete_time')->default(0);
                 $table->integer('update_time')->default(0);
                 foreach (['uid', 'create_time', 'due_time', 'paid_time', 'last_capture_attempt'] as $column) {
@@ -259,7 +265,7 @@ namespace Tests\Support {
                     $table->decimal($column)->default(0);
                 }
                 foreach (['status', 'payment_status', 'payment', 'notes', 'type', 'url'] as $column) {
-                    $table->text($column)->default('');
+                    $table->string($column)->default('');
                 }
             });
             Schema::create('accounts', function (Blueprint $table) {
@@ -294,12 +300,14 @@ namespace Tests\Support {
                 $table->integer('menuid');
             });
             Schema::create('customfieldsvalues', function (Blueprint $table) {
+                $table->id();
                 $table->integer('fieldid');
                 $table->integer('relid');
                 $table->string('value')->default('');
                 $table->integer('create_time')->default(0);
             });
             Schema::create('host_config_options', function (Blueprint $table) {
+                $table->id();
                 $table->integer('relid');
                 $table->integer('configid')->default(0);
                 $table->integer('optionid')->default(0);

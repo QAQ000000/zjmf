@@ -21,10 +21,27 @@ final class CheckoutHostCreation
 
     public function __construct(private readonly RunMap $tasks) {}
 
-    public function prepare(int $hostId, int $orderId, string $ip): array
+    public static function invoiceItems(array $item, array $product, int $invoiceId, int $dueTime): array
+    {
+        if (!$invoiceId || ($item['domainstatus'] ?? 'Pending') !== 'Pending'
+            || $item['billingcycle'] !== 'free' || $product['auto_setup'] !== 'payment') {
+            return $item['invoices_items'] ?? [];
+        }
+        $description = $product['name'].'（免费）';
+
+        return [[
+            'uid' => $item['uid'], 'type' => 'host', 'amount' => 0, 'payment' => $item['payment'],
+            'description' => $description, 'description2' => $description, 'due_time' => $dueTime,
+        ]];
+    }
+
+    public function prepare(int $hostId, int $orderId, string $ip, bool $isAdmin = false): array
     {
         $host = HostUpstreamBinding::forHost($hostId);
         $payload = ['hid' => $hostId, 'ip' => $ip];
+        if ($isAdmin) {
+            $payload['is_admin'] = true;
+        }
         if (!$host || (int) $host['orderid'] !== $orderId) {
             throw new RuntimeException('订单开通记录与主机不一致');
         }
@@ -32,7 +49,7 @@ final class CheckoutHostCreation
         if ($host['api_type'] === ProductEditSupplier::RESOURCE) {
             return $payload;
         }
-        $this->ensureTask($host, $orderId, $ip);
+        $this->ensureTask($host, $orderId, $ip, $isAdmin);
 
         return $payload + [self::ORDER => $orderId];
     }
@@ -85,7 +102,12 @@ final class CheckoutHostCreation
             ->where('active_type_param', $task->active_type_param)->where('last_execute_time', '<=', $cutoff)
             ->update(['last_execute_time' => now()->timestamp]);
 
-        return $claimed === 1 ? ['hid' => $hostId, 'ip' => $params[1], self::ORDER => $orderId] : null;
+        if ($claimed !== 1) {
+            return null;
+        }
+        $payload = ['hid' => $hostId, 'ip' => $params[1], self::ORDER => $orderId];
+
+        return ($params['is_admin'] ?? false) === true ? $payload + ['is_admin' => true] : $payload;
     }
 
     public function dispatchFailed(array $payload, string $message): void
@@ -173,10 +195,10 @@ final class CheckoutHostCreation
         return true;
     }
 
-    private function ensureTask(array $host, int $orderId, string $ip): object
+    private function ensureTask(array $host, int $orderId, string $ip, bool $isAdmin): object
     {
         $hostId = (int) $host['id'];
-        return DB::transaction(function () use ($host, $hostId, $orderId, $ip): object {
+        return DB::transaction(function () use ($host, $hostId, $orderId, $ip, $isAdmin): object {
             DB::table('host')->where('id', $hostId)->lockForUpdate()->first(['id']);
             $task = $this->tasks->checkoutCreation($hostId, $orderId);
             if ($task !== null) {
@@ -187,7 +209,7 @@ final class CheckoutHostCreation
                 'description' => "订单 #{$orderId} 主机 #{$hostId} 等待开通执行",
                 'active_type_param' => [self::ORDER => $orderId, 'state' => self::WAITING, 'product_id' => (int) $host['productid'],
                     'driver' => $host['api_type'], 'supplier' => (int) $host['zjmf_api_id'], 'pid' => (int) $host['upstream_pid'],
-                    0 => $hostId, 1 => $ip],
+                    0 => $hostId, 1 => $ip] + ($isAdmin ? ['is_admin' => true] : []),
             ], 0, 300, 1)) {
                 throw new RuntimeException('开通任务保存失败，请重试');
             }

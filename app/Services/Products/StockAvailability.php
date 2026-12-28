@@ -24,10 +24,10 @@ final class StockAvailability
     }
 
     /** Called within checkout's transaction so either both limits are reserved or neither is. */
-    public static function reserve(array $product, int $quantity): bool
+    public static function reserve(array $product, int $quantity, bool $allowHidden = false): bool
     {
         $finance = ($product['api_type'] ?? '') === 'zjmf_api';
-        if ($finance && !empty($product['hidden'])) {
+        if (!$allowHidden && $finance && !empty($product['hidden'])) {
             return false;
         }
         $limits = [];

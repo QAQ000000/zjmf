@@ -47,7 +47,7 @@ namespace Tests\Support {
                 $table->string('url');
                 $table->string('plugin')->default('');
                 $table->integer('nav_type')->default(2);
-                $table->text('lang')->default('');
+                $table->string('lang')->default('');
             });
             DB::table('menu_active')->insert(['type' => 'client', 'menuid' => 1]);
             DB::table('menus')->insert([
@@ -66,7 +66,9 @@ namespace Tests\Support {
             ]);
             $this->assertSame(['free', 'monthly'], DB::table('host')->orderBy('id')->pluck('billingcycle')->all());
             $this->assertSame([
-                ['url' => 'async_create', 'data' => ['hid' => 1, 'is_admin' => true]],
+                ['url' => 'async_create', 'data' => [
+                    'hid' => 1, 'ip' => request()->ip(), 'is_admin' => true, 'checkout_order_id' => $result['data']['orderid'],
+                ]],
             ], OptionalOsOrderEffects::$requests);
             Queue::assertPushed(\App\Jobs\InvoicePaidJob::class, 1);
         }
@@ -109,7 +111,7 @@ namespace Tests\Support {
                 ['id' => 135, 'config_id' => 34, 'option_name' => 'invalid selection target', 'sort_order' => 1, 'qty_minimum' => 0, 'qty_maximum' => 0],
             ]);
             if ($fail) {
-                DB::unprepared("CREATE TRIGGER reject_mixed_order_link BEFORE UPDATE OF url ON invoices BEGIN SELECT RAISE(ABORT, 'mixed order link rejected'); END");
+                $this->rejectDatabaseWrite('reject_mixed_order_link', 'UPDATE', 'invoices', 'mixed order link rejected');
             }
 
             $paidItem = ['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1];
@@ -143,8 +145,8 @@ namespace Tests\Support {
             $this->assertSame(['orderid' => $order->id, 'invoiceid' => $order->invoiceid], $result['data']);
             $hosts = DB::table('host')->orderBy('id')->get();
             $this->assertSame(['free', 'monthly', 'free', 'monthly'], $hosts->pluck('billingcycle')->all());
-            $this->assertSame([0, 80, 0, 100], $hosts->pluck('firstpaymentamount')->all());
-            $this->assertSame([0, 100, 0, 100], $hosts->pluck('amount')->all());
+            $this->assertEquals([0, 80, 0, 100], $hosts->pluck('firstpaymentamount')->all());
+            $this->assertEquals([0, 100, 0, 100], $hosts->pluck('amount')->all());
             $this->assertSame([0, 1, 0, 0], $hosts->pluck('promoid')->all());
             $this->assertSame([0, $hosts[1]->nextduedate, 0, $hosts[3]->nextduedate], $hosts->pluck('nextinvoicedate')->all());
             $this->assertSame(93, $hosts[0]->dcim_os);
@@ -155,18 +157,18 @@ namespace Tests\Support {
                 ['relid' => $hosts[0]->id, 'configid' => 31, 'optionid' => 131, 'qty' => 0],
                 ['relid' => $hosts[0]->id, 'configid' => 32, 'optionid' => 133, 'qty' => 2],
                 ['relid' => $hosts[0]->id, 'configid' => 33, 'optionid' => 134, 'qty' => 6],
-            ], DB::table('host_config_options')->orderByRaw('rowid')->get()->map(fn ($row) => (array) $row)->all());
+            ], DB::table('host_config_options')->orderBy('id')->get(['relid', 'configid', 'optionid', 'qty'])->map(fn ($row) => (array) $row)->all());
             $this->assertSame([
                 ['fieldid' => 52, 'relid' => $hosts[0]->id, 'value' => ''],
                 ['fieldid' => 51, 'relid' => $hosts[0]->id, 'value' => 'asset-12'],
-            ], DB::table('customfieldsvalues')->orderByRaw('rowid')->get(['fieldid', 'relid', 'value'])->map(fn ($row) => (array) $row)->all());
+            ], DB::table('customfieldsvalues')->orderBy('id')->get(['fieldid', 'relid', 'value'])->map(fn ($row) => (array) $row)->all());
             $this->assertSame(2, DB::table('customfieldsvalues')->where('create_time', '>=', $hosts[0]->create_time)->count());
 
             $this->assertOrderAmountsAgree('180.00');
             $this->assertSame([$hosts[1]->id, $hosts[3]->id], DB::table('invoice_items')->where('type', 'host')->orderBy('id')->pluck('rel_id')->all());
             $promotionLine = DB::table('invoice_items')->where('type', 'promo')->sole();
             $this->assertSame($hosts[1]->id, $promotionLine->rel_id);
-            $this->assertSame(-20, $promotionLine->amount);
+            $this->assertEquals(-20, $promotionLine->amount);
             $this->assertDatabaseHas('promo_code', ['id' => 1, 'used' => 1]);
             $this->assertSame([0, 0], DB::table('products')->orderBy('id')->pluck('qty')->all());
             $this->assertSame(0, OptionalOsOrderEffects::$dispatchTransactionLevel);
@@ -187,12 +189,7 @@ namespace Tests\Support {
         public function test_paid_order_and_balance_changes_roll_back_when_fulfillment_cannot_be_recorded(): void
         {
             $this->prepareBalanceOrder(125);
-            DB::unprepared(<<<'SQL'
-                CREATE TRIGGER reject_paid_order_dispatch BEFORE INSERT ON paid_invoice_dispatches
-                BEGIN
-                    SELECT RAISE(ABORT, 'Synthetic dispatch failure');
-                END
-                SQL);
+            $this->rejectDatabaseWrite('reject_paid_order_dispatch', 'INSERT', 'paid_invoice_dispatches', 'Synthetic dispatch failure');
 
             $result = $this->controller->save()->getData(true);
 
@@ -232,7 +229,13 @@ namespace Tests\Support {
         public function test_balance_debit_failure_rolls_back_the_whole_order(): void
         {
             $this->prepareBalanceOrder(125);
-            DB::unprepared('CREATE TRIGGER reject_order_debit BEFORE UPDATE OF credit ON clients BEGIN SELECT RAISE(IGNORE); END');
+            // Exhaust the quoted balance inside the transaction before the conditional debit.
+            $invoiceTable = DB::connection()->getQueryGrammar()->wrapTable('invoices');
+            DB::connection()->beforeExecuting(static function (string $sql) use ($invoiceTable): void {
+                if (str_starts_with($sql, 'insert into '.$invoiceTable)) {
+                    DB::table('clients')->where('id', 7)->update(['credit' => 0]);
+                }
+            });
 
             $result = $this->controller->save()->getData(true);
 
@@ -257,7 +260,7 @@ namespace Tests\Support {
                 'promo_code' => 'FIXTURE',
                 'ops' => [['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1, 'configoptions' => [31 => 131]]],
             ]);
-            DB::unprepared("CREATE TRIGGER reject_order_link BEFORE UPDATE OF url ON invoices BEGIN SELECT RAISE(ABORT, 'order link rejected'); END");
+            $this->rejectDatabaseWrite('reject_order_link', 'UPDATE OF url', 'invoices', 'order link rejected');
 
             $result = $this->controller->save()->getData(true);
 

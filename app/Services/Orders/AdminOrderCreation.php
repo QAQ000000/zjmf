@@ -5,6 +5,7 @@ namespace App\Services\Orders;
 use App\Services\Pricing\PromotionUsage;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Products\StockAvailability;
+use Illuminate\Support\Facades\DB;
 
 final class AdminOrderCreation
 {
@@ -242,8 +243,6 @@ final class AdminOrderCreation
 	{
 		$result = ["data" => ["orderid" => $created["order_id"]], "status" => 200, "msg" => lang("创建订单成功")];
 		$hosts = $created["hosts"];
-		$create_after_order = $created["create_after_order"];
-		$create_after_pay = $created["create_after_payment"];
 		$invoiceid = $created["invoice_id"];
 		$total = $created["total_due"];
 		$curl_multi_data = [];
@@ -281,9 +280,8 @@ final class AdminOrderCreation
 				}
 			}
 		}
-		foreach ($create_after_order as $v) {
-			$host_arr = ["hid" => $v, "is_admin" => true];
-			$curl_multi_data[count($curl_multi_data)] = ["url" => "async_create", "data" => $host_arr];
+		foreach ($created["creation_tasks"] as $payload) {
+			$curl_multi_data[] = ["url" => "async_create", "data" => $payload];
 		}
 		if ($total == 0) {
 			if (!empty($invoiceid)) {
@@ -294,10 +292,6 @@ final class AdminOrderCreation
 				} catch (\Throwable $error) {
 					report($error);
 				}
-			} else {
-				foreach ($create_after_pay as $hh) {
-					$curl_multi_data[count($curl_multi_data)] = ["url" => "async_create", "data" => ["hid" => $hh]];
-				}
 			}
 			$result["status"] = 200;
 			$result["msg"] = lang("BUY_SUCCESS");
@@ -305,11 +299,13 @@ final class AdminOrderCreation
 			$result["status"] = 200;
 			$result["data"]["invoiceid"] = $invoiceid;
 		}
-		try {
-			asyncCurlMulti($curl_multi_data);
-		} catch (\Throwable $error) {
-			report($error);
-		}
+		DB::afterCommit(static function () use ($curl_multi_data): void {
+			try {
+				asyncCurlMulti($curl_multi_data);
+			} catch (\Throwable $error) {
+				report($error);
+			}
+		});
 		return jsonrule($result);
 	}
 
