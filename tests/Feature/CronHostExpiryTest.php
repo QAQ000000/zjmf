@@ -19,8 +19,7 @@ class CronHostExpiryTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->createTables();
 
@@ -127,7 +126,7 @@ class CronHostExpiryTest extends TestCase
         DB::table('host')->update(['nextduedate' => time() + 86400]);
         $this->assertSame(200, $this->retry(4, '模块命令 - 删除', ''));
         $this->assertSame(200, $this->retry(2, '模块命令 - 暂停', 'due'));
-        $this->assertSame(3, DB::table('run_maping')->sum('status'));
+        $this->assertSame(3, (int) DB::table('run_maping')->sum('status'));
     }
 
     public function test_suspension_rechecks_the_due_date_after_the_candidate_query(): void
@@ -328,8 +327,8 @@ class CronHostExpiryTest extends TestCase
     public function test_termination_stops_before_the_module_when_invoice_cancellation_fails(): void
     {
         $this->addRenewal(71, 'Overdue');
-        DB::unprepared("CREATE TRIGGER deny_expiry_cancellation BEFORE UPDATE ON invoices
-            WHEN NEW.status = 'Cancelled' BEGIN SELECT RAISE(ABORT, 'synthetic cancellation failure'); END");
+        $this->rejectDatabaseWrite('deny_expiry_cancellation', 'UPDATE', 'invoices',
+            'synthetic cancellation failure', "NEW.status = 'Cancelled'");
         $module = Mockery::mock(Host::class);
         $module->shouldNotReceive('terminate');
         $this->app->instance(Host::class, $module);
