@@ -154,42 +154,5 @@ final class SupplierCatalogue
 	public function updateUpstreamBw()
 	{
 		return null;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.dcimid,b.zjmf_api_id")->leftJoin("products b", "a.productid=b.id")->whereIn("b.api_type", "zjmf_api")->where("a.dcimid", ">", 0)->where("a.domainstatus", "Active")->whereRaw("a.nextduedate=0 OR a.nextduedate>?", [CronEffects::time()])->select()->toArray();
-		if (empty($host)) {
-			return null;
-		}
-		$zjmf_api_id = array_column($host, "zjmf_api_id");
-		$token = [];
-		foreach ($zjmf_api_id as $v) {
-			$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->field("hostname,username,password")->where("id", $v)->find();
-			$url = rtrim($api["hostname"], "/");
-			$login_url = $url . "/zjmf_api_login";
-			$login_data = ["username" => $api["username"], "password" => CronEffects::aesPasswordDecode($api["password"])];
-			$jwt = CronEffects::zjmfApiLogin($v, $login_url, $login_data);
-			if ($jwt["status"] == 200) {
-				$token[$v] = ["url" => $url, "jwt" => $jwt["jwt"]];
-			}
-		}
-		$data = [];
-		foreach ($host as $v) {
-			if (empty($token[$v["zjmf_api_id"]])) {
-				continue;
-			}
-			$data[$v["id"]] = ["url" => $token[$v["zjmf_api_id"]]["url"] . "/host/header?host_id=" . $v["dcimid"], "header" => ["Authorization: Bearer " . $token[$v["zjmf_api_id"]]["jwt"]]];
-		}
-		$res = CronEffects::batch_curl($data, "GET", 30);
-		foreach ($res as $k => $v) {
-			if ($v["status"] == 200 && $v["http_code"] == 200 && $v["data"]["status"] == 200) {
-				$update["dedicatedip"] = $v["data"]["data"]["host_data"]["dedicatedip"] ?? "";
-				$update["assignedips"] = implode(",", $v["data"]["data"]["host_data"]["assignedips"]) ?? "";
-				$update["domain"] = $v["data"]["data"]["host_data"]["domain"] ?? "";
-				$update["bwlimit"] = \intval($v["data"]["data"]["host_data"]["bwlimit"]);
-				$update["bwusage"] = \floatval($v["data"]["data"]["host_data"]["bwusage"]);
-				$update["username"] = $v["data"]["data"]["host_data"]["username"] ?? "";
-				$update["password"] = CronEffects::cmf_encrypt($v["data"]["data"]["host_data"]["password"]);
-				$update["port"] = \intval($v["data"]["data"]["host_data"]["port"]);
-				\App\Support\ThinkDbBridge::name("host")->where("id", $k)->update($update);
-			}
-		}
 	}
 }

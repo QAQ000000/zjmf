@@ -21,6 +21,14 @@ use Tests\Support\CronCandidateTestCase;
 #[PreserveGlobalState(false)]
 final class CronCandidateSnapshotTest extends CronCandidateTestCase
 {
+    public function test_unused_bandwidth_schedule_remains_a_no_op(): void
+    {
+        $cron = new \app\admin\command\Cron();
+        DB::enableQueryLog();
+        $this->assertNull($cron->updateUpstreamBw());
+        $this->assertSame([], DB::getQueryLog());
+    }
+
     public static function layouts(): iterable
     {
         foreach (['InnoDB', 'MyISAM'] as $engine) {
