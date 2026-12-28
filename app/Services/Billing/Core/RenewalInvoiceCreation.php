@@ -55,8 +55,8 @@ final class RenewalInvoiceCreation
 					return ["status" => 400, "msg" => lang("ID_ERROR")];
 				}
 				$nextTime = (int) $host["nextduedate"];
-				if ($is_cron && ($nextTime <= 0 || !in_array($host["domainstatus"], ["Active", "Suspended"], true)
-					|| ($expectedDue !== null && $nextTime !== $expectedDue))) {
+				if (!in_array($host["domainstatus"], ["Active", "Suspended"], true)
+					|| ($is_cron && ($nextTime <= 0 || ($expectedDue !== null && $nextTime !== $expectedDue)))) {
 					return ["status" => 400, "msg" => "产品状态或到期时间已变化"];
 				}
 				$billingcycle = $host["billingcycle"];

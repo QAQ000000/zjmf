@@ -9,6 +9,7 @@ use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
 use App\Support\ThinkDbBridge;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 final class HostExpiry
@@ -145,8 +146,8 @@ final class HostExpiry
 		try {
 			return ThinkDbBridge::transaction(function () use ($candidate, $hostId, $uid, $invoiceIds, $config, $module, $terminate, $reason, $send, &$declined) {
 				// Payment and renewal take the invoice lock before the host lock.
-				$invoices = ThinkDbBridge::name("invoices")
-					->whereIn("id", $invoiceIds)->where("uid", $uid)->where("delete_time", 0)->order("id", "asc")->lock()->select()->toArray();
+				$invoices = $invoiceIds ? ThinkDbBridge::name("invoices")
+					->whereIn("id", $invoiceIds)->where("uid", $uid)->where("delete_time", 0)->order("id", "asc")->lock()->select()->toArray() : [];
 				$host = ThinkDbBridge::name("host")->where("id", $hostId)->lock()->find();
 				if (!$host || (int) $host["uid"] !== $uid || !$this->hostStillExpired($host, $config, $terminate)) {
 					return null;
@@ -238,11 +239,20 @@ final class HostExpiry
 	}
 	public function hostRenewalInvoiceIds(int $hostId, int $uid): array
 	{
-		$payableOrPaid = [...InvoiceBalance::PAYABLE_STATUSES, "Paid"];
-		$ids = ThinkDbBridge::name("invoice_items")->alias("i")->join("invoices b", "i.invoice_id = b.id")
-			->where("i.uid", $uid)->where("i.type", "renew")->where("i.rel_id", $hostId)->where("i.delete_time", 0)
-			->where("b.delete_time", 0)->whereIn("b.status", $payableOrPaid)->column("i.invoice_id");
-		return array_map("intval", array_unique($ids));
+		// Keep every payable invoice. Only pending cycles can block expiry on an already paid invoice.
+		// Apply the same filter before and after the host lock so a new pending line defers the action.
+		$ids = DB::table("invoice_items as item")->join("invoices as bill", "bill.id", "=", "item.invoice_id")
+			->leftJoin("renew_cycle as cycle", static function (JoinClause $join) {
+				$join->on("cycle.relid", "=", "item.id")->where("cycle.delete_time", 0)->where("cycle.status", "Pending");
+			})
+			->where("item.uid", $uid)->where("item.type", "renew")->where("item.rel_id", $hostId)->where("item.delete_time", 0)
+			->where("bill.uid", $uid)->where("bill.delete_time", 0)
+			->where(static function (Builder $query) {
+				$query->whereIn("bill.status", InvoiceBalance::PAYABLE_STATUSES)
+					->orWhere(static fn (Builder $paid) => $paid->where("bill.status", "Paid")->whereNotNull("cycle.relid"));
+			})->distinct()->pluck("item.invoice_id")->all();
+
+		return array_map("intval", $ids);
 	}
 	public function hostStillExpired(array $host, array $config, bool $terminate): bool
 	{

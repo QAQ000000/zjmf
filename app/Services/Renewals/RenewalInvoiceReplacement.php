@@ -51,6 +51,20 @@ final class RenewalInvoiceReplacement
 			}
 		}
 
+		// Expiry may have completed while the quote was calculated or the invoice locks were pending.
+		// Re-read under the host locks before replacing any invoice, even for a first renewal.
+		$hosts = DB::table("host")->whereIn("id", $hostIds)->orderBy("id")->lockForUpdate()
+			->get(["id", "uid", "domainstatus", "nextduedate"]);
+		if ($hosts->count() !== count($hostIds)) {
+			throw new \DomainException("产品已变化，请刷新后重试");
+		}
+		foreach ($hosts as $host) {
+			if ((int) $host->uid !== $uid || !in_array($host->domainstatus, ["Active", "Suspended"], true)
+				|| (int) $host->nextduedate !== ($dueDates[$host->id] ?? null)) {
+				throw new \DomainException("产品状态或到期时间已变化，请刷新后重试");
+			}
+		}
+
 		$amount = null;
 		$balance = app(InvoiceBalance::class);
 		$renewalItemIds = [];
