@@ -5,8 +5,11 @@ namespace Tests\Feature;
 use App\Jobs\SendProductExpiryDigest;
 use App\Services\Cron\CronTaskContext;
 use App\Services\Cron\InvoiceReminders;
+use App\Services\Logic\Currencies;
+use App\Services\Logic\Email;
 use App\Services\Logic\InvoiceCombination;
 use App\Services\Logic\Invoices;
+use App\Services\Logic\Renew;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -62,6 +65,55 @@ final class AutomaticRenewalTest extends TestCase
         $this->assertDatabaseHas('host', ['id' => 51, 'nextduedate' => getNextTime('monthly', 1, $this->due)]);
         $this->assertSame(['renew'], $this->actions);
         Queue::assertPushed(SendProductExpiryDigest::class, 1);
+    }
+
+    public static function batchOrders(): iterable
+    {
+        foreach ([[51, 52], [52, 51]] as $hosts) {
+            yield 'admin '.implode(',', $hosts) => [$hosts, false];
+            yield 'cron '.implode(',', $hosts) => [$hosts, true];
+        }
+    }
+
+    #[DataProvider('batchOrders')]
+    public function test_paid_batch_only_blocks_the_original_term_of_each_host(array $hosts, bool $cron): void
+    {
+        $this->createProductEditTables(['user_product_bates', 'user_products']);
+        (require database_path('migrations/2026_11_28_000012_add_combined_into_to_invoices.php'))->up();
+        $this->mock(Currencies::class)->shouldReceive('getUserCurrency')->andReturn(['id' => 1]);
+        $this->mock(Email::class)->shouldReceive('sendEmailBase')->andReturn(true);
+        DB::table('clients')->update(['defaultgateway' => 'fixture']);
+        DB::table('products')->update(['pay_method' => 'prepayment']);
+        $first = strtotime('-35 days');
+        $second = getNextTime('monthly', 1, $first);
+        DB::table('host')->update(['nextduedate' => $first, 'nextinvoicedate' => $first]);
+        DB::table('host')->insert(['id' => 52, 'nextduedate' => $second, 'nextinvoicedate' => $second]
+            + (array) DB::table('host')->find(51));
+        $renew = new Renew;
+        $renew->uid = 7;
+        $batch = $renew->batchRenew($hosts, [51 => 'monthly', 52 => 'monthly']);
+        $this->assertSame(200, $batch['status'], json_encode($batch));
+        $id = $batch['data']['invoice_id'];
+        DB::table('invoices')->where('id', $id)->update(['status' => 'Paid', 'paid_time' => time()]);
+        $items = DB::table('invoice_items')->where('invoice_id', $id)->where('type', 'renew')->pluck('id', 'rel_id');
+        foreach ($hosts as $host) {
+            $this->assertSame(400, (new Invoices)->createRenew($host)['status']);
+            $renew->renewHandle($items[$host]);
+            $this->assertDatabaseHas('renew_cycle', ['relid' => $items[$host], 'paid' => 'Y', 'status' => 'Completed']);
+        }
+        $this->assertDatabaseHas('host', ['id' => 51, 'nextduedate' => $second]);
+        if ($cron) {
+            $this->scan();
+            $this->scan();
+            $this->assertDatabaseCount('credit', 1);
+            $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 20]);
+            $this->assertDatabaseHas('host', ['id' => 51, 'nextduedate' => getNextTime('monthly', 1, $second)]);
+        } else {
+            $this->assertSame(200, (new Invoices)->createRenew(51)['status']);
+            $this->assertDatabaseEmpty('credit');
+        }
+        $next = DB::table('invoice_items')->where('rel_id', 51)->where('invoice_id', '<>', $id)->sole();
+        $this->assertDatabaseHas('invoices', ['id' => $next->invoice_id, 'due_time' => $second, 'status' => $cron ? 'Paid' : 'Unpaid']);
     }
 
     public static function protectedBills(): array
