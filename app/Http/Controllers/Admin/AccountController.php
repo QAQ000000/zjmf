@@ -367,7 +367,7 @@ class AccountController extends GetUserController
 		$resaccounts = DB::transaction(function () use ($id, $data) {
 			$entry = DB::table('accounts')->where('id', $id)->lockForUpdate()->first();
 			if (!$entry || !$this->mayAccessClientIds([$entry->uid, $data['uid'] ?? $entry->uid])
-				|| InvoiceRefundAmount::protectsEntry((int) $entry->id, (int) $entry->refund)) {
+				|| InvoiceRefundAmount::protectsEntry((int) $entry->id, (int) $entry->refund, (int) $entry->invoice_id)) {
 				return null;
 			}
 			DB::table('accounts')->where('id', $entry->id)->update($data);
@@ -440,8 +440,8 @@ class AccountController extends GetUserController
 				return jsonrule(['status' => 400, 'msg' => lang('DELETE FAIL')]);
 			}
 			foreach ($entries as $entry) {
-				if (InvoiceRefundAmount::protectsEntry((int) $entry->id, (int) $entry->refund)) {
-					return jsonrule(['status' => 400, 'msg' => '退款流水及关联收款流水不可删除']);
+				if (InvoiceRefundAmount::protectsEntry((int) $entry->id, (int) $entry->refund, (int) $entry->invoice_id)) {
+					return jsonrule(['status' => 400, 'msg' => '退款流水及涉及退款或超收返还的收款流水不可删除']);
 				}
 			}
 			DB::table('accounts')->whereIn('id', $ids)->delete();

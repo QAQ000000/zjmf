@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Admin;
 
+use App\Services\Billing\Core\GatewayOverpayments;
 use Illuminate\Support\Facades\DB;
 
 final class InvoiceRefundAmount
@@ -9,9 +10,20 @@ final class InvoiceRefundAmount
     public const ACTIVE = 0;
 
     /** The caller holds the receipt lock, just as the refund writer does. */
-    public static function protectsEntry(int $id, int $refund): bool
+    public static function protectsEntry(int $id, int $refund, int $invoiceId): bool
     {
-        return $refund > 0 || DB::table('accounts')->where('refund', $id)->lockForUpdate()->first(['id']) !== null;
+        if ($refund > 0 || DB::table('accounts')->where('refund', $id)->lockForUpdate()->first(['id']) !== null) {
+            return true;
+        }
+        if ($invoiceId <= 0) {
+            return false;
+        }
+
+        // Gateway overpayments are credited in the receipt transaction, without an accounts.refund row.
+        // Removing a candidate for a legacy credit could falsely make another receipt the sole match.
+        $credited = GatewayOverpayments::byReceipt($invoiceId, false);
+
+        return $credited === null || isset($credited[$id]);
     }
 
     public static function remainingByReceipt(array $amounts, ?array $credited, bool $lock = false): array

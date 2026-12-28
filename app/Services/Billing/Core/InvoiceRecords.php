@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Core;
 
+use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceContext;
 
 final class InvoiceRecords
@@ -34,12 +35,7 @@ final class InvoiceRecords
 
 	public function refundAndApply($invoiceid)
 	{
-		$total = 0;
-		$accounts = \Illuminate\Support\Facades\DB::table("accounts")->where("invoice_id", $invoiceid)->where("delete_time", 0)->get()->map(static fn ($row) => (array) $row)->all();
-		foreach ($accounts as $v1) {
-			$total += $v1["amount_in"];
-			$total -= $v1["amount_out"];
-		}
+		$total = app(InvoiceBalance::class)->netReceipts((int) $invoiceid);
 		$credit = $this->context->invoices->creditRefund($invoiceid);
 		return bcadd($total, $credit, 2);
 	}
