@@ -28,8 +28,8 @@ final class HpjGatewayReceiptTest extends TestCase
 
     protected function setUp(): void
     {
-        if (getenv('ZJMF_TEST_MYSQL') === '1') {
-            $this->markTestSkipped('Run this gateway fixture with the SQLite runner.');
+        if (getenv('ZJMF_TEST_MYSQL') !== '1') {
+            $this->markTestSkipped('Run through scripts/test-mysql57.sh with an isolated MySQL database.');
         }
         parent::setUp();
         $this->assertIsolatedTestDatabase();
@@ -62,16 +62,7 @@ final class HpjGatewayReceiptTest extends TestCase
         DB::table('clients')->insert(['id' => self::CLIENT, 'currency' => 1, 'credit' => '6.25']);
 
         // The CLI child must see the same receipts and invoices as this test.
-        $database = tempnam(sys_get_temp_dir(), 'zjmf-hpj-');
-        $this->assertNotFalse($database);
-        $this->database = $database;
-        $this->beforeApplicationDestroyed(static function () use ($database): void {
-            DB::purge('sqlite');
-            unlink($database);
-        });
-        DB::statement('VACUUM INTO ?', [$database]);
-        config(['database.connections.sqlite.database' => $database]);
-        DB::purge('sqlite');
+        $this->database = DB::connection()->getDatabaseName();
         $this->withoutExceptionHandling();
     }
 
@@ -210,7 +201,10 @@ final class HpjGatewayReceiptTest extends TestCase
         ], base_path(), [
             'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'APP_KEY' => config('app.key'),
             'APP_CONFIG_CACHE' => $this->database.'.config-cache', 'APP_ROUTES_CACHE' => $this->database.'.routes-cache',
-            'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => $this->database, 'DB_URL' => false,
+            'DB_CONNECTION' => 'mysql', 'DB_DATABASE' => $this->database, 'DB_URL' => false, 'DB_SOCKET' => false,
+            'DB_HOST' => config('database.connections.mysql.host'), 'DB_PORT' => config('database.connections.mysql.port'),
+            'DB_USERNAME' => config('database.connections.mysql.username'), 'DB_PASSWORD' => config('database.connections.mysql.password'),
+            'DB_PREFIX' => '',
             'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync',
             'MAIL_MAILER' => 'array', 'LOG_CHANNEL' => 'stderr',
         ], json_encode(['driver' => $driver, 'form' => $form], JSON_THROW_ON_ERROR), 15);

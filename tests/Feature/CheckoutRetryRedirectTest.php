@@ -360,7 +360,7 @@ final class CheckoutRetryRedirectTest extends TestCase
         $this->withCookie(session()->getName(), session()->getId());
         $form = $parameters ?? $this->form();
 
-        return $this->post('/cart?action=viewcart&statuscart=checkout', $form, ['Referer' => 'http://localhost/cart?action=viewcart']);
+        return $this->post('/cart?action=viewcart&statuscart=checkout', $form, ['Referer' => url('/cart?action=viewcart')]);
     }
 
     private function fillCart(): void

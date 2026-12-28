@@ -24,6 +24,7 @@ final class InvoicePartialRefundDisplayTest extends TestCase
             'configuration', 'user', 'user_token', 'role', 'role_user', 'auth_rule', 'clients', 'contacts', 'currencies', 'plugin', 'invoices', 'invoice_items',
             'accounts', 'credit', 'host', 'customfields', 'customfieldsvalues', 'menu_active', 'menus', 'nav',
         ]);
+        app(\App\Services\System\DriverLifecycleData::class)->ensure();
         Schema::table('credit', static function (Blueprint $table): void {
             $table->string('operation_type', 32)->default('');
             $table->unsignedInteger('invoice_id')->default(0);

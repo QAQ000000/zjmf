@@ -39,5 +39,8 @@ jobs:
       - run: bash scripts/test-regression.sh sqlite
       - run: docker compose -p zjmf-tests -f tests/docker/mysql57.compose.yml up -d --wait
       - run: bash scripts/test-regression.sh mysql
+        env:
+          ZJMF_TEST_MYSQL_BINARY: /usr/bin/mysql
+          ZJMF_TEST_MYSQLDUMP_BINARY: /usr/bin/mysqldump
       - if: always()
         run: docker compose -p zjmf-tests -f tests/docker/mysql57.compose.yml down -v

@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
-use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
@@ -11,12 +10,6 @@ use Tests\TestCase;
 
 final class DcimAddOnMysqlConcurrencyTest extends TestCase
 {
-    private const CONNECTION = 'dcim_add_on_mysql_test';
-
-    private ?PDO $admin = null;
-
-    private ?string $database = null;
-
     private array $connection = [];
 
     private array $workers = [];
@@ -25,28 +18,13 @@ final class DcimAddOnMysqlConcurrencyTest extends TestCase
     {
         parent::setUp();
 
-        $socket = getenv('ZJMF_DCIM_ADD_ON_TEST_MYSQL_SOCKET');
-        if (!$socket) {
-            $this->markTestSkipped('Set ZJMF_DCIM_ADD_ON_TEST_MYSQL_SOCKET to opt in to disposable MySQL tests.');
+        if (getenv('ZJMF_TEST_MYSQL') !== '1') {
+            $this->markTestSkipped('Run through scripts/test-mysql57.sh with an isolated MySQL database.');
         }
-        $socket = realpath($socket);
-        $this->assertIsString($socket);
-        $this->assertStringNotContainsString(';', $socket);
-        $this->assertSame('socket', filetype($socket));
-
-        $user = getenv('ZJMF_DCIM_ADD_ON_TEST_MYSQL_USER') ?: 'root';
-        $password = getenv('ZJMF_DCIM_ADD_ON_TEST_MYSQL_PASSWORD');
-        $password = $password === false ? '' : $password;
-        $this->admin = new PDO('mysql:unix_socket='.$socket.';charset=utf8mb4', $user, $password);
-        $database = 'zjmf_dcim_test_'.bin2hex(random_bytes(8));
-        $this->admin->exec('CREATE DATABASE `'.$database.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-        $this->database = $database;
-        $this->connection = [
-            'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $database,
-            'username' => $user, 'password' => $password, 'charset' => 'utf8mb4',
-            'collation' => 'utf8mb4_unicode_ci', 'prefix' => 'shd_', 'strict' => false,
-        ];
-        config(['database.default' => self::CONNECTION, 'database.connections.'.self::CONNECTION => $this->connection]);
+        $this->assertIsolatedTestDatabase();
+        $this->connection = config('database.connections.mysql');
+        $this->connection['prefix'] = 'shd_';
+        DB::connection()->setTablePrefix('shd_');
         $this->createTables();
 
         DB::table('configuration')->updateOrInsert(['setting' => 'cookie_clientarea_nmae'], ['value' => 'dcim_mysql_test']);
@@ -68,10 +46,6 @@ final class DcimAddOnMysqlConcurrencyTest extends TestCase
         try {
             foreach ($this->workers as $worker) {
                 $worker->stop(0.2);
-            }
-            if ($this->database !== null) {
-                DB::purge(self::CONNECTION);
-                $this->admin->exec('DROP DATABASE `'.$this->database.'`');
             }
         } finally {
             parent::tearDown();
@@ -323,7 +297,7 @@ final class DcimAddOnMysqlConcurrencyTest extends TestCase
 
     private function awaitContentionOrExit(Process $worker, int $thread): ?string
     {
-        $query = $this->admin->prepare(
+        $query = DB::connection()->getPdo()->prepare(
             "SELECT trx_query FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = ? AND trx_state = 'LOCK WAIT'"
         );
         $deadline = microtime(true) + 8;
@@ -352,6 +326,8 @@ final class DcimAddOnMysqlConcurrencyTest extends TestCase
     {
         $deadline = microtime(true) + 8;
         do {
+            // isRunning() drains the final output when a fast worker has just exited.
+            $running = $worker->isRunning();
             foreach (explode("\n", $worker->getOutput()) as $line) {
                 $message = json_decode($line, true);
                 if (($message['event'] ?? null) === $event) {
@@ -359,7 +335,7 @@ final class DcimAddOnMysqlConcurrencyTest extends TestCase
                 }
             }
             usleep(20_000);
-        } while ($worker->isRunning() && microtime(true) < $deadline);
+        } while ($running && microtime(true) < $deadline);
 
         $this->fail('Worker did not emit '.$event.'. '.$worker->getErrorOutput().' '.$worker->getOutput());
     }

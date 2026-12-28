@@ -17,14 +17,20 @@ case ${1:-} in
         suite=(AppFileSize VncPageCompatibility VncLaunchTokenPropagation DcimVncHostPasswordToken DcimClientReadRoutes
             DcimCloudPanelResponse UpstreamProductListCompatibility CartCredentials HostNotes UpstreamProvisioningState ManualResourceSaveCompatibility
             OpenApiHostModuleProjection HostUpstreamDispatch AdminHostDetailProjection AdminTicketHostMissingDefaults AdminBusinessMissingDefaults
-            SecurityHeaders LegacyAdminQuerySource LegacyDebugOutput HpjGatewayReceipt
+            SecurityHeaders LegacyAdminQuerySource LegacyDebugOutput
             UpstreamHostHeaderCompatibility HomeHostHeaderRegression OpenApiDocumentSignatureCompatibility
             ClientHostDetailsWorkflow InvoiceBalanceWorkflow AutomaticRenewal RenewalSuspension BalanceRenewalFulfillment PaidRenewalRecovery "${shared[@]}")
         runner=("$APP_PHP" -d disable_functions= -d opcache.enable_cli=0 -d memory_limit=1G vendor/bin/phpunit --do-not-cache-result)
         ;;
     mysql)
         suite=(FreshMysqlInstallation RenewalPromotionMysqlConcurrency RenewalBalancePaymentMysqlConcurrency CheckoutCartMysqlConcurrency
-            UpstreamExpiryMonitor "${shared[@]}")
+            UpstreamExpiryMonitor AutomaticRenewal BalanceRenewalFulfillment CronHostExpiry CheckoutHostCreationRecovery
+            CheckoutChannelCompatibility PaidInvoiceEffectRefund CartCheckoutOsCompatibility PluginBladeTheme QruserBladeParity
+            TemplatePaymentWorkflow AdminManualInvoiceWorkflow AdminOrderDeliveryMysql CheckoutRetryRedirect
+            AdminProductUpstreamEdit AdminOrderOptionalOsCompatibility BusinessDatabaseUpgrade CronCandidateSnapshot
+            DcimAddOnMysqlConcurrency DcimAddOnOrder HomeAcceptanceDefaultsRegression HomeCartUpstreamContract
+            RegistrationEmailAllowlistSettings RemovedDriverUpgradePath RenewalAndCreditRepaymentAccounting
+            HpjGatewayReceipt InvoicePartialRefundDisplay "${shared[@]}")
         runner=(bash scripts/test-mysql57.sh)
         ;;
     *) echo 'Usage: bash scripts/test-regression.sh sqlite|mysql' >&2; exit 2 ;;

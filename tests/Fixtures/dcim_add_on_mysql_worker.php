@@ -20,9 +20,9 @@ function sendEvent(string $event, array $data = []): void
 try {
     $input = json_decode((string) fgets(STDIN), true, flags: JSON_THROW_ON_ERROR);
     $connection = $input['connection'];
-    if (!preg_match('/^zjmf_dcim_test_[a-f0-9]{16}$/D', $connection['database'])
-        || @filetype($connection['unix_socket']) !== 'socket') {
-        throw new RuntimeException('The worker requires a disposable DCIM test database over a Unix socket.');
+    if (getenv('ZJMF_TEST_MYSQL') !== '1' || !preg_match('/^zjmf_test_[a-f0-9]{24}$/D', $connection['database'])
+        || $connection['host'] !== getenv('DB_HOST') || (string) $connection['port'] !== getenv('DB_PORT')) {
+        throw new RuntimeException('The worker requires the isolated MySQL test connection.');
     }
 
     $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
