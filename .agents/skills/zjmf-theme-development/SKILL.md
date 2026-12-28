@@ -1,6 +1,6 @@
 ---
 name: zjmf-theme-development
-description: 开发或排查 ZJMF 官网、客户中心与购物车的 Blade 主题、布局、静态资源、语言、多主题继承、浏览器交互和公开目录 SEO/GEO 展示。只改后台页面、接口业务规则或第三方插件私有模板时无需使用。
+description: 开发或排查 ZJMF 官网、客户中心与购物车的 Blade 主题、布局、静态资源、语言、多主题继承、浏览器交互和公开目录 SEO/GEO 展示。动态主机面板、NAT 和控制台交互使用 zjmf-service-panel。
 ---
 
 # Blade 主题开发
@@ -14,6 +14,8 @@ description: 开发或排查 ZJMF 官网、客户中心与购物车的 Blade 主
 - 缺少视图数据时，追溯实际控制器和 `app/Services/Theme/ThemeComposer.php` 等视图数据服务。避免在需要重复渲染的模板内增加逐条查询。保留表单字段、路由、AJAX 响应与脚本依赖的 `id`、`name`、`data-*` 和选择器。购物车尤其注意 `#addCartForm`、`#submit-form`、`.son_check` 和 `.price-num`；涉及结算选择时以实际提交数据核对。
 - QRuser 与 qrccart 共用主题配色和 `zjmf_theme_mode` Cookie，优先在现有令牌、组件或布局样式的对应层调整。核对深浅模式及共享外壳，避免独立主题被强制使用默认主题逻辑。
 - 动态文本用 Blade 转义输出，完整 JS 表达式用 `@js`，URL、JS 字符串片段和富文本复用 `app/Services/Theme/ThemeOutput.php` 的对应方法。新增页面或改布局时核对共享 CSRF 引导、脚本加载顺序及表单提交。
+
+服务详情页的模块菜单、插件片段和远端操作按[服务面板](../zjmf-service-panel/SKILL.md)排查。新交互优先复用当前主题中同类操作的加载反馈、确认框与错误恢复方式，验证快速连点、超时和重新打开弹窗。避免重复绑定提交事件。
 
 ## 商品选购与公开内容
 

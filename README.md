@@ -32,10 +32,9 @@ bash scripts/check-source.sh
 bash scripts/check-style.sh HEAD
 # PHPStan 2.3.7 使用独立 CLI，CI 自动准备该工具
 phpstan analyse --no-progress --memory-limit=1G
-bash scripts/test-regression.sh sqlite
 ```
 
-GitHub Actions 对推送和拉取请求执行源码检查、Pint、PHPStan 和两组精选回归。PHPStan 使用 Level 5，检查范围见 `phpstan.neon`，包括主机详情、网关、购物车、续费和到期监控。`check-style.sh` 检查相对指定基准提交新增的 PHP 源文件和未跟踪文件。两个回归入口共用跨库用例，独立运行各自的驱动专用用例。空测试集或跳过用例会使检查失败。
+[GitHub Actions](.github/workflows/quality.yml) 对推送和拉取请求执行源码检查、Pint、PHPStan 和两组精选回归。PHPStan 使用 Level 5，范围见 [phpstan.neon](phpstan.neon)。`check-style.sh HEAD` 检查未提交的新增 PHP 文件，检查已提交的改动时传入变更前的提交。
 
 只查一项时可单独运行对应命令。
 
@@ -44,21 +43,18 @@ GitHub Actions 对推送和拉取请求执行源码检查、Pint、PHPStan 和�
 
 清理已有违规项后，只给对应的单项命令追加 `--update-baseline` 收紧基线，复查差异并重新运行普通检查。
 
-单独运行 PHPUnit 默认使用内存 SQLite。MySQL 安装、并发和锁行为使用专用隔离库验证。
-
-```bash
-"$APP_PHP" -d disable_functions= -d opcache.enable_cli=0 -d opcache.jit=0 \
-  -d memory_limit=1G vendor/bin/phpunit tests/Feature/OpenApiGatewayTest.php
-```
-
-需要 [MySQL 5.7 隔离回归](docs/database-refactor-mysql57.md#隔离测试)时先确认测试连接，已有测试容器可复用。
+数据库相关改动默认用[隔离 MySQL](docs/database-refactor-mysql57.md#隔离测试)验收。先确认 `ZJMF_TEST_MYSQL_*` 指向专用测试实例。下例的 Compose 服务使用 MySQL 5.7，已有隔离实例时可跳过启动。测试 MySQL 8.0 时通过相同变量指定对应实例，脚本名不决定服务器版本。
 
 ```bash
 docker compose -p zjmf-tests -f tests/docker/mysql57.compose.yml up -d --wait
+export DB_URL='' DB_SOCKET='' APP_ENV=testing
+export APP_KEY="base64:$(openssl rand -base64 32)"
+# 选择与改动匹配的文件，或运行下方精选套件
+bash scripts/test-mysql57.sh --fail-on-empty-test-suite --fail-on-skipped tests/Feature/PluginBladeThemeTest.php
 bash scripts/test-regression.sh mysql
-# 也可以单独选择测试文件
-bash scripts/test-mysql57.sh tests/Feature/PublicCatalogPagesTest.php
 ```
+
+只回收本次创建的临时实例。单独调用 PHPUnit 的默认驱动仍是内存 SQLite。复现现有 SQLite 门禁可运行 `bash scripts/test-regression.sh sqlite`。两组门禁按[显式名单](scripts/test-regression.sh)选取文件，空测试集或跳过用例会使检查失败。新增数据库用例优先纳入 MySQL，保留仍在使用的 SQLite 专用用例。
 
 真实浏览器验收使用 Playwright、PHP 和隔离 MySQL。 [账单端到端验收](docs/admin-billing-fullstack-acceptance.md)
 
@@ -76,7 +72,10 @@ bash scripts/test-mysql57.sh tests/Feature/PublicCatalogPagesTest.php
 - [前台主题与脚本](docs/blade-frontend.md) · [后台开发与发布](resources/admin/README.md)
 - [接口与扩展](docs/api/README.md) · [登录与鉴权](docs/authentication-policy.md) · [机器人渠道扩展](docs/bot-channel-extension-standard.md)
 - [后台开发技能](.agents/skills/zjmf-admin-development/SKILL.md) · [主题开发技能](.agents/skills/zjmf-theme-development/SKILL.md)
+- [服务详情与主机面板](.agents/skills/zjmf-service-panel/SKILL.md) · [接口兼容与迁移](.agents/skills/zjmf-api-compatibility/SKILL.md)
 - [选择回归测试](.agents/skills/zjmf-select-regression-tests/SKILL.md) · [审查账务履约](.agents/skills/zjmf-review-billing-fulfillment/SKILL.md)
 - [站点部署与运维](.agents/skills/zjmf-production-operations/SKILL.md) · [上游驱动对接与排障](.agents/skills/zjmf-upstream-integration/SKILL.md) · [安全报告复核](.agents/skills/zjmf-security-triage/SKILL.md)
+
+涉及框架、依赖或 Agent 工具的版本差异时，优先查项目锁定版本与对应官方文档。OpenAI 工具查最新官方说明，Linux.do 等社区近期方案可作为线索，采用前在项目中验证。
 
 日期标注的排查和验收报告描述当时的版本。判断当前行为时，核对对应实现与测试断言。
