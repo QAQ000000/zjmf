@@ -38,6 +38,16 @@
 
 各阶段同步补入能够复现对应缺陷的 MySQL 回归。优先将 P1-03 和 P2-08 放在同一次后台下单修复中，分别验证有账单和无账单的交付路径。
 
+### 后续复核与实际发布范围（2026-12-29）
+
+第二节起保留基准版本的审查结论和实测数据。以下按功能记录后续验证和发布情况，开发仓库以 `0ba36d54` 为复核点。分批发布的正式站需按实际文件核对。
+
+| 关联项 | 后续证据 | 发布边界 |
+| --- | --- | --- |
+| P2-03 商品成本 | `fbe9257a` 统一报价币种和汇率换算，`833ae970`、`0448932e` 补齐互斥、联动和数量型配置。[最低利润回归](../tests/Feature/CustomOptionMarginsTest.php)在隔离 MySQL 5.7、8.0 通过，覆盖可购亏损和不可购组合 | 定价文件已部署，线上商品的实际库存与告警待自然调度确认 |
+| P1-03、P2-08、P2-01 后台建单 | `88233ea6` 的开通任务与库存预留依赖配套写入服务，见[后台交付回归](../tests/Feature/AdminOrderDeliveryMysqlTest.php) | 此次仅向线上建单文件合入默认值和金额参数等修正，未切换整套履约流程 |
+| P1-01 上游续费 | `916875fd` 增加原单查账与期限确认，见[上游跟踪 U04](zjmf-380-upstream-tracking.md) | 不在此次定价与面板发布清单内，不能据此认定已上线 |
+
 ## 二、P0 资金风险
 
 ### P0-01 网关超收差额可能在退款时再次返还
@@ -81,7 +91,7 @@
 | 上游已付，期限暂未更新 | 保留待确认状态，后续仅核对期限 |
 | 上游付款结果未知 | 查询原单，未确认前不再扣款 |
 
-**待明确的运营规则**　[自动余额续费](../app/Services/Billing/Core/PaidInvoiceFulfillment.php#L25)和[手动续费](../app/Services/Renewals/PaidRenewalFulfillment.php#L37)的履约任务都可能由[队列重试](../app/Jobs/InvoicePaidJob.php#L17)，也可能由 [Cron](../app/Compat/Legacy/admin/command/Cron.php#L38) 重新派发[到期的待处理任务](../app/Services/Logic/PaidInvoiceDispatches.php#L91)。若上游明确拒付且[原单仍可支付](../app/Services/Logic/PaidUpstreamRenewal.php#L72)，系统可能在管理员操作前再次尝试付款。付款结果未知时只查原单。管理员补款后可手动重试是已确认需求，是否仅允许管理员再次付款仍待决定，见 [U11](zjmf-380-upstream-tracking.md#L127)。未确认发生重复实扣。
+**待明确的运营规则**　[自动余额续费](../app/Services/Billing/Core/PaidInvoiceFulfillment.php#L25)和[手动续费](../app/Services/Renewals/PaidRenewalFulfillment.php#L37)的履约任务都可能由[队列重试](../app/Jobs/InvoicePaidJob.php#L17)，也可能由 [Cron](../app/Compat/Legacy/admin/command/Cron.php#L38) 重新派发[到期的待处理任务](../app/Services/Logic/PaidInvoiceDispatches.php#L91)。若上游明确拒付且[原单仍可支付](../app/Services/Logic/PaidUpstreamRenewal.php#L114)，系统可能在管理员操作前再次尝试付款。付款结果未知时只查原单。管理员补款后可手动重试是已确认需求，是否仅允许管理员再次付款仍待决定，见 [U11](zjmf-380-upstream-tracking.md)。未确认发生重复实扣。
 
 **修复后隔离验收**　分别验证自动余额续费和手动续费。模拟付款成功但期限未变、稍后延长、初始期限查询失败、余额不足后补款、超时后查到已付。使用模拟供应商，在隔离环境中交叉执行 Cron 恢复、队列消费和人工重试，核对客户扣款、上游实扣、采购次数及本地期限变化。现有 [recoverDispatch()](../tests/Feature/BalanceRenewalFulfillmentTest.php#L470) 直接内联派发，未验证实际调度与队列并发时序。
 
@@ -132,7 +142,7 @@
 | --- | --- | --- |
 | P2-01 · 高 | [后台写单](../app/Services/Orders/AdminOrderWriter.php#L78)检查本地和上游库存，实际只扣本地 `qty`。这会使连续订单反复使用同一份供应商库存。 | 共用[双重库存预留](../app/Services/Products/StockAvailability.php#L27)，保留后台对隐藏商品的合法操作。验证连续代客下单及跨入口并发只占用一次。 |
 | P2-02 · 高 | [批量续费](../app/Services/Renewals/BatchRenewal.php#L119)逐台记录到期日，[账单头](../app/Services/Renewals/BatchRenewal.php#L153)使用最后一台的日期。若 A 续费后的新期限等于 B 原期限，[本期已付判断](../app/Services/Billing/Core/RenewalInvoiceCreation.php#L192)可能误阻 A 下期出单。 | 优先按该主机的有效周期记录判断，仅旧单缺记录时回退到账单头。验证日期相同的已完成批次和真正待履约的同一期。 |
-| P2-03 · 高 | [自定义定价同步](../app/Services/Logic/Product.php#L441)在外币分支换算基础价，同源币种的配置项却直接累加，多个币种报价还可能混加。[成本比较](../app/Services/Logic/Product.php#L500)可能漏报亏损或清零库存。 | 选定一个报价币种后统一换算，复用十进制定价工具。验证外币配置项、多币种和售价等于成本的边界。 |
+| P2-03 · 高 | 基准版本 `Product.php:441–500` 的自定义定价同步在外币分支换算基础价，同源币种的配置项却直接累加，多个币种报价还可能混加。成本比较可能漏报亏损或清零库存。 | 选定一个报价币种后统一换算，复用十进制定价工具。验证外币配置项、多币种和售价等于成本的边界。 |
 | P2-04 · 高 | [合并账单](../app/Services/Logic/InvoiceCombination.php#L79)只合并子单剩余应付。[退款分摊](../app/Services/Billing/Admin/InvoiceRefunds.php#L278)在合并份额退完时直接写入 `Refunded`，子单可能仍有独立收款或余额抵扣。 | 分别核算子单原有收款、余额抵扣和合并支付各自的未退金额，只有原来已收款且合计未退金额为零才判定全退。验证分次退款、全退后的状态、佣金和待履约处理。 |
 | P2-05 · 中高 | [主机释放](../app/Services/Logic/HostLifecycle.php#L269)后不再满足[有效实例条件](../app/Services/SecurityGroups/ProxyCloud.php#L11)。[安全组删除](../app/Services/SecurityGroups/GroupLibrary.php#L73)仍检查旧关联，未见释放时清理。旧组可能持续占用每客户 50 组的额度。 | 仅在确认释放后归档对应旧绑定，保留审计记录。验证其他实例仍关联时不可删除，未确认的操作继续阻止重放。 |
 | P2-06 · 高 | 后台[确认订单和发送邮件选项](../resources/admin/src/views/AddOrder.vue#L40)由[控制器接收](../app/Http/Controllers/Admin/OrderController.php#L344)，创建服务未按开关处理。取消勾选后仍可能[组装并派发新订单邮件](../app/Services/Orders/AdminOrderCreation.php#L250)。 | 先明确两个选项分别控制哪些行为，再落实或移除无效选项。覆盖四种勾选组合，分别核对订单状态、客户邮件和管理员通知。 |
@@ -210,7 +220,7 @@
 ### 后续回归与验收
 
 - **数据库测试**　项目 CI 当前使用 [MySQL 5.7.44](../tests/docker/mysql57.compose.yml#L3)，新增用例应在该版本单独验证。本次 MySQL 8.0.46 的结果只适用于所测版本。按项目的 [MySQL 5.7 隔离测试说明](database-refactor-mysql57.md#隔离测试)，使用 [MySQL 测试脚本](../scripts/test-mysql57.sh#L5)验证业务用例。直接运行 PHPUnit 时，[默认配置](../phpunit.xml#L21)仍指向内存 SQLite。MySQL 环境不可用时标注未验证，不用 SQLite 结果替代。
-- **迁移现有门禁**　先核对仅在 SQLite 任务中列出的 29 个文件。将网关收款、余额、自动续费、解暂停和履约恢复等关键数据库用例纳入 MySQL 任务，按需调整测试夹具。纯源码检查可独立运行。确认关键断言在新入口生效后再移除 SQLite 任务，避免丢失回归覆盖。
+- **门禁复核**　`0ba36d54` 的[显式名单](../scripts/test-regression.sh)选入 52 个 MySQL 文件和 48 个 SQLite 文件，交集 22 个。已包括网关收款、自动续费、余额续费、开通恢复和后台交付等 MySQL 用例。余下 26 个仅列入 SQLite 的文件按业务价值迁移，优先复核解暂停和已付续费恢复。入选数量只表示配置范围，执行结果另看对应 CI 日志。
 - **验收结果**　日常提交优先验证支付、退款、结算和开通恢复。组合用例应核对最终余额、账单状态、主机期限、任务状态和实际交付次数。页面交互另做浏览器验收。后续业务改动无需为 SQLite 单独增加兼容分支。
 
 **历史问题复核**　基准版本已有前台和 OpenAPI 混合订单零元明细、按 JSON 字段识别开通任务，以及非标准端口保留相关修复。本报告仅将后台遗漏列入 P1-03。订单提交后邮件或短信在进程中断时可能丢失，属于已知通知残留，与 P2-08 的后台开通任务分别跟踪。

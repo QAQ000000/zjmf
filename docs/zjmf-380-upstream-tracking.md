@@ -28,7 +28,7 @@
 | 登录与商品 | `POST /zjmf_api_login` 返回顶层 `jwt`，后续使用 Bearer。`GET /cart/all`、`/api/product/proinfo`、`/api/product/prodetail`、`/cart/get_product_config` 仍存在 | 列表可读与明细可同步分别验证。原生 `proinfo`、`prodetail` 使用 `pids[]`，全量查询省略该参数 |
 | 新购 | `GET /user_info` → `POST /cart/clear` → `/cart/add_to_shop` → `/cart/settle` | 已有订单时可提前恢复原单。结算的 `1001` 可能同时带 `data.paid=0` |
 | 续费 | `POST /host/renew` 传 `hostid`、`billingcycles`，按需传 `duration`，普通成功响应为 `200` 和 `data.invoiceid` | 取得账单后继续核实支付。不要把“续费成功”文案作为续期完成凭据 |
-| 付款与查账 | `POST /apply_credit` 传 `invoiceid`、`use_credit=1`。`GET /get_invoices_detail?id=…` 返回 `data.detail.id/status`。备用 `GET /invoices/{id}` 返回 `data.invoices` 和按 `rel_id` 分组的 `data.host` | 付款 `1001` 表示支付完成，`200` 可能仅抵扣部分余额。`406` 且 `data.PayStatus=Paid`、扣款后 `400` 或超时均先查原单 |
+| 付款与查账 | `POST /apply_credit` 传 `invoiceid`、`use_credit=1`。`GET /get_invoices_detail?id=…` 返回 `data.detail.id/status`。备用 `GET /invoices/{id}` 返回 `data.invoices` 和按 `rel_id` 分组的 `data.host` | `200` 可能仅抵扣部分余额。续费收到 `1001` 或 `data.PayStatus=Paid` 仍需核对原单。扣款后 `400` 或超时按 U04 核账 |
 | 状态与期限 | `POST /api/host/sync` 由上游推送。主动查询用 `GET /host/header?host_id=…`，批量用 `GET /cart/hostinfo` 传 `hostid[]`、`all=0` | 用实例保存的供应商绑定查询，区分本地主机 ID 和远端 `dcimid` |
 | 升降级 | 配置走 `POST /upgrade/upgrade_config_post` → `/upgrade/checkout_config_upgrade`，产品走 `POST /upgrade/upgrade_product_post` → `/upgrade/checkout_upgrade_product` | 保存 `data.orderid` 以及适用时的 `data.invoiceid`。免支付订单也要核对交付结果 |
 
@@ -66,7 +66,9 @@
 
 普通财务查单遇到 HTTP 400 HTML 错误页等接口故障时，[备用查询](../app/Services/Logic/FinanceInvoiceLookup.php)只读取原账单。业务拒绝、单号不符或明细冲突时停止。续费和新购必须匹配唯一的对应主机明细。升降级按原订单核对主机和账单，明细的 `rel_id` 指向升级记录。支付超时且原单仍未付时继续人工核对，禁止按余额不足处理。
 
-续费异常恢复时，查到原单已付后进入 `paid_pending`，仅核对上游期限。以续费前保存的上游到期日和账单周期为准，确认已延至预期时间后完成任务。原期限缺失、日期不符或查询失败时保留待核对任务，不再次付款，不改客户本地期限。
+[普通财务续费](../app/Services/Logic/PaidUpstreamRenewal.php)收到 `1001` 或已付提示后，先查原单及对应实例明细。结果未确认时保留 `paying`，重试只核账。原单确认已付后进入 `paid_pending`，不再扣款。需要核对期限的周期以续费前上游期限和本次周期计算预期值，实际期限必须晚于原期限且等于预期值。`onetime`、`free` 和 `ontrial` 不做此期限比较。
+
+原期限缺失、日期不符或查询失败时保留待核对任务，不改客户本地期限。历史已付任务缺少原期限时，先取得可核实的供应商历史记录，再按[恢复命令](../app/Console/Commands/RestoreRenewalBaselineCommand.php)核对原始明细、上游账单和实例。明确拒付后的再次付款权限见 U11。
 
 **验收**　模拟已扣款后 `400`、`406 + Paid`、超时、部分抵扣和查账失败。已付或不确定时不再发起余额支付、授信、撤销或新购。明确未结清时保留既有允许的支付路径。查询到账单已付时仍核对交付。
 
@@ -93,6 +95,8 @@
 ### U07　首次导入与定时同步库存一致 · 待验收
 
 3.8.0 的 `proinfo` 返回直接供应商的 `stock_control/qty`。负整数库存按零处理，未返回商品或库存格式无效时保留本地快照并分别告警。放宽库存限制前校验明细。二级库存有明确限量时取各层限量的最小值。若 `prodetail` 省略 `upstream_qty`，仅在两个接口均确认直接限量且明细标明二级受控时，取两个直接库存值的较小值，否则按零可售。保留本地限售规则。
+
+自定义定价另查[最低利润计算](../app/Services/Pricing/CustomOptionMargins.php)。有上游库存时也可能因本地亏损保护停售。按可购买周期比较同一币种下的商品与配置成本，汇总后统一换算。用[定价用例](../tests/Feature/CustomOptionMarginsTest.php)核对互斥子项、联动条件、数量区间及阶梯价。映射失败与确认亏损要分别检查同步结果、库存和管理员提示。
 
 **验收**　同一商品各入口对限量、零库存和不限量判断一致。多级库存未知不得直接推断无限可售。前台和 OpenAPI 对缺货、隐藏、多人同时购买及购买数量超限的处理一致。客户限购 `ontrialmax` 仍独立判断。
 
@@ -130,7 +134,7 @@
 
 **验收**　覆盖手动续费、自动余额续费、队列恢复和管理员重复点击。若采用人工策略，明确拒付后队列再次执行只查询，管理员补款后仅支付原单一次。所有场景均不重复扣客户余额、不重复延长或缩短本地期限。
 
-定位　[拒付状态](../app/Services/Logic/PaidUpstreamRenewal.php#L72) · [队列重试](../app/Jobs/InvoicePaidJob.php#L17) · [后台恢复](../app/Http/Controllers/Admin/RunMapController.php#L82)
+定位　[拒付后核账](../app/Services/Logic/PaidUpstreamRenewal.php#L106) · [队列重试](../app/Jobs/InvoicePaidJob.php#L17) · [后台恢复](../app/Http/Controllers/Admin/RunMapController.php#L82)
 
 ### U12　同一订单的多项配置升级 · 待处理
 
@@ -148,9 +152,9 @@
 
 定位　`380/app/home/controller/LoginController.php:493–542` · `380/app/http/middleware/UpstreamApiCheck.php:25–49` · `380/app/http/middleware/Check.php:97–99` · [请求封装](../app/Support/legacy_zjmf.php#L200) · [账号检查](../app/Services/Upstream/AdminSupplierAccounts.php#L206)
 
-### U14　VNC 与救援系统 · VNC 已通过隔离验证，救援待处理
+### U14　VNC 与救援系统 · VNC 已获用户实测反馈，救援待处理
 
-`/provision/default` 和 `/dcim/novnc` 请求 `more=1`。结构化连接信息和旧版可解析的 noVNC 链接统一换成本地一次性票据。仅返回供应商临时页面时保留其归属域名，供应商登录要求仍需联调。详见 [VNC 页面接入](vnc-page-compatibility-audit.md)。救援操作仍缺少从 `rescueSystem` 到 `rescue_system` 的远端名称映射。
+`/provision/default` 和 `/dcim/novnc` 请求 `more=1`。结构化连接信息和旧版可解析的 noVNC 链接统一换成本地一次性票据。仅返回供应商临时页面时保留其归属域名，用户确认上线后所测入口连接正常。尚未逐类核实云主机、物理机与供应商临时页。详见 [VNC 页面接入](vnc-page-compatibility-audit.md)。救援操作仍缺少从 `rescueSystem` 到 `rescue_system` 的远端名称映射。
 
 **验收**　云主机、物理机分别验证旧 URL、新临时页及结构化响应。过期授权和非所属账号不能打开控制台。救援只向正确的远端主机发送 `func=rescue_system`，本地模块调用保持原名。
 
@@ -177,13 +181,15 @@
 
 定位　`380/app/home/controller/UpgradeController.php:882–945` · `380/app/common/logic/FlowPacketOrderService.php:318–344` · [升降级](../app/Services/Logic/HostPackageChange.php#L20) · [流量包](../app/Services/Logic/DcimAddOnDelivery.php#L121)
 
-### U17　价格、汇率及配置映射 · 待处理
+### U17　价格、汇率及配置映射 · 成本与映射待验收，比例和标准价待核对
 
-仅调整百分比时手动同步可能跳过重建，部分跨币种成本计算对主商品与配置项使用不同口径。高级联动按全局 `upstream_id` 查找可能混入其他供应商。3.8.0 可选的 `price_basis=standard` 会影响代理折扣，按价格用途选择。
+[商品导入](../app/Services/Logic/Product.php#L318)用本次导入的 `$importedSubs` 解析联动条件和结果。[规则映射](../app/Services/Logic/UpstreamProductConfiguration.php#L9)找不到子项或同一规则涉及不同配置项时，导入失败并回滚。
 
-**验收**　商品版本不变时，将售价比例从 120% 改为 130% 后正确更新售价。主商品及配置项统一换算，禁用周期保持禁用。标准价和代理采购成本分别核对。两家供应商使用相同数字 ID 时，联动及下单参数仍属于当前商品。
+[自定义定价](../app/Services/Logic/UpstreamProductPricing.php#L112)按同一报价币种汇总主商品和配置成本，再统一折算。[最低利润](../app/Services/Pricing/CustomOptionMargins.php)按可购组合计算，停用周期不会触发[库存清零](../app/Services/Logic/Product.php#L416)。
 
-定位　`380/app/common.php:4295–4303` · [手动同步](../app/Services/Logic/Product.php#L141) · [高级联动](../app/Services/Logic/Product.php#L399) · [成本计算](../app/Services/Logic/Product.php#L472) · [价格导入](../app/Services/Logic/UpstreamProductPricing.php#L14)
+**待验收**　保持上游商品版本不变，仅将售价比例从 120% 调至 130%，核对手动同步后的实际报价。分别核对 3.8.0 可选的 `price_basis=standard` 标准价与代理采购成本。用两家供应商同数字 ID 的商品，核对导入的联动规则及下单参数归属。跨币种场景验证售价等于成本时保留库存。
+
+定位　`380/app/common.php:4295–4303` · [手动同步](../app/Services/Logic/Product.php#L103) · [价格导入](../app/Services/Logic/UpstreamProductPricing.php#L18)
 
 ### U18　到期差异与查询异常 · 待决策
 
@@ -230,7 +236,7 @@
 | 编号 | 现有测试入口 | 重点补充 |
 |---|---|---|
 | U01–U05、U14 | [UpstreamProvisioningStateTest](../tests/Feature/UpstreamProvisioningStateTest.php)、[ZjmfHostCreateWorkflowTest](../tests/Feature/ZjmfHostCreateWorkflowTest.php)、[HostUpstreamDispatchTest](../tests/Feature/HostUpstreamDispatchTest.php) | 双签名、补查竞争、重复订单、扣款后失败、异步释放、控制台格式 |
-| U06–U07、U17 | [AdminProductUpstreamEditTest](../tests/Feature/AdminProductUpstreamEditTest.php)、[HomeCartUpstreamContractTest](../tests/Feature/HomeCartUpstreamContractTest.php)、[OpenApiCartUpstreamConstraintsTest](../tests/Feature/OpenApiCartUpstreamConstraintsTest.php) | 缺失与空集合、库存一致、跨币种和跨供应商映射 |
+| U06–U07、U17 | [CustomOptionMarginsTest](../tests/Feature/CustomOptionMarginsTest.php)、[AdminProductUpstreamEditTest](../tests/Feature/AdminProductUpstreamEditTest.php)、[HomeCartUpstreamContractTest](../tests/Feature/HomeCartUpstreamContractTest.php)、[OpenApiCartUpstreamConstraintsTest](../tests/Feature/OpenApiCartUpstreamConstraintsTest.php) | 缺失与空集合、库存一致、跨币种和跨供应商映射 |
 | U08–U12 | [BalanceRenewalFulfillmentTest](../tests/Feature/BalanceRenewalFulfillmentTest.php#L458)、[PaidRenewalRecoveryTest](../tests/Feature/PaidRenewalRecoveryTest.php)、[UpgradeOrderWriterTransactionTest](../tests/Feature/UpgradeOrderWriterTransactionTest.php) | 另补原生升降级原单恢复、同单多配置、失败任务回滚及历史参数分发 |
 | U13、U15 | [SupplierTicketBindingWorkflowTest](../tests/Feature/SupplierTicketBindingWorkflowTest.php)、[TicketReplySyncMysqlConcurrencyTest](../tests/Feature/TicketReplySyncMysqlConcurrencyTest.php) | 明细权限、令牌刷新、双向附件及并发去重 |
 | U16、U18 | [DcimAddOnDeliveryTest](../tests/Feature/DcimAddOnDeliveryTest.php)、[UpstreamExpiryMonitorTest](../tests/Feature/UpstreamExpiryMonitorTest.php) | 增加两种状态查询样本，核对阈值和恢复通知 |
@@ -252,3 +258,5 @@
 | 2026-12-23 | U09、U10 | [任务分发](../app/Services/Logic/RunMapRetry.php)核对身份、已付明细和原单。旧任务缺凭据、错标、换绑或多候选时要求人工核查。[后台配置任务](../app/Services/Upgrades/AdminConfigurationTask.php)以类型 6 独立记录原配置与目标。普通财务先保存远端进度，确认交付后再写本地配置 | `git log --grep=U09` | SQLite 组合回归 319 项通过，含[旧任务](../tests/Feature/BalanceRenewalFulfillmentTest.php)和[后台变更](../tests/Support/AdminConfigurationCases.php)。隔离 MySQL 5.7 升级与后台 16 项、到期巡检 16 项通过。PHPStan 项目范围与专项检查通过。存量实名方法超行数基线，未调整。尚未联调实际供应商及存量任务 |
 | 2026-12-25 | U04、U08、U11 | 续费、新购和升降级兼容分组账单。续费区分余额不足、查单失败和支付结果未知。保留现有任务恢复权限 | `git log --grep=原单备用查询` | [续费重试用例](../tests/Support/FinanceRenewalCases.php)覆盖补款、已付、超时、错单和混合明细。SQLite 组合回归 214 项、隔离 MySQL 5.7 专项 52 项通过。供应商三张续费原单的主接口返回 HTTP 400 HTML，备用接口均返回匹配的未付明细。未执行真实支付或重试 |
 | 2026-12-26 | U21 | QRuser 本地安全组库与按主机应用 | `git log --grep=U21` | 隔离 SQLite、MySQL 5.7 和浏览器模拟通过。尚未向真实供应商写入或验证策略生效。 |
+| 2026-12-28 | U04、U11 | 续费以原账单和实例期限确认交付，保留明确拒付后的原有重试权限 | `916875fd` | [续费回归](../tests/Support/FinanceRenewalCases.php)覆盖仅返回状态码、已付待交付及历史基准缺失。真实供应商的支付和交付时序仍待联调 |
+| 2026-12-29 | U07、U17 | 自定义定价按可购买组合计算最低利润 | `833ae970`、`0448932e` | 隔离 MySQL 已验证可购亏损触发库存保护、联动排除亏损时保留库存。已部署定价文件，正式商品待自然调度核对 |
