@@ -225,7 +225,7 @@ class Product
 						if ($product["upstream_price_type"] === "percent") {
 							$result = $this->baseUpdateProduct($detail, $product, $rate, true, $currency);
 						} else {
-							$result = $this->customUpdateProduct($detail, $product, $rate);
+							$result = $this->customUpdateProduct($detail, $product, $rate, $currency);
 							if ($result["status"] === 200) {
 								ThinkDbBridge::name("products")->where("id", $id)->update($stock + [
 									"upstream_version" => $detail["location_version"],
@@ -402,104 +402,27 @@ class Product
 		}
 		return ["status" => 200, "msg" => "同步数据成功"];
 	}
-	public function customUpdateProduct($upstream_product, $product, $rate = 1)
+	public function customUpdateProduct($upstream_product, $product, $rate = 1, string $upstreamCurrency = "")
 	{
 		$pid = $product["id"];
 		$group = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $product["gid"])->find();
 		$product_pricings = \App\Support\ThinkDbBridge::name("pricing")->alias("a")->field("a.*,b.pay_type")->leftJoin("products b", "a.relid = b.id")->where("a.type", "product")->where("b.id", $pid)->select()->toArray();
 		$configoptions_pricings = \App\Support\ThinkDbBridge::name("pricing")->alias("a")->field("a.*,f.type")->leftJoin("product_config_options_sub b", "a.relid = b.id")->leftJoin("product_config_options c", "b.config_id = c.id")->leftJoin("product_config_links d", "c.gid = d.gid")->leftJoin("product_config_groups e", "d.gid = e.id")->leftJoin("products f", "d.pid = f.id")->where("a.type", "configoptions")->where("f.id", $pid)->select()->toArray();
 		$currencies = \App\Support\ThinkDbBridge::name("currencies")->field("id,code")->where("default", 1)->select()->toArray();
-		$price_type = config("price_type");
-		$origin_price_cost = [];
-		foreach ($price_type as $kkk => $vvv) {
-			$currency_cost = [];
-			foreach ($currencies as $currency) {
-				$cost = 0;
-				foreach ($product_pricings as $k => $v) {
-					if ($currency["id"] == $v["currency"]) {
-						$x1 = $v[$vvv[0]] < 0 ? 0 : $v[$vvv[0]];
-						$y1 = $v[$vvv[1]] < 0 ? 0 : $v[$vvv[1]];
-						$cost += floatval($x1) + floatval($y1);
-						foreach ($configoptions_pricings as $kk => $vv) {
-							if ($v["currency"] == $vv["currency"]) {
-								$cost += $vv[$vvv[0]] + $vv[$vvv[1]];
-							}
-						}
-					}
-				}
-				$currency_cost[$currency["code"]] = $cost;
-			}
-			$origin_price_cost[$kkk] = $currency_cost;
-		}
-		$upstream_product_pricings = $upstream_product["product_pricings"];
-		$upstream_config_groups = $upstream_product["config_groups"];
-		$upstream_price_cost = [];
-		foreach ($price_type as $jjj => $hhh) {
-			$upstream_currency_cost = [];
-			foreach ($currencies as $currency) {
-				$upstream_cost = 0;
-				foreach ($upstream_product_pricings as $j => $h) {
-					if ($currency["code"] == $h["code"]) {
-						$x = $h[$hhh[0]] < 0 ? 0 : $h[$hhh[0]];
-						$y = $h[$hhh[1]] < 0 ? 0 : $h[$hhh[1]];
-						$upstream_cost += floatval($x) + floatval($y);
-						foreach ($upstream_config_groups as $jj => $hh) {
-							$options = $hh["options"];
-							foreach ($options as $j4 => $h4) {
-								$subs = $h4["sub"];
-								foreach ($subs as $j5 => $h5) {
-									$pricings = $h5["pricings"];
-									foreach ($pricings as $j6 => $h6) {
-										if ($h["code"] == $h6["code"]) {
-											$upstream_cost += $h6[$hhh[0]] + $h6[$hhh[1]];
-										}
-									}
-								}
-							}
-						}
-					} else {
-						$x = $h[$hhh[0]] < 0 ? 0 : $h[$hhh[0]] * $rate;
-						$y = $h[$hhh[1]] < 0 ? 0 : $h[$hhh[1]] * $rate;
-						$upstream_cost += floatval($x) + floatval($y);
-						foreach ($upstream_config_groups as $jj => $hh) {
-							$options = $hh["options"];
-							foreach ($options as $j4 => $h4) {
-								$subs = $h4["sub"];
-								foreach ($subs as $j5 => $h5) {
-									$pricings = $h5["pricings"];
-									foreach ($pricings as $j6 => $h6) {
-										if ($h["code"] == $h6["code"]) {
-											$upstream_cost += $h6[$hhh[0]] + $h6[$hhh[1]];
-										} else {
-											$upstream_cost += ($h6[$hhh[0]] + $h6[$hhh[1]]) * $rate;
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-				$upstream_currency_cost[$currency["code"]] = $upstream_cost;
-			}
-			$upstream_price_cost[$jjj] = $upstream_currency_cost;
-		}
+		$pay = json_decode($product["pay_type"], true);
 		$bilingcycle = config("billing_cycle");
 		$dec = [];
-		$pay_type = json_decode($product["pay_type"], true);
-		$origin_price_cost_filter = [];
-		if ($pay_type["pay_type"] == "onetime") {
-			$origin_price_cost_filter["onetime"] = $origin_price_cost["onetime"];
-		} elseif ($pay_type["pay_type"] == "recurring") {
-			unset($origin_price_cost["onetime"]);
-			unset($origin_price_cost["ontrial"]);
-			$origin_price_cost_filter = $origin_price_cost;
-		}
-		if (!empty($pay_type["pay_ontrial_status"])) {
-			$origin_price_cost_filter["ontrial"] = $origin_price_cost["ontrial"];
-		}
-		foreach ($origin_price_cost_filter as $u => $w) {
-			foreach ($currencies as $currency) {
-				if ($w[$currency["code"]] < $upstream_price_cost[$u][$currency["code"]]) {
+		foreach ($currencies as $currency) {
+			$local = array_filter([...$product_pricings, ...$configoptions_pricings],
+				static fn ($price) => $price["currency"] == $currency["id"]);
+			$costs = UpstreamProductPricing::customCosts($upstream_product, $upstreamCurrency, $currency["code"], $rate);
+			foreach (config("price_type") as $u => $fields) {
+				$enabled = match ($u) {
+					"onetime" => $pay["pay_type"] === "onetime",
+					"ontrial" => !empty($pay["pay_ontrial_status"]),
+					default => $pay["pay_type"] === "recurring",
+				};
+				if ($enabled && bccomp(UpstreamProductPricing::cycleTotal($local, $fields), $costs[$u], 2) < 0) {
 					$info = "系统检测到产品组'{$group["name"]}'中产品'{$product["name"]}'在货币为{$currency["code"]},周期为{$bilingcycle[$u]}时, 销售价低于成本价,已开启此产品库存控制,请尽快同步更新!";
 					$dec[] = $info;
 				}

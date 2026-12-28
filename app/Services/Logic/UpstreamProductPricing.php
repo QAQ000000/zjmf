@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Pricing\PriceDecimal;
 use App\Support\ThinkDbBridge as Db;
 
 final class UpstreamProductPricing
@@ -86,6 +87,50 @@ final class UpstreamProductPricing
         }
 
         return $priceInput;
+    }
+
+    /** Use the same supplier currency as the exchange rate for both base and option prices. */
+    public static function customCosts(array $detail, string $source, string $local, int|float|string $rate): array
+    {
+        $prices = array_column($detail['product_pricings'], null, 'code');
+        $rows = [];
+        if ($prices) {
+            $base = self::fallbackPrice($prices, $source, $local);
+            $source = $base['code'];
+            $rows[] = $base;
+        }
+        foreach ($detail['config_groups'] as $group) {
+            foreach ($group['options'] as $option) {
+                foreach ($option['sub'] as $sub) {
+                    $price = array_column($sub['pricings'], null, 'code')[$source] ?? null;
+                    if ($price !== null) {
+                        $rows[] = $price;
+                    }
+                }
+            }
+        }
+        $factor = $source === $local ? '1' : PriceDecimal::normalize($rate);
+        $costs = [];
+        foreach (config('price_type') as $cycle => $fields) {
+            $costs[$cycle] = bcround(bcmul(self::cycleTotal($rows, $fields), $factor, 8), 2);
+        }
+
+        return $costs;
+    }
+
+    public static function cycleTotal(array $rows, array $fields): string
+    {
+        $sum = '0';
+        foreach ($rows as $row) {
+            foreach ($fields as $field) {
+                $amount = PriceDecimal::normalize($row[$field]);
+                if (bccomp($amount, '0', 6) > 0) {
+                    $sum = bcadd($sum, $amount, 6);
+                }
+            }
+        }
+
+        return $sum;
     }
 
     private static function defaultCurrency(array $currencies): array
