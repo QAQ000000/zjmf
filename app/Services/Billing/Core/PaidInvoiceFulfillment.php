@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Core;
 
+use App\Services\Logic\InvoiceContext;
 use App\Services\Logic\Host;
 use App\Services\Logic\CheckoutHostCreation;
 use App\Services\Logic\HostDriverCapabilities;

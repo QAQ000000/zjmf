@@ -2,6 +2,8 @@
 
 namespace App\Services\Billing\Core;
 
+use App\Services\Logic\InvoiceContext;
+
 final class InvoiceRecords
 {
     public function __construct(private readonly InvoiceContext $context) {}

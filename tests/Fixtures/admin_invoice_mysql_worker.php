@@ -81,8 +81,7 @@ try {
     }
 
     if ($input['operation'] === 'recharge') {
-        $context = new \App\Services\Billing\Core\InvoiceContext(new \App\Services\Logic\Invoices(),
-            ['credit_log' => static fn (...$arguments) => credit_log(...$arguments)]);
+        $context = new \App\Services\Logic\InvoiceContext(new \App\Services\Logic\Invoices());
         (new \App\Services\Billing\Core\PaidInvoiceFulfillment($context))->postRecharge(
             (int) $input['payload']['id'], 7, '5.25', '', (int) $input['payload']['occurrence']);
         echo json_encode(['http' => 200, 'status' => 200], JSON_THROW_ON_ERROR)."\n";

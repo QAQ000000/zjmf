@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Core;
 
+use App\Services\Logic\InvoiceContext;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceClosureGuard;
 use Illuminate\Database\Query\Builder;
