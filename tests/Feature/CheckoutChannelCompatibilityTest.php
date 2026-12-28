@@ -91,6 +91,10 @@ final class CheckoutChannelCompatibilityTest extends TestCase
             }
         }
         $this->assertSame(2, $calls);
+        $error = $eligibility->check(7, ['products' => array_fill(0, 3, ['pid' => 11, 'qty' => 1])],
+            ['phonenumber' => '1'], '', \App\Services\Cart\CheckoutChannel::Home, $callbacks);
+        $this->assertStringContainsString(DB::table('products')->where('id', 11)->value('name'), $error['msg']);
+        $this->assertStringNotContainsString('%s', $error['msg']);
     }
 
     public static function channels(): array

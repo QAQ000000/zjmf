@@ -31,7 +31,7 @@ return [
     "DEFAULT_CURRENCY_NOT_DELETE" => "默认货币不能删除",
     "SYSTEM_EMAIL_TEMPLATE_CAN_NOT_DELETE" => "系统邮件模板不能删除",
     "OERDER_FIELD_ERROR" => "排序字段错误",
-    "CART_ONTRIAL_NUM" => "您购买的产品<%s>超出试用数量限制,请重新选择此产品周期",
+    "CART_ONTRIAL_NUM" => "您购买的产品<{:0}>超出试用数量限制,请重新选择此产品周期",
     "NO_INVOICE" => "无应付账单",
     "ILLEGAL_PARAM" => "非法参数",
     "UNBIND_PHONE" => "手机未绑定",
