@@ -70,6 +70,19 @@ final class GroupLibrary
         });
     }
 
+    /** Called under the host lock only after the supplier confirms termination. */
+    public static function archiveReleasedHost(int $hostId, array $binding): void
+    {
+        if ($binding['remote'] <= 0 || $binding['supplier'] <= 0 || ! \Illuminate\Support\Facades\Schema::hasTable(self::DEPLOYMENTS)) {
+            return;
+        }
+
+        DB::table(self::DEPLOYMENTS)->where([
+            'host_id' => $hostId, 'uid' => $binding['uid'], 'supplier_id' => $binding['supplier'],
+            'remote_host_id' => $binding['remote'], 'linked' => true,
+        ])->whereNotIn('state', ['sending', 'unknown'])->update(['linked' => false, 'updated_at' => now()]);
+    }
+
     public static function delete(array $binding, int $id, int $revision): void
     {
         DB::transaction(static function () use ($binding, $id, $revision) {

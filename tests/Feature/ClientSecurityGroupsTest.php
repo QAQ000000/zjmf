@@ -165,6 +165,38 @@ final class ClientSecurityGroupsTest extends TestCase
         $this->send('delete', $new, 200);
     }
 
+    public function test_confirmed_release_archives_only_the_exact_binding_and_preserves_uncertain_operations(): void
+    {
+        $this->createProductEditTables(['dcim_buy_record', 'activity_log']);
+        DB::table('host')->insert(['id' => 13, 'uid' => 7, 'productid' => 21, 'domainstatus' => 'Active', 'dcimid' => 83]);
+        $group = $this->create();
+        $base = ['host_id' => 13, 'uid' => 7, 'supplier_id' => 1, 'remote_host_id' => 83,
+            'linked' => true, 'remote_name' => 'group', 'rules' => '[]', 'remote_rule_ids' => '[]'];
+        $deployments = DB::table('client_security_deployments');
+        $released = $deployments->insertGetId($base + ['group_id' => $group['group_id'], 'revision' => 1]);
+        foreach ([['host_id' => 11, 'remote_host_id' => 81], ['state' => 'unknown'], ['state' => 'sending'], ['supplier_id' => 2]] as $i => $other) {
+            $deployments->insert($other + $base + ['group_id' => $group['group_id'], 'revision' => $i + 2]);
+        }
+        $responses = [
+            ['status' => 202, 'pending' => true, 'data' => ['cancel_request_id' => 1]],
+            ['status' => 200, 'completed' => true, 'data' => ['domainstatus' => 'Deleted']],
+        ];
+        app(\App\Services\Logic\HostDriverDispatcher::class)->register('zjmf_api', ['terminate'], static function () use (&$responses) {
+            return array_shift($responses);
+        });
+        $service = new \App\Services\Logic\Host();
+        $service->is_admin = true;
+        $this->assertSame(202, $service->terminate(13)['status']);
+        $this->assertSame(5, (clone $deployments)->where('linked', true)->count());
+        $this->assertSame(200, $service->terminate(13)['status']);
+        $this->assertDatabaseHas('client_security_deployments', ['id' => $released, 'linked' => false]);
+        $this->assertSame(4, (clone $deployments)->where('linked', true)->count());
+        $this->send('delete', $group, 400);
+        $deployments->where('id', '<>', $released)->delete();
+        $this->send('delete', $group, 200);
+        $this->assertDatabaseHas('client_security_deployments', ['id' => $released, 'linked' => false]);
+    }
+
     public function test_supplier_snapshot_and_duplicate_host_guard(): void
     {
         (require database_path('migrations/2026_11_28_000005_add_upstream_binding_to_host.php'))->up();

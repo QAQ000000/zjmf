@@ -3,6 +3,7 @@
 namespace App\Services\Logic;
 
 use App\Services\Renewals\RenewalSuspension;
+use App\Services\SecurityGroups\GroupLibrary;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -286,6 +287,9 @@ trait HostLifecycle
 				if (!$row || ($binding !== null && ($row->domainstatus !== $host['domainstatus']
 					|| UpstreamTermination::binding(HostUpstreamBinding::apply((array) $row)) !== $binding))) {
 					return null;
+				}
+				if ($binding !== null) {
+					GroupLibrary::archiveReleasedHost((int) $id, $binding);
 				}
 				DB::table("host")->where("id", $id)->update($update + ["stream_info" => ""]);
 				DB::table("dcim_buy_record")->where("show_status", 0)->where("status", 1)->where("hostid", $id)->update(["show_status" => 1]);
