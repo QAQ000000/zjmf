@@ -15,12 +15,12 @@ final class GatewayOverpayments
     /** @return iterable<array{int, string, string}> Invoice, receipt reference and wallet credit. */
     public static function entries(array $invoiceIds, bool $lock): iterable
     {
-        if (!$invoiceIds) {
+        if (! $invoiceIds) {
             return;
         }
 
         $explicit = app(CreditLedger::class)->hasProvenance();
-        if (!$explicit && !Schema::hasColumns('credit', ['uid', 'relid', 'description', 'amount'])) {
+        if (! $explicit && ! Schema::hasColumns('credit', ['uid', 'relid', 'description', 'amount'])) {
             return;
         }
 

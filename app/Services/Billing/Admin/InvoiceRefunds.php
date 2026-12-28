@@ -116,13 +116,9 @@ final class InvoiceRefunds
 				if ($type === "addascredit" && $this->containsRecharge($invoice)) {
 					return ["status" => 400, "msg" => "充值已计入余额，不能再次退至余额，请核对原充值流水"];
 				}
-				$available = InvoiceRefundAmount::remainingByReceipt([$id => $account["amount_in"]], GatewayOverpayments::byReceipt($invoice_id, true), lock: true)[$id];
-				if ($available === null) {
-					return ["status" => 400, "msg" => "超收返还无法匹配原流水，请人工核对"];
-				}
-				$amount = bccomp($requestedAmount, "0", 2) === 0 ? $available : $requestedAmount;
-				if (bccomp($amount, "0", 2) <= 0 || bccomp($available, $amount, 2) < 0) {
-					return ["status" => 400, "msg" => lang("退款过多")];
+				$amount = $this->refundAmount($invoice_id, $id, $account["amount_in"], $requestedAmount);
+				if (is_array($amount)) {
+					return $amount;
 				}
 
 				$time = $this->context->time();
@@ -169,6 +165,21 @@ final class InvoiceRefunds
 		$this->afterRefund($result, $invoice_id, $email);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
+
+    private function refundAmount(int $invoiceId, int $id, string $received, string $requested): string|array
+    {
+        $credited = GatewayOverpayments::byReceipt($invoiceId, true);
+        if ($credited === null) {
+            return ["status" => 400, "msg" => "超收返还无法匹配原流水，请人工核对"];
+        }
+        $available = InvoiceRefundAmount::remainingByReceipt([$id => $received], $credited, lock: true)[$id];
+        $amount = bccomp($requested, "0", 2) === 0 ? $available : $requested;
+        if (bccomp($amount, "0", 2) <= 0 || bccomp($available, $amount, 2) < 0) {
+            return ["status" => 400, "msg" => lang("退款过多")];
+        }
+
+        return $amount;
+    }
 
 	private function creditWallet(array $ledger): void
 	{
