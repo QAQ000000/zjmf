@@ -7,8 +7,6 @@ use RuntimeException;
 
 final class DcimAddOnCancellation
 {
-    private const TYPES = ['flow_packet' => 'zjmf_flow_packet', 'reinstall_times' => 'zjmf_reinstall_times'];
-
     public function delete(int $recordId, ?array $customerIds = null): array
     {
         $record = $recordId > 0 ? ThinkDbBridge::name('dcim_buy_record')->where('id', $recordId)->find() : null;
@@ -31,23 +29,19 @@ final class DcimAddOnCancellation
      */
     public function closeInvoice(array $invoice, bool $delete, ?array $customerIds = null, ?int $recordId = null): ?bool
     {
-        if (!in_array($invoice['type'], self::TYPES, true)) {
+        if (!DcimAddOnPurchase::applies($invoice)) {
             return null;
         }
 
-        $purchases = ThinkDbBridge::name('dcim_buy_record')->where('invoiceid', $invoice['id'])
-            ->order('id')->lock()->select()->toArray();
-        $purchase = $purchases[0] ?? null;
-        if (count($purchases) !== 1 || ($recordId !== null && (int) $purchase['id'] !== $recordId)
+        $purchase = DcimAddOnPurchase::pending($invoice);
+        if (!$purchase || ($recordId !== null && (int) $purchase['id'] !== $recordId)
             || ($customerIds !== null && !in_array($purchase['uid'], $customerIds))
-            || (int) $purchase['status'] !== 0 || (int) $invoice['uid'] !== (int) $purchase['uid']
-            || $invoice['type'] !== (self::TYPES[$purchase['type']] ?? null)
-            || ($purchase['delivery_status'] ?? 'pending') !== 'pending'
-            || !empty($purchase['upstream_invoice_id']) || !$this->isUnpaid($invoice, $recordId === null)) {
+            || !$this->isUnpaid($invoice, $recordId === null)) {
             return false;
         }
 
         if (!$delete && $invoice['status'] === 'Cancelled') {
+            $this->releaseReservation($purchase);
             return true;
         }
         $current = ThinkDbBridge::name('invoices')->where('id', $invoice['id'])->where('status', $invoice['status'])
@@ -64,10 +58,7 @@ final class DcimAddOnCancellation
             if ($current->update(['status' => 'Cancelled', 'payment_status' => 'Unpaid', 'update_time' => time()]) !== 1) {
                 throw new RuntimeException('DCIM invoice changed during cancellation');
             }
-            if (!empty($purchase['stock_reserved'])) {
-                ThinkDbBridge::name('dcim_buy_record')->where('id', $purchase['id'])->update(['stock_reserved' => 0]);
-                $this->releaseStock($purchase);
-            }
+            $this->releaseReservation($purchase);
         }
 
         return true;
@@ -78,9 +69,8 @@ final class DcimAddOnCancellation
         $statuses = $allowClosed ? [...InvoiceBalance::PAYABLE_STATUSES, 'Cancelled'] : ['Unpaid'];
 
         return in_array($invoice['status'], $statuses, true) && ($invoice['payment_status'] ?? '') !== 'Paid'
-            && empty($invoice['delete_time']) && empty($invoice['is_delete']) && empty($invoice['paid_time']) && (float) ($invoice['credit'] ?? 0) === 0.0
-            && !ThinkDbBridge::name('accounts')->where('invoice_id', $invoice['id'])->where('delete_time', 0)
-                ->where('amount_in', '>', 0)->find();
+            && empty($invoice['delete_time']) && empty($invoice['is_delete'])
+            && bccomp((string) ($invoice['credit'] ?? 0), '0', 2) === 0 && !InvoiceClosureGuard::protects($invoice);
     }
 
     /**
@@ -88,26 +78,35 @@ final class DcimAddOnCancellation
      */
     public function releasePendingReservation(array $invoice): void
     {
-        if (($invoice['type'] ?? null) !== self::TYPES['flow_packet']
+        if (!DcimAddOnPurchase::applies($invoice)
             || ($invoice['payment_status'] ?? '') === 'Paid' || !in_array($invoice['status'], InvoiceBalance::PAYABLE_STATUSES, true)) {
             return;
         }
 
-        $purchases = ThinkDbBridge::name('dcim_buy_record')->where('invoiceid', $invoice['id'])
-            ->where('type', 'flow_packet')->where('status', 0)->lock()->select()->toArray();
-        foreach ($purchases as $purchase) {
-            if (!empty($purchase['stock_reserved'])) {
-                ThinkDbBridge::name('dcim_buy_record')->where('id', $purchase['id'])->update(['stock_reserved' => 0]);
-                $this->releaseStock($purchase);
+        $purchase = DcimAddOnPurchase::pending($invoice);
+        if (!$purchase) {
+            throw new \DomainException('增值服务购买记录异常，请核查');
+        }
+        $this->releaseReservation($purchase);
+    }
+
+    private function releaseReservation(array $purchase): void
+    {
+        if (!empty($purchase['stock_reserved'])) {
+            if (ThinkDbBridge::name('dcim_buy_record')->where('id', $purchase['id'])->where('stock_reserved', 1)
+                ->update(['stock_reserved' => 0]) !== 1) {
+                throw new RuntimeException('DCIM reservation changed during cancellation');
             }
+            $this->releaseStock($purchase);
         }
     }
 
     private function releaseStock(array $purchase): void
     {
-        if ($purchase['type'] === 'flow_packet' && !empty($purchase['stock_reserved'])) {
-            ThinkDbBridge::name('dcim_flow_packet')->where('id', $purchase['relid'])
-                ->where('sale_times', '>', 0)->setDec('sale_times');
+        if ($purchase['type'] === 'flow_packet' && !empty($purchase['stock_reserved'])
+            && ThinkDbBridge::name('dcim_flow_packet')->where('id', $purchase['relid'])
+                ->where('sale_times', '>', 0)->setDec('sale_times') !== 1) {
+            throw new RuntimeException('Unable to release the DCIM packet reservation');
         }
     }
 }

@@ -5,6 +5,7 @@ namespace App\Services\Billing\Core;
 use App\Services\Logic\InvoiceContext;
 use App\Services\Logic\Host;
 use App\Services\Logic\CheckoutHostCreation;
+use App\Services\Logic\DcimAddOnPurchase;
 use App\Services\Logic\HostDriverCapabilities;
 use App\Services\Logic\HostDriverDispatcher;
 use App\Services\Logic\HostUpstreamBinding;
@@ -181,14 +182,14 @@ final class PaidInvoiceFulfillment
 
 		$invoiceid = (int) $invoiceData["id"];
 		$steps = $dispatchId === null ? null : new \App\Services\Logic\PaidInvoiceEffects($dispatchId);
-		$this->fulfillStep($steps, 0, "dcim_add_on", function () use ($invoiceid, $steps) {
-			$delivered = $this->context->dcim_callback($invoiceid);
-			if ($steps === null || $delivered || !\Illuminate\Support\Facades\DB::table("dcim_buy_record")->where("invoiceid", $invoiceid)->exists()) {
-				return true;
+		$deliver = fn () => $this->deliverAddOn($invoiceData);
+		if ($steps === null) {
+			if (!$deliver()) {
+				return false;
 			}
-			return !\Illuminate\Support\Facades\DB::table("dcim_buy_record")->where("invoiceid", $invoiceid)
-				->where("delivery_status", "<>", \App\Services\Logic\DcimAddOnDelivery::DELIVERED)->exists();
-		});
+		} else {
+			$this->fulfillStep($steps, 0, "dcim_add_on", $deliver);
+		}
 		\Illuminate\Support\Facades\DB::table("invoices")->where("id", $invoiceid)->update([
 			"invoice_num" => $invoiceData["invoice_num"] ?: $this->context->date("Ymd") . $invoiceData["uid"] . mt_rand(100000, 999999),
 			"is_delete" => 0,
@@ -291,6 +292,15 @@ final class PaidInvoiceFulfillment
 			throw new \RuntimeException("Invoice {$invoiceid} has unresolved fulfillment items");
 		}
 		return true;
+	}
+
+	private function deliverAddOn(array $invoice): bool
+	{
+		if (!DcimAddOnPurchase::applies($invoice)) {
+			return true;
+		}
+		$this->context->dcim_callback((int) $invoice["id"]);
+		return DcimAddOnPurchase::delivered($invoice);
 	}
 
 	public function fulfillStep(?\App\Services\Logic\PaidInvoiceEffects $steps, int $itemId, string $action, callable $operation, bool $atomic = false): void

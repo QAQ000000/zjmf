@@ -5,10 +5,14 @@ namespace Tests\Feature;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
+use App\Services\System\DriverLifecycle;
+use App\Services\System\DriverLifecycleData;
 use Firebase\JWT\JWT;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
@@ -29,6 +33,8 @@ class DcimAddOnOrderTest extends TestCase
             'host', 'invoice_items', 'invoices', 'orders', 'plugin', 'products', 'servers', 'zjmf_finance_api',
         ]);
         Schema::create('options', static fn (Blueprint $table) => $table->id());
+        app(DriverLifecycleData::class)->ensure();
+        $this->beforeApplicationDestroyed(DriverLifecycle::forgetSchemaState(...));
         (require database_path('migrations/2026_11_28_000006_track_dcim_add_on_delivery.php'))->up();
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'dcim-add-ons']);
         DB::table('clients')->insert(['id' => 7, 'status' => 1, 'defaultgateway' => 'test-payment']);
@@ -61,12 +67,14 @@ class DcimAddOnOrderTest extends TestCase
     public function test_purchase_record_insert_failure_rolls_back_entire_bill(string $route, string $type): void
     {
         $this->rejectDatabaseWrite('reject_dcim_buy_record', 'INSERT', 'dcim_buy_record', 'fixture insert failed');
+        Exceptions::fake();
 
         $message = $type === 'reinstall_times' && str_starts_with($route, '/openapi/')
             ? 'Unable to create the invoice. Please try again'
             : '生成支付账单失败，请稍后重试';
         $this->postJson($route, $this->payload($route), $this->identity())
             ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', $message);
+        Exceptions::assertReported(static fn (QueryException $error): bool => str_contains($error->getMessage(), 'fixture insert failed'));
 
         foreach (['invoices', 'invoice_items', 'orders', 'dcim_buy_record'] as $table) {
             $this->assertDatabaseEmpty($table);

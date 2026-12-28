@@ -79,8 +79,13 @@ try {
     if ($mode === 'deliver') {
         Cache::put('zjmf_finance_jwt_1', 'synthetic-supplier-session', 60);
         sendEvent('started', ['thread' => $thread]);
-        (new InvoicePaidJob(['invoiceid' => $input['invoice_id'], 'email' => false]))->handle();
-        sendEvent('done', ['calls' => $transport->calls]);
+        try {
+            (new InvoicePaidJob(['invoiceid' => $input['invoice_id'], 'email' => false]))->handle();
+            $busy = false;
+        } catch (\App\Services\Logic\InvoiceFulfillmentBusy) {
+            $busy = true;
+        }
+        sendEvent('done', ['calls' => $transport->calls, 'busy' => $busy]);
         exit(0);
     }
 

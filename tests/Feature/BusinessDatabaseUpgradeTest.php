@@ -195,6 +195,25 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertSame('already_current', $this->apply()['status']);
     }
 
+    public function test_previous_upgrade_adds_gateway_receipt_reviews_and_preserves_them_on_replay(): void
+    {
+        $this->apply();
+        DB::table('database_upgrade_history')->update(['version' => 'removed-driver-retirement-20261218']);
+        Schema::drop('gateway_receipt_reviews');
+        $this->assertFalse(app(BusinessDatabaseUpgrade::class)->preview()['completed']);
+        $this->assertSame('completed', $this->apply()['status']);
+        DB::table('gateway_receipt_reviews')->insert([
+            'transaction_key' => hash('sha256', 'old'), 'trans_id' => 'old', 'invoice_id' => 99,
+            'gateway' => 'fixture', 'amount' => '12.34', 'currency' => 'CNY', 'pay_time' => 123, 'create_time' => 124,
+        ]);
+        $migration = require database_path('migrations/2026_12_28_000002_create_gateway_receipt_reviews.php');
+        $migration->down();
+        $migration->up();
+        $this->assertSame('already_current', $this->apply()['status']);
+        $this->assertDatabaseHas('gateway_receipt_reviews', ['trans_id' => 'old', 'amount' => '12.34', 'status' => 'review']);
+    }
+
+    #[TestWith(['gateway_receipt_reviews'])]
     #[TestWith(['laravel_jobs'])]
     #[TestWith(['paid_invoice_dispatches'])]
     #[TestWith(['paid_invoice_effects'])]

@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Home;
 
+use App\Services\Logic\DcimAddOnPurchase;
 use App\Services\Logic\InvoiceBalance;
 use App\Support\ThinkDbBridge;
 
@@ -161,8 +162,7 @@ final class GatewayPayment
 		$newId = (int) ThinkDbBridge::name("invoicesid_tmp")->where("original_invoicesid", $mapping["original_invoicesid"])
 			->where("total", $total)->value("new_invoicesid");
 		if (!$newId) {
-			unset($invoice["id"]);
-			$newId = ThinkDbBridge::name("invoices")->insertGetId($invoice);
+			$newId = ThinkDbBridge::name("invoices")->insertGetId(array_diff_key($invoice, ["id" => true]));
 			ThinkDbBridge::name("invoices")->where("id", $newId)->delete();
 			$this->context->recordGatewayInvoice($id, $newId, $total);
 		}
@@ -170,6 +170,7 @@ final class GatewayPayment
 			return $id;
 		}
 
+		DcimAddOnPurchase::move($invoice, $newId);
 		ThinkDbBridge::name("invoice_items")->where("invoice_id", $id)->update(["invoice_id" => $newId]);
 		ThinkDbBridge::name("orders")->where("invoiceid", $id)->update(["invoiceid" => $newId]);
 		if (ThinkDbBridge::name("invoices")->where("id", $id)->where("uid", $invoice["uid"])

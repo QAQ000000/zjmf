@@ -82,6 +82,6 @@ final class RemovedDriverUpgradePathTest extends TestCase
 
     public function test_the_upgrade_version_moved_so_a_finished_site_runs_the_new_step(): void
     {
-        $this->assertSame('removed-driver-retirement-20261218', BusinessDatabaseUpgrade::VERSION);
+        $this->assertSame('gateway-receipt-reviews-20261228', BusinessDatabaseUpgrade::VERSION);
     }
 }

@@ -131,17 +131,19 @@ final class DcimAddOnMysqlConcurrencyTest extends TestCase
             DB::table('dcim_buy_record')->where('id', 41)->lockForUpdate()->first();
             $first = $this->startWorker('deliver', ['invoice_id' => 31]);
             $second = $this->startWorker('deliver', ['invoice_id' => 31]);
+            // The invoice advisory lock admits just one worker to the purchase row lock.
+            $waiting = 0;
             foreach ($this->workerThreads($first, $second) as $index => $thread) {
-                $this->assertNotNull($this->awaitContentionOrExit([$first, $second][$index], $thread));
+                $waiting += (int) ($this->awaitContentionOrExit([$first, $second][$index], $thread) !== null);
             }
+            $this->assertSame(1, $waiting);
 
             return [$first, $second];
         });
 
-        $calls = [];
-        foreach ($workers as $worker) {
-            array_push($calls, ...$this->finishWorker($worker)['calls']);
-        }
+        $results = array_map($this->finishWorker(...), $workers);
+        $this->assertSame(1, array_sum(array_column($results, 'busy')));
+        $calls = array_merge(...array_column($results, 'calls'));
         $this->assertSame([
             ['operation' => 'buy', 'data' => ['id' => 91]],
             ['operation' => 'pay', 'data' => ['invoiceid' => 501, 'use_credit' => 1]],
@@ -300,7 +302,7 @@ final class DcimAddOnMysqlConcurrencyTest extends TestCase
         $input->write(json_encode(['connection' => $this->connection] + $parameters, JSON_THROW_ON_ERROR)."\n");
         $input->close();
         $worker = new Process([PHP_BINARY, base_path('tests/Fixtures/dcim_add_on_mysql_worker.php'), $mode], base_path(), [
-            'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
+            'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'DB_CONNECTION' => 'mysql', 'DB_DATABASE' => 'zjmf_test_sentinel',
             'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'SESSION_SERIALIZATION' => 'php',
             'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'ZJMF_ADMIN_PREFIX' => 'admin',
             'APP_KEY' => 'base64:'.base64_encode(str_repeat('k', 32)),

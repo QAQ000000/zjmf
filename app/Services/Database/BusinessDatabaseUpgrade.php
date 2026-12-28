@@ -4,6 +4,7 @@ namespace App\Services\Database;
 
 use App\Services\AgentIntegration\IntegrationSchema;
 use App\Services\AgentIntegration\ManagementSchema;
+use App\Services\Billing\Core\GatewayReceiptReviewSchema;
 use App\Services\Content\ArticleSeoSchema;
 use App\Services\Permissions\RuleNormalization;
 use App\Services\Settings\ConfigurationNormalization;
@@ -20,7 +21,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'removed-driver-retirement-20261218';
+    public const VERSION = 'gateway-receipt-reviews-20261228';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
@@ -67,6 +68,7 @@ final class BusinessDatabaseUpgrade
                 $run('credit_structure', $schema->credit(...));
                 $run('invoice_refund_requests', InvoiceRefundRequestSchema::ensure(...));
                 $run('invoice_wallet_requests', InvoiceRefundRequestSchema::ensureWallet(...));
+                $run('gateway_receipt_reviews', GatewayReceiptReviewSchema::ensure(...));
                 $run('business_constraints', $schema->lookups(...));
                 $run('catalog_publications', app(\App\Services\Catalog\CatalogPublicationSchema::class)->ensure(...));
                 $run('alternative_logins', app(\App\Services\Security\AlternativeLoginSchema::class)->ensure(...));

@@ -66,7 +66,7 @@ final class DcimAddOnDelivery
 
     private function claim(int $invoiceId): ?object
     {
-        if ($invoiceId <= 0 || !DB::table('dcim_buy_record')->where('invoiceid', $invoiceId)->exists()) {
+        if ($invoiceId <= 0) {
             return null;
         }
 
@@ -77,11 +77,8 @@ final class DcimAddOnDelivery
                 return null;
             }
 
-            $records = DB::table('dcim_buy_record')->where('invoiceid', $invoiceId)->limit(2)->get();
-            $record = $records->first();
-            if ($records->count() !== 1 || $record->delivery_status !== self::PENDING || (int) $record->uid !== (int) $invoice->uid
-                || !in_array($record->type, ['reinstall_times', 'flow_packet'], true)
-                || $invoice->type !== 'zjmf_'.$record->type) {
+            $record = DcimAddOnPurchase::matching((array) $invoice, lock: true);
+            if (!$record || $record->delivery_status !== self::PENDING) {
                 return null;
             }
             if (DB::table('dcim_buy_record')->where('id', $record->id)->where('delivery_status', self::PENDING)->update([

@@ -14,12 +14,15 @@ use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Tests\Support\DcimTemplatePaymentCases;
 use Tests\TestCase;
 
 #[RunTestsInSeparateProcesses]
 #[PreserveGlobalState(false)]
 class TemplatePaymentWorkflowTest extends TestCase
 {
+    use DcimTemplatePaymentCases;
+
     private bool $renderShippedTemplate = false;
 
     protected function setUp(): void
@@ -459,6 +462,8 @@ class TemplatePaymentWorkflowTest extends TestCase
             $table->string('status')->default('Unpaid');
             $table->string('payment_status')->default('Unpaid');
             $table->string('type')->default('product');
+            $table->string('invoice_num')->default('');
+            $table->integer('update_time')->default(0);
             $table->string('payment')->default('Dpayment');
             $table->string('url')->default('/service');
             foreach (['delete_time', 'is_delete', 'suffix', 'create_time', 'due_time', 'paid_time', 'last_capture_attempt', 'invoice_id', 'use_credit_limit'] as $field) {
@@ -473,7 +478,7 @@ class TemplatePaymentWorkflowTest extends TestCase
             $table->integer('due_time')->default(0);
             $table->integer('delete_time')->default(0);
             $table->decimal('amount', 10, 2)->default(0);
-            foreach (['type', 'description', 'description2'] as $field) {
+            foreach (['type', 'description', 'description2', 'payment'] as $field) {
                 $table->string($field)->default('');
             }
         });
@@ -492,7 +497,8 @@ class TemplatePaymentWorkflowTest extends TestCase
             foreach (['amount_in', 'amount_out', 'fees'] as $field) {
                 $table->decimal($field, 10, 2)->default(0);
             }
-            foreach (['trans_id', 'gateway'] as $field) {
+            $table->decimal('rate', 10, 5)->default(1);
+            foreach (['trans_id', 'gateway', 'description', 'currency'] as $field) {
                 $table->string($field)->default('');
             }
         });
@@ -516,6 +522,9 @@ class TemplatePaymentWorkflowTest extends TestCase
         Schema::create('orders', function (Blueprint $table): void {
             $table->id();
             $table->integer('invoiceid');
+            $table->integer('delete_time')->default(0);
+            $table->integer('update_time')->default(0);
+            $table->string('status')->default('Pending');
             $table->integer('uid');
         });
         Schema::create('menu_active', function (Blueprint $table): void {
@@ -525,11 +534,18 @@ class TemplatePaymentWorkflowTest extends TestCase
         Schema::create('products', function (Blueprint $table): void {
             $table->id();
             $table->integer('groupid')->default(0);
+            $table->string('type')->default('dcimcloud');
+            $table->string('api_type')->default('normal');
             $table->string('name')->default('');
         });
         Schema::create('host', function (Blueprint $table): void {
             $table->id();
             $table->integer('productid')->default(0);
+            foreach (['orderid', 'uid', 'dcimid', 'serverid', 'nextduedate', 'update_time'] as $field) {
+                $table->integer($field)->default(0);
+            }
+            $table->string('domainstatus')->default('Active');
+            $table->string('suspendreason')->default('');
             $table->string('domain')->default('');
             $table->text('dedicatedip')->nullable();
         });
