@@ -29,7 +29,7 @@
         </el-form-item>
         <el-form-item :label="$lang.promotion_code" prop="promo_code">
           <span slot="label">&#32;{{ $lang.promotion_code }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ $lang.promotion_code_hint }}</el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
-          <el-select :style='{   width: "260px" }' size="small" :placeholder="$lang.select_promotion_code" clearable="" filterable="" v-model="formData.promo_code">
+          <el-select :style='{   width: "260px" }' size="small" :placeholder="$lang.select_promotion_code" clearable="" filterable="" v-model="formData.promo_code" @change="orderGetTotal">
             <el-option-group v-for="(promotionGroup, groupIndex) in promo_codeOptions" :key="groupIndex" :label="promotionGroup.promo_codeGroupName">
               <el-option v-for="promotion in promotionGroup.child" :key="promotion.id" :label="promotion.promo_desc" :value="promotion.code"></el-option>
             </el-option-group>
@@ -37,9 +37,7 @@
           <el-button class="mlpage-10" size="small" icon="el-icon-plus" @click="promo_codeDialogVisiable = true">{{ $lang.add_promotion_code }}&#32;</el-button>
         </el-form-item>
         <el-form-item label="" prop="">
-          <el-checkbox :true-label="1" :false-label="0" v-model="formData.adminorderconf">{{ $lang.order_confirmation }}</el-checkbox>
           <el-checkbox :true-label="1" :false-label="0" v-model="formData.admingenerateinvoice">{{ $lang.generated_bills }}</el-checkbox>
-          <el-checkbox :true-label="1" :false-label="0" v-model="formData.adminsendinvoice">{{ $lang.sendmail }}</el-checkbox>
         </el-form-item>
         <div v-for="(productItem, o) in productArr" :key="o">
           <el-divider></el-divider>
@@ -60,7 +58,10 @@
           <el-form-item :label="$lang.amount" prop="">
             <el-input-number :style='{   width: "260px" }' size="small" :controls="false" controls-position="right" :min="1" :precision="0" :placeholder="$lang.enter_amount" clearable="" @change="orderGetTotal" v-model="productItem.qty"></el-input-number>
           </el-form-item>
-          <el-form-item :label="$lang.inside_price_first" prop=""><el-input-number :style='{   width: "260px",   textAlign: "left" }' size="small" :controls="false" controls-position="right" :precision="2" :placeholder="$lang.enter_inside_price" clearable="" @change="orderGetTotal" v-model="productItem.interior_price"></el-input-number>{{ $lang.enter_inside_hint }}&#32;</el-form-item>
+          <el-form-item :label="$lang.inside_price_first" prop="">
+            <el-input-number :style='{   width: "260px",   textAlign: "left" }' size="small" :controls="false" controls-position="right" :precision="2" :placeholder="$lang.enter_inside_price" clearable="" @change="orderGetTotal" v-model="productItem.interior_price"></el-input-number>{{ $lang.enter_inside_hint }}
+            <div v-if="promotionOverridden(productItem)" class="text-warning">{{ quoteText.override }}</div>
+          </el-form-item>
           <el-form-item :label="$lang.inside_price_renew" prop=""><el-input-number :style='{   width: "260px",   textAlign: "left" }' size="small" :controls="false" controls-position="right" :precision="2" :placeholder="$lang.enter_inside_price" clearable="" @change="orderGetTotal" v-model="productItem.interior_price_renew"></el-input-number>{{ $lang.enter_inside_hint }}&#32;</el-form-item>
           <h4 v-show="productItem.optionArr.length">{{ $lang.configurable_options }}</h4>
           <template v-for="(optionItem, n) in productItem.optionArr">
@@ -114,7 +115,11 @@
       <el-card shadow="always">
         <h3 class="tac" style="margin-top: 0">{{ $lang.order_detail }}</h3>
         <el-row>
-          <el-col v-if="!asyncOrderData" class="tac product-order" :span="24">{{ $lang.unselected_item }}</el-col>
+          <el-col v-if="!asyncOrderData" class="tac product-order" :span="24">
+            <span v-if="quoteLoading">{{ $lang.loading }}</span>
+            <el-button v-else-if="quotePayload" type="text" @click="orderGetTotal">{{ quoteText.retry }}</el-button>
+            <span v-else>{{ $lang.unselected_item }}</span>
+          </el-col>
           <div v-if="asyncOrderData">
             <el-col v-for="(quotedProduct, productIndex) in asyncOrderData.products" :key="productIndex" class="product-order" :span="24">
               <el-col :span="12">
@@ -139,8 +144,8 @@
           </div>
           <el-col :span="24">
             <el-col class="sub-total font-14-color-999" :span="12">{{ $lang.subtotal }}</el-col>
-            <el-col class="tar sub-total font-14-color-343a40" :span="12">&#32;{{ asyncOrderData ? asyncOrderData.currency.prefix + asyncOrderData.subtotal + asyncOrderData.currency.suffix : "0.00" }}&#32;</el-col>
-            <el-row v-if="youhuiFlag">
+            <el-col class="tar sub-total font-14-color-343a40" :span="12">&#32;{{ asyncOrderData ? asyncOrderData.currency.prefix + asyncOrderData.subtotal + asyncOrderData.currency.suffix : "—" }}&#32;</el-col>
+            <el-row v-if="asyncOrderData &amp;&amp; asyncOrderData.saleproducts">
               <el-col class="sub-total font-14-color-999" :span="12">{{ $lang.have_discount }}</el-col>
               <el-col class="tar sub-total font-14-color-343a40" :span="12">&#32;{{ asyncOrderData ? asyncOrderData.currency.prefix + asyncOrderData.saleproducts + asyncOrderData.currency.suffix : "0.00" }}&#32;</el-col>
             </el-row>
@@ -154,7 +159,7 @@
               <h3 class="total font-14-color-999">{{ $lang.total }}</h3>
             </el-col>
             <el-col class="tar" :span="12">
-              <h3 class="total font-14-color-343a40">&#32;{{ asyncOrderData ? asyncOrderData.currency.prefix + asyncOrderData.total + asyncOrderData.currency.suffix : "0.00" }}&#32;</h3>
+              <h3 class="total font-14-color-343a40">&#32;{{ asyncOrderData ? asyncOrderData.currency.prefix + asyncOrderData.total + asyncOrderData.currency.suffix : "—" }}&#32;</h3>
             </el-col>
           </el-col>
           <el-col v-if="asyncOrderData &amp;&amp; asyncOrderData.credit" class="font-14-color-343a40" :span="24">&#32;{{ $lang.available_balance }}{{ asyncOrderData ? asyncOrderData.currency.prefix + asyncOrderData.credit + asyncOrderData.currency.suffix : "0.00" }}。 </el-col>
@@ -170,7 +175,7 @@
           </el-col>
         </el-row>
         <div class="tac mt-20">
-          <el-button size="small" type="primary" :loading="submitLoading" @click="submitOrder">{{ $lang.sub_order }}</el-button>
+          <el-button size="small" type="primary" :disabled="!asyncOrderData" :loading="submitLoading" @click="submitOrder">{{ $lang.sub_order }}</el-button>
         </div>
       </el-card>
     </el-col>
@@ -229,6 +234,11 @@ export default function (module, exports, requireModule) {
   const { d: loadGateways, g: loadPromotions, f: loadProducts } = requireModule("6a8e");
   const serviceApi = requireModule("6e81");
   const { a: loadLinkedOptions } = serviceApi;
+  const quoteLabels = {
+    CN: { retry: "重新报价", override: "已设置首付价，优惠码不适用于此产品。" },
+    HK: { retry: "重新報價", override: "已設定首付價，優惠碼不適用於此產品。" },
+    US: { retry: "Retry quote", override: "The first payment override prevents this product from using the promo code." }
+  };
   function asList(value) {
     return value && typeof value === "object"
       ? Object.values(value).filter(item => item && typeof item === "object")
@@ -319,7 +329,9 @@ export default function (module, exports, requireModule) {
       data: function () {
         return {
           quoteVersion: 0,
-          youhuiFlag: !1,
+          quoteLoading: false,
+          quoteResult: null,
+          quoteText: quoteLabels[window.localStorage?.getItem("zjmf_lang_type")] || quoteLabels.CN,
           screenWidth: window.document.body.clientWidth,
           labelWidth: window.document.body.clientWidth > 768 ? "120px" : null,
           itemWidth: window.document.body.clientWidth > 768 ? "50%" : "100%",
@@ -329,11 +341,8 @@ export default function (module, exports, requireModule) {
             payment: void 0,
             promo_code: void 0,
             status: "Pending",
-            adminorderconf: 1,
             admingenerateinvoice: 1,
-            adminsendinvoice: 1,
-            use_credit: 0,
-            ops: []
+            use_credit: 0
           },
           rules: {
             uid: [{
@@ -381,11 +390,18 @@ export default function (module, exports, requireModule) {
           productArr: [productRow()],
           productGroupOptions: [],
           optionSystemNameArr: ["os", "system", "操作系统", "系统"],
-          asyncOrderData: void 0,
           customVerifyLink: !1,
           submitLoading: !1,
           promoLoading: !1
         };
+      },
+      computed: {
+        quotePayload() {
+          return this.buildQuotePayload();
+        },
+        asyncOrderData() {
+          if (this.quoteResult && this.quoteResult.payload === this.quotePayload) return this.quoteResult.data;
+        }
       },
       methods: {
         // @include ./add-order/linked-options.js

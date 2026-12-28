@@ -10,6 +10,10 @@ const vue = readSource(path.join(__dirname, '../src/views/AddOrder.vue'));
 const factory = vue.match(/<script>([\s\S]*?)<\/script>/)[1].replace('export default function', '(function') + ')';
 const config = (name, fields = {}) => ({data: {status: 200, product: {name}, option: [], custom_fields: [], ...fields}});
 const periods = (...values) => ({data: {data: {product: {cycle: values.map(value => ({label: value, value}))}}}});
+const priced = (total, count = 1) => ({data: {
+    status: 200, total, subtotal: total, discount: '0.00', currency: {prefix: '¥', suffix: ''},
+    products: Array.from({length: count}, () => ({child: []})),
+}});
 const failed = msg => ({data: {status: 400, msg}});
 const plain = value => JSON.parse(JSON.stringify(value));
 const settled = () => new Promise(resolve => setImmediate(resolve));
@@ -34,9 +38,13 @@ function mount(services = {}, context = {}) {
         af9c: {
             o: async ({pid}) => config('Product ' + pid),
             q: async () => periods('monthly'),
-            l: async payload => { quotes.push(plain(payload)); return {data: {status: 200, total: '12.00'}}; },
             c: async payload => { submissions.push(plain(payload)); return failed('Fixture submit response'); },
             ...services,
+            l: payload => {
+                const params = JSON.parse(payload);
+                quotes.push(params);
+                return services.l ? services.l(params) : priced('12.00', params.pid.length);
+            },
         },
     }[id] ?? {});
     requireModule.r = () => {};
@@ -57,11 +65,12 @@ function mount(services = {}, context = {}) {
         $refs: {elForm: {validate: callback => callback(true), validateField() {}}},
         $set(target, key, value) { target[key] = value; },
         $valIsNull: value => value == null || value === '',
-        $qs: {stringify: input => input},
+        $qs: {stringify: JSON.stringify},
     };
     Object.assign(instance, component.data.call(instance));
     instance.formData.uid = 27;
     for (const [name, method] of Object.entries(component.methods)) instance[name] = method.bind(instance);
+    for (const [name, get] of Object.entries(component.computed)) Object.defineProperty(instance, name, {get});
     return {
         instance, quotes, submissions, messages, visits,
         initialize() {
@@ -108,7 +117,7 @@ test('switching or reselecting a product invalidates old configuration, periods,
         optionArr: [{id: 1}], customFieldsArr: [{id: 2}], dcimOsOptions: [{id: 3}],
         dcimOsId: 3, dcimOsVersionOptions: [{id: 4}], dcimOsVersionId: 4,
     });
-    instance.asyncOrderData = {total: '8.00'};
+    instance.quoteResult = {payload: instance.quotePayload, data: {total: '8.00'}};
     const first = app.select(41);
     assertCleared(row, instance);
     assert.equal(configRequests.length, 0);
@@ -201,10 +210,135 @@ test('a quote response cannot restore the price after a failed product switch', 
     const first = app.select(41);
     await settled();
     await app.select(42);
-    quote.resolve({data: {status: 200, total: '99.00'}});
+    quote.resolve(priced('99.00'));
     await first;
     await settled();
     assertCleared(app.instance.productArr[0], app.instance);
+});
+
+test('switching and clearing promotions invalidates the quote until the latest request succeeds', async () => {
+    const first = deferred();
+    const second = deferred();
+    const app = mount({l: ({code}) => code === 'FIRST' ? first.promise : code === 'SECOND' ? second.promise : priced('100.00')});
+    const {instance, submissions, quotes} = app;
+    await app.select(41);
+    assert.equal(instance.asyncOrderData.total, '100.00');
+    const change = code => {
+        instance.formData.promo_code = code;
+        return instance.orderGetTotal();
+    };
+    const slow = change('FIRST');
+    const latest = change('SECOND');
+    assert.equal(instance.asyncOrderData, undefined);
+    assert.equal(instance.quoteLoading, true);
+    await instance.submitOrder();
+    assert.equal(submissions.length, 0);
+    second.resolve(priced('80.00'));
+    await latest;
+    first.resolve(priced('90.00'));
+    await slow;
+    assert.equal(instance.asyncOrderData.total, '80.00');
+    await instance.submitOrder();
+    assert.equal(submissions[0].promo_code, 'SECOND');
+    assert.equal(submissions[0].admingenerateinvoice, 1);
+    assert.equal(submissions[0].status, 'Pending');
+    assert.doesNotMatch(vue, /adminorderconf|adminsendinvoice/);
+    for (const field of ['adminorderconf', 'adminsendinvoice']) assert.ok(!Object.hasOwn(submissions[0], field));
+    await change('');
+    assert.equal(instance.asyncOrderData.total, '100.00');
+    instance.formData.admingenerateinvoice = 0;
+    await instance.submitOrder();
+    assert.equal(submissions[1].admingenerateinvoice, 0);
+    assert.equal(submissions[1].promo_code, '');
+    assert.deepEqual(quotes.map(quote => quote.code), [undefined, 'FIRST', 'SECOND', '']);
+});
+
+test('a late quote for the same code cannot restore a price after the latest quote failed', async () => {
+    const stale = deferred();
+    const latest = deferred();
+    const responses = [stale.promise, latest.promise];
+    const app = mount({l: ({code}) => code ? responses.shift() : priced('100.00')});
+    const {instance, submissions} = app;
+    await app.select(41);
+    instance.formData.promo_code = 'SAVE';
+    const slow = instance.orderGetTotal();
+    instance.formData.promo_code = '';
+    await instance.orderGetTotal();
+    instance.formData.promo_code = 'SAVE';
+    const retry = instance.orderGetTotal();
+    latest.resolve(failed('Unavailable'));
+    await retry;
+    stale.resolve(priced('80.00'));
+    await slow;
+    assert.equal(instance.asyncOrderData, undefined);
+    await instance.submitOrder();
+    assert.equal(submissions.length, 0);
+});
+
+test('failed, cancelled and incomplete quotes block submission until a valid retry, including zero totals', async () => {
+    let result = priced('100.00');
+    const app = mount({l: () => result});
+    const {instance, submissions} = app;
+    await app.select(41);
+    for (const failure of [
+        () => failed('Invalid promotion'), () => Promise.reject(new Error('offline')),
+        () => Promise.reject({__CANCEL__: true}), () => priced(''), () => priced('NaN'), () => priced('0.00', 0),
+        () => ({data: {status: 200, total: '0.00'}}),
+    ]) {
+        result = failure();
+        await instance.orderGetTotal();
+        assert.equal(instance.quoteLoading, false);
+        assert.equal(instance.asyncOrderData, undefined);
+        await instance.submitOrder();
+        assert.equal(submissions.length, 0);
+    }
+    result = priced('0.00');
+    await instance.orderGetTotal();
+    await instance.submitOrder();
+    assert.equal(submissions.length, 1);
+});
+
+test('a changed form or a replacement quote during validation cannot submit unseen prices', async () => {
+    const app = mount();
+    const {instance, submissions} = app;
+    await app.select(41);
+    instance.formData.promo_code = 'NEW';
+    await instance.submitOrder();
+    assert.equal(submissions.length, 0);
+    await instance.orderGetTotal();
+    let finish;
+    instance.$refs.elForm.validate = callback => { finish = callback; };
+    const submit = instance.submitOrder();
+    instance.productArr[0].qty = 2;
+    assert.equal(instance.asyncOrderData, undefined);
+    await instance.orderGetTotal();
+    finish(true);
+    await submit;
+    assert.equal(instance.submitLoading, false);
+    assert.equal(submissions.length, 0);
+});
+
+test('only products with an effective initial override warn about an unapplied promotion', async () => {
+    const app = mount();
+    const {instance} = app;
+    await app.select(41);
+    instance.addOtherProduct();
+    await app.select(42, 1);
+    const [first, second] = instance.productArr;
+    first.interior_price = 0;
+    second.interior_price_renew = 1;
+    assert.equal(instance.promotionOverridden(first), false);
+    instance.formData.promo_code = 'SAVE';
+    assert.equal(instance.promotionOverridden(first), true);
+    assert.equal(instance.promotionOverridden(second), false);
+    first.interior_price = 45;
+    assert.equal(instance.promotionOverridden(first), true);
+    first.cycle = 'free';
+    assert.equal(instance.promotionOverridden(first), false);
+    for (const price of [-1, '', undefined, null]) {
+        second.interior_price = price;
+        assert.equal(instance.promotionOverridden(second), false);
+    }
 });
 
 test('changing clients refreshes each row and preserves only choices in the new configuration', async () => {
@@ -320,13 +454,13 @@ test('client changes discard older currency reads and quotes', async () => {
     const app = mount({
         q: async ({uid}) => periods(uid === 29 ? 'annually' : 'monthly'),
         o: async ({uid}) => uid === 28 ? oldConfig.promise : config(String(uid)),
-        l: async ({uid}) => uid === 27 ? oldQuote.promise : {data: {status: 200, total: String(uid)}},
+        l: async ({uid}) => uid === 27 ? oldQuote.promise : priced(String(uid)),
     });
     await app.select(41);
     const stale = app.instance.handleSelect({id: 28, username: 'Middle client'});
     await settled();
     await app.instance.handleSelect({id: 29, username: 'Final client'});
-    oldQuote.resolve({data: {status: 200, total: 'Old quote'}});
+    oldQuote.resolve(priced('27.00'));
     oldConfig.resolve(config('Old config'));
     await stale;
     await settled();

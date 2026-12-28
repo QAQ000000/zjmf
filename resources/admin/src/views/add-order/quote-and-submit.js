@@ -22,18 +22,17 @@
         selectedCustomFields(row) {
           return Object.fromEntries(row.customFieldsArr.map(field => [field.id, field.fieldvalue]));
         },
-        clearQuote() {
-          this.asyncOrderData = undefined;
-          this.youhuiFlag = false;
-          return ++this.quoteVersion;
+        promotionOverridden(row) {
+          const price = row.interior_price;
+          return Boolean(this.formData.promo_code) && row.cycle !== "free"
+            && price != null && price !== "" && Number.isFinite(Number(price)) && Number(price) >= 0;
         },
-        async orderGetTotal() {
-          const quoteVersion = this.clearQuote();
+        buildQuotePayload() {
           const uid = this.formData.uid;
-          const rows = this.productArr.filter(row => row.id);
+          const rows = this.productArr;
           if (!uid || !rows.length || rows.some(row => !this.rowReady(row))) return;
 
-          const params = {
+          return this.$qs.stringify({
             pid: rows.map(row => row.id),
             billingcycle: rows.map(row => row.cycle),
             qty: rows.map(row => row.qty),
@@ -43,10 +42,30 @@
             uid,
             customfield: rows.map(row => this.selectedCustomFields(row)),
             code: this.formData.promo_code
-          };
+          });
+        },
+        clearQuote() {
+          this.quoteResult = null;
+          this.quoteLoading = false;
+          return ++this.quoteVersion;
+        },
+        validQuote(data) {
+          const amount = value => (typeof value === "string" || typeof value === "number")
+            && /^\d+(?:\.\d+)?$/.test(value);
+          return amount(data.total) && amount(data.subtotal) && amount(data.discount)
+            && typeof data.currency?.prefix === "string" && typeof data.currency?.suffix === "string"
+            && Array.isArray(data.products) && data.products.length === this.productArr.length
+            && data.products.every(product => Array.isArray(product?.child));
+        },
+        async orderGetTotal() {
+          const quoteVersion = this.clearQuote();
+          const payload = this.quotePayload;
+          if (!payload) return;
+          this.quoteLoading = true;
+          const current = () => quoteVersion === this.quoteVersion && payload === this.quotePayload;
           try {
-            const { data } = await quoteOrder.call(orderApi, this.$qs.stringify(params));
-            if (quoteVersion !== this.quoteVersion || uid !== this.formData.uid) return;
+            const { data } = await quoteOrder.call(orderApi, payload);
+            if (!current()) return;
             if (data?.status !== 200) {
               if (data?.msg === "用户不存在") {
                 this.$refs.elForm.validateField("uid", function () {});
@@ -55,12 +74,17 @@
               }
               return;
             }
-            this.asyncOrderData = data;
-            this.youhuiFlag = Boolean(data.saleproducts);
+            if (!this.validQuote(data)) {
+              this.$message.error(this.$lang.request_failed);
+              return;
+            }
+            this.quoteResult = {payload, data};
           } catch (error) {
-            if (quoteVersion === this.quoteVersion && uid === this.formData.uid && !error?.__CANCEL__) {
+            if (current() && !error?.__CANCEL__) {
               this.$message.error(error?.response?.data?.msg || this.$lang.request_failed);
             }
+          } finally {
+            if (quoteVersion === this.quoteVersion) this.quoteLoading = false;
           }
         },
         async submitOrder() {
@@ -83,15 +107,13 @@
             return;
           }
 
+          const quote = this.asyncOrderData;
+          if (!quote) return;
           this.submitLoading = true;
           try {
             const valid = await new Promise(resolve => this.$refs.elForm.validate(resolve));
-            if (!valid || this.formData.uid !== uid) return;
-            if (this.productArr.some(row => !this.rowReady(row))) {
-              this.$message.warning(this.$lang.select_payment_period);
-              return;
-            }
-            this.formData.ops = this.productArr.map(row => {
+            if (!valid || this.asyncOrderData !== quote) return;
+            const ops = this.productArr.map(row => {
               const version = row.dcimOsVersionOptions.find(option => option.id === row.dcimOsVersionId);
               return {
                 pid: row.id,
@@ -104,7 +126,7 @@
                 os: version ? { [version.id]: version.name } : {}
               };
             });
-            const { data } = await createOrder.call(orderApi, this.formData);
+            const { data } = await createOrder.call(orderApi, { ...this.formData, ops });
             if (data?.status !== 200) {
               this.$message.error(data?.msg || this.$lang.request_failed);
               return;

@@ -65,10 +65,10 @@ function orderTotal({body}) {
     const amount = (12.5 * qty).toFixed(2);
     return {
         status: 200, currency: {prefix: '¥', suffix: ''}, subtotal: amount, discount: '0.00', total: amount, credit: 0,
-        products: [{
+        products: Object.keys(body).filter(key => /^pid\[\d+\]$/.test(key)).map(() => ({
             name: productName, qty, product_price: amount, billingcycle: 'monthly', billingcycle_zh: 'Fixture monthly',
             product_setup_fee: 0, product_price_total_recurring: amount, child: [],
-        }],
+        })),
     };
 }
 
@@ -149,7 +149,7 @@ async function editProduct(site, pageFor, stylesheet) {
     return {method: endpoint, body, style: initialStyle, downloads: download.query};
 }
 
-async function addOrder(site, pageFor, stylesheet) {
+async function addOrder(site, pageFor, stylesheet, frozen) {
     const firstCall = site.calls.length;
     const page = await pageFor('order-create', true);
     await page.goto(site.url + '#/add-order');
@@ -177,7 +177,10 @@ async function addOrder(site, pageFor, stylesheet) {
         {pid: productId, billingcycle: 'monthly', qty: 2},
     ]);
     assert.equal(query.languagesys, 'CN');
-    return {method: endpoint, body, quotes: quoteCalls.map(call => call.body), total: (await total.innerText()).trim(),
+    assert.equal(body.admingenerateinvoice, 1);
+    const {adminorderconf, adminsendinvoice, ...order} = body;
+    assert.deepEqual([adminorderconf, adminsendinvoice], frozen ? [1, 1] : [undefined, undefined]);
+    return {method: endpoint, body: order, quotes: quoteCalls.map(call => call.body), total: (await total.innerText()).trim(),
         style: await stylesheet(page.locator('.order-info'), ['paddingLeft', 'paddingRight'])};
 }
 
@@ -247,15 +250,15 @@ async function verifyAddOrderRecovery(site, pageFor) {
         await page.goto(site.url + '#/add-order');
         await chooseCustomer(page);
         await choose(products[0]);
-        await expectValue(period.first(), 'Fixture monthly');
         await page.locator('h3.total').filter({hasText: '¥12.50'}).waitFor();
+        await expectValue(period.first(), 'Fixture monthly');
         await page.getByText('Empty dropdown', {exact: true}).waitFor();
 
         const beforeFailure = site.calls.length;
         await choose(products[1]);
         await page.getByText('Fixture configuration rejected', {exact: true}).waitFor();
         await assertInvalidated();
-        await submit.click();
+        assert.ok(await submit.isDisabled());
         assert.equal(site.calls.slice(beforeFailure).filter(call =>
             ['POST get_total', 'POST order/create'].includes(call.endpoint)).length, 0);
 
@@ -411,9 +414,8 @@ async function verifyAddOrderBilling(site, pageFor) {
         releaseForeign();
         await lateResponse;
         assert.equal(await total.filter({hasText: '$12.50'}).count(), 0);
-        const attempted = site.calls.length;
-        await submit.click();
-        assert.equal(site.calls.slice(attempted).filter(call => call.endpoint === 'POST order/create').length, 0);
+        assert.ok(await submit.isDisabled());
+        assert.equal(site.calls.slice(start).filter(call => call.endpoint === 'POST order/create').length, 0);
 
         await chooseClient(foreign);
         await reflectQuote('$12.50');
@@ -450,6 +452,7 @@ async function verifyAddOrderBilling(site, pageFor) {
     } finally {
         releaseForeign();
     }
+    await require('./browser-add-order-promotions.cjs')({site, pageFor, fixtures, chooseCustomer, productName});
 }
 
 async function loadTicketEditor(page, site, language, frozen) {
@@ -557,7 +560,7 @@ async function reorderLinkageOptions(site, pageFor) {
 async function exercise({site, pageFor, stylesheet, frozen}) {
     return {
         product: await editProduct(site, pageFor, stylesheet),
-        order: await addOrder(site, pageFor, stylesheet),
+        order: await addOrder(site, pageFor, stylesheet, frozen),
         ticket: await createTicket(site, pageFor, stylesheet, frozen),
         linkageOrder: await reorderLinkageOptions(site, pageFor),
     };
