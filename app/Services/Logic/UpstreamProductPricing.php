@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Pricing\CustomOptionMargins;
 use App\Services\Pricing\PriceDecimal;
 use App\Support\ThinkDbBridge as Db;
 use Illuminate\Database\Query\JoinClause;
@@ -102,92 +103,28 @@ final class UpstreamProductPricing
             })
             ->where('link.pid', $pid)
             ->get(['price.*', 'sub.upstream_id as sub_id', 'sub.hidden as sub_hidden',
-                'opt.upstream_id as option_id', 'opt.option_type', 'opt.hidden as option_hidden'])
+                'opt.upstream_id as option_id', 'opt.option_type', 'opt.hidden as option_hidden',
+                'opt.qty_minimum as min_quantity', 'opt.qty_maximum as max_quantity', 'sub.qty_minimum', 'sub.qty_maximum'])
             ->map(static fn ($row) => (array) $row)->all();
     }
 
-    /** Select one alternative per independent option, then convert the supplier total once. */
+    /** Round the converted supplier total once, after choosing a purchasable configuration. */
     public static function customMargins(array $base, array $localRows, array $detail, string $source, string $local, int|float|string $rate): array
     {
         $prices = array_column($detail['product_pricings'], null, 'code');
-        $supplier = [];
-        if ($prices) {
-            $product = self::fallbackPrice($prices, $source, $local);
-            $source = $product['code'];
-            $supplier[] = $product;
-        }
+        $product = $prices ? self::fallbackPrice($prices, $source, $local) : [];
+        $source = $product['code'] ?? $source;
         $factor = $source === $local ? '1' : PriceDecimal::normalize($rate);
-        $mapped = [];
-        foreach ($localRows as $key => $row) {
-            $mapped[$row['option_id']][$row['sub_id']] = $key;
-        }
-        $linked = array_column($detail['advanced'] ?? [], 'config_id');
-        $choices = [];
-        foreach ($detail['config_groups'] as $group) {
-            foreach ($group['options'] as $option) {
-                $keys = $mapped[$option['id']] ?? [];
-                $type = $keys ? (int) $localRows[reset($keys)]['option_type'] : 0;
-                $matches = array_intersect_key($keys, array_column($option['sub'], null, 'id'));
-                // Keep the existing aggregate check for unpaired, linked or quantity-based prices.
-                if (!$matches || in_array($option['id'], $linked) || judgeQuantity($type)) {
-                    foreach ($option['sub'] as $sub) {
-                        $supplier[] = array_column($sub['pricings'], null, 'code')[$source] ?? [];
-                    }
-                    continue;
-                }
-                $alternatives = [];
-                foreach ($option['sub'] as $sub) {
-                    if (!isset($keys[$sub['id']])) {
-                        continue;
-                    }
-                    $key = $keys[$sub['id']];
-                    $row = $localRows[$key];
-                    if (!$row['sub_hidden'] && !$row['option_hidden']) {
-                        $alternatives[] = [$row, array_column($sub['pricings'], null, 'code')[$source] ?? []];
-                    }
-                }
-                foreach ($keys as $key) {
-                    unset($localRows[$key]);
-                }
-                if ($alternatives) {
-                    if (in_array($type, [3, 20], true)) {
-                        $alternatives[] = [[], []];
-                    }
-                    $choices[] = $alternatives;
-                }
-            }
-        }
-        $localRows[] = $base;
+        $options = new CustomOptionMargins($localRows, $detail, $source, $factor);
         $margins = [];
         foreach (config('price_type') as $cycle => $fields) {
-            $sale = self::cycleTotal($localRows, $fields);
-            $cost = self::cycleTotal($supplier, $fields);
-            foreach ($choices as $alternatives) {
-                [$selectedPrice, $selectedCost] = self::lowestMarginChoice($alternatives, $fields, $factor);
-                $sale = bcadd($sale, $selectedPrice, 6);
-                $cost = bcadd($cost, $selectedCost, 6);
-            }
+            [$price, $cost] = $options->minimum($cycle, $fields);
+            $sale = bcadd(self::cycleTotal([$base], $fields), $price, 6);
+            $cost = bcadd(self::cycleTotal([$product], $fields), $cost, 6);
             $margins[$cycle] = bcsub($sale, bcround(bcmul($cost, $factor, 8), 2), 2);
         }
 
         return $margins;
-    }
-
-    private static function lowestMarginChoice(array $alternatives, array $fields, string $factor): array
-    {
-        $lowest = null;
-        $selected = ['0', '0'];
-        foreach ($alternatives as [$row, $upstream]) {
-            $price = self::cycleTotal([$row], $fields);
-            $cost = self::cycleTotal([$upstream], $fields);
-            $margin = bcsub($price, bcmul($cost, $factor, 8), 8);
-            if ($lowest === null || bccomp($margin, $lowest, 8) < 0) {
-                $lowest = $margin;
-                $selected = [$price, $cost];
-            }
-        }
-
-        return $selected;
     }
 
     private static function cycleTotal(array $rows, array $fields): string

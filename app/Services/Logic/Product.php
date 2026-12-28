@@ -362,28 +362,12 @@ class Product
 			$advanced = $upstream_product["advanced"] ?? [];
 			foreach ($advanced as $m) {
 				if ($m["type"] == "condition") {
-					$advanced_sub_id = $m["sub_id"];
-					$new_advanced_data = [];
-					foreach ($advanced_sub_id as $nn => $mm) {
-						$advanced_sub = $importedSubs[$nn];
-						$new_advanced_sub_id = $advanced_sub["id"];
-						$config_id_condition = $advanced_sub["config_id"];
-						$new_advanced_data[$new_advanced_sub_id] = $mm;
-					}
-					$new_advanced = ["config_id" => intval($config_id_condition), "sub_id" => json_encode($new_advanced_data), "relation" => $m["relation"], "type" => $m["type"], "relation_id" => 0, "upstream_id" => $m["id"]];
+					$new_advanced = UpstreamProductConfiguration::mappedRule($m, $importedSubs, 0);
 					$condition_id = \App\Support\ThinkDbBridge::name("product_config_options_links")->insertGetId($new_advanced);
 					foreach ($advanced as $m3) {
 						if ($m3["type"] == "result") {
 							if ($m3["relation_id"] == $m["id"]) {
-								$advanced_sub_id_result = $m3["sub_id"];
-								$new_advanced_data_result = [];
-								foreach ($advanced_sub_id_result as $n4 => $m4) {
-									$new_advanced_sub_result = $importedSubs[$n4];
-									$new_advanced_sub_id_result = $new_advanced_sub_result["id"];
-									$config_id_result = $new_advanced_sub_result["config_id"];
-									$new_advanced_data_result[$new_advanced_sub_id_result] = $m4;
-								}
-								$result_advanced = ["config_id" => intval($config_id_result), "sub_id" => json_encode($new_advanced_data_result), "relation" => $m3["relation"], "type" => $m3["type"], "relation_id" => $condition_id, "upstream_id" => $m3["id"]];
+								$result_advanced = UpstreamProductConfiguration::mappedRule($m3, $importedSubs, $condition_id);
 								\App\Support\ThinkDbBridge::name("product_config_options_links")->insertGetId($result_advanced);
 							}
 						}
@@ -422,7 +406,11 @@ class Product
 				return ["status" => 400, "msg" => "本地商品缺少默认币种报价"];
 			}
 			$local = UpstreamProductPricing::localOptionPrices($pid, $currency["id"]);
-			$margins = UpstreamProductPricing::customMargins($base, $local, $upstream_product, $upstreamCurrency, $currency["code"], $rate);
+			try {
+				$margins = UpstreamProductPricing::customMargins($base, $local, $upstream_product, $upstreamCurrency, $currency["code"], $rate);
+			} catch (\DomainException $e) {
+				return ["status" => 400, "msg" => "无法核对配置项成本：" . $e->getMessage()];
+			}
 			foreach ($margins as $u => $margin) {
 				// A disabled cycle (-1) is not a zero-priced offer and must not clear stock for other cycles.
 				if (ProductModel::isPurchaseCycleAvailable($pay, $base, $u)
@@ -434,7 +422,7 @@ class Product
 		}
 		if (!empty($dec)) {
 			\App\Support\ThinkDbBridge::name("products")->where("id", $pid)->update(["stock_control" => 1, "qty" => 0]);
-			$info = implode("\n", $dec) ?? "";
+			$info = implode("\n", $dec);
 			$exist = \App\Support\ThinkDbBridge::name("info_notice")->where("relid", $pid)->where("type", "product")->where("admin", 1)->find();
 			if ($exist) {
 				\App\Support\ThinkDbBridge::name("info_notice")->where("relid", $pid)->where("type", "product")->where("admin", 1)->update(["info" => $info, "update_time" => time()]);

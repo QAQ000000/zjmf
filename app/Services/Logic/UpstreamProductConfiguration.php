@@ -6,6 +6,26 @@ use App\Support\ThinkDbBridge as Db;
 
 final class UpstreamProductConfiguration
 {
+    public static function mappedRule(array $rule, array $importedSubs, int $conditionId): array
+    {
+        $configId = null;
+        $subs = [];
+        foreach ($rule['sub_id'] as $id => $value) {
+            $sub = $importedSubs[$id] ?? null;
+            if (!$sub || ($configId !== null && $configId !== $sub['config_id'])) {
+                throw new \DomainException('上游联动规则的配置项映射不一致');
+            }
+            $configId = $sub['config_id'];
+            $subs[$sub['id']] = $value;
+        }
+        if (!$configId) {
+            throw new \DomainException('上游联动规则缺少配置项');
+        }
+
+        return ['config_id' => $configId, 'sub_id' => json_encode($subs, JSON_THROW_ON_ERROR),
+            'relation' => $rule['relation'], 'type' => $rule['type'], 'relation_id' => $conditionId, 'upstream_id' => $rule['id']];
+    }
+
     public static function removeOldGroups(int $productId): void
     {
         $groupIds = Db::name('product_config_links')->where('pid', $productId)->column('gid');

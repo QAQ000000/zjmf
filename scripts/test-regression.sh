@@ -27,7 +27,7 @@ case ${1:-} in
             UpstreamExpiryMonitor AutomaticRenewal BalanceRenewalFulfillment CronHostExpiry CheckoutHostCreationRecovery
             CheckoutChannelCompatibility PaidInvoiceEffectRefund CartCheckoutOsCompatibility PluginBladeTheme QruserBladeParity
             TemplatePaymentWorkflow AdminManualInvoiceWorkflow AdminOrderDeliveryMysql CheckoutRetryRedirect
-            AdminProductUpstreamEdit AdminOrderOptionalOsCompatibility BusinessDatabaseUpgrade CronCandidateSnapshot
+            AdminProductUpstreamEdit CustomOptionMargins AdminOrderOptionalOsCompatibility BusinessDatabaseUpgrade CronCandidateSnapshot
             DcimAddOnMysqlConcurrency DcimAddOnOrder HomeAcceptanceDefaultsRegression HomeCartUpstreamContract
             RegistrationEmailAllowlistSettings RemovedDriverUpgradePath RenewalAndCreditRepaymentAccounting
             HpjGatewayReceipt InvoicePartialRefundDisplay "${shared[@]}")

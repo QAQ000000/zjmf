@@ -74,7 +74,7 @@
         "App\\Services\\Logic\\ConfigOptions::updateConfig": 168,
         "App\\Services\\Logic\\OpenApiBatchRenewalPreview::quoteForHosts": 124,
         "App\\Services\\Logic\\Pricing::calculatedPrice": 110,
-        "App\\Services\\Logic\\Product::baseUpdateProduct": 149,
+        "App\\Services\\Logic\\Product::baseUpdateProduct": 133,
         "App\\Services\\Logic\\Sms::replaceSMSContentParams": 134,
         "App\\Services\\Logic\\UpstreamProductSync::syncProductInfo": 303,
         "App\\Services\\Logic\\UpstreamProductSync::syncProductInfoToResource": 184,
