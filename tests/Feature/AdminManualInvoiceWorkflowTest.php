@@ -450,6 +450,32 @@ class AdminManualInvoiceWorkflowTest extends TestCase
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 23]);
     }
 
+    public function test_failed_wallet_post_rolls_back_the_gateway_receipt_and_invoice(): void
+    {
+        $this->gatewaySetup();
+        $this->rejectDatabaseWrite('reject_overpayment', 'INSERT', 'credit', 'Credit unavailable', "NEW.operation_type = 'overpayment'");
+        $this->assertFalse((new \App\Http\Controllers\Home\OrderController())->orderPayHandle([
+            'invoice_id' => 71, 'amount_in' => '12', 'trans_id' => 'rollback', 'currency' => 'CNY', 'payment' => 'fixture',
+        ]));
+        $this->assertDatabaseEmpty('accounts');
+        $this->assertDatabaseEmpty('credit');
+        $this->assertDatabaseEmpty('paid_invoice_dispatches');
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 20]);
+    }
+
+    public function test_legacy_overpayment_with_one_receipt_is_refundable_only_for_the_cash_due(): void
+    {
+        $this->gatewaySetup();
+        DB::table('invoices')->where('id', 71)->update(['total' => 10]);
+        $receipt = $this->receive('12', 'legacy');
+        DB::table('credit')->where('operation_type', 'overpayment')->update(['notes' => '', 'operation_type' => '', 'invoice_id' => 0]);
+        $this->asAdmin(1)->postJson('/admin/invoice/refund', ['id' => $receipt])->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('accounts', ['refund' => $receipt, 'amount_out' => 10]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 32]);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Refunded']);
+    }
+
     private function gatewaySetup(): void
     {
         (require database_path('migrations/2026_11_28_000011_add_gateway_receipt_currency_to_accounts.php'))->up();
