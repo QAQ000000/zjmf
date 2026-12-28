@@ -170,12 +170,17 @@ final class ClientSecurityGroupsTest extends TestCase
         $this->createProductEditTables(['dcim_buy_record', 'activity_log']);
         DB::table('host')->insert(['id' => 13, 'uid' => 7, 'productid' => 21, 'domainstatus' => 'Active', 'dcimid' => 83]);
         $group = $this->create();
+        $otherGroup = $this->create();
+        DB::table('client_security_groups')->insert(array_map(static fn ($n) => [
+            'uid' => 7, 'name' => 'fixture-'.$n, 'rules' => '[]',
+        ], range(1, 48)));
+        $this->send('create', self::GROUP, 400);
         $base = ['host_id' => 13, 'uid' => 7, 'supplier_id' => 1, 'remote_host_id' => 83,
             'linked' => true, 'remote_name' => 'group', 'rules' => '[]', 'remote_rule_ids' => '[]'];
         $deployments = DB::table('client_security_deployments');
         $released = $deployments->insertGetId($base + ['group_id' => $group['group_id'], 'revision' => 1]);
         foreach ([['host_id' => 11, 'remote_host_id' => 81], ['state' => 'unknown'], ['state' => 'sending'], ['supplier_id' => 2]] as $i => $other) {
-            $deployments->insert($other + $base + ['group_id' => $group['group_id'], 'revision' => $i + 2]);
+            $deployments->insert($other + $base + ['group_id' => $otherGroup['group_id'], 'revision' => $i + 2]);
         }
         $responses = [
             ['status' => 202, 'pending' => true, 'data' => ['cancel_request_id' => 1]],
@@ -188,12 +193,14 @@ final class ClientSecurityGroupsTest extends TestCase
         $service->is_admin = true;
         $this->assertSame(202, $service->terminate(13)['status']);
         $this->assertSame(5, (clone $deployments)->where('linked', true)->count());
+        $this->send('delete', $group, 400);
         $this->assertSame(200, $service->terminate(13)['status']);
         $this->assertDatabaseHas('client_security_deployments', ['id' => $released, 'linked' => false]);
         $this->assertSame(4, (clone $deployments)->where('linked', true)->count());
-        $this->send('delete', $group, 400);
-        $deployments->where('id', '<>', $released)->delete();
+        $this->send('delete', $otherGroup, 400);
         $this->send('delete', $group, 200);
+        $this->send('create', self::GROUP, 200);
+        $this->assertDatabaseCount('client_security_groups', 50);
         $this->assertDatabaseHas('client_security_deployments', ['id' => $released, 'linked' => false]);
     }
 
