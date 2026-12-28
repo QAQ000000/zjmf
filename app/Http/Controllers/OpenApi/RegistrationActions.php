@@ -4,6 +4,7 @@ namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Captcha\CaptchaManager;
 use App\Services\Security\RegistrationEmailAllowlist;
+use App\Services\Settings\RegistrationFields;
 
 trait RegistrationActions
 {
@@ -87,14 +88,8 @@ trait RegistrationActions
 		} else {
 			return json(["status" => 400, "msg" => "illegal parameter"]);
 		}
-		$login_register = configuration("login_register_custom_require") ? json_decode(configuration("login_register_custom_require"), true) : [];
-		if (!empty($login_register[0])) {
-			$allow = config("login_register_custom_require");
-			foreach ($login_register as $v) {
-				if ($v["require"] && empty($data["system_fields"][$v["name"]])) {
-					return json(["status" => 400, "msg" => $allow[$v["name"]] . "必填"]);
-				}
-			}
+		if ($error = RegistrationFields::requiredError(is_array($data["system_fields"] ?? null) ? $data["system_fields"] : [])) {
+			return json(["status" => 400, "msg" => $error]);
 		}
 		if (isset($data["custom_fields"]) && is_array($data["custom_fields"]) && !empty($data["custom_fields"])) {
 			$custom_fields = $data["custom_fields"];

@@ -61,6 +61,20 @@ final class RegistrationEmailAllowlistSettingsTest extends TestCase
             ->assertJsonPath('data.'.self::DOMAINS, "qq.com\nexample.test");
     }
 
+    public function test_both_settings_forms_persist_unchecked_registration_fields_as_optional(): void
+    {
+        foreach ([self::SAVE, '/admin/config_general/newGeneral'] as $route) {
+            $this->withSession(['ADMIN_ID' => 1])->postJson($route, [
+                'login_register_custom_require' => [['name' => 'qq'], ['name' => 'username', 'require' => '1']],
+            ])->assertOk()->assertJsonPath('status', 200);
+            $this->getJson(self::READ)->assertOk()->assertJsonPath('data.login_register_custom_require', [
+                ['name' => 'qq', 'require' => '0'], ['name' => 'username', 'require' => '1'],
+            ]);
+            $this->postJson($route, ['login_register_custom_require' => []])->assertJsonPath('status', 200);
+            $this->getJson(self::READ)->assertJsonPath('data.login_register_custom_require', []);
+        }
+    }
+
     public function test_disabled_policy_can_be_edited_and_explicitly_cleared(): void
     {
         $this->withSession(['ADMIN_ID' => 1])->postJson(self::SAVE, [self::DOMAINS => 'qq.com'])

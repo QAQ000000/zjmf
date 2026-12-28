@@ -79,6 +79,9 @@ final class RegistrationSettings
         $params = $this->context->request->param();
         try {
             $updates = app(RegistrationEmailAllowlist::class)->updates($params);
+            if (array_key_exists("login_register_custom_require", $params)) {
+                $params["login_register_custom_require"] = RegistrationFields::forSave($params["login_register_custom_require"]);
+            }
         } catch (InvalidArgumentException $exception) {
             return jsonrule(["status" => 400, "msg" => $exception->getMessage()]);
         }

@@ -22,6 +22,9 @@ final class GeneralSettingsWriter
         try {
             $param = $this->context->request->post();
             unset($param["_token"], $param["Clients_profoptional_list"]);
+            if (array_key_exists("login_register_custom_require", $param)) {
+                $param["login_register_custom_require"] = RegistrationFields::forSave($param["login_register_custom_require"]);
+            }
             $adminPolicy = array_key_exists("second_verify_admin", $param) || array_key_exists("second_verify_action_admin", $param);
             $homePolicy = array_intersect(array_keys($param), ["second_verify_home", "second_verify_action_home", "second_verify_action_home_type"]);
             if ($adminPolicy || $homePolicy) {

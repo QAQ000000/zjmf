@@ -131,6 +131,7 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
     ): void
     {
         updateConfiguration('allow_email_register_code', $code ? '1' : '0');
+        updateConfiguration('login_register_custom_require', '[{"name":"qq"}]');
         $payload = ['password' => 'FixturePassword!23', $confirmation => 'FixturePassword!23',
             'password_transport' => 'plain', 'username' => 'New test client'];
         if ($mode === 'email') {
@@ -158,6 +159,19 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         if ($mode === 'email') {
             Bus::assertDispatched(SendMailJob::class);
         }
+    }
+
+    public function test_optional_field_does_not_disable_a_following_required_field(): void
+    {
+        updateConfiguration('login_register_custom_require', '[{"name":"qq"},{"name":"username","require":"1"}]');
+        $payload = ['email' => 'registration@example.test', 'password' => 'FixturePassword!23',
+            'checkPassword' => 'FixturePassword!23', 'password_transport' => 'plain'];
+        $this->postJson('/register_email', $payload)->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', '姓名必填');
+        $this->postJson('/openapi/register', ['email' => $payload])->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', '姓名必填');
+        $this->assertDatabaseCount('clients', 1);
+        Bus::assertNotDispatched(SendMailJob::class);
     }
 
     public function test_registration_rejects_missing_or_invalid_fields_before_registration(): void
@@ -221,6 +235,7 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
     #[DataProvider('registrationPages')]
     public function test_website_and_checkout_reject_unapproved_email_addresses(string $path): void
     {
+        updateConfiguration('login_register_custom_require', '[{"name":"qq"}]');
         $this->enableEmailAllowlist();
         $this->app->instance(ViewClientsController::class, new class extends ViewClientsController {
             public function __construct() {}
@@ -249,6 +264,7 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
 
     public function test_openapi_checks_registration_email_and_the_optional_email_from_phone_registration(): void
     {
+        updateConfiguration('login_register_custom_require', '[{"name":"qq"}]');
         $this->enableEmailAllowlist();
         $email = 'new@notexample.com';
         $payload = ['email' => $email, 'password' => 'FixturePassword!23', 'sale_id' => 0,

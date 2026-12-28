@@ -4,6 +4,7 @@ namespace App\Services\Clients\Home;
 
 use App\Services\Captcha\CaptchaManager;
 use App\Services\Security\RegistrationEmailAllowlist;
+use App\Services\Settings\RegistrationFields;
 
 final class ClientRegistration
 {
@@ -27,14 +28,8 @@ final class ClientRegistration
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			$login_register = configuration("login_register_custom_require") ? json_decode(configuration("login_register_custom_require"), true) : [];
-			if (!empty($login_register[0])) {
-				$allow = config("login_register_custom_require");
-				foreach ($login_register as $v) {
-					if ($v["require"] && empty($data[$v["name"]])) {
-						return json(["status" => 400, "msg" => $allow[$v["name"]] . "必填"]);
-					}
-				}
+			if ($error = RegistrationFields::requiredError($data)) {
+				return json(["status" => 400, "msg" => $error]);
 			}
 			if (isset($data["fields"]) && is_array($data["fields"]) && !empty($data["fields"])) {
 				$fields = $data["fields"];
@@ -121,14 +116,8 @@ final class ClientRegistration
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			$login_register = configuration("login_register_custom_require") ? json_decode(configuration("login_register_custom_require"), true) : [];
-			if (!empty($login_register[0])) {
-				$allow = config("login_register_custom_require");
-				foreach ($login_register as $v) {
-					if ($v["require"] && empty($data[$v["name"]])) {
-						return json(["status" => 400, "msg" => $allow[$v["name"]] . "必填"]);
-					}
-				}
+			if ($error = RegistrationFields::requiredError($data)) {
+				return json(["status" => 400, "msg" => $error]);
 			}
 			if (isset($data["fields"]) && is_array($data["fields"]) && !empty($data["fields"])) {
 				$fields = $data["fields"];
