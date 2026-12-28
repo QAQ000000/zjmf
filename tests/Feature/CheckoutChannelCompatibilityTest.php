@@ -68,6 +68,31 @@ final class CheckoutChannelCompatibilityTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_split_lines_share_product_and_quota_reads_only_within_one_checkout(): void
+    {
+        DB::table('products')->where('id', 11)->update(['api_type' => 'zjmf_api', 'zjmf_api_id' => 3, 'upstream_pid' => 18]);
+        $calls = 0;
+        $callbacks = new \App\Services\Cart\CheckoutCallbacks(
+            static function () use (&$calls) {
+                $calls++;
+
+                return ['status' => 200, 'data' => ['product' => ['qty' => 2]]];
+            }, static fn () => true, static fn () => true, static fn () => null,
+        );
+        $eligibility = new \App\Services\Cart\CheckoutEligibility();
+        DB::enableQueryLog();
+        foreach ([7, 8] as $uid) {
+            DB::flushQueryLog();
+            $error = $eligibility->check($uid, ['products' => array_fill(0, 3, ['pid' => 11, 'qty' => 1])],
+                ['phonenumber' => '1'], '', \App\Services\Cart\CheckoutChannel::OpenApi, $callbacks);
+            $this->assertSame('Exceeds the amount customers can buy', $error['msg']);
+            foreach (['products', 'api_user_product'] as $table) {
+                $this->assertCount(1, array_filter(DB::getQueryLog(), static fn ($row) => str_contains($row['query'], $table)));
+            }
+        }
+        $this->assertSame(2, $calls);
+    }
+
     public static function channels(): array
     {
         return ['home' => ['home'], 'openapi' => ['openapi']];

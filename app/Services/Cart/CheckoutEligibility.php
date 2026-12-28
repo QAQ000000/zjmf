@@ -11,9 +11,14 @@ final class CheckoutEligibility
 
     public function check(int $uid, array $cart_data, array $user_info, mixed $payment, CheckoutChannel $channel, CheckoutCallbacks $callbacks): ?array
     {
-        $prod = [];
-        foreach ($cart_data["products"] as $k => $value) {
-            $product = \App\Support\ThinkDbBridge::name("products")->field("id,name,is_truename,clientscount,api_type,upstream_pid,zjmf_api_id,pay_type")->where("id", $value["pid"])->find();
+        $prod = $quotas = [];
+        foreach ($cart_data["products"] as $value) {
+            $pid = $value["pid"];
+            if (isset($prod[$pid])) {
+                $prod[$pid]["qty"] += $value["qty"];
+                continue;
+            }
+            $product = \App\Support\ThinkDbBridge::name("products")->field("id,name,is_truename,is_bind_phone,clientscount,api_type,upstream_pid,zjmf_api_id,pay_type")->where("id", $value["pid"])->find();
             if (!$product) {
                 return $channel->error("product_missing");
             }
@@ -25,25 +30,20 @@ final class CheckoutEligibility
                 $product["clientscount"] = intval($api["qty"]);
             }
             if ($product["api_type"] == "zjmf_api") {
-                $res = ($callbacks->upstream)($product["zjmf_api_id"], "cart/ontrialmax", ["pid" => $product["upstream_pid"]], 5, "GET");
-                try {
-                    $quota = UpstreamPurchaseConstraints::quota($res);
-                } catch (\UnexpectedValueException $error) {
-                    return ["status" => $channel->errorStatus(), "msg" => $error->getMessage()];
+                $key = $product["zjmf_api_id"].':'.$product["upstream_pid"];
+                if (!array_key_exists($key, $quotas)) {
+                    $res = ($callbacks->upstream)($product["zjmf_api_id"], "cart/ontrialmax", ["pid" => $product["upstream_pid"]], 5, "GET");
+                    try {
+                        $quotas[$key] = UpstreamPurchaseConstraints::quota($res);
+                    } catch (\UnexpectedValueException $error) {
+                        return ["status" => $channel->errorStatus(), "msg" => $error->getMessage()];
+                    }
                 }
-                if ($quota !== null) {
-                    $product["clientscount"] = $quota;
-                }
+                $product["clientscount"] = $quotas[$key] ?? $product["clientscount"];
             }
-            if (empty($prod[$value["pid"]])) {
-                $prod[$value["pid"]]["name"] = $product["name"];
-                $prod[$value["pid"]]["clientscount"] = $product["clientscount"];
-                $prod[$value["pid"]]["qty"] = $value["qty"];
-            } else {
-                $prod[$value["pid"]]["qty"] += $value["qty"];
-            }
-            $pay_type = json_decode($product["pay_type"], true);
-            $prod[$value["pid"]]["clientscount_rule"] = $pay_type["clientscount_rule"] ?? 0;
+            $product["qty"] = $value["qty"];
+            $product["clientscount_rule"] = json_decode($product["pay_type"], true)["clientscount_rule"] ?? 0;
+            $prod[$pid] = $product;
         }
         foreach ($prod as $k => $value) {
             if ($value["clientscount"] > 0) {
@@ -57,18 +57,14 @@ final class CheckoutEligibility
                     $result["status"] = $channel->errorStatus();
                     $result["msg"] = $channel->message("client_limit", [$value["name"]]);
                     return $result;
-                    break;
                 }
             }
         }
         $msg = $msg1 = $res_msg1 = $res_msg2 = [];
         $flag = ($callbacks->certified)($uid);
         $flag1 = $user_info["phonenumber"];
-        foreach ($cart_data["products"] as $k => $value) {
-            $product = \App\Support\ThinkDbBridge::name("products")->field("name,is_truename,is_bind_phone")->where("id", $value["pid"])->find();
-            if (!$product) {
-                return $channel->error("product_missing");
-            }
+        foreach ($cart_data["products"] as $value) {
+            $product = $prod[$value["pid"]];
             if (!$flag && ($product["is_truename"] == 1 || configuration("certifi_isrealname") == 1)) {
                 $msg[] = $product["name"];
             }
