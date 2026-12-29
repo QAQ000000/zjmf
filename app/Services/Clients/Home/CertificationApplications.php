@@ -3,13 +3,14 @@
 namespace App\Services\Clients\Home;
 
 use App\Services\Logic\CertificationMethod;
+use App\Services\Logic\CertificationSubmission;
+use Illuminate\Support\Facades\Log;
 
 final class CertificationApplications
 {
     public function __construct(
         private readonly \think\Request $request,
-        private readonly mixed $lang,
-        private mixed &$type,
+        private readonly int $type = 1,
     ) {}
 
     public function personCertifiPost()
@@ -18,8 +19,7 @@ final class CertificationApplications
         if ($certifi_open != 1) {
             return json(["status" => 400, "msg" => lang("CERTIFI_CLOSE")]);
         }
-        $re = [];
-        $clientid = $uid = $this->request->uid;
+        $clientid = $this->request->uid;
         $tmp = \App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", $clientid)->find();
         if (isset($tmp["id"]) && $tmp["status"] !== 2) {
             if ($tmp["status"] === 1) {
@@ -63,287 +63,109 @@ final class CertificationApplications
         if (array_key_exists('error', $custom)) {
             return json(['status' => 400, 'msg' => $custom['error']]);
         }
-        $certifi = $custom_fields_log = $custom['fields'];
+        $certifi = $custom['fields'];
         if (configuration("certifi_isbindphone") == 1 && !empty($data["phone"])) {
             $id = \App\Support\ThinkDbBridge::name("clients")->field("phonenumber")->where("id", $clientid)->find();
             if (!empty($id["phonenumber"]) && $id["phonenumber"] != $data["phone"]) {
                 return json(["status" => 400, "msg" => lang("CFCATION_ISBINDPHONE_ERROR")]);
             }
         }
-        $data_re = [];
-        if ($cardtype == 0) {
-            $othercard["auth_user_id"] = $clientid;
-            $othercard["bank"] = !empty($data["bank"]) ? $data["bank"] : "";
-            $othercard["phone"] = !empty($data["phone"]) ? $data["phone"] : "";
-            $othercard["auth_real_name"] = $data["real_name"];
-            $othercard["auth_card_type"] = 0;
-            $othercard["auth_card_number"] = $idcard;
-            $pic = "";
-            $othercard["img_one"] = "";
-            $othercard["img_two"] = "";
-            $othercard["idimage"] = $this->request->param("idimage");
-            if (!isset($othercard["idimage"][0][0])) {
-                $re["status"] = 400;
-                $re["msg"] = lang("CERTIFI_CARD_IMAGE1");
-                return json($re);
-            }
-            if (!isset($othercard["idimage"][1][0])) {
-                $re["status"] = 400;
-                $re["msg"] = lang("CERTIFI_CARD_IMAGE2");
-                return json($re);
-            }
-            if (isset($othercard["idimage"][0][0])) {
-                $upload = new \app\common\logic\Upload();
-                $avatar = $upload->moveTo($othercard["idimage"], config("certificate"));
-                if (isset($avatar["error"])) {
-                    return json(["status" => 400, "msg" => $avatar["error"]]);
-                }
-                $pic = implode(",", $othercard["idimage"]);
-                $othercard["img_one"] = $avatar[0] ?? "";
-                $othercard["img_two"] = $avatar[1] ?? "";
-                unset($othercard["idimage"]);
-            }
-            $othercard["status"] = 3;
-            $checkuser = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $clientid)->find();
-            if (!empty($checkuser)) {
-                $othercard["update_time"] = time();
-                \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $clientid)->update($othercard);
-            } else {
-                $othercard["create_time"] = time();
-                \App\Support\ThinkDbBridge::name("certifi_person")->insertGetId($othercard);
-            }
-            $othercard["pic"] = $pic;
-            $this->save_log($othercard, $this->type, $certifi_type, $othercard["status"], $custom_fields_log);
-            active_logs(sprintf($this->lang["Certification_home_personCertifiPost"], $othercard["auth_real_name"]), $clientid);
-            active_logs(sprintf($this->lang["Certification_home_personCertifiPost"], $othercard["auth_real_name"]), $clientid, "", 2);
+        $certifi["auth_user_id"] = $clientid;
+        $certifi["bank"] = $data["bank"] ?? "";
+        $certifi["phone"] = $data["phone"] ?? "";
+        $certifi["auth_real_name"] = $data["real_name"];
+        $certifi["auth_card_type"] = $cardtype;
+        $certifi["auth_card_number"] = $idcard;
+        $images = $this->cardImages($this->request->param("idimage"), $cardtype == 0);
+        if (isset($images["error"])) {
+            return json(["status" => 400, "msg" => $images["error"]]);
         }
-        if ($cardtype == 1) {
-            $certifi["bank"] = !empty($data["bank"]) ? $data["bank"] : "";
-            $certifi["phone"] = !empty($data["phone"]) ? $data["phone"] : "";
-            $certifi["auth_user_id"] = $clientid;
-            $certifi["auth_real_name"] = $data["real_name"];
-            $certifi["auth_card_type"] = $cardtype;
-            $certifi["auth_card_number"] = $idcard;
-            $pic = "";
-            $othercard["img_one"] = "";
-            $othercard["img_two"] = "";
-            $certifi_is_upload = configuration("certifi_is_upload");
-            if ($certifi_is_upload == 1) {
-                $othercard["idimage"] = $this->request->param("idimage");
-                if (!isset($othercard["idimage"][0][0])) {
-                    $re["status"] = 400;
-                    $re["msg"] = lang("CERTIFI_CARD_IMAGE1");
-                    return json($re);
-                }
-                if (!isset($othercard["idimage"][1][0])) {
-                    $re["status"] = 400;
-                    $re["msg"] = lang("CERTIFI_CARD_IMAGE2");
-                    return json($re);
-                }
-                if (isset($othercard["idimage"][0][0])) {
-                    $upload = new \app\common\logic\Upload();
-                    $avatar = $upload->moveTo($othercard["idimage"], config("certificate"));
-                    if (isset($avatar["error"])) {
-                        return json(["status" => 400, "msg" => $avatar["error"]]);
-                    }
-                    $pic = implode(",", $othercard["idimage"]);
-                    $certifi["img_one"] = $othercard["idimage"][0];
-                    $certifi["img_two"] = $othercard["idimage"][1];
-                }
-            }
-            $isPerson = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $clientid)->find();
-            if ($certifi_type == "artificial") {
-                $certifi["status"] = 3;
-            } else {
-                $certifi["status"] = 4;
-            }
-            $flag = true;
-            \App\Support\ThinkDbBridge::startTrans();
-            try {
-                if (!empty($isPerson)) {
-                    $certifi["update_time"] = time();
-                    $res1 = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $clientid)->update($certifi);
-                } else {
-                    $certifi["create_time"] = time();
-                    $res1 = \App\Support\ThinkDbBridge::name("certifi_person")->insertGetId($certifi);
-                }
-                $certifi["pic"] = $pic;
-                $this->save_log($certifi, $this->type, $certifi_type, $certifi["status"], $custom_fields_log);
-                \App\Support\ThinkDbBridge::commit();
-            } catch (\Exception $e) {
-                $flag = false;
-                \App\Support\ThinkDbBridge::rollback();
-            }
-            if ($flag && $certifi_type != "artificial") {
-                $_config = \App\Support\ThinkDbBridge::name("plugin")->where("module", "certification")->where("status", 1)->where("name", $certifi_type)->value("config");
-                $_config = json_decode($_config, true);
-                $free = intval($_config["free"]);
-                $count = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $uid)->where("card_type", 1)->where("certifi_type", $certifi_type)->count();
-                $pay = false;
-                if ($free == 0 || $free > 0 && $free < $count) {
-                    $pay = true;
-                }
-                if (floatval($_config["amount"]) > 0 && $pay) {
-                    $amount = floatval($_config["amount"]);
-                    $client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-                    $invoices_data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "paid_time" => 0, "last_capture_attempt" => 0, "subtotal" => $amount, "credit" => 0, "tax" => 0, "tax2" => 0, "total" => $amount, "taxrate" => 0, "taxrate2" => 0, "status" => "Unpaid", "payment" => $client["defaultgateway"] ?: "", "notes" => "", "type" => "certifi_person", "url" => "verified?action=personal&step=authstart&type={$certifi_type}"];
-                    $invoices_items = ["uid" => $uid, "type" => "certifi_person", "description" => "个人认证", "description2" => "个人认证", "amount" => $amount, "due_time" => time(), "payment" => $client["defaultgateway"] ?: "", "rel_id" => $uid];
-                    \App\Support\ThinkDbBridge::startTrans();
-                    try {
-                        $invoiceid = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoices_data);
-                        $invoices_items["invoice_id"] = $invoiceid;
-                        \App\Support\ThinkDbBridge::name("invoice_items")->insert($invoices_items);
-                        \App\Support\ThinkDbBridge::commit();
-                        $data_re["invoice_id"] = $invoiceid;
-                    } catch (\Exception $e) {
-                        \App\Support\ThinkDbBridge::rollback();
-                        return json(["status" => 400, "msg" => "生成账单失败:" . $e->getMessage()]);
-                    }
-                }
-            }
+        if ($images) {
+            [$certifi["img_one"], $certifi["img_two"]] = $images;
         }
-        return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data_re]);
+
+        return $this->saveCertification(1, $certifi_type, $certifi, implode(",", $images), $custom['fields']);
     }
 
     public function companyCertifiPost()
     {
-        $data_re = null;
-        if ($this->request->isPost()) {
-            $certifi_open = configuration("certifi_open");
-            if ($certifi_open == 2) {
-                return json(["status" => 400, "msg" => lang("CERTIFI_CLOSE")]);
-            }
-            if ($this->type === 1) {
-                $this->type = 2;
-            }
-            $clientid = $uid = $this->request->uid;
-            $data = $this->request->param();
-            $certifi_type = $data["certifi_type"] ?? "";
-            if ($failure = CertificationMethod::failure($certifi_type, "company", "认证方式错误")) {
-                return json($failure);
-            }
-            try {
-                $img_three = $this->companyBusinessUpload();
-                $img_four = $this->companyAuthorUpload();
-            } catch (\Throwable $e) {
-                return json(["status" => 400, "msg" => $e->getMessage()]);
-            }
-            $custom = $this->collectCustomFields($certifi_type, $data);
-            if (array_key_exists('error', $custom)) {
-                return json(['status' => 400, 'msg' => $custom['error']]);
-            }
-            $certifi = $custom_fields_log = $custom['fields'];
-            $certifi["bank"] = !empty($data["bank"]) ? $data["bank"] : "";
-            $certifi["phone"] = !empty($data["phone"]) ? $data["phone"] : "";
-            $certifi["auth_user_id"] = $clientid;
-            $certifi["company_name"] = $data["company_name"] ?? "";
-            $certifi["company_organ_code"] = $data["company_organ_code"] ?? "";
-            $certifi["auth_real_name"] = $data["real_name"] ?? "";
-            $certifi["auth_card_number"] = $data["idcard"] ?? "";
-            $certifi["idimage"] = $data["idimage"] ?? [];
-            $certifimodel = new \app\home\model\CertificationModel();
-            $idcard = $certifi["auth_card_number"];
-            if ($certifimodel->checkOtherUsed($idcard, $clientid)) {
-                return json(["status" => 400, "msg" => lang("CERTIFI_CARD_HAS_USED_BY_OTHER")]);
-            }
-            $cardtype = isset($data["card_type"]) ? $data["card_type"] : 1;
-            $certifi["auth_card_type"] = $cardtype;
-            $validate = new \app\home\validate\CertificationValidate();
-            if ($cardtype == 0) {
-                if (!$validate->scene("companygatregion")->check($certifi)) {
-                    $re["status"] = 400;
-                    $re["msg"] = $validate->getError();
-                    return $re;
-                }
-                $res = $this->checkCompanyUpload($certifi);
-                if (($res["status"] ?? null) === 400) {
-                    return $res;
-                }
-                unset($certifi["idimage"]);
-                $certifi["img_one"] = "";
-                $certifi["img_two"] = "";
-                $certifi["img_three"] = $img_three;
-                $certifi["img_four"] = $img_four;
-                if (isset($res[0])) {
-                    $certifi["img_one"] = $res[0];
-                    $certifi["img_two"] = $res[1];
-                }
-                $pic = implode(",", [$certifi["img_one"], $certifi["img_two"], $certifi["img_three"], $certifi["img_four"]]);
-                $certifi["status"] = 3;
-                $checkuser = \App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", $clientid)->find();
-                if (!empty($checkuser)) {
-                    $certifi["update_time"] = time();
-                    \App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", $clientid)->update($certifi);
-                } else {
-                    $certifi["create_time"] = time();
-                    \App\Support\ThinkDbBridge::name("certifi_company")->insertGetId($certifi);
-                }
-                $certifi["pic"] = $pic;
-                $this->save_log($certifi, $this->type, $certifi_type, $certifi["status"], $custom_fields_log);
-            }
-            if ($cardtype == 1) {
-                if (!$validate->scene("companyedit")->check($certifi)) {
-                    $re["status"] = 400;
-                    $re["msg"] = $validate->getError();
-                    return $re;
-                }
-                $upload = $this->checkCompanyUpload($certifi);
-                if (($upload["status"] ?? null) === 400) {
-                    return json($upload);
-                }
-                unset($certifi["idimage"]);
-                $certifi["img_one"] = "";
-                $certifi["img_two"] = "";
-                $certifi["img_three"] = $img_three;
-                $certifi["img_four"] = $img_four;
-                if (isset($upload[0])) {
-                    $certifi["img_one"] = $upload[0];
-                    $certifi["img_two"] = $upload[1];
-                }
-                $pic = implode(",", [$certifi["img_one"], $certifi["img_two"], $certifi["img_three"], $certifi["img_four"]]);
-                $isCompany = \App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", $clientid)->find();
-                $certifi["status"] = $certifi_type === "artificial" ? 3 : 4;
-                if (!empty($isCompany)) {
-                    $certifi["update_time"] = time();
-                    $res1 = \App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", $clientid)->update($certifi);
-                } else {
-                    $certifi["create_time"] = time();
-                    $res1 = \App\Support\ThinkDbBridge::name("certifi_company")->insertGetId($certifi);
-                }
-                if ($res1 && $certifi_type != "artificial") {
-                    $_config = \App\Support\ThinkDbBridge::name("plugin")->where("module", "certification")->where("status", 1)->where("name", $certifi_type)->value("config");
-                    $_config = json_decode($_config, true);
-                    $free = intval($_config["free"]);
-                    $count = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $uid)->where("card_type", 1)->where("certifi_type", $certifi_type)->count();
-                    $pay = false;
-                    if ($free == 0 || $free > 0 && $free <= $count) {
-                        $pay = true;
-                    }
-                    if (floatval($_config["amount"]) > 0 && $pay) {
-                        $amount = floatval($_config["amount"]);
-                        $client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-                        $invoices_data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "paid_time" => 0, "last_capture_attempt" => 0, "subtotal" => $amount, "credit" => 0, "tax" => 0, "tax2" => 0, "total" => $amount, "taxrate" => 0, "taxrate2" => 0, "status" => "Unpaid", "payment" => $client["defaultgateway"] ?: "", "notes" => "", "type" => "certifi_company", "url" => "verified?action=enterprises&step=authstart&type={$certifi_type}"];
-                        $invoices_items = ["uid" => $uid, "type" => "certifi_company", "description" => "企业认证", "description2" => "企业认证", "amount" => $amount, "due_time" => time(), "payment" => $client["defaultgateway"] ?: "", "rel_id" => $uid];
-                        \App\Support\ThinkDbBridge::startTrans();
-                        try {
-                            $invoiceid = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoices_data);
-                            $invoices_items["invoice_id"] = $invoiceid;
-                            \App\Support\ThinkDbBridge::name("invoice_items")->insert($invoices_items);
-                            \App\Support\ThinkDbBridge::commit();
-                            $data_re["invoice_id"] = $invoiceid;
-                        } catch (\Exception $e) {
-                            \App\Support\ThinkDbBridge::rollback();
-                            return json(["status" => 400, "msg" => "生成账单失败:" . $e->getMessage()]);
-                        }
-                    }
-                }
-            }
-            $certifi["pic"] = $pic;
-            $this->save_log($certifi, $this->type, $certifi_type, $certifi["status"], $custom_fields_log);
-            active_logs(sprintf($this->lang["Certification_home_companyCertifiPost"], $certifi["company_name"]), $clientid);
-            active_logs(sprintf($this->lang["Certification_home_companyCertifiPost"], $certifi["company_name"]), $clientid, "");
+        if (!$this->request->isPost() || configuration("certifi_open") == 2) {
+            return json(["status" => 400, "msg" => lang("CERTIFI_CLOSE")]);
         }
-        return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data_re]);
+        $clientid = $this->request->uid;
+        $data = $this->request->param();
+        $cardtype = $data["card_type"] ?? 1;
+        if (!in_array($cardtype, [0, 1, "0", "1"], true)) {
+            return json(["status" => 400, "msg" => "证件类型错误"]);
+        }
+        $certifi_type = $data["certifi_type"] ?? "";
+        if ($failure = CertificationMethod::failure($certifi_type, "company", "认证方式错误")) {
+            return json($failure);
+        }
+        try {
+            $img_three = $this->companyBusinessUpload();
+            $img_four = $this->companyAuthorUpload();
+        } catch (\Throwable $e) {
+            return json(["status" => 400, "msg" => $e->getMessage()]);
+        }
+        $custom = $this->collectCustomFields($certifi_type, $data);
+        if (array_key_exists('error', $custom)) {
+            return json(['status' => 400, 'msg' => $custom['error']]);
+        }
+        $certifi = $custom['fields'];
+        $certifi["bank"] = !empty($data["bank"]) ? $data["bank"] : "";
+        $certifi["phone"] = !empty($data["phone"]) ? $data["phone"] : "";
+        $certifi["auth_user_id"] = $clientid;
+        $certifi["company_name"] = $data["company_name"] ?? "";
+        $certifi["company_organ_code"] = $data["company_organ_code"] ?? "";
+        $certifi["auth_real_name"] = $data["real_name"] ?? "";
+        $certifi["auth_card_number"] = $data["idcard"] ?? "";
+        $certifimodel = new \app\home\model\CertificationModel();
+        $idcard = $certifi["auth_card_number"];
+        if ($certifimodel->checkOtherUsed($idcard, $clientid)) {
+            return json(["status" => 400, "msg" => lang("CERTIFI_CARD_HAS_USED_BY_OTHER")]);
+        }
+        $certifi["auth_card_type"] = $cardtype;
+        $validate = new \app\home\validate\CertificationValidate();
+        if (!$validate->scene($cardtype == 0 ? "companygatregion" : "companyedit")->check($certifi)) {
+            return json(["status" => 400, "msg" => $validate->getError()]);
+        }
+        $images = $this->cardImages($data["idimage"] ?? []);
+        if (isset($images["error"])) {
+            return json(["status" => 400, "msg" => $images["error"]]);
+        }
+        $certifi["img_one"] = $images[0] ?? "";
+        $certifi["img_two"] = $images[1] ?? "";
+        $certifi["img_three"] = $img_three;
+        $certifi["img_four"] = $img_four;
+        $pictures = implode(",", [$certifi["img_one"], $certifi["img_two"], $img_three, $img_four]);
+
+        return $this->saveCertification($this->type === 3 ? 3 : 2, $certifi_type, $certifi, $pictures, $custom['fields']);
+    }
+
+    private function saveCertification(int $type, string $method, array $materials, string $pictures, array $customFields)
+    {
+        try {
+            $result = app(CertificationSubmission::class)->submit(
+                (int) $this->request->uid, $type, $method, $materials, $pictures, $customFields
+            );
+        } catch (\Throwable $exception) {
+            // SQL exceptions can contain the submitted identity details.
+            Log::error('Certification submission failed', ['type' => $type, 'exception_class' => $exception::class, 'code' => $exception->getCode()]);
+
+            return json(['status' => 400, 'msg' => '认证资料保存失败，请稍后重试。']);
+        }
+
+        if ($result['status'] !== 200) {
+            $result['msg'] = match ($result['msg']) {
+                CertificationSubmission::ALREADY_SUBMITTED => '认证资料已提交，请查看认证进度。',
+                CertificationSubmission::PAYMENT_PENDING => '请先完成待支付的认证账单。',
+                CertificationSubmission::UNRESOLVED_ATTEMPT => '认证账单不可用，请联系管理员核对。',
+                default => $result['msg'],
+            };
+        }
+
+        return json($result);
     }
 
     private function collectCustomFields(string $method, array &$data): array
@@ -458,38 +280,18 @@ final class CertificationApplications
         return $img_four;
     }
 
-    private function checkCompanyUpload($arr = [])
+    private function cardImages(mixed $images, bool $required = false): array
     {
-        $re = [];
-        $certifi_is_upload = configuration("certifi_is_upload");
-        if ($certifi_is_upload == 1) {
-            if (empty($arr["idimage"][0])) {
-                $re["status"] = 400;
-                $re["msg"] = lang("CERTIFI_CARD_IMAGE1");
-                return $re;
-            }
-            if (empty($arr["idimage"][1])) {
-                $re["status"] = 400;
-                $re["msg"] = lang("CERTIFI_CARD_IMAGE2");
-                return $re;
-            }
-            if (!empty($arr["idimage"][0])) {
-                $upload = new \app\common\logic\Upload();
-                $avatar = $upload->moveTo($arr["idimage"], config("certificate"));
-                if (isset($avatar["error"])) {
-                    return ["status" => 400, "msg" => $avatar["error"]];
-                }
-                return $avatar;
+        if (!$required && configuration("certifi_is_upload") != 1) {
+            return [];
+        }
+        foreach ([0, 1] as $index) {
+            if (!is_array($images) || !is_string($images[$index] ?? null) || $images[$index] === '') {
+                return ['error' => lang($index === 0 ? 'CERTIFI_CARD_IMAGE1' : 'CERTIFI_CARD_IMAGE2')];
             }
         }
-        return [];
-    }
 
-    private function save_log($arr, $type, $certifi_type, $status, $custom_fields_log = [])
-    {
-        $data = ["uid" => $this->request->uid, "certifi_name" => $arr["auth_real_name"], "card_type" => $arr["auth_card_type"], "idcard" => $arr["auth_card_number"], "company_name" => $arr["company_name"] ?? "", "bank" => $arr["bank"] ?? "", "phone" => $arr["phone"] ?? "", "company_organ_code" => $arr["company_organ_code"] ?? "", "pic" => $arr["pic"], "create_time" => $this->request->time(), "status" => $status, "type" => $type, "certifi_type" => $certifi_type, "custom_fields_log" => json_encode($custom_fields_log)];
-        $res = \App\Support\ThinkDbBridge::name("certifi_log")->insert($data);
-        return $res;
+        return app(\App\Services\Logic\Upload::class)->moveTo([$images[0], $images[1]], config("certificate"));
     }
 
     protected function getConfInfo()

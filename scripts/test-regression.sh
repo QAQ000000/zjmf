@@ -26,7 +26,7 @@ case ${1:-} in
         suite=(FreshMysqlInstallation RenewalPromotionMysqlConcurrency RenewalBalancePaymentMysqlConcurrency CheckoutCartMysqlConcurrency
             UpstreamExpiryMonitor AutomaticRenewal BalanceRenewalFulfillment CronHostExpiry CheckoutHostCreationRecovery
             CheckoutChannelCompatibility PaidInvoiceEffectRefund CartCheckoutOsCompatibility PluginBladeTheme QruserBladeParity
-            TemplatePaymentWorkflow AdminManualInvoiceWorkflow AdminOrderDeliveryMysql CheckoutRetryRedirect
+            TemplatePaymentWorkflow AdminManualInvoiceWorkflow AdminOrderDeliveryMysql CheckoutRetryRedirect CertificationSubmissionWorkflow
             AdminProductUpstreamEdit CustomOptionMargins AdminOrderOptionalOsCompatibility BusinessDatabaseUpgrade CronCandidateSnapshot
             DcimAddOnMysqlConcurrency DcimAddOnOrder HomeAcceptanceDefaultsRegression HomeCartUpstreamContract
             RegistrationEmailAllowlistSettings RemovedDriverUpgradePath RenewalAndCreditRepaymentAccounting

@@ -50,7 +50,7 @@ class CertificationController extends CommonController
 	}
 	public function personCertifiPost()
 	{
-		return (new CertificationApplications($this->request, $this->lang, $this->type))->personCertifiPost();
+		return (new CertificationApplications($this->request, $this->type))->personCertifiPost();
 	}
 
 	/**
@@ -69,7 +69,7 @@ class CertificationController extends CommonController
 	 */
 	public function companyCertifiPost()
 	{
-		return (new CertificationApplications($this->request, $this->lang, $this->type))->companyCertifiPost();
+		return (new CertificationApplications($this->request, $this->type))->companyCertifiPost();
 	}
 
 	/**
@@ -91,10 +91,7 @@ class CertificationController extends CommonController
 		$clientid = $this->request->uid;
 		$res = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $clientid)->where("status", 1)->find();
 		if (!empty($res)) {
-			$result = $this->companyCertifiPost();
-			active_logs(sprintf($this->lang["Certification_home_companyCertifiPost"], $res["auth_real_name"]), $res["auth_user_id"]);
-			active_logs(sprintf($this->lang["Certification_home_companyCertifiPost"], $res["auth_real_name"]), $res["auth_user_id"], "", 2);
-			return $result;
+			return $this->companyCertifiPost();
 		} else {
 			return json(["status" => 400, "msg" => lang("CFCATION_PERSONAL_AUTH_NOT_PASS")]);
 		}

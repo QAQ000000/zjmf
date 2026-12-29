@@ -112,6 +112,93 @@ class CertificationSubmissionWorkflowTest extends TestCase
     #[DataProvider('verificationPages')]
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
+    public function test_opening_verified_does_not_bill_and_legacy_attempt_resumes_the_original_invoice(string $action, string $table): void
+    {
+        $this->prepareClientArea();
+        $this->registerPaidProvider();
+        $url = "/verified?action={$action}&step=info";
+        $next = "/verified?action={$action}&step=authstart&plugin=BillingFixture";
+        $this->get($url)->assertOk();
+        $this->assertNoCertificationWrites();
+        $this->post($url, $this->submission())->assertRedirect($next);
+        $invoice = DB::table('invoices')->sole();
+        DB::table('certifi_log')->update(['invoice_id' => null]);
+        $this->post($url, $this->submission())->assertRedirect($next);
+        $this->get($next)->assertOk()->assertSee('本次认证需支付');
+        DB::table('certifi_log')->update(['invoice_id' => $invoice->id]);
+        DB::table('invoices')->update(['delete_time' => time()]);
+        $this->post($url, $this->submission())->assertOk()->assertSee('认证账单不可用');
+        $this->assertDatabaseCount('certifi_log', 1);
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseHas('invoice_items', ['invoice_id' => $invoice->id, 'type' => $table]);
+    }
+
+    #[DataProvider('verificationPages')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_verified_retries_the_same_form_after_rejection_and_reuses_the_pending_attempt(string $action, string $table): void
+    {
+        $this->prepareClientArea();
+        $this->registerPaidProvider();
+        DB::table('plugin')->update(['config' => '{"free":1,"amount":"12.50"}']);
+        $url = "/verified?action={$action}&step=info";
+        $next = "/verified?action={$action}&step=authstart&plugin=BillingFixture";
+        $form = $this->submission();
+        $fingerprint = md5(json_encode($form + ['action' => $action, 'step' => 'info']));
+        $this->withSession(['post' => $fingerprint]);
+        $this->withCookie(session()->getName(), session()->getId());
+        $this->from(url($url));
+
+        $this->post($url, $form)->assertRedirect($next);
+        $this->post($url, $form)->assertRedirect($next);
+        $this->assertDatabaseCount('certifi_log', 1);
+        $this->assertDatabaseHas('certifi_log', ['invoice_id' => 0]);
+        DB::table('certifi_log')->update(['invoice_id' => null]);
+        $this->post($url, $form)->assertRedirect($next);
+        $this->assertDatabaseCount('certifi_log', 1);
+        $this->assertDatabaseEmpty('invoices');
+
+        DB::table($table)->update(['status' => 2, 'auth_fail' => 'Rejected', 'certify_id' => 'previous']);
+        DB::table('certifi_log')->update(['status' => 2]);
+        $this->post($url, $form)->assertRedirect($next);
+        $this->assertDatabaseHas($table, ['status' => 4, 'certify_id' => '', 'auth_fail' => '']);
+        $invoice = DB::table('invoices')->sole();
+        $this->assertDatabaseHas('certifi_log', ['status' => 4, 'invoice_id' => $invoice->id]);
+        $this->post($url, $form)->assertRedirect($next);
+        $this->get($next)->assertOk()->assertSee('本次认证需支付')->assertDontSee('Fixture verification form');
+        DB::table('invoices')->update(['status' => 'Paid', 'payment_status' => 'Paid']);
+        $this->post($url, $form)->assertRedirect($next);
+        $this->get($next)->assertOk()->assertSee('支付成功');
+        $this->assertDatabaseCount('certifi_log', 2);
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseCount('invoice_items', 1);
+    }
+
+    #[DataProvider('verificationPages')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_verified_write_failure_is_visible_and_the_same_form_can_be_retried(string $action, string $table): void
+    {
+        $this->prepareClientArea();
+        $this->registerPaidProvider();
+        $this->withCookie(session()->getName(), session()->getId());
+        $url = "/verified?action={$action}&step=info";
+        foreach (['certifi_log', 'invoice_items'] as $target) {
+            $this->rejectDatabaseWrite('reject_certification', 'INSERT', $target, 'fixture insert failure');
+            $this->post($url, $this->submission())->assertOk()->assertSee('认证资料保存失败')
+                ->assertDontSee('fixture insert failure');
+            $this->assertNoCertificationWrites();
+            DB::unprepared('DROP TRIGGER reject_certification');
+        }
+        $this->post($url, $this->submission())->assertRedirect("/verified?action={$action}&step=authstart&plugin=BillingFixture");
+        $this->assertDatabaseCount($table, 1);
+        $this->assertDatabaseCount('certifi_log', 1);
+        $this->assertDatabaseCount('invoices', 1);
+    }
+
+    #[DataProvider('verificationPages')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_verified_page_accepts_manual_review_without_optional_images(string $action, string $table): void
     {
         $this->prepareClientArea();
@@ -476,8 +563,9 @@ class CertificationBillingFixture
         return [];
     }
 
-    public function personal(): string
+    public function personal(array $fields): string
     {
+        \PHPUnit\Framework\Assert::assertSame('', $fields['phone']);
         return '<p>Fixture verification form</p>';
     }
 

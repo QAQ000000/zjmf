@@ -45,7 +45,9 @@ class ViewBaseController extends CommonController
 			// Checkout records its completed destination and allows failed attempts to be retried.
 			$checkout = $this instanceof ViewCartController && $action === "cart"
 				&& ($param["action"] ?? "") === "viewcart" && ($param["statuscart"] ?? "") === "checkout";
-			if (request()->isPost() && !request()->isAjax() && $action !== "logout" && !$checkout) {
+			// Certification retries use the saved attempt and invoice, even for an unchanged form.
+			$certification = $this instanceof ViewClientsController && $action === "verified" && ($param["step"] ?? "") === "info";
+			if (request()->isPost() && !request()->isAjax() && $action !== "logout" && !$checkout && !$certification) {
 				$param = md5(json_encode($param));
 				if ($param == session("post")) {
 					if (!empty($_SERVER["HTTP_REFERER"])) {
