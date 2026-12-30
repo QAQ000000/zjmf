@@ -22,6 +22,7 @@ use Tests\TestCase;
 
 final class BusinessDatabaseUpgradeTest extends TestCase
 {
+    use \Tests\Support\ClientGatewayUpgradeCases;
     use ProductEditDatabase;
 
     private const ACTION = 'app\\admin\\controller\\UpgradeFixtureController::view';

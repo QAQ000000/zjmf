@@ -65,6 +65,24 @@ final class RemovedDriverUpgradePathTest extends TestCase
         $this->assertDatabaseHas('clients', ['id' => 4, 'defaultgateway' => '']);
     }
 
+    public function test_gateway_cleanup_respects_explicit_lifecycle_and_ignores_other_modules(): void
+    {
+        DB::table('plugin')->insert([
+            ['id' => 805, 'name' => 'PayPal', 'module' => 'gateways', 'title' => 'PayPal', 'config' => '{}'],
+            ['id' => 806, 'name' => 'QQ', 'module' => 'oauth', 'title' => 'QQ', 'config' => '{}'],
+        ]);
+        DriverLifecycle::retire('gateways', 'HpjAlipayPay');
+        foreach ([804, 805, 806] as $id) {
+            DB::table('clients')->insert(['id' => $id, 'defaultgateway' => (string) $id]);
+        }
+        $data = app(DriverLifecycleData::class);
+        $data->ensure();
+        $data->retireRemovedPackage();
+
+        $this->assertSame([804 => '', 805 => '805', 806 => '806'],
+            DB::table('clients')->orderBy('id')->pluck('defaultgateway', 'id')->all());
+    }
+
     public function test_the_conversion_is_idempotent_and_leaves_an_administrator_choice_alone(): void
     {
         $data = app(DriverLifecycleData::class);

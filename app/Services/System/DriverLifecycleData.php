@@ -63,20 +63,7 @@ final class DriverLifecycleData
             if ($ids) {
                 DB::table('plugin')->whereIn('id', $ids)->where('status', '<>', 0)->update(['status' => 0]);
             }
-            // A client pointing at a channel that no longer exists would be rejected on
-            // the next profile save and silently re-routed at checkout, so clear the
-            // selection the same way the PayPal retirement did.
-            if (Schema::hasTable('clients')) {
-                $removed = array_map(static fn (string $name): string => strtolower($name), self::REMOVED_FROM_PACKAGE);
-                $ids = array_map('strval', $ids);
-                $placeholders = implode(',', array_fill(0, count($removed), '?'));
-                DB::table('clients')->where(static function ($query) use ($placeholders, $removed, $ids): void {
-                    $query->whereRaw('LOWER(defaultgateway) IN ('.$placeholders.')', $removed);
-                    if ($ids !== []) {
-                        $query->orWhereIn('defaultgateway', $ids);
-                    }
-                })->update(['defaultgateway' => '']);
-            }
+            $this->clearRetiredDefaults();
         });
         $this->verify();
         app(SiteDataCache::class)->clear();
@@ -129,21 +116,48 @@ final class DriverLifecycleData
                     DB::table('plugin')->whereIn('id', $ids)->where('status', '<>', 0)->update(['status' => 0]);
                 }
             }
-            // A client pointing at a channel that no longer exists would be rejected on
-            // the next profile save and silently re-routed at checkout, so clear the
-            // selection the same way the PayPal retirement did.
-            if (Schema::hasTable('clients')) {
-                $removed = self::REMOVED_FROM_PACKAGE;
-                $placeholders = implode(',', array_fill(0, count($removed), '?'));
-                DB::table('clients')->where(static function ($query) use ($placeholders, $removed, $ids): void {
-                    $query->whereRaw('LOWER(defaultgateway) IN ('.$placeholders.')', $removed);
-                    if ($ids !== []) {
-                        $query->orWhereIn('defaultgateway', array_map('strval', $ids));
-                    }
-                })->update(['defaultgateway' => '']);
-            }
+            $this->clearRetiredDefaults();
         });
         app(SiteDataCache::class)->clear();
+    }
+
+    /** Resolve the same gateway names and numeric IDs before and after lifecycle conversion. */
+    public function retiredGatewayDefaults(): array
+    {
+        $defaults = self::REMOVED_FROM_PACKAGE;
+        if (!Schema::hasTable('plugin')) {
+            return $defaults;
+        }
+
+        $retired = [];
+        if (Schema::hasTable(DriverLifecycle::TABLE)) {
+            foreach (DB::table(DriverLifecycle::TABLE)->whereRaw('LOWER(module) = ?', ['gateways'])->get(['name', 'state']) as $driver) {
+                $name = DriverLifecycle::identity($driver->name);
+                $retired[$name] = ($retired[$name] ?? false) || $driver->state === 'retired';
+            }
+        }
+        // ensure() seeds missing legacy rows but preserves an explicit active choice.
+        foreach (self::LEGACY_RETIRED as [$module, $name]) {
+            if ($module === 'gateways') {
+                $retired[$name] ??= true;
+            }
+        }
+        foreach (DB::table('plugin')->whereRaw('LOWER(module) = ?', ['gateways'])->get(['id', 'name']) as $plugin) {
+            $name = DriverLifecycle::identity($plugin->name);
+            if (($retired[$name] ?? false) || in_array($name, self::REMOVED_FROM_PACKAGE, true)) {
+                $defaults[] = (string) $plugin->id;
+            }
+        }
+
+        return $defaults;
+    }
+
+    private function clearRetiredDefaults(): void
+    {
+        if (Schema::hasTable('clients')) {
+            DB::table('clients')->whereIn(DB::raw('LOWER(defaultgateway)'), $this->retiredGatewayDefaults())
+                ->update(['defaultgateway' => '']);
+        }
     }
 
     public function verify(): void

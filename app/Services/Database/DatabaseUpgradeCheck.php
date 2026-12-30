@@ -9,6 +9,7 @@ use App\Services\Content\ArticleSeoSchema;
 use App\Services\Logic\FinancePurchaseSchema;
 use App\Services\Permissions\RuleNormalization;
 use App\Services\Settings\ConfigurationNormalization;
+use App\Services\System\DriverLifecycleData;
 use App\Support\InvoiceRefundRequestSchema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -71,7 +72,8 @@ final class DatabaseUpgradeCheck
             if ($table === 'credit') {
                 $columns = array_values(array_diff($columns, ['operation_type', 'invoice_id']));
             }
-            $tables[$table] = $this->fingerprint($table, $columns);
+            $defaults = $table === 'clients' ? app(DriverLifecycleData::class)->retiredGatewayDefaults() : [];
+            $tables[$table] = $this->fingerprint($table, $columns, $defaults);
         }
         $keys = DB::table('configuration')->pluck('setting')->all();
         $configuration = getConfig($keys);
@@ -90,6 +92,12 @@ final class DatabaseUpgradeCheck
     public function verifyData(array $before, bool $beforeWrite = false): void
     {
         foreach ($before['tables'] as $table => $expected) {
+            if (isset($expected['after_cleanup'])) {
+                if (!$beforeWrite) {
+                    $expected['sha256'] = $expected['after_cleanup'];
+                }
+                unset($expected['after_cleanup']);
+            }
             if ($this->fingerprint($table, $expected['columns']) !== $expected) {
                 throw new RuntimeException("Business data verification failed for $table; keep maintenance active and restore the backup.");
             }
@@ -149,7 +157,7 @@ final class DatabaseUpgradeCheck
         app(LegacyContractSchema::class)->verify();
         app(\App\Services\System\AdminNavigationData::class)->verify();
         app(\App\Services\System\ClientNavigationData::class)->verify();
-        app(\App\Services\System\DriverLifecycleData::class)->verify();
+        app(DriverLifecycleData::class)->verify();
     }
 
     private function configurationRowsHash(): string
@@ -159,7 +167,7 @@ final class DatabaseUpgradeCheck
         return hash('sha256', serialize($rows));
     }
 
-    private function fingerprint(string $table, array $columns): array
+    private function fingerprint(string $table, array $columns, array $defaults = []): array
     {
         $primary = collect(Schema::getIndexes($table))->firstWhere('primary', true);
         if (!$primary) {
@@ -169,13 +177,30 @@ final class DatabaseUpgradeCheck
         foreach ($primary['columns'] as $column) {
             $query->orderBy($column);
         }
+        // Hash both projections from the same pre-backup rows, using the database's own collation.
+        $after = null;
+        if ($defaults) {
+            $placeholders = implode(',', array_fill(0, count($defaults), '?'));
+            $query->selectRaw("LOWER(defaultgateway) IN ($placeholders) AS clear_gateway_default", $defaults);
+            $after = hash_init('sha256');
+        }
         $hash = hash_init('sha256');
         $count = 0;
         foreach ($query->cursor() as $row) {
+            if ($after !== null) {
+                $clear = $row->clear_gateway_default;
+                unset($row->clear_gateway_default);
+                $projected = (array) $row;
+                if ($clear) {
+                    $projected['defaultgateway'] = '';
+                }
+                hash_update($after, serialize($projected));
+            }
             hash_update($hash, serialize((array) $row));
             $count++;
         }
 
-        return ['columns' => $columns, 'count' => $count, 'sha256' => hash_final($hash)];
+        return ['columns' => $columns, 'count' => $count, 'sha256' => hash_final($hash)]
+            + ($after === null ? [] : ['after_cleanup' => hash_final($after)]);
     }
 }
