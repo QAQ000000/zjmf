@@ -108,7 +108,7 @@ trait HostCreation
 
 	private function provisionLocked($id, $ip, array $host, bool $financeRetry = false): array
 	{
-		$result = $this->createWithModule($id, $ip, $host);
+		$result = $this->createWithModule($id, $ip, $host, $financeRetry);
 		if ($financeRetry && isset($result['pending_finance_id'])) {
 			return UpstreamHostActivation::afterRetry($host, $result['pending_finance_id']);
 		}
@@ -122,12 +122,13 @@ trait HostCreation
 		return $result;
 	}
 
-	private function createWithModule($id, $ip, array $host)
+	private function createWithModule($id, $ip, array $host, bool $financeRetry)
 	{
 		$binding = HostUpstreamBinding::snapshot($host);
 		$provision = app(Provision::class);
 		$provision->is_admin = $this->is_admin;
 		$module_res = HostDriverDispatcher::run("create", $host, $this->is_admin, [
+			"finance_retry" => $financeRetry,
 			"downstream" => fn () => $this->prepareZjmfDownstream($id),
 			"remember" => fn (int $remoteId, bool $active) => $this->rememberZjmfHost($id, $host, $binding, $remoteId, $active),
 		], $provision);

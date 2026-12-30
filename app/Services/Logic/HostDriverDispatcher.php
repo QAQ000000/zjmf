@@ -105,7 +105,7 @@ final class HostDriverDispatcher
     {
         if ($action === 'create') {
             if ($host['api_type'] === ProductEditSupplier::ZJMF_API) {
-                return app(ZjmfHostProvisioning::class)->create($host, $options['downstream'], $options['remember']);
+                return app(ZjmfHostProvisioning::class)->create($host, $options['downstream'], $options['remember'], $options['finance_retry'] ?? false);
             }
             if (!function_exists('resourceHostCreate') || !HostUpstreamBinding::resourceMatchesProduct($host)) {
                 return ['status' => 400, 'msg' => '资源池接口不可用'];

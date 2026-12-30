@@ -213,6 +213,17 @@ final class BusinessDatabaseUpgradeTest extends TestCase
         $this->assertDatabaseHas('gateway_receipt_reviews', ['trans_id' => 'old', 'amount' => '12.34', 'status' => 'review']);
     }
 
+    public function test_upgrade_after_gateway_reviews_creates_the_purchase_guard(): void
+    {
+        $this->apply();
+        DB::table('database_upgrade_history')->update(['version' => 'gateway-receipt-reviews-20261228']);
+        Schema::drop('finance_host_purchases');
+        $this->assertSame('completed', $this->apply()['status']);
+        $this->assertTrue(Schema::hasIndex('finance_host_purchases', ['host_id'], 'primary'));
+        $this->assertSame('already_current', $this->apply()['status']);
+    }
+
+    #[TestWith(['finance_host_purchases'])]
     #[TestWith(['gateway_receipt_reviews'])]
     #[TestWith(['laravel_jobs'])]
     #[TestWith(['paid_invoice_dispatches'])]

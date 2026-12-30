@@ -2,6 +2,7 @@
 
 namespace App\Services\Cron;
 
+use App\Services\Logic\FinanceHostPurchase;
 use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\UpstreamHostActivation;
@@ -146,9 +147,19 @@ final class HostInventory
 			->where('domainstatus', 'Pending')->where('regdate', '<', CronEffects::time() - 300)
 			->where('binding_api_type', 'zjmf_api')->where('binding_zjmf_api_id', '>', 0)->where('dcimid', '>', 0);
 		$failures = new UpstreamProbeFailures('pending-finance-host');
+		$tracksPurchases = Schema::hasTable('finance_host_purchases');
 		foreach (CandidateSnapshot::capture($query) as $host) {
 			$supplier = (int) $host['binding_zjmf_api_id'];
 			if ($failures->isOpen($supplier)) {
+				continue;
+			}
+			try {
+				if ($tracksPurchases && !FinanceHostPurchase::reconcile($host, CronEffects::time())) {
+					continue;
+				}
+			} catch (\Throwable $error) {
+				CronEffects::report($error);
+				$failures->record($supplier, false);
 				continue;
 			}
 			$detail = HostHeaderUpstream::zjmf(['zjmf_api_id' => $supplier, 'dcimid' => $host['dcimid']])['host_data'] ?? [];

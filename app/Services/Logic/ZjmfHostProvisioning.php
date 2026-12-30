@@ -7,6 +7,7 @@ use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 final class ZjmfHostProvisioning
 {
@@ -14,8 +15,16 @@ final class ZjmfHostProvisioning
      * @param Closure(): array $downstream
      * @param Closure(int, bool): bool $rememberHost
      */
-    public function create(array $host, Closure $downstream, Closure $rememberHost): array
+    public function create(array $host, Closure $downstream, Closure $rememberHost, bool $adminRetry = false): array
     {
+        if (!Schema::hasTable('finance_host_purchases')) {
+            return ['status' => 400, 'msg' => '缺少上游采购记录表，请先升级数据库'];
+        }
+        $purchase = FinanceHostPurchase::find((int) $host['id']);
+        if ($purchase) {
+            return $this->resume($host, $purchase, $downstream, $rememberHost, $adminRetry);
+        }
+
         $user = $this->request($host, '/user_info', [], 'GET');
         if ($user['status'] !== 200) {
             return $this->failure($user);
@@ -58,6 +67,31 @@ final class ZjmfHostProvisioning
         }
 
         return $this->payInvoice($host, $identity, $invoiceId, $remoteId, $rememberHost, $existing);
+    }
+
+    private function resume(array $host, object $purchase, Closure $downstream, Closure $rememberHost, bool $adminRetry): array
+    {
+        if (!FinanceHostPurchase::matches($purchase, $host)) {
+            return $this->bindingChanged();
+        }
+        $invoiceId = (int) $purchase->supplier_invoice_id;
+        $remoteId = (int) $purchase->supplier_host_id;
+        if ($purchase->state === FinanceHostPurchase::PAID) {
+            return $this->confirmHost($rememberHost, $remoteId, false, '上游已付款，等待开通');
+        }
+        $rejected = $purchase->state === FinanceHostPurchase::REJECTED;
+        if ($rejected && !$adminRetry) {
+            return $this->rejected($invoiceId);
+        }
+        $status = $this->invoiceStatus($host, $invoiceId, $remoteId);
+        if (!$this->stillPending($host, $remoteId)) {
+            return $this->bindingChanged();
+        }
+        if ($rejected && in_array($status, InvoiceBalance::PAYABLE_STATUSES, true)) {
+            return $this->payInvoice($host, $downstream(), $invoiceId, $remoteId, $rememberHost, existing: true, retry: true);
+        }
+
+        return $this->reconciled($host, $status, $invoiceId, $remoteId, $rememberHost);
     }
 
     private function checkout(array $host, array $user, array $identity, bool $resource): array
@@ -166,7 +200,7 @@ final class ZjmfHostProvisioning
         }
         $status = $this->invoiceStatus($host, $invoiceId, $remoteId);
         if (!in_array($status, InvoiceBalance::PAYABLE_STATUSES, true)) {
-            return $this->reconciled($status, $invoiceId, $remoteId, $rememberHost);
+            return $this->reconciled($host, $status, $invoiceId, $remoteId, $rememberHost);
         }
 
         return $this->payInvoice($host, $identity, $invoiceId, $remoteId, $rememberHost, true);
@@ -179,26 +213,29 @@ final class ZjmfHostProvisioning
         return $result['data']['detail']['status'] ?? null;
     }
 
-    private function payInvoice(array $host, array $identity, int $invoiceId, int $remoteId, Closure $rememberHost, bool $existing): array
+    private function payInvoice(array $host, array $identity, int $invoiceId, int $remoteId, Closure $rememberHost, bool $existing, bool $retry = false): array
     {
-        if (!$rememberHost($remoteId, false) || !$this->stillPending($host, $remoteId)) {
+        if (!$rememberHost($remoteId, false) || !$this->stillPending($host, $remoteId)
+            || !FinanceHostPurchase::claim($host, $remoteId, $invoiceId, $retry)) {
             return $this->bindingChanged();
         }
         $balance = $this->request($host, '/apply_credit', $identity + [
             'invoiceid' => $invoiceId, 'use_credit' => 1, 'enough' => (int) $existing,
         ]);
         $partial = !$existing && $balance['status'] === 200 && !isset($balance['http_code']) && empty($balance['uncertain'])
-            && !isset($balance['data']['PayStatus']) && ($balance['msg'] ?? null) === '使用余额成功'
+            && !isset($balance['data']['PayStatus']) && !isset($balance['data']['processing']) && !isset($balance['data']['paid'])
+            && ($balance['msg'] ?? null) === '使用余额成功'
             && $this->positiveId($balance['data']['invoiceid'] ?? null) === $invoiceId;
         if ($partial) {
             $status = $this->invoiceStatus($host, $invoiceId, $remoteId);
             if ($status !== 'Unpaid') {
-                return $this->reconciled($status, $invoiceId, $remoteId, $rememberHost);
+                return $this->reconciled($host, $status, $invoiceId, $remoteId, $rememberHost);
             }
         } elseif (!$this->insufficient($balance, $invoiceId)) {
             return $this->paymentResult($host, $balance, $invoiceId, $remoteId, $rememberHost);
         } elseif ($existing) {
-            return $this->failure($balance);
+            FinanceHostPurchase::finish($host, $remoteId, $invoiceId, FinanceHostPurchase::REJECTED);
+            return $this->rejected($invoiceId);
         }
 
         if (!$this->stillPending($host, $remoteId)) {
@@ -208,7 +245,7 @@ final class ZjmfHostProvisioning
             'invoiceid' => $invoiceId, 'use_credit_limit' => 1, 'enough' => 0,
         ]);
 
-        return $this->paymentResult($host, $limit, $invoiceId, $remoteId, $rememberHost, $partial);
+        return $this->paymentResult($host, $limit, $invoiceId, $remoteId, $rememberHost, $partial, creditLimit: true);
     }
 
     private function stillPending(array $host, int $remoteId): bool
@@ -223,45 +260,61 @@ final class ZjmfHostProvisioning
         $message = $result['msg'] ?? null;
 
         return in_array($result['status'], [200, 400], true) && !isset($result['http_code']) && empty($result['uncertain'])
-            && !isset($result['data']['PayStatus']) && !isset($result['data']['processing'])
+            && !isset($result['data']['PayStatus']) && !isset($result['data']['processing']) && !isset($result['data']['paid'])
             && (!isset($result['data']['invoiceid']) || $this->positiveId($result['data']['invoiceid']) === $invoiceId)
             && is_string($message) && (in_array($message, ['余额不足', '当前余额小于等于0,不可使用余额'], true)
                 || str_starts_with($message, '余额不足：账单需'));
     }
 
-    private function paymentResult(array $host, array $reply, int $invoiceId, int $remoteId, Closure $rememberHost, bool $partial = false): array
+    private function paymentResult(array $host, array $reply, int $invoiceId, int $remoteId, Closure $rememberHost, bool $partial = false, bool $creditLimit = false): array
     {
         if ($reply['status'] === 1001 && $this->responseHostId($reply) === $remoteId
-            && !isset($reply['http_code']) && empty($reply['uncertain'])
+            && !isset($reply['http_code']) && empty($reply['uncertain']) && !isset($reply['data']['processing'])
             && in_array($reply['data']['paid'] ?? 1, [1, '1'], true) && ($reply['data']['PayStatus'] ?? 'Paid') === 'Paid'
             && (!isset($reply['data']['invoiceid']) || $this->positiveId($reply['data']['invoiceid']) === $invoiceId)) {
+            FinanceHostPurchase::finish($host, $remoteId, $invoiceId, FinanceHostPurchase::PAID);
             return $this->confirmHost($rememberHost, $remoteId, false, $reply['msg'] ?? null);
         }
         // Even a business error can follow a committed debit. Only inspect the original invoice.
         $status = $this->invoiceStatus($host, $invoiceId, $remoteId);
-        if ($partial && $status === 'Unpaid' && $reply['status'] === 400 && !isset($reply['http_code']) && empty($reply['uncertain'])
-            && !isset($reply['data']['PayStatus']) && !isset($reply['data']['processing'])
+        if ($creditLimit && $status === 'Unpaid' && $reply['status'] === 400 && !isset($reply['http_code']) && empty($reply['uncertain'])
+            && !isset($reply['data']['PayStatus']) && !isset($reply['data']['processing']) && !isset($reply['data']['paid'])
             && in_array($reply['msg'] ?? null, ['支付失败:剩余信用额不足', '支付失败:系统不支持信用额支付'], true)
             && $this->positiveId($reply['data']['invoiceid'] ?? null) === $invoiceId && $this->stillPending($host, $remoteId)) {
-            $release = $this->request($host, '/apply_credit', ['invoiceid' => $invoiceId, 'use_credit' => 0]);
-            if ($release['status'] === 200) {
-                return $this->failure($reply);
+            if ($partial) {
+                $release = $this->request($host, '/apply_credit', ['invoiceid' => $invoiceId, 'use_credit' => 0]);
+                if ($release['status'] !== 200 || isset($release['http_code']) || !empty($release['uncertain'])) {
+                    return $this->review($invoiceId, '余额撤销结果未确认');
+                }
             }
+            FinanceHostPurchase::finish($host, $remoteId, $invoiceId, FinanceHostPurchase::REJECTED);
+            return $this->rejected($invoiceId);
         }
 
-        return $this->reconciled($status, $invoiceId, $remoteId, $rememberHost);
+        $message = is_string($reply['msg'] ?? null) ? $reply['msg'] : '';
+        $reason = preg_match('/timeout|timed out|超时/i', $message) ? '付款请求超时' : '付款结果未确认';
+
+        return $this->reconciled($host, $status, $invoiceId, $remoteId, $rememberHost, $reason);
     }
 
-    private function reconciled(?string $status, int $invoiceId, int $remoteId, Closure $rememberHost): array
+    private function reconciled(array $host, ?string $status, int $invoiceId, int $remoteId, Closure $rememberHost, string $reason = '付款结果未确认'): array
     {
-        return $status === 'Paid'
-            ? $this->confirmHost($rememberHost, $remoteId, false, '上游已付款，等待开通')
-            : $this->review($invoiceId);
+        if ($status === 'Paid') {
+            FinanceHostPurchase::finish($host, $remoteId, $invoiceId, FinanceHostPurchase::PAID);
+            return $this->confirmHost($rememberHost, $remoteId, false, '上游已付款，等待开通');
+        }
+
+        return $this->review($invoiceId, $reason.($status === null ? '，查账失败' : ''));
     }
 
-    private function review(int $invoiceId): array
+    private function rejected(int $invoiceId): array
     {
-        return ['status' => 400, 'msg' => "上游：请核对原账单 #{$invoiceId} 的付款和开通状态"];
+        return ['status' => 400, 'msg' => "上游余额或信用额不足，补款后可手动重试原账单 #{$invoiceId}"];
+    }
+
+    private function review(int $invoiceId, string $reason): array
+    {
+        return ['status' => 400, 'msg' => "上游：{$reason}，请核对原账单 #{$invoiceId} 的付款和开通状态"];
     }
 
     private function confirmHost(Closure $rememberHost, int $id, bool $active, mixed $message = null): array

@@ -6,6 +6,7 @@ use App\Services\AgentIntegration\IntegrationSchema;
 use App\Services\AgentIntegration\ManagementSchema;
 use App\Services\Billing\Core\GatewayReceiptReviewSchema;
 use App\Services\Content\ArticleSeoSchema;
+use App\Services\Logic\FinancePurchaseSchema;
 use App\Services\Permissions\RuleNormalization;
 use App\Services\Settings\ConfigurationNormalization;
 use App\Services\System\RuntimeStatusMenu;
@@ -21,7 +22,7 @@ use Throwable;
 
 final class BusinessDatabaseUpgrade
 {
-    public const VERSION = 'gateway-receipt-reviews-20261228';
+    public const VERSION = 'finance-host-purchases-20261230';
     private const HISTORY = 'database_upgrade_history';
 
     public function preview(): array
@@ -69,6 +70,7 @@ final class BusinessDatabaseUpgrade
                 $run('invoice_refund_requests', InvoiceRefundRequestSchema::ensure(...));
                 $run('invoice_wallet_requests', InvoiceRefundRequestSchema::ensureWallet(...));
                 $run('gateway_receipt_reviews', GatewayReceiptReviewSchema::ensure(...));
+                $run('finance_host_purchases', FinancePurchaseSchema::ensure(...));
                 $run('business_constraints', $schema->lookups(...));
                 $run('catalog_publications', app(\App\Services\Catalog\CatalogPublicationSchema::class)->ensure(...));
                 $run('alternative_logins', app(\App\Services\Security\AlternativeLoginSchema::class)->ensure(...));

@@ -6,6 +6,7 @@ use App\Services\AgentIntegration\IntegrationSchema;
 use App\Services\AgentIntegration\ManagementSchema;
 use App\Services\Billing\Core\GatewayReceiptReviewSchema;
 use App\Services\Content\ArticleSeoSchema;
+use App\Services\Logic\FinancePurchaseSchema;
 use App\Services\Permissions\RuleNormalization;
 use App\Services\Settings\ConfigurationNormalization;
 use App\Support\InvoiceRefundRequestSchema;
@@ -22,7 +23,7 @@ final class DatabaseUpgradeCheck
     private const PROTECTED = ['clients', 'host', 'orders', 'invoices', 'invoice_items', 'accounts', 'credit',
         'pricing', 'customfields', 'customfieldsvalues', 'host_config_options', 'ticket', 'ticket_reply',
         'servers', 'user', 'role_user', 'sessions', 'jobs', 'failed_jobs', 'migrations', 'catalog_publications', 'login_passkeys', 'admin_oauth_bindings',
-        'laravel_jobs', 'paid_invoice_dispatches', 'paid_invoice_effects', 'bot_deliveries', 'gateway_receipt_reviews',
+        'laravel_jobs', 'paid_invoice_dispatches', 'paid_invoice_effects', 'bot_deliveries', 'gateway_receipt_reviews', 'finance_host_purchases',
         'notify_log', 'admin_menu', 'certssl_product', 'certssl_orderinfo', 'certssl_download',
         'news_menu', 'news', ...IntegrationSchema::TABLES, ManagementSchema::OPERATIONS];
 
@@ -137,6 +138,7 @@ final class DatabaseUpgradeCheck
             throw new RuntimeException('Invoice status structure is incomplete.');
         }
         GatewayReceiptReviewSchema::verify();
+        FinancePurchaseSchema::verify();
         app(\App\Services\Bots\BotSchema::class)->verify();
         app(\App\Services\Security\AlternativeLoginSchema::class)->verify();
         \App\Services\Security\AdminOAuthSchema::verify();

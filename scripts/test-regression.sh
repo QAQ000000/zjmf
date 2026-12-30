@@ -24,7 +24,7 @@ case ${1:-} in
         ;;
     mysql)
         suite=(FreshMysqlInstallation RenewalPromotionMysqlConcurrency RenewalBalancePaymentMysqlConcurrency CheckoutCartMysqlConcurrency
-            UpstreamExpiryMonitor AutomaticRenewal BalanceRenewalFulfillment CronHostExpiry CheckoutHostCreationRecovery
+            UpstreamExpiryMonitor AutomaticRenewal BalanceRenewalFulfillment CronHostExpiry CheckoutHostCreationRecovery ZjmfHostCreateWorkflow
             CheckoutChannelCompatibility PaidInvoiceEffectRefund CartCheckoutOsCompatibility PluginBladeTheme QruserBladeParity
             TemplatePaymentWorkflow AdminManualInvoiceWorkflow AdminOrderDeliveryMysql CheckoutRetryRedirect CertificationSubmissionWorkflow
             AdminProductUpstreamEdit CustomOptionMargins AdminOrderOptionalOsCompatibility BusinessDatabaseUpgrade CronCandidateSnapshot

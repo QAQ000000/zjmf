@@ -42,6 +42,7 @@ class HostUpstreamDispatchTest extends TestCase
             'host', 'host_config_options', 'product_config_options', 'product_config_options_sub', 'products',
             'servers', 'user', 'zjmf_finance_api', 'zjmf_pushhost',
         ]);
+        (require database_path('migrations/2026_12_30_000001_create_finance_host_purchases.php'))->up();
         Schema::create('options', fn (Blueprint $table) => $table->id());
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'host-binding-fixture-cookie']);
         DB::table('clients')->insert(['id' => 7, 'status' => 1, 'email' => 'customer@example.invalid']);

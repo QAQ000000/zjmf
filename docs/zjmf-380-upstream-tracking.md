@@ -50,7 +50,7 @@
 
 **验收**　丢失回调后，上游 `Active` 能补齐资料并激活一次。上游仍在开通、查询失败、无绑定或中途换绑均不激活。补查与回调并发时不重复通知、下单或付款。
 
-定位　[新购绑定](../app/Services/Logic/ZjmfHostProvisioning.php#L267) · [重试补查](../app/Services/Logic/UpstreamHostActivation.php#L11) · [定时补查](../app/Services/Cron/HostInventory.php#L139) · [现有手动同步](../app/Services/Logic/Host.php#L76)
+定位　[新购绑定](../app/Services/Logic/ZjmfHostProvisioning.php#L320) · [重试补查](../app/Services/Logic/UpstreamHostActivation.php#L11) · [定时补查](../app/Services/Cron/HostInventory.php#L140) · [现有手动同步](../app/Services/Logic/Host.php#L76)
 
 ### U03　重复结算与原单恢复 · 待验收
 
@@ -58,7 +58,7 @@
 
 **验收**　未付原单只支付该单，已付待开通只查状态，已激活直接恢复。缺少新字段的旧版正常结算仍能处理。字段矛盾、订单身份不明时停止写操作。同一供应商账号并发采购两台主机时核对购物车与订单归属。
 
-定位　`380/app/home/controller/CartController.php:3692–3707,4940–4950` · [购物车与结算](../app/Services/Logic/ZjmfHostProvisioning.php#L21) · [成功判断](../app/Services/Logic/ZjmfHostProvisioning.php#L107)
+定位　`380/app/home/controller/CartController.php:3692–3707,4940–4950` · [购物车与结算](../app/Services/Logic/ZjmfHostProvisioning.php#L18) · [成功判断](../app/Services/Logic/ZjmfHostProvisioning.php#L141)
 
 ### U04　付款异常后核账 · 待验收
 
@@ -66,13 +66,15 @@
 
 普通财务查单遇到 HTTP 400 HTML 错误页等接口故障时，[备用查询](../app/Services/Logic/FinanceInvoiceLookup.php)只读取原账单。业务拒绝、单号不符或明细冲突时停止。续费和新购必须匹配唯一的对应主机明细。升降级按原订单核对主机和账单，明细的 `rel_id` 指向升级记录。支付超时且原单仍未付时继续人工核对，禁止按余额不足处理。
 
+[普通财务新购](../app/Services/Logic/FinanceHostPurchase.php)在请求扣款前保存原账单、供应商、订单和主机绑定。付款超时或中断后保留 `paying`，即使原单暂时显示未付，重试也只核账。现有定时补查在付款请求发起至少 5 分钟后核对原单，两次自动核账至少间隔 5 分钟。确认原单已付后保存 `paid` 并查询实例，只有匹配的 `Active` 才完成激活。明确余额或信用额不足时保留 `rejected`，管理员补款后从原任务重试，核对原单可付后才能再次付款。缺失采购记录的历史任务仍需人工确认付款情况。
+
 [普通财务续费](../app/Services/Logic/PaidUpstreamRenewal.php)收到 `1001` 或已付提示后，先查原单及对应实例明细。结果未确认时保留 `paying`，重试只核账。原单确认已付后进入 `paid_pending`，不再扣款。需要核对期限的周期以续费前上游期限和本次周期计算预期值，实际期限必须晚于原期限且等于预期值。`onetime`、`free` 和 `ontrial` 不做此期限比较。
 
 原期限缺失、日期不符或查询失败时保留待核对任务，不改客户本地期限。历史已付任务缺少原期限时，先取得可核实的供应商历史记录，再按[恢复命令](../app/Console/Commands/RestoreRenewalBaselineCommand.php)核对原始明细、上游账单和实例。明确拒付后的再次付款权限见 U11。
 
 **验收**　模拟已扣款后 `400`、`406 + Paid`、超时、部分抵扣和查账失败。已付或不确定时不再发起余额支付、授信、撤销或新购。明确未结清时保留既有允许的支付路径。查询到账单已付时仍核对交付。
 
-定位　`380/app/home/controller/PayController.php:588–615,767–794,897` · [新购支付](../app/Services/Logic/ZjmfHostProvisioning.php#L182) · [传输错误](../app/Services/Http/LegacyHttpClient.php#L141)
+定位　`380/app/home/controller/PayController.php:588–615,767–794,897` · [新购支付](../app/Services/Logic/ZjmfHostProvisioning.php#L216) · [传输错误](../app/Services/Http/LegacyHttpClient.php#L141)
 
 ### U05　主机释放异步受理 · 待验收
 

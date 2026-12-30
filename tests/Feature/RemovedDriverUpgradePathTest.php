@@ -82,6 +82,6 @@ final class RemovedDriverUpgradePathTest extends TestCase
 
     public function test_the_upgrade_version_moved_so_a_finished_site_runs_the_new_step(): void
     {
-        $this->assertSame('gateway-receipt-reviews-20261228', BusinessDatabaseUpgrade::VERSION);
+        $this->assertSame('finance-host-purchases-20261230', BusinessDatabaseUpgrade::VERSION);
     }
 }

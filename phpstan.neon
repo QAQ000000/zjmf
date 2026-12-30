@@ -26,6 +26,8 @@ parameters:
         - app/Services/Billing/Core/RenewalBalancePayment.php
         - app/Services/Logic/PaidUpstreamRenewal.php
         - app/Services/Logic/FinanceInvoiceLookup.php
+        - app/Services/Logic/FinanceHostPurchase.php
+        - app/Services/Logic/FinancePurchaseSchema.php
         - app/Services/Logic/FinanceUpgradeProgress.php
         - app/Services/Logic/ZjmfHostProvisioning.php
         - app/Services/Renewals/PaidRenewalFulfillment.php
