@@ -50,7 +50,7 @@
 
 **验收**　丢失回调后，上游 `Active` 能补齐资料并激活一次。上游仍在开通、查询失败、无绑定或中途换绑均不激活。补查与回调并发时不重复通知、下单或付款。
 
-定位　[新购绑定](../app/Services/Logic/ZjmfHostProvisioning.php#L320) · [重试补查](../app/Services/Logic/UpstreamHostActivation.php#L11) · [定时补查](../app/Services/Cron/HostInventory.php#L140) · [现有手动同步](../app/Services/Logic/Host.php#L76)
+定位　[新购绑定](../app/Services/Logic/ZjmfHostProvisioning.php#L331) · [重试补查](../app/Services/Logic/UpstreamHostActivation.php#L11) · [定时补查](../app/Services/Cron/HostInventory.php#L140) · [现有手动同步](../app/Services/Logic/Host.php#L76)
 
 ### U03　重复结算与原单恢复 · 待验收
 
@@ -66,7 +66,7 @@
 
 普通财务查单遇到 HTTP 400 HTML 错误页等接口故障时，[备用查询](../app/Services/Logic/FinanceInvoiceLookup.php)只读取原账单。业务拒绝、单号不符或明细冲突时停止。续费和新购必须匹配唯一的对应主机明细。升降级按原订单核对主机和账单，明细的 `rel_id` 指向升级记录。支付超时且原单仍未付时继续人工核对，禁止按余额不足处理。
 
-[普通财务新购](../app/Services/Logic/FinanceHostPurchase.php)在请求扣款前保存原账单、供应商、订单和主机绑定。付款超时或中断后保留 `paying`，即使原单暂时显示未付，重试也只核账。现有定时补查在付款请求发起至少 5 分钟后核对原单，两次自动核账至少间隔 5 分钟。确认原单已付后保存 `paid` 并查询实例，只有匹配的 `Active` 才完成激活。明确余额或信用额不足时保留 `rejected`，管理员补款后从原任务重试，核对原单可付后才能再次付款。缺失采购记录的历史任务仍需人工确认付款情况。
+[普通财务新购](../app/Services/Logic/FinanceHostPurchase.php)在请求扣款前保存原账单、供应商、订单和主机绑定。余额和信用额付款响应为 `1001` 时，只有主机、原账单号均匹配，且 `paid=1` 或 `PayStatus=Paid` 明确、无冲突，才能直接确认付款。仅有主机号时回查原账单及主机明细。付款超时或中断后保留 `paying`，即使原单暂时显示未付，重试也只核账。现有定时补查在付款请求发起至少 5 分钟后核对原单，两次自动核账至少间隔 5 分钟。确认原单已付后保存 `paid` 并查询实例，只有匹配的 `Active` 才完成激活。明确余额或信用额不足时保留 `rejected`，管理员补款后从原任务重试，核对原单可付后才能再次付款。缺失采购记录的历史任务仍需人工确认付款情况。
 
 [普通财务续费](../app/Services/Logic/PaidUpstreamRenewal.php)收到 `1001` 或已付提示后，先查原单及对应实例明细。结果未确认时保留 `paying`，重试只核账。原单确认已付后进入 `paid_pending`，不再扣款。需要核对期限的周期以续费前上游期限和本次周期计算预期值，实际期限必须晚于原期限且等于预期值。`onetime`、`free` 和 `ontrial` 不做此期限比较。
 

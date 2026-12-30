@@ -266,12 +266,23 @@ final class ZjmfHostProvisioning
                 || str_starts_with($message, '余额不足：账单需'));
     }
 
+    // Older suppliers return only hostid with 1001. That identifies the instance, not the debit.
+    private function explicitlyPaid(array $data): bool
+    {
+        $hasPaid = array_key_exists('paid', $data);
+        $hasStatus = array_key_exists('PayStatus', $data);
+
+        return ($hasPaid || $hasStatus)
+            && (!$hasPaid || in_array($data['paid'], [1, '1'], true))
+            && (!$hasStatus || $data['PayStatus'] === 'Paid');
+    }
+
     private function paymentResult(array $host, array $reply, int $invoiceId, int $remoteId, Closure $rememberHost, bool $partial = false, bool $creditLimit = false): array
     {
         if ($reply['status'] === 1001 && $this->responseHostId($reply) === $remoteId
             && !isset($reply['http_code']) && empty($reply['uncertain']) && !isset($reply['data']['processing'])
-            && in_array($reply['data']['paid'] ?? 1, [1, '1'], true) && ($reply['data']['PayStatus'] ?? 'Paid') === 'Paid'
-            && (!isset($reply['data']['invoiceid']) || $this->positiveId($reply['data']['invoiceid']) === $invoiceId)) {
+            && $this->positiveId($reply['data']['invoiceid'] ?? null) === $invoiceId
+            && $this->explicitlyPaid($reply['data'])) {
             FinanceHostPurchase::finish($host, $remoteId, $invoiceId, FinanceHostPurchase::PAID);
             return $this->confirmHost($rememberHost, $remoteId, false, $reply['msg'] ?? null);
         }

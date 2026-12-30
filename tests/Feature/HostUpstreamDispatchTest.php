@@ -143,7 +143,7 @@ class HostUpstreamDispatchTest extends TestCase
         )->andReturnUsing(function () {
             DB::table('products')->where('id', 3)->update(['zjmf_api_id' => 6, 'upstream_pid' => 32, 'server_group' => 6]);
 
-            return ['status' => 1001, 'data' => ['hostid' => [70]]];
+            return ['status' => 1001, 'data' => ['hostid' => [70], 'invoiceid' => 73, 'paid' => 1]];
         });
         $http->shouldReceive('request')->once()->withArgs(
             fn ($url, $data, $timeout, $method, $headers) => $this->supplierRequest($url, $headers, 5, '/provision/default')

@@ -79,7 +79,7 @@ class ZjmfHostCreateWorkflowTest extends TestCase
                 $this->assertSame(1, $data['enough']);
                 $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 69, 'domainstatus' => 'Pending']);
 
-                return ['status' => '1001', 'msg' => '支付完成', 'data' => ['hostid' => [69]]];
+                return ['status' => '1001', 'msg' => '支付完成', 'data' => ['hostid' => [69], 'invoiceid' => '73', 'paid' => '1']];
             },
         ]);
 
@@ -134,7 +134,7 @@ class ZjmfHostCreateWorkflowTest extends TestCase
                 $this->assertSame(73, $data['invoiceid']);
                 $this->assertSame(1, $data['use_credit_limit']);
 
-                return ['status' => 1001, 'msg' => '授信支付完成', 'data' => ['hostid' => [69]]];
+                return ['status' => 1001, 'msg' => '授信支付完成', 'data' => ['hostid' => [69], 'invoiceid' => 73, 'PayStatus' => 'Paid']];
             },
         ]);
 
@@ -299,6 +299,7 @@ class ZjmfHostCreateWorkflowTest extends TestCase
             '/user_info' => ['status' => 200],
             '/cart/clear' => ['status' => 200, 'hostid' => 69, 'invoiceid' => 73],
             '/apply_credit' => ['status' => 1001, 'data' => ['hostid' => [69]]],
+            '/get_invoices_detail' => self::invoice('Paid'),
             '/host/header' => ['status' => 200, 'data' => ['host_data' => [
                 'id' => 69, 'productid' => 31, 'domainstatus' => 'Active', 'dedicatedip' => '192.0.2.9',
                 'port' => 2222, 'nextduedate' => 1800000000,
@@ -308,7 +309,7 @@ class ZjmfHostCreateWorkflowTest extends TestCase
         $result = $this->retryTask();
         $this->assertSame(200, $result['status']);
         $this->assertSame('主机已激活', $result['msg']);
-        $this->assertSame(['/user_info', '/cart/clear', '/apply_credit', '/host/header'], $this->events);
+        $this->assertSame(['/user_info', '/cart/clear', '/apply_credit', '/get_invoices_detail', '/host/header'], $this->events);
         $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 69, 'domainstatus' => 'Active', 'dedicatedip' => '192.0.2.9',
             'port' => 2222, 'nextduedate' => 1900000000]);
         $this->assertDatabaseHas('run_maping', ['id' => 81, 'status' => 1]);
