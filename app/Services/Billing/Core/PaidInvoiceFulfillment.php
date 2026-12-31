@@ -344,9 +344,12 @@ final class PaidInvoiceFulfillment
 					throw new \DomainException(lang("CYCLE_ERROR"));
 				}
 			}
-			\Illuminate\Support\Facades\DB::table("host")->where("id", $host["id"])->update([
-				"nextduedate" => $nextDue, "nextinvoicedate" => $nextDue, "regdate" => $registeredAt,
-			]);
+			// Renewal may already have advanced either date before this first purchase job ran.
+			\Illuminate\Support\Facades\DB::table("host")->where("id", $host["id"])->where("uid", $invoice["uid"])
+				->where("orderid", $host["orderid"])->where("productid", $host["productid"])->where("billingcycle", $cycle)
+				->where("nextduedate", "<=", $nextDue)
+				->where("nextinvoicedate", "<=", $cycle === "onetime" ? $registeredAt : $nextDue)
+				->update(["nextduedate" => $nextDue, "nextinvoicedate" => $nextDue, "regdate" => $registeredAt]);
 		}, true);
 		$message = ["relid" => $relid, "type" => "invoice", "sync" => true, "ip" => $this->context->get_client_ip6()];
 		$admin = $message + ["name" => "【管理员】订单支付完成提示", "admin" => true];
