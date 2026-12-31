@@ -2,39 +2,48 @@
 
 namespace App\Services\Cron;
 
-
+use App\Services\Bots\BotNotifications;
+use Illuminate\Support\Facades\DB;
 
 final class TicketTasks
 {
     public function __construct(private readonly CronTaskContext $context) {}
 
-	public function ticket($config)
-	{
-		$hour = $config["cron_ticket_close_time"];
-		if ($hour > 0) {
-			$tickets = \App\Support\ThinkDbBridge::name("ticket")->field("tid,id,uid")->where("status", "<>", 4)->where("status", 2)->where("last_reply_time", ">", 0)->where("last_reply_time", "<=", CronEffects::time() - $hour * 3600)->select()->toArray();
-			$id = array_column($tickets, "id") ?: [];
-			if (!empty($id)) {
-				$closedAt = CronEffects::time();
-				$result = \App\Support\ThinkDbBridge::name("ticket")->whereIn("id", $id)->update(["status" => 4, "update_time" => $closedAt]);
-				if ($result) {
-					foreach ($id as $v) {
-						app(\App\Services\Bots\BotNotifications::class)->ticketClosed((int) $v, $closedAt);
-						$email_logic = new \app\common\logic\Email();
-						$email_logic->sendEmailBase($v, "工单自动关闭提醒", "support", true);
-					}
-					foreach ($tickets as $key => $value) {
-						CronEffects::active_log_final("关闭工单:工单未回复,自动关闭成功#Ticket ID:" . $value["tid"] . " - User ID:" . $value["uid"], $value["uid"], 5);
-						$this->context->audit(9, 0, 1);
-					}
-				} else {
-					CronEffects::active_log_final("自动关闭工单 - 关闭工单" . implode(",", $id) . "失败", 0, 5);
-				}
-			} else {
-				CronEffects::active_log_final("账单逾期提醒 - 无需要关闭工单", 0, 5);
-			}
-		}
-	}
+    public function ticket($config): void
+    {
+        $hours = $config['cron_ticket_close_time'];
+        if ($hours <= 0) {
+            return;
+        }
+
+        $closedAt = CronEffects::time();
+        $cutoff = $closedAt - $hours * 3600;
+        $eligible = DB::table('ticket')->where('status', 2)
+            ->where('last_reply_time', '>', 0)->where('last_reply_time', '<=', $cutoff);
+        $tickets = (clone $eligible)->select('id', 'tid', 'uid', 'last_reply_time')->lazyById(200);
+        $closed = 0;
+        foreach ($tickets as $ticket) {
+            // A reply or a concurrent worker may have changed this ticket since selection.
+            $updated = (clone $eligible)->where('id', $ticket->id)->where('uid', $ticket->uid)
+                ->where('last_reply_time', $ticket->last_reply_time)
+                ->update(['status' => 4, 'update_time' => $closedAt]);
+            if ($updated !== 1) {
+                continue;
+            }
+
+            $closed++;
+            DB::afterCommit(function () use ($ticket, $closedAt): void {
+                app(BotNotifications::class)->ticketClosed((int) $ticket->id, $closedAt);
+                (new \app\common\logic\Email())->sendEmailBase($ticket->id, '工单自动关闭提醒', 'support', true);
+                CronEffects::active_log_final("关闭工单:工单未回复,自动关闭成功#Ticket ID:{$ticket->tid} - User ID:{$ticket->uid}", $ticket->uid, 5);
+                $this->context->audit(9, 0, 1);
+            });
+        }
+        if ($closed === 0) {
+            CronEffects::active_log_final('自动关闭工单 - 无需要关闭工单', 0, 5);
+        }
+    }
+
 	public function autoReply()
 	{
 		$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("is_auto_reply", 0)->select()->toArray();
