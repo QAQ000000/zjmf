@@ -257,9 +257,9 @@ final class AdminOrderCreation
 		if ($subtotal != 0) {
 			foreach ($hosts as $h) {
 				if ($h["billingcycle"] != "free") {
-					$arr_admin = ["relid" => $h["hid"], "name" => "【管理员】新订单通知", "type" => "invoice", "sync" => true, "admin" => true, "ip" => get_client_ip6()];
+					$arr_admin = ["relid" => $h["hid"], "invoice_id" => (int) $invoiceid, "name" => "【管理员】新订单通知", "type" => "invoice", "sync" => true, "admin" => true, "ip" => get_client_ip6()];
 					$curl_multi_data[count($curl_multi_data)] = ["url" => "async", "data" => $arr_admin];
-					$arr_client = ["relid" => $h["hid"], "name" => "新订单通知", "type" => "invoice", "sync" => true, "admin" => false, "ip" => get_client_ip6()];
+					$arr_client = ["relid" => $h["hid"], "invoice_id" => (int) $invoiceid, "name" => "新订单通知", "type" => "invoice", "sync" => true, "admin" => false, "ip" => get_client_ip6()];
 					$curl_multi_data[count($curl_multi_data)] = ["url" => "async", "data" => $arr_client];
 				}
 			}

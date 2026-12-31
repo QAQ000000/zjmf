@@ -79,22 +79,32 @@ final class InvoiceNotesAndMail
 	{
 		$invoice_id = \request()->param("invoice_id/d");
 		$email_id = \request()->param("email_id/d");
-		$eamil = new \app\common\logic\Email();
-		$eamil->is_admin = true;
-		$invoice = \App\Support\ThinkDbBridge::name("invoice_items")->where([["invoice_id", "=", $invoice_id]])->find();
-		if (!isset($invoice["rel_id"])) {
+		$invoice = \App\Support\ThinkDbBridge::name("invoices")->field("uid,type")->where("id", $invoice_id)
+			->where("delete_time", 0)->where("is_delete", 0)->find();
+		if (!$invoice) {
 			return jsonrule(["status" => 400, "msg" => lang("参数错误")]);
 		}
-		$relid = $invoice["rel_id"];
-		if ($invoice["type"] === "upgrade") {
-			$upgrade = \App\Support\ThinkDbBridge::name("upgrades")->where([["id", "=", $relid]])->find();
-			if (isset($upgrade["relid"])) {
-				$relid = $upgrade["relid"];
+		if (!$this->context->mayAccessClientId((int) $invoice["uid"])) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
+		$hostId = 0;
+		if ($invoice["type"] !== "credit_limit") {
+			$item = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoice_id)
+				->where("uid", $invoice["uid"])->where("delete_time", 0)->where("rel_id", ">", 0)
+				->whereIn("type", ["host", "renew", "upgrade"])->order("id", "asc")->find();
+			$hostId = (int) ($item["rel_id"] ?? 0);
+			if (($item["type"] ?? "") === "upgrade") {
+				$hostId = (int) \App\Support\ThinkDbBridge::name("upgrades")->where("id", $hostId)->value("relid");
+			}
+			if ($hostId <= 0) {
+				return jsonrule(["status" => 400, "msg" => lang("参数错误")]);
 			}
 		}
-		$res = $eamil->sendEmail($email_id, $relid);
+		$email = new \app\common\logic\Email();
+		$email->is_admin = true;
+		$res = $email->sendEmail($email_id, $hostId, invoiceId: (int) $invoice_id);
 		$name = \App\Support\ThinkDbBridge::name("email_templates")->where("id", $email_id)->value("name");
-		if ($res) {
+		if (is_array($res) && ($res["status"] ?? "") === "success") {
 			$this->context->active_log_final("账单 Invoice ID:{$invoice_id}发送邮件 - " . $name . " - 发送成功", $invoice["uid"], 6, $invoice_id);
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 		} else {

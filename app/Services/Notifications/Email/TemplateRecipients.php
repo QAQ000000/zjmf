@@ -28,10 +28,13 @@ final class TemplateRecipients
                 }
                 break;
             case "invoice":
-                $result = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.uid")->leftJoin("orders b", "a.orderid = b.id")->leftJoin("invoices c", "b.invoiceid = c.id")->where("a.id", $relid)->find();
-                if (empty($result)) {
-                    $result["uid"] = $relid;
+                $host = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.uid")->where("h.uid", ">", 0);
+                if ($relid instanceof InvoiceMailContext) {
+                    $host->join("invoices i", "i.uid = h.uid")->where("i.id", $relid->invoiceId)
+                        ->where("i.delete_time", 0)->where("i.is_delete", 0)->where("i.type", "<>", "credit_limit");
+                    $relid = $relid->hostId;
                 }
+                $result = $host->where("h.id", $relid)->find();
                 break;
             case "support":
                 $result = \App\Support\ThinkDbBridge::name("ticket")->field("uid")->where("id", $relid)->find();
@@ -43,10 +46,8 @@ final class TemplateRecipients
                 $result["uid"] = $relid;
                 break;
             case "credit_limit":
-                $result = \App\Support\ThinkDbBridge::name("invoices")->field("uid")->where("id", $relid)->find();
-                if (empty($result)) {
-                    $result["uid"] = $relid;
-                }
+                $result = \App\Support\ThinkDbBridge::name("invoices")->field("uid")->where("id", $relid)
+                    ->where("type", "credit_limit")->where("delete_time", 0)->where("is_delete", 0)->find();
                 break;
             default:
                 $result = false;

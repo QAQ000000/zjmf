@@ -118,7 +118,7 @@ final class PaidInvoiceEffects
             ->where('d.id', $task['dispatch_id'])->where('item.id', $task['item_id'])
             ->where('item.type', 'host')->where('item.delete_time', 0)
             ->where('i.delete_time', 0)->where('i.status', 'Paid')->whereColumn('i.paid_time', 'd.paid_time')
-            ->first(['item.rel_id', 'd.is_admin']);
+            ->first(['item.rel_id', 'd.invoice_id', 'd.is_admin']);
         if (!$dispatch) {
             return false;
         }
@@ -152,7 +152,9 @@ final class PaidInvoiceEffects
                     retryByCaller: true,
                 ) === true,
                 $action === 'sms' => (new SendSmsJob($payload))->deliver(),
-                str_starts_with($action, 'mail:') => (new SendMailJob($payload))->deliver(tracked: true),
+                str_starts_with($action, 'mail:') => (new SendMailJob([
+                    'relid' => (int) $dispatch->rel_id, 'invoice_id' => (int) $dispatch->invoice_id,
+                ] + $payload))->deliver(tracked: true),
                 default => false,
             };
         });

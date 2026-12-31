@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Services\Logic\Email;
+use App\Services\Notifications\Email\InvoiceMailContext;
 use App\Services\Notifications\NotificationQueueCredentials;
 use App\Support\QueueRequestContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -34,8 +35,12 @@ class SendMailJob implements ShouldQueue
             $email->reportDeliveryStatus = $tracked;
             $email->is_admin = $d['is_admin'] ?? $isAdmin;
             try {
+                $relid = $d['relid'] ?? '';
+                if (($d['type'] ?? '') === 'invoice' && ($d['invoice_id'] ?? 0) > 0) {
+                    $relid = new InvoiceMailContext((int) $relid, (int) $d['invoice_id']);
+                }
                 $result = $email->sendEmailBaseFinal(
-                    $d['relid'] ?? '',
+                    $relid,
                     $d['name'] ?? '',
                     $d['type'] ?? '',
                     true,

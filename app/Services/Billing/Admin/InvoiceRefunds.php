@@ -242,10 +242,10 @@ final class InvoiceRefunds
 				return;
 			}
 			if ($host['id'] && $email) {
-				$safely(function () use ($host): void {
+				$safely(function () use ($host, $invoiceId): void {
 					$emailLogic = new \app\common\logic\Email();
 					$emailLogic->is_admin = true;
-					$emailLogic->sendEmailBase($host['id'], '账单退款提醒', 'invoice', true);
+					$emailLogic->sendEmailBase($host['id'], '账单退款提醒', 'invoice', true, invoiceId: $invoiceId);
 				});
 			}
 			$template = array_column(config('message_template_type'), 'id', 'name')['order_refund'];

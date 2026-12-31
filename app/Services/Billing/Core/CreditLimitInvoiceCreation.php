@@ -37,7 +37,7 @@ final class CreditLimitInvoiceCreation
 
 		$invoiceId = $result["invoice_id"];
 		$this->context->active_log_final("信用额账单生成成功", $uid);
-		app(\App\Services\Logic\Email::class)->sendEmailBase($invoiceId, "信用额账单已生成", "invoice", true);
+		app(\App\Services\Logic\Email::class)->sendEmailBase($invoiceId, "信用额账单已生成", "credit_limit", true);
 		$messageTypes = array_column(config("message_template_type"), "id", "name");
 		$messageType = $messageTypes["credit_limit_invoice_notice"];
 		$sms = app(\App\Services\Logic\Sms::class);

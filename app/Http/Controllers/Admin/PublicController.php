@@ -497,7 +497,7 @@ class PublicController extends BaseController
 			$after = array_slice($data, $batch_num);
 			$data = $get[0]["data"];
 			$email_logic = new \app\common\logic\Email();
-			$email_logic->sendEmailBase($data["relid"], $data["name"], $data["type"] ?? "product", $data["sync"] ?? false, $data["admin"] ?? false, $data["cc"] ?? "", $data["bcc"] ?? "", $data["message"] ?? "", $data["attachments"] ?? "", $data["adminid"] ?? "", $data["ip"] ?? "");
+			$email_logic->sendEmailBase($data["relid"], $data["name"], $data["type"] ?? "product", $data["sync"] ?? false, $data["admin"] ?? false, $data["cc"] ?? "", $data["bcc"] ?? "", $data["message"] ?? "", $data["attachments"] ?? "", $data["adminid"] ?? "", $data["ip"] ?? "", (int) ($data["invoice_id"] ?? 0));
 			if ($after) {
 				asyncCurlMulti($after);
 			}

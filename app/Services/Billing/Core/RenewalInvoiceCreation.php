@@ -166,7 +166,7 @@ final class RenewalInvoiceCreation
 		$host = $result["host"];
 		$description = "生成续费账单- Invoice ID:{$invoiceId} 金额:" . $host["amount"] . "成功";
 		if (!$deferEmail) {
-			app(\App\Services\Logic\Email::class)->sendEmailBase($hostid, "产品到期续费提示(第一次)", "invoice", true);
+			app(\App\Services\Logic\Email::class)->sendEmailBase($hostid, "产品到期续费提示(第一次)", "invoice", true, invoiceId: (int) $invoiceId);
 		}
 		$messageTypes = array_column(config("message_template_type"), "id", "name");
 		$sms = app(\App\Services\Logic\Sms::class);

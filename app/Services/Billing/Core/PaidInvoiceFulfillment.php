@@ -351,7 +351,7 @@ final class PaidInvoiceFulfillment
 				->where("nextinvoicedate", "<=", $cycle === "onetime" ? $registeredAt : $nextDue)
 				->update(["nextduedate" => $nextDue, "nextinvoicedate" => $nextDue, "regdate" => $registeredAt]);
 		}, true);
-		$message = ["relid" => $relid, "type" => "invoice", "sync" => true, "ip" => $this->context->get_client_ip6()];
+		$message = ["relid" => $relid, "invoice_id" => (int) $invoice["id"], "type" => "invoice", "sync" => true, "ip" => $this->context->get_client_ip6()];
 		$admin = $message + ["name" => "【管理员】订单支付完成提示", "admin" => true];
 		$this->dispatchHostEffect($steps, $itemId, "mail:default", "async", $admin, $async, $tracked);
 		foreach ($this->context->getReceiveAdmin() as $recipient) {

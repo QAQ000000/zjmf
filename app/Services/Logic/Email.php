@@ -3,6 +3,7 @@
 namespace App\Services\Logic;
 
 use App\Jobs\SendMailJob;
+use App\Services\Notifications\Email\InvoiceMailContext;
 use App\Services\Notifications\Email\LegacyContentRenderer;
 use App\Services\Notifications\Email\NotificationTemplateRenderer;
 use App\Services\Notifications\Email\TemplateRecipients;
@@ -139,7 +140,7 @@ class Email
 		}
 		return $result;
 	}
-	public function sendEmailBase($relid, $name, $type = "product", $sync = false, $admin = false, $cc = "", $bcc = "", $message = "", $attachments = "", $adminid = "", $ip = "")
+	public function sendEmailBase($relid, $name, $type = "product", $sync = false, $admin = false, $cc = "", $bcc = "", $message = "", $attachments = "", $adminid = "", $ip = "", int $invoiceId = 0)
 	{
 		if (configuration("shd_allow_email_send_queue")) {
 			$param["relid"] = $relid;
@@ -153,14 +154,27 @@ class Email
 			$param["adminid"] = $adminid;
 			$param["ip"] = $ip;
 			$param["is_admin"] = $this->is_admin;
+			if ($type === "invoice" && $invoiceId > 0) {
+				$param["invoice_id"] = $invoiceId;
+			}
 			SendMailJob::dispatch($param);
 			return true;
+		}
+		if ($type === "invoice" && $invoiceId > 0) {
+			$relid = new InvoiceMailContext((int) $relid, $invoiceId);
 		}
 		return $this->sendEmailBaseFinal($relid, $name, $type, $sync, $admin, $cc, $bcc, $message, $attachments, $adminid, $ip);
 	}
 	public function sendEmailBaseFinal($relid, $name, $type = "product", $sync = false, $admin = false, $cc = "", $bcc = "", $message = "", $attachments = "", $adminid = "", $ip = "")
 	{
+		// Earlier queued credit bills carried an invoice ID under the host-based type.
+		if ($type === "invoice" && $name === "信用额账单已生成" && !($relid instanceof InvoiceMailContext)) {
+			$type = "credit_limit";
+		}
 		$uid = $this->getUid($type, $relid);
+		if (!$uid && in_array($type, ["invoice", "credit_limit"], true)) {
+			return $this->reportDeliveryStatus ? ["status" => "skipped"] : false;
+		}
 		if ($admin) {
 			if ($adminid) {
 				$admin = \App\Support\ThinkDbBridge::name("user")->where("id", $adminid)->find();
@@ -216,7 +230,7 @@ class Email
 		$this->logRenderedMail($redaction, $result, $uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], "", $ip);
 		return $result;
 	}
-	public function sendEmail($templateId, $relid, $ip = "")
+	public function sendEmail($templateId, $relid, $ip = "", int $invoiceId = 0)
 	{
 		if (!is_numeric($templateId)) {
 			$templateId = \App\Support\ThinkDbBridge::name("email_templates")->where("name", $templateId)->value("id");
@@ -229,19 +243,25 @@ class Email
 			return false;
 		}
 		$type = $template["type"];
+		if ($invoiceId > 0) {
+			if ($type !== "invoice") {
+				return false;
+			}
+			if ($relid) {
+				$relid = new InvoiceMailContext((int) $relid, $invoiceId);
+			} else {
+				$type = "credit_limit";
+				$relid = $invoiceId;
+			}
+		}
 		$uid = $this->getUid($type, $relid);
 		$email = $this->getEmail($uid);
 		if (!$email) {
 			return false;
 		}
-		if ($type === "invoice") {
-			$invoice = \App\Support\ThinkDbBridge::name("invoice_items")->where([["invoice_id", "=", $relid]])->find();
-			if (isset($invoice["rel_id"]) && $invoice["rel_id"] > 0) {
-				$relid = $invoice["rel_id"];
-			}
-		}
 		if ($type == "product" || $type == "invoice") {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.name")->leftJoin("products b", "a.productid=b.id")->where("a.id", $relid)->find();
+			$hostId = $relid instanceof InvoiceMailContext ? $relid->hostId : $relid;
+			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.name")->leftJoin("products b", "a.productid=b.id")->where("a.id", $hostId)->where("a.uid", $uid)->find();
 		}
 		$clients = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		$subject = str_replace(["{SYSTEM_COMPANYNAME}", "{PRODUCT_NAME}", "{USERNAME}"], [configuration("company_name") ?? "智简魔方", $host["name"] ?? "", $clients["username"] ?: ""], $template["subject"]);
@@ -527,6 +547,7 @@ class Email
 
 	private function renderForDelivery($subject, $message, $uid, $type, $relid, HostPasswordRedaction $redaction): array
 	{
+		$relid = InvoiceMailContext::forRecipient($type, $relid, (int) $uid);
 		return $this->withHostPasswordRedaction($redaction, fn () => [
 			$this->replaceArg($subject, $uid, $type, $relid), $this->replaceArg($message, $uid, $type, $relid),
 		]);

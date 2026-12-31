@@ -28,7 +28,7 @@ final class CheckoutCompletion
         $deferred = [];
         if ($total != 0) {
             $this->attempt(function () use ($order, $items, $homeSmsFormat, &$deferred): void {
-                $this->notify($order['hosts'], $items, $homeSmsFormat, $deferred);
+                $this->notify($order['hosts'], (int) $order['invoice_id'], $items, $homeSmsFormat, $deferred);
             });
         }
 
@@ -48,14 +48,14 @@ final class CheckoutCompletion
         }
     }
 
-    private function notify(array $hosts, array $items, bool $homeSmsFormat, array &$deferred): void
+    private function notify(array $hosts, int $invoiceId, array $items, bool $homeSmsFormat, array &$deferred): void
     {
         $useMailQueue = (bool) configuration('shd_allow_email_send_queue');
         foreach ($hosts as $host) {
             if ($host['billingcycle'] === 'free') {
                 continue;
             }
-            $message = ['relid' => $host['hid'], 'type' => 'invoice', 'sync' => true, 'ip' => get_client_ip6()];
+            $message = ['relid' => $host['hid'], 'invoice_id' => $invoiceId, 'type' => 'invoice', 'sync' => true, 'ip' => get_client_ip6()];
             $adminMessage = $message + ['name' => '【管理员】新订单通知', 'admin' => true];
             $this->dispatchNotification(SendMailJob::class, $useMailQueue, 'async', $adminMessage, $deferred);
             foreach (getReceiveAdmin() as $admin) {

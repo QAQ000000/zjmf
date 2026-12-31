@@ -9,6 +9,7 @@ final class TemplateMessageRenderer
 {
     public function replace($content, $uid, $type, $relid)
     {
+        $relid = InvoiceMailContext::forRecipient($type, $relid, (int) $uid);
         return app(NotificationTemplateRenderer::class)->renderContext($this->base($content, $uid, $type),
             $type, $relid, array_column(app(TemplateVariables::class)->forType($type), 'arg'));
     }

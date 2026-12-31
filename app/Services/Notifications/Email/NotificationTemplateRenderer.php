@@ -3,6 +3,7 @@
 namespace App\Services\Notifications\Email;
 
 use App\Services\Notifications\HostPasswordRedaction;
+use Illuminate\Support\Facades\DB;
 
 final class NotificationTemplateRenderer
 {
@@ -13,10 +14,7 @@ final class NotificationTemplateRenderer
             $admin = \App\Support\ThinkDbBridge::name("user")->where("id", $relid)->find() ?? [];
             $replaceAdd = [$admin["user_login"] ?? "admin", $date($admin["last_login_time"] ?? 0, "Y-m-d H:i:s"), $admin["last_login_ip"] ?? ""];
         } elseif ($type == "product" || $type == "invoice" || $type == "credit_limit") {
-            // Product and legacy invoice notifications accept a host ID. Credit
-            // limit notifications use an invoice ID and have no host context.
-            $host = $type === "credit_limit" ? [] : (\App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.port")->field("p.name as product_name,o.id,o.create_time,o.amount,h.os,o.pay_time,i.paid_time,h.domain,h.payment,h.firstpaymentamount,h.billingcycle,h.nextduedate,h.dedicatedip,h.assignedips,h.username,h.password,h.os,cu.prefix,cu.suffix")->leftJoin("products p", "p.id = h.productid")->leftJoin("orders o", "o.id = h.orderid")->leftJoin("clients c", "h.uid = c.id")->leftJoin("currencies cu", "c.currency = cu.id")->leftJoin("invoices i", "i.id = o.invoiceid")->where("h.id", $relid)->find() ?? []);
-            $invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $relid)->find() ?? [];
+            [$host, $invoice] = $this->billingContext($type, $relid);
             $ip = $host["dedicatedip"] ?? "";
             if ($ip !== "" && !empty($host["port"])) {
                 $ip .= ":" . $host["port"];
@@ -32,7 +30,7 @@ final class NotificationTemplateRenderer
                 config("billing_cycle")[$host["billingcycle"] ?? ""] ?? "",
                 $date($host["create_time"] ?? 0), $host["id"] ?? "",
                 isset($host["amount"]) ? ($host["prefix"] ?? "") . $host["amount"] . ($host["suffix"] ?? "") : "",
-                $date($host["paid_time"] ?? $invoice["paid_time"] ?? 0),
+                $date($invoice["paid_time"] ?? 0),
                 $invoice["id"] ?? "", $invoice["total"] ?? "",
             ];
         } elseif ($type == "support") {
@@ -56,5 +54,43 @@ final class NotificationTemplateRenderer
             return $content;
         }
         return str_replace($searchAdd, $replaceAdd, $content);
+    }
+
+    private function billingContext(string $type, mixed $relid): array
+    {
+        $context = $relid instanceof InvoiceMailContext ? $relid : InvoiceMailContext::forRecipient($type, $relid, null);
+        $host = [];
+        if ($context->hostId > 0) {
+            $query = DB::table('host as h')
+                ->leftJoin('products as p', 'p.id', '=', 'h.productid')
+                ->leftJoin('orders as o', static fn ($join) => $join->on('o.id', '=', 'h.orderid')
+                    ->where(static fn ($q) => $q->whereColumn('o.uid', 'h.uid')->orWhere('o.uid', 0)))
+                ->leftJoin('clients as c', 'h.uid', '=', 'c.id')
+                ->leftJoin('currencies as cu', 'c.currency', '=', 'cu.id')
+                ->where('h.id', $context->hostId);
+            if ($context->clientId !== null) {
+                $query->where('h.uid', $context->clientId);
+            }
+            $host = (array) $query->first([
+                'h.uid', 'h.port', 'p.name as product_name', 'o.id', 'o.create_time', 'o.amount', 'o.invoiceid',
+                'h.os', 'h.domain', 'h.billingcycle', 'h.nextduedate', 'h.dedicatedip', 'h.assignedips',
+                'h.username', 'h.password', 'cu.prefix', 'cu.suffix',
+            ]);
+        }
+        $invoiceId = $context->invoiceId ?: (int) ($host['invoiceid'] ?? 0);
+        // Only standalone invoice previews can use a hostless legacy invoice ID.
+        if ($type === 'invoice' && !$host && $context->clientId === null && !$invoiceId) {
+            $invoiceId = $context->hostId;
+        }
+        if ($invoiceId <= 0) {
+            return [$host, []];
+        }
+        $invoice = DB::table('invoices')->where('id', $invoiceId)->where('delete_time', 0)->where('is_delete', 0);
+        $uid = $context->clientId ?? $host['uid'] ?? null;
+        if ($uid !== null) {
+            $invoice->where('uid', $uid);
+        }
+
+        return [$host, (array) $invoice->first(['id', 'total', 'paid_time'])];
     }
 }
