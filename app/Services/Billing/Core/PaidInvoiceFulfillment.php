@@ -372,7 +372,7 @@ final class PaidInvoiceFulfillment
 			], $async, $tracked);
 		}
 		if ($host["domainstatus"] === "Suspended") {
-			$this->fulfillStep($steps, $itemId, "unsuspend", fn () => $this->unsuspendPaidHost($relid));
+			$this->fulfillStep($steps, $itemId, "unsuspend", fn () => RenewalSuspension::resumePayment($relid, (int) $invoice["uid"]));
 		} else {
 			if ($host["domainstatus"] === "Active") {
 				$steps?->resumeConfirmed($itemId, "unsuspend");
@@ -437,23 +437,10 @@ final class PaidInvoiceFulfillment
 			if ($host->domainstatus === "Active") {
 				$steps?->resumeConfirmed($itemId, $action);
 			} else {
-				$this->fulfillStep($steps, $itemId, $action, fn () => $this->unsuspendPaidHost($host->id));
+				$this->fulfillStep($steps, $itemId, $action, fn () => RenewalSuspension::resumePayment(
+					(int) $host->id, (int) $invoice["uid"], (int) $invoice["id"]));
 			}
 		}
-	}
-
-	public function unsuspendPaidHost(int $hostId, $send = 1): bool
-	{
-		$host = app(\App\Services\Logic\Host::class);
-		$host->is_admin = true;
-		$result = $host->unsuspend($hostId, $send);
-		$success = ($result["status"] ?? 0) == 200;
-		$isUpstream = (new \app\common\model\HostModel())->isZjmfApi($hostId);
-		(new \App\Services\Logic\RunMap())->saveMap([
-			"host_id" => $hostId, "active_type_param" => [$hostId, $send, "", 0],
-			"description" => "账单支付 - 解除暂停 Host ID:{$hostId}" . ($success ? "成功" : "失败：" . ($result["msg"] ?? "")),
-		], $success ? 1 : 0, $isUpstream ? 400 : 300, 3);
-		return $success;
 	}
 
 	public function postRecharge(int $invoiceId, int $uid, string $amount, ?string $notes, int $occurrence): void

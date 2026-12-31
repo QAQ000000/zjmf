@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Billing\Core\CreditSuspension;
 use App\Services\Renewals\RenewalSuspension;
 use App\Services\SecurityGroups\GroupLibrary;
 use Illuminate\Database\Query\Builder;
@@ -32,7 +33,7 @@ trait HostLifecycle
 	 * @param  int     $send   是否发送暂停邮件
 	 * @return [type]          [description]
 	 */
-	public function suspend($id, $reason_type = "other", $reason = "", $send = 0, string $notificationTemplate = '')
+	public function suspend($id, $reason_type = "other", $reason = "", $send = 0, string $notificationTemplate = '', ?int $creditInvoiceId = null)
 	{
 		if ($reason_type === "self") {
 			$this->requireManagementPermission();
@@ -68,6 +69,10 @@ trait HostLifecycle
 		$provision->is_admin = $this->is_admin;
 		$module_res = HostDriverDispatcher::run("suspend", $host, $this->is_admin, ["reason" => $reason ?: "代理商暂停", "reason_type" => $reason_type], $provision);
 		if (HostDriverDispatcher::succeeded($module_res)) {
+			// The local credit invoice ID must not be forwarded to the provider.
+			if ($creditInvoiceId !== null) {
+				$reason = CreditSuspension::reason($creditInvoiceId);
+			}
 			DB::transaction(static function () use ($id, $host, $reason_type, $reason): void {
 				$suspendReason = $reason_type . "-" . $reason;
 				DB::table("host")->where("id", $id)->update([
@@ -80,7 +85,11 @@ trait HostLifecycle
 				fn () => app(\App\Services\Bots\BotNotifications::class)->hostChanged((int) $id, 'suspended', 'host:suspended:'.$id.':'.\Illuminate\Support\Str::uuid(),
 					$host + ['bot_template_name' => $notificationTemplate]),
 				fn () => $send ? app(Email::class)->sendEmailBase($id, "Service_Suspension_Notification", "product", true) : null,
-				function () use ($host, $reason): void {
+				function () use ($host, $reason, $creditInvoiceId): void {
+					// CreditEnforcement sends its own SMS when the suspension commits.
+					if ($creditInvoiceId !== null) {
+						return;
+					}
 					$template = array_column(config("message_template_type"), "id", "name")["host_suspend"];
 					$sms = app(Sms::class);
 					$client = check_type_is_use($template, $host["uid"], $sms);
@@ -102,7 +111,7 @@ trait HostLifecycle
 		return $result;
 	}
 
-	public function unsuspend($id, $send = 0, $type = "", $force_success = false)
+	public function unsuspend($id, $send = 0, $type = "", $force_success = false, ?int $creditInvoiceId = null)
 	{
 		if ($type === "self") {
 			$this->requireManagementPermission();
@@ -110,6 +119,9 @@ trait HostLifecycle
 		$query = DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type", "b.type", "c.email", "a.uid", "a.domain", "a.nextinvoicedate", "a.suspendreason", "b.api_type", "b.zjmf_api_id", "b.server_group", "a.dedicatedip", "a.port", "b.name")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id);
 		if (in_array($type, ["flow", "用量超额", "due"], true)) {
 			$query->addSelect("a.serverid");
+		}
+		if ($creditInvoiceId !== null) {
+			$query->addSelect("a.suspend_time");
 		}
 		$host = (array) $query->first();
 		if (empty($host)) {
@@ -126,9 +138,12 @@ trait HostLifecycle
 		}
 		$suspensionGuard = null;
 		if ($type === "due") {
-			$suspensionGuard = RenewalSuspension::eligible((int) $id, (int) $host["uid"])
+			$suspensionGuard = RenewalSuspension::eligible((int) $id, (int) $host["uid"], $creditInvoiceId)
 				->where("serverid", $host["serverid"])->where("dcimid", $host["dcimid"])
 				->where("suspendreason", $host["suspendreason"]);
+			if ($creditInvoiceId !== null) {
+				$suspensionGuard->where("suspend_time", $host["suspend_time"]);
+			}
 		} elseif (in_array($type, ["flow", "用量超额"], true)) {
 			$suspensionGuard = DB::table("host")->where("id", $id)->where("uid", $host["uid"])
 				->where("serverid", $host["serverid"])->where("dcimid", $host["dcimid"])->where("domainstatus", "Suspended")
