@@ -123,6 +123,31 @@ final class InvoiceCombination
         return $this->parentId($invoice) !== 0;
     }
 
+    /** Only the child's own locked receipt can be returned after the parent refund. */
+    public function canRefundReceipt(array $invoice, array $receipt): bool
+    {
+        $uid = (int) $invoice['uid'];
+        if ((int) $receipt['uid'] !== $uid || (int) $receipt['invoice_id'] !== (int) $invoice['id']
+            || (int) $receipt['refund'] !== 0 || (int) $receipt['delete_time'] !== 0
+            || bccomp((string) $receipt['amount_in'], '0', 2) <= 0) {
+            return false;
+        }
+
+        $parentId = $this->parentId($invoice);
+        if (!$parentId) {
+            return true;
+        }
+
+        $parent = $this->liveParent($uid, $parentId)->lockForUpdate()->first(['status']);
+        if ($parent?->status !== 'Refunded' || !in_array($invoice['status'], ['Paid', 'Refunded'], true)) {
+            return false;
+        }
+
+        // A second, still open reservation must not be bypassed by a legacy link.
+        return !$this->liveParent($uid)->where('id', '<>', $parentId)->where('status', '<>', 'Refunded')
+            ->whereIn('id', $this->parentLinks($uid, (int) $invoice['id']))->lockForUpdate()->first(['id']);
+    }
+
     public function canPay(array $invoice): bool
     {
         return $invoice['type'] === 'combine'
@@ -259,9 +284,14 @@ final class InvoiceCombination
         }
 
         // Legacy reservations have no marker. Scope the relation to the same owner.
-        return (int) $this->liveParent($uid)->whereIn('id', DB::table('invoice_items')
-            ->where('uid', $uid)->where('type', 'combine')->where('rel_id', $invoice['id'])
-            ->where('delete_time', 0)->select('invoice_id'))->orderBy('id')->value('id');
+        return (int) $this->liveParent($uid)->whereIn('id', $this->parentLinks($uid, (int) $invoice['id']))
+            ->orderBy('id')->value('id');
+    }
+
+    private function parentLinks(int $uid, int $invoiceId): Builder
+    {
+        return DB::table('invoice_items')->where('uid', $uid)->where('type', 'combine')->where('rel_id', $invoiceId)
+            ->where('delete_time', 0)->select('invoice_id');
     }
 
     private function ids(mixed $selection): ?array

@@ -96,8 +96,7 @@ final class InvoiceRefunds
 				$account = \App\Support\ThinkDbBridge::name("accounts")->where("id", $id)
 					->where("invoice_id", $invoice_id)->where("uid", $uid)->where("delete_time", 0)->where("refund", 0)->lock()->find();
 				if (!$invoice || !$account || !$this->context->mayAccessClientId($uid)
-					|| (int) $invoice["uid"] !== $uid
-					|| app(\App\Services\Logic\InvoiceCombination::class)->isReserved($invoice)) {
+					|| !app(\App\Services\Logic\InvoiceCombination::class)->canRefundReceipt($invoice, $account)) {
 					return ["status" => 400, "msg" => lang("ID_ERROR")];
 				}
 				if (($invoice["type"] ?? null) === "credit_limit") {
