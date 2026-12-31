@@ -3,6 +3,9 @@
 namespace App\Services\Cron;
 
 use App\Services\Billing\Core\CreditLimitInvoiceCreation;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 final class CreditBilling
 {
@@ -44,81 +47,72 @@ final class CreditBilling
 			return false;
 		}
 	}
-	public function creditLimitInvoice($config)
-	{
-		if ($config["cron_credit_limit_invoice_unpaid_email"] > 0) {
-			$day = $config["cron_credit_limit_invoice_unpaid_email"];
-			$host = \App\Support\ThinkDbBridge::name("invoices")->alias("b")->field("b.id,c.email,c.phone_code,c.phonenumber,b.total,d.suffix,b.uid")->leftJoin("clients c", "b.uid=c.id")->leftJoin("currencies d", "d.id = c.currency")->withAttr("total", function ($value, $data) {
-				return $value . $data["suffix"];
-			})->where("b.status", "Unpaid")->where("b.due_time", ">=", CronEffects::strtotime(CronEffects::date("Y-m-d")) + $day * 24 * 3600)->where("b.due_time", "<=", CronEffects::strtotime(CronEffects::date("Y-m-d")) + $day * 24 * 3600 + 86400 - 1)->where("b.delete_time", 0)->where("b.type", "credit_limit")->select()->toArray();
-			if (!empty($host[0])) {
-				foreach ($host as $vv) {
-					if (!CronEffects::cancelRequest($vv["id"])) {
-						$email = new \app\common\logic\Email();
-						$result = $email->sendEmailBase($vv["id"], "信用额账单已生成", "credit_limit", true);
-						$message_template_type = array_column(CronEffects::config("message_template_type"), "id", "name");
-						$tmp = \App\Support\ThinkDbBridge::name("invoices")->field("id,total")->where("id", $vv["id"])->find();
-						$sms = new \app\common\logic\Sms();
-						$client = CronEffects::check_type_is_use($message_template_type[strtolower("credit_limit_invoice_notice")], $vv["uid"], $sms);
-						if ($client) {
-							$params = ["invoiceid" => $vv["id"], "total" => $vv["total"]];
-							$sms->sendSms($message_template_type[strtolower("credit_limit_invoice_notice")], $client["phone_code"] . $client["phonenumber"], $params, false, $vv["uid"]);
-						}
-						if ($result) {
-							CronEffects::active_log_final("信用额账单未付款提醒 -  User ID:" . $vv["uid"] . "发送邮件成功", $vv["uid"], 5);
-							$this->context->audit(10, 0, 1);
-						} else {
-							CronEffects::active_log_final("信用额账单未付款提醒 -  User ID:" . $vv["uid"] . "发送邮件失败", $vv["uid"], 5);
-						}
-					}
-				}
-			}
-		}
-		if ($config["cron_credit_limit_invoice_third_overdue_email"] > 0) {
-			$this->creditLimitInvoiceDueSend($config, 2);
-		}
-		if ($config["cron_credit_limit_invoice_second_overdue_email"] > 0) {
-			$this->creditLimitInvoiceDueSend($config, 1);
-		}
-		if ($config["cron_credit_limit_invoice_first_overdue_email"] > 0) {
-			$this->creditLimitInvoiceDueSend($config, 0);
-		}
-	}
-	public function creditLimitInvoiceDueSend($config, $times = 0)
-	{
-		if ($times == 0) {
-			$str = "first";
-		} elseif ($times == 1) {
-			$str = "second";
-		} else {
-			$str = "third";
-		}
-		$day = $config["cron_credit_limit_invoice_{$str}_overdue_email"];
-		$before_day_start_time = CronEffects::strtotime("-{$day} days", CronEffects::strtotime(CronEffects::date("Y-m-d")));
-		$before_day_end_time = CronEffects::strtotime("+1 days -1 seconds", $before_day_start_time);
-		$host = \App\Support\ThinkDbBridge::name("invoices")->alias("b")->field("b.id,c.email,c.phone_code,c.phonenumber,b.total,d.suffix,b.uid")->leftJoin("clients c", "b.uid=c.id")->leftJoin("currencies d", "d.id = c.currency")->withAttr("total", function ($value, $data) {
-			return $value . $data["suffix"];
-		})->where("b.status", "Unpaid")->where("b.due_time", "<=", $before_day_end_time)->where("b.due_email_times", $times)->where("b.delete_time", 0)->where("b.type", "credit_limit")->select()->toArray();
-		if (!empty($host[0])) {
-			$message_template_type = array_column(CronEffects::config("message_template_type"), "id", "name");
-			$hostids = [];
-			foreach ($host as $v) {
-				$email = new \app\common\logic\Email();
-				$result = $email->sendEmailBase($v["id"], "信用额账单逾期提醒", "credit_limit", true);
-				$sms = new \app\common\logic\Sms();
-				$client = CronEffects::check_type_is_use($message_template_type[strtolower("credit_limit_invoice_payment_reminder")], $v["uid"], $sms);
-				if ($client) {
-					$params = ["invoiceid" => $v["id"], "total" => $v["total"]];
-					$sms->sendSms($message_template_type[strtolower("credit_limit_invoice_payment_reminder")], $client["phone_code"] . $client["phonenumber"], $params, false, $v["uid"]);
-				}
-				if ($result) {
-					CronEffects::active_log_final("信用额账单逾期提醒 - User ID:" . $v["uid"] . "逾期账单#Invoice ID:" . $v["id"] . "第" . ($times + 1) . "次邮件提醒成功", $v["uid"], 5);
-					\App\Support\ThinkDbBridge::name("invoices")->where("id", $v["id"])->where("delete_time", 0)->where("due_email_times", $times)->setInc("due_email_times");
-					$this->context->audit(11, 0, 1);
-				} else {
-					CronEffects::active_log_final("信用额账单逾期提醒 - User ID:" . $v["uid"] . "逾期账单#Invoice ID:" . $v["id"] . "第" . ($times + 1) . "次邮件提醒失败", $v["uid"], 5);
-				}
-			}
-		}
-	}
+
+    public function creditLimitInvoice($config)
+    {
+        $days = (int) ($config['cron_credit_limit_invoice_unpaid_email'] ?? 0);
+        if ($days > 0) {
+            $start = CronEffects::strtotime("+{$days} days", CronEffects::strtotime(CronEffects::date('Y-m-d')));
+            $end = CronEffects::strtotime('+1 day -1 second', $start);
+            // 信用额账单与同号主机无关，不能通过主机取消申请过滤账单。
+            $invoices = $this->creditInvoices()->whereBetween('i.due_time', [$start, $end])->get();
+            foreach ($invoices as $invoice) {
+                $email = new \app\common\logic\Email();
+                $reply = $email->sendEmailBase($invoice->id, '信用额账单已生成', 'credit_limit', true);
+                $result = CronMailResult::fromReply($reply);
+                CronEffects::active_log_final(
+                    "信用额账单未付款提醒 - User ID:{$invoice->uid} Invoice ID:{$invoice->id} 邮件提醒{$result->value}",
+                    $invoice->uid, 5
+                );
+                if ($result->accepted()) {
+                    $this->context->audit(10, 0, 1);
+                }
+                $this->sendInvoiceSms($invoice, 'credit_limit_invoice_notice');
+            }
+        }
+
+        foreach ([2, 1, 0] as $index) {
+            $this->creditLimitInvoiceDueSend($config, $index);
+        }
+    }
+
+    public function creditLimitInvoiceDueSend($config, $times = 0)
+    {
+        $stage = OverdueReminderStage::fromConfig($config, (int) $times, credit: true);
+        if ($stage === null) {
+            return;
+        }
+
+        foreach ($stage->candidates($this->creditInvoices())->get() as $invoice) {
+            $email = new \app\common\logic\Email();
+            $reply = $email->sendEmailBase($invoice->id, '信用额账单逾期提醒', 'credit_limit', true);
+            $stage->record($this->context, $invoice, $reply);
+            $this->sendInvoiceSms($invoice, 'credit_limit_invoice_payment_reminder');
+        }
+    }
+
+    private function creditInvoices(): Builder
+    {
+        return DB::table('invoices as i')
+            ->leftJoin('clients as c', 'i.uid', '=', 'c.id')
+            ->leftJoin('currencies as cu', 'cu.id', '=', 'c.currency')
+            ->when(Schema::hasColumn('invoices', 'is_delete'), fn ($query) => $query->where('i.is_delete', 0))
+            ->where('i.status', 'Unpaid')->where('i.delete_time', 0)->where('i.type', 'credit_limit')
+            ->select('i.id', 'i.uid', 'i.total', 'cu.suffix');
+    }
+
+    private function sendInvoiceSms(object $invoice, string $template): void
+    {
+        $templates = array_column(CronEffects::config('message_template_type') ?? [], 'id', 'name');
+        $smsType = $templates[$template] ?? null;
+        if ($smsType === null) {
+            return;
+        }
+        $sms = new \app\common\logic\Sms();
+        $client = CronEffects::check_type_is_use($smsType, $invoice->uid, $sms);
+        if ($client) {
+            $params = ['invoiceid' => $invoice->id, 'total' => $invoice->total.$invoice->suffix];
+            $sms->sendSms($smsType, $client['phone_code'].$client['phonenumber'], $params, false, $invoice->uid);
+        }
+    }
 }
