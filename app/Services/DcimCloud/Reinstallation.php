@@ -87,10 +87,8 @@ final class Reinstallation
 			$result["msg"] = lang("ID_ERROR");
 			return $result;
 		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 200;
-			$result["msg"] = "救援成功";
-			return $result;
+		if ((int) ($product["dcimid"] ?? 0) <= 0) {
+			return ["status" => 400, "msg" => "云主机ID错误"];
 		}
 		$this->context->cloud->setUrl($product["serverid"]);
 		if ($this->context->cloud->error) {
