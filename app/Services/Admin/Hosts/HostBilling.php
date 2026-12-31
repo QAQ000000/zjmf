@@ -2,6 +2,8 @@
 
 namespace App\Services\Admin\Hosts;
 
+use App\Services\Billing\Admin\ProductRefundPlan;
+use App\Services\Billing\Admin\ProductRefunds;
 use App\Services\Http\DownstreamBinding;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
@@ -186,9 +188,13 @@ final class HostBilling
 			return ["status" => 400, "msg" => lang("NOT_USER_ID")];
 		}
 		$item_type = config("invoice_type");
-		$refundState = $this->productRefundState($hid, (int) $tmp["uid"]);
+		try {
+			$refundState = app(ProductRefundPlan::class)->calculate($hid, (int) $tmp["uid"]);
+		} catch (\DomainException $e) {
+			return ["status" => 400, "msg" => $e->getMessage()];
+		}
 		$invoices = ThinkDbBridge::name("invoices")->field("id,subtotal,type,type as type_zh")
-			->whereIn("id", $refundState["invoice_ids"])->withAttr("type_zh", function ($value) use ($item_type) {
+			->where("uid", $tmp["uid"])->whereIn("id", array_keys($refundState["sources"]))->withAttr("type_zh", function ($value) use ($item_type) {
 				return $item_type[$value] ?? null;
 			})->select()->toArray();
 		$data = ["invoices" => $invoices, "currency" => getUserCurrency($tmp["uid"]), "refund_method" => $refund_method,
@@ -208,104 +214,6 @@ final class HostBilling
 			return ["status" => 400, "msg" => "退款类型错误"];
 		}
 
-		try {
-			$result = ThinkDbBridge::transaction(function () use ($hid, $method, $type, $param, $admin) {
-				$host = ThinkDbBridge::name("host")->where("id", $hid)->lock()->find();
-				if (!$host) {
-					return ["status" => 400, "msg" => lang("ID_ERROR")];
-				}
-				$uid = (int) $host["uid"];
-				if (!AdminClientScope::allowsClientIds($admin, [$uid])) {
-					return ["status" => 400, "msg" => lang("NOT_USER_ID")];
-				}
-				$refundState = $this->productRefundState($hid, $uid, true);
-				if ($refundState["refunded"]) {
-					return ["status" => 400, "msg" => "该产品的本次付款已退款"];
-				}
-
-				$now = time();
-				$refund = $refundState["available"];
-				if ($method === "day") {
-					$duration = (int) $host["nextduedate"] - (int) $host["regdate"];
-					$remaining = (int) $host["nextduedate"] - $now;
-					if ($host["regdate"] <= 0 || $duration <= 0 || $remaining <= 0) {
-						return ["status" => 400, "msg" => "产品计费周期无有效剩余时间"];
-					}
-					$remaining = min($remaining, $duration);
-					$prorated = bcdiv(bcmul($refundState["paid_total"], (string) $remaining, 2), (string) $duration, 3);
-					$refund = min($refund, number_format((float) $prorated, 2, ".", ""));
-				} elseif ($method === "custom") {
-					$specified = $param["amount"] ?? null;
-					if (!is_numeric($specified) || !is_finite((float) $specified)) {
-						return ["status" => 400, "msg" => "退款金额不正确"];
-					}
-					$refund = number_format((float) $specified, 2, ".", "");
-				}
-				if (bccomp($refund, "0", 2) <= 0 || bccomp($refund, $refundState["available"], 2) > 0) {
-					return ["status" => 400, "msg" => "退款金额必须大于零且不得超过可退款金额"];
-				}
-
-				$fields = AdminClientScope::restricts($admin) ? "defaultgateway,currency,sale_id" : "defaultgateway,currency";
-				$client = ThinkDbBridge::name("clients")->field($fields)->where("id", $uid)->lock()->find();
-				if ($client && !AdminClientScope::allows($admin, $client)) {
-					return ["status" => 400, "msg" => lang("NOT_USER_ID")];
-				}
-				$currency = $client ? ThinkDbBridge::name("currencies")->where("id", $client["currency"])->value("code") : null;
-				if (!$currency) {
-					return ["status" => 400, "msg" => "客户或货币信息不存在"];
-				}
-				ThinkDbBridge::name("accounts")->insertGetId([
-					"uid" => $uid, "currency" => $currency, "gateway" => $type === "only" ? $client["defaultgateway"] : "",
-					"create_time" => $now, "pay_time" => $now, "description" => "产品退款",
-					"amount_out" => $refund, "trans_id" => $refundState["transaction_id"], "invoice_id" => 0, "refund" => 0,
-				]);
-				if ($type === "addascredit") {
-					ThinkDbBridge::name("accounts")->insertGetId([
-						"uid" => $uid, "currency" => $currency, "create_time" => $now, "pay_time" => $now,
-						"description" => "退款至余额入账", "amount_in" => $refund,
-					]);
-					ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", (float) $refund);
-					credit_log(["uid" => $uid, "desc" => "Credit from Refund of", "amount" => $refund]);
-				}
-				return ["status" => 200, "msg" => lang("SUCCESS MESSAGE")];
-			});
-		} catch (\Throwable $e) {
-			\think\facade\Log::error("保存产品退款失败，主机 ID: {$hid}，" . $e->getMessage());
-			$result = ["status" => 400, "msg" => "退款失败"];
-		}
-
-		return $result;
-	}
-
-	private function productRefundState(int $hid, int $uid, bool $lock = false): array
-	{
-		$items = ThinkDbBridge::name("invoice_items")->alias("a")->field("a.id,a.invoice_id,a.amount")
-			->join("invoices b", "a.invoice_id = b.id")->where("a.rel_id", $hid)
-			->whereIn("a.type", ["host", "renew"])->where("a.uid", $uid)->where("a.delete_time", 0)
-			->where("b.uid", $uid)->where("b.delete_time", 0)->where("b.status", "Paid")->order("a.id");
-		$items = $items->lock($lock)->select()->toArray();
-		$paidTotal = "0.00";
-		foreach ($items as $item) {
-			$paidTotal = bcadd($paidTotal, (string) $item["amount"], 2);
-		}
-
-		// The host lock serializes requests sharing this ledger key.
-		$prefix = "product-refund:{$hid}:";
-		$transactionId = $prefix . hash("sha256", implode(",", array_column($items, "id")));
-		$refunds = ThinkDbBridge::name("accounts")->where("uid", $uid)->where("invoice_id", 0)
-			->where("refund", 0)->where("trans_id", "like", $prefix . "%");
-		$alreadyRefunded = false;
-		$refundedTotal = "0.00";
-		foreach ($refunds->field("trans_id,amount_out")->select() as $refund) {
-			$alreadyRefunded = $alreadyRefunded || $refund["trans_id"] === $transactionId;
-			$refundedTotal = bcadd($refundedTotal, (string) $refund["amount_out"], 2);
-		}
-		return [
-			"paid_total" => $paidTotal,
-			"available" => $alreadyRefunded ? "0.00" : max("0.00", bcsub($paidTotal, $refundedTotal, 2)),
-			"refunded" => $alreadyRefunded,
-			"transaction_id" => $transactionId,
-			"invoice_ids" => array_unique(array_column($items, "invoice_id")),
-		];
+		return app(ProductRefunds::class)->refund($hid, $method, $type, $param["amount"] ?? null, $admin);
 	}
 }

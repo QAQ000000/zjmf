@@ -184,6 +184,7 @@ final class InvoiceWalletApplications
 				if (InvoiceWalletRequest::replay($id, (int) $invoice["uid"], $requestId, $removed)) {
 					return null;
 				}
+				InvoiceRefundAmount::checkProductHistory($invoice);
 				if (bccomp((string) $invoice["credit"], $amount, 2) < 0) {
 					throw new \DomainException(lang("账单余额不足"));
 				}
@@ -210,7 +211,7 @@ final class InvoiceWalletApplications
 			return jsonrule(["status" => 400, "msg" => lang("ADD FAIL")]);
 		}
 		if ($uid !== null) {
-			(new InvoiceRefunds($this->context))->reconcileAffiliateRefunds([$id]);
+			InvoiceRefunds::reconcileAffiliateRefunds([$id]);
 			$this->context->active_log_final(sprintf($this->context->lang()["Invoice_admin_deletePayInvoice"], $uid, $id), $uid, 6, $id);
 		}
 		return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);

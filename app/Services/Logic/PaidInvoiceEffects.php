@@ -4,6 +4,7 @@ namespace App\Services\Logic;
 
 use App\Jobs\SendMailJob;
 use App\Jobs\SendSmsJob;
+use App\Services\Billing\Core\ProductRefundLedger;
 use app\queue\job\AutoCreate;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -62,10 +63,11 @@ final class PaidInvoiceEffects
         $this->storeResult($this->effect($itemId, $action)->where('status', 'pending'), 'failed', $error);
     }
 
-    public function hasIncomplete(): bool
+    public function hasIncomplete(array $refundedItems = []): bool
     {
         return DB::table('paid_invoice_effects')->where('dispatch_id', $this->dispatchId)
             ->whereNotIn('action', ['paid_hook', 'before_email_hook'])
+            ->whereNotIn('item_id', $refundedItems)
             ->where('status', '<>', 'completed')->exists();
     }
 
@@ -118,8 +120,8 @@ final class PaidInvoiceEffects
             ->where('d.id', $task['dispatch_id'])->where('item.id', $task['item_id'])
             ->where('item.type', 'host')->where('item.delete_time', 0)
             ->where('i.delete_time', 0)->where('i.status', 'Paid')->whereColumn('i.paid_time', 'd.paid_time')
-            ->first(['item.rel_id', 'd.invoice_id', 'd.is_admin']);
-        if (!$dispatch) {
+            ->first(['item.rel_id', 'd.invoice_id', 'd.is_admin', 'i.uid']);
+        if (!$dispatch || isset(ProductRefundLedger::fullyRefundedHosts((int) $dispatch->uid, (int) $dispatch->invoice_id)[$dispatch->rel_id])) {
             return false;
         }
 

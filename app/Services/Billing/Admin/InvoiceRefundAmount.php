@@ -8,6 +8,45 @@ use Illuminate\Support\Facades\DB;
 final class InvoiceRefundAmount
 {
     public const ACTIVE = 0;
+    public const UNMATCHED_PRODUCT_REFUND = '历史产品退款无法匹配原收款，请人工核对';
+
+    public static function hasUnmatchedProductRefund(array $invoice): bool
+    {
+        // Older product refunds identified only the host and a hash of the paid lines.
+        $legacy = DB::table('accounts')->where('uid', $invoice['uid'])->where('invoice_id', 0)
+            ->where('refund', 0)->where('delete_time', self::ACTIVE)->where('amount_out', '>', 0)
+            ->where('trans_id', 'like', 'product-refund:%')->get(['trans_id', 'create_time']);
+        $hosts = [];
+        foreach ($legacy as $row) {
+            if (!preg_match('/\Aproduct-refund:([1-9][0-9]*):[a-f0-9]{64}\z/', $row->trans_id, $match)) {
+                continue;
+            }
+            if ($row->create_time > 0 && ($invoice['paid_time'] ?? 0) > $row->create_time) {
+                continue;
+            }
+            $hosts[] = (int) $match[1];
+        }
+        if (!$hosts) {
+            return false;
+        }
+
+        $ids = [(int) $invoice['id']];
+        if ($invoice['type'] === 'combine') {
+            $children = DB::table('invoice_items')->where('invoice_id', $invoice['id'])
+                ->where('uid', $invoice['uid'])->where('type', 'combine')->pluck('rel_id');
+            $ids = array_merge($ids, $children->all());
+        }
+
+        return DB::table('invoice_items')->whereIn('invoice_id', $ids)->where('uid', $invoice['uid'])
+            ->whereIn('type', ['host', 'renew'])->whereIn('rel_id', $hosts)->exists();
+    }
+
+    public static function checkProductHistory(array $invoice): void
+    {
+        if (self::hasUnmatchedProductRefund($invoice)) {
+            throw new \DomainException(self::UNMATCHED_PRODUCT_REFUND);
+        }
+    }
 
     /** The caller holds the receipt lock, just as the refund writer does. */
     public static function protectsEntry(int $id, int $refund, int $invoiceId): bool
@@ -16,7 +55,8 @@ final class InvoiceRefundAmount
             return true;
         }
         if ($invoiceId <= 0) {
-            return false;
+            return DB::table('accounts')->where('id', $id)->where('amount_out', '>', 0)
+                ->where('trans_id', 'like', 'product-refund:%')->exists();
         }
 
         // Gateway overpayments are credited in the receipt transaction, without an accounts.refund row.

@@ -203,10 +203,19 @@ final class PaidInvoiceFulfillment
 		$rechargeOccurrences = [];
 		$async = [];
 		$tracked = [];
+		$refundedHosts = null;
+		$refundedItems = [];
 		foreach (\Illuminate\Support\Facades\DB::table("invoice_items")->where("invoice_id", $invoiceid)->where("delete_time", 0)->orderBy("id")->get() as $item) {
 			$itemId = (int) $item->id;
 			$uid = (int) $item->uid;
 			$relid = (int) $item->rel_id;
+			if (in_array($item->type, ['host', 'renew'], true)) {
+				$refundedHosts ??= ProductRefundLedger::fullyRefundedHosts((int) $invoiceData['uid'], $invoiceid);
+				if (isset($refundedHosts[$relid])) {
+					$refundedItems[] = $itemId;
+					continue;
+				}
+			}
 			switch ($item->type) {
 				case "host":
 					$this->fulfillHost($itemId, $relid, $email, $invoiceData, $steps, $async, $tracked);
@@ -288,7 +297,7 @@ final class PaidInvoiceFulfillment
 		if ($errors !== []) {
 			throw new \RuntimeException("Invoice {$invoiceid} incomplete: " . implode(", ", $errors));
 		}
-		if ($steps?->hasIncomplete()) {
+		if ($steps?->hasIncomplete($refundedItems)) {
 			throw new \RuntimeException("Invoice {$invoiceid} has unresolved fulfillment items");
 		}
 		return true;

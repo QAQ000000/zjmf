@@ -2,6 +2,7 @@
 
 namespace App\Services\Renewals;
 
+use App\Services\Billing\Core\ProductRefundLedger;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\Host;
 use App\Services\Logic\InvoiceFulfillmentBusy;
@@ -44,9 +45,9 @@ final class PaidRenewalFulfillment
 	private function applyLocalRenewal(int $itemId, int $invoiceId, int $hostId): bool
 	{
 		return ThinkDbBridge::transaction(function () use ($itemId, $invoiceId, $hostId) {
-			$invoice = ThinkDbBridge::name("invoices")->field("id")->where("id", $invoiceId)
+			$invoice = ThinkDbBridge::name("invoices")->field("id,uid")->where("id", $invoiceId)
 				->where("status", "Paid")->where("delete_time", 0)->lock()->find();
-			if (!$invoice) {
+			if (!$invoice || isset(ProductRefundLedger::fullyRefundedHosts((int) $invoice["uid"], $invoiceId)[$hostId])) {
 				return false;
 			}
 			$host = ThinkDbBridge::name("host")->field("id,domainstatus")->where("id", $hostId)->lock()->find();
@@ -116,7 +117,7 @@ final class PaidRenewalFulfillment
 		$cycle = ThinkDbBridge::name("renew_cycle")->where("relid", $itemId)->where("delete_time", 0)->find();
 		$query = $this->renewalHost($itemId)->where("b.id", $hostId)->where("i.id", $invoiceId);
 		$host = $query->find();
-		if (!$cycle || !$host) {
+		if (!$cycle || !$host || isset(ProductRefundLedger::fullyRefundedHosts((int) $host['uid'], $invoiceId)[$hostId])) {
 			return ["status" => 400, "msg" => "续费记录不存在或未付款"];
 		}
 		if ($cycle["paid"] === "Y" && $cycle["status"] === "Completed") {

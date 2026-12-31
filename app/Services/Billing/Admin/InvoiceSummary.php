@@ -210,7 +210,8 @@ final class InvoiceSummary
 		$refund_accounts = $activeAccounts->filter(static fn ($row): bool => (bool) $row->refundable)->pluck("id")->all();
         $receipts = $accountRows->filter(static fn ($row) => !$row->refund && $row->amount_in > 0)->pluck("id")->all();
         $credited = GatewayOverpayments::byReceipt($id, false, $returned, $receipts);
-		$remaining = InvoiceRefundAmount::remainingByReceipt(array_column($accounts, "_amount_in", "id"), $credited);
+		$blocked = InvoiceRefundAmount::hasUnmatchedProductRefund($invoices);
+		$remaining = InvoiceRefundAmount::remainingByReceipt(array_column($accounts, "_amount_in", "id"), $blocked ? null : $credited);
 		if ($accounts) {
 			$accounts = array_column($accounts, null, "id");
 			foreach (array_keys($accounts) as $key) {
@@ -240,7 +241,7 @@ final class InvoiceSummary
 			} elseif ($val["type"] == "account") {
 				$accounts[$key]["is_refund"] = $val["id"] && $val["diff_amount"] > 0 && in_array($val["id"], $refund_accounts) ? 1 : 0;
 			}
-			if ($invoices["type"] == "credit_limit") {
+			if ($blocked || $invoices["type"] == "credit_limit") {
 				$accounts[$key]["is_refund"] = 0;
 			}
 		}

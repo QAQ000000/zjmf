@@ -17,6 +17,18 @@ final class InvoiceFulfillmentLock
         return $this->run([[$invoiceId, 'effect']], $operation);
     }
 
+    public function refundInvoices(array $invoiceIds, callable $operation): mixed
+    {
+        sort($invoiceIds, SORT_NUMERIC);
+        $keys = [];
+        foreach (array_unique($invoiceIds) as $id) {
+            $keys[] = [(int) $id, 'fulfillment'];
+            $keys[] = [(int) $id, 'effect'];
+        }
+
+        return $this->run($keys, $operation);
+    }
+
     public function refund(int $invoiceId, callable $operation, bool $includeChildren = false): mixed
     {
         // The sender can wait on an HTTP receiver. Refunds must exclude both phases.

@@ -27,15 +27,21 @@ final class InvoiceRefunds
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$uid = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->value("uid");
+		$invoice = DB::table('invoices')->where('id', $id)->where('delete_time', 0)->first(['id', 'uid', 'type', 'paid_time']);
+		$uid = $invoice->uid ?? null;
 		if (!$uid) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		if (!$this->context->mayAccessClientId((int) $uid)) {
 			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
 		}
+		if (InvoiceRefundAmount::hasUnmatchedProductRefund((array) $invoice)) {
+			return jsonrule(["status" => 400, "msg" => InvoiceRefundAmount::UNMATCHED_PRODUCT_REFUND]);
+		}
 		$credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
-		$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("id,currency,pay_time as create_time,trans_id,amount_in")->where("invoice_id", $id)->where("delete_time", 0)->where("refund", 0)->where("gateway", "<>", "")->select()->toArray();
+		$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("id,currency,pay_time as create_time,trans_id,amount_in")
+			->where("uid", $uid)->where("invoice_id", $id)->where("delete_time", 0)->where("refund", 0)
+			->where("gateway", "<>", "")->select()->toArray();
 		$remaining = InvoiceRefundAmount::remainingByReceipt(array_column($accounts, "amount_in", "id"), GatewayOverpayments::byReceipt($id, false));
 		foreach ($accounts as $key => $account) {
 			$accounts[$key]["received_amount"] = $account["amount_in"];
@@ -112,7 +118,8 @@ final class InvoiceRefunds
 					}
 				}
 
-				if ($type === "addascredit" && $this->containsRecharge($invoice)) {
+				InvoiceRefundAmount::checkProductHistory($invoice);
+				if ($type === "addascredit" && self::containsRecharge($invoice)) {
 					return ["status" => 400, "msg" => "充值已计入余额，不能再次退至余额，请核对原充值流水"];
 				}
 				$amount = $this->refundAmount($invoice_id, $id, $account["amount_in"], $requestedAmount);
@@ -130,7 +137,7 @@ final class InvoiceRefunds
 				if ($type === "addascredit") {
 					$ledger["gateway"] = "退款至余额";
 					$res = \App\Support\ThinkDbBridge::name("accounts")->insertGetId($ledger + $requestAttributes);
-					$this->creditWallet($ledger);
+					self::creditWallet($ledger, $this->context->credit_log(...));
 				} else {
 					$ledger["gateway"] = "退款至接口";
 					$ledger["trans_id"] = $transId;
@@ -154,6 +161,8 @@ final class InvoiceRefunds
 			$result = app(InvoiceFulfillmentLock::class)->refund($invoice_id, static fn () => DB::transaction($refund, 3), includeChildren: true);
 		} catch (InvoiceFulfillmentBusy) {
 			return jsonrule(InvoiceFulfillmentBusy::REFUND_RESPONSE);
+		} catch (\DomainException $e) {
+			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
 		} catch (\Throwable $e) {
 			report($e);
 			return jsonrule(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
@@ -180,7 +189,7 @@ final class InvoiceRefunds
         return $amount;
     }
 
-	private function creditWallet(array $ledger): void
+	public static function creditWallet(array $ledger, callable $creditLog): void
 	{
 		$uid = $ledger['uid'];
 		$invoiceId = $ledger['invoice_id'];
@@ -189,14 +198,14 @@ final class InvoiceRefunds
 			'uid' => $uid, 'currency' => $ledger['currency'], 'create_time' => $ledger['create_time'], 'pay_time' => $ledger['pay_time'],
 			'description' => "退款至余额入账 Invoice ID {$invoiceId}", 'amount_in' => $amount,
 		]);
-		if (\App\Support\ThinkDbBridge::name('clients')->where('id', $uid)->setInc('credit', $amount) !== 1
-			|| !$this->context->credit_log(['uid' => $uid, 'desc' => "Credit from Refund of Invoice ID {$invoiceId}",
+		if (DB::table('clients')->where('id', $uid)->increment('credit', $amount) !== 1
+			|| !$creditLog(['uid' => $uid, 'desc' => "Credit from Refund of Invoice ID {$invoiceId}",
 				'amount' => $amount, 'operation_type' => 'refund_to_credit', 'invoice_id' => $invoiceId])) {
 			throw new \RuntimeException('Could not post refund to wallet');
 		}
 	}
 
-	private function containsRecharge(array $invoice): bool
+	public static function containsRecharge(array $invoice): bool
 	{
 		$types = ['recharge', 'addfunds'];
 		if (in_array($invoice['type'], $types, true)) {
@@ -230,7 +239,7 @@ final class InvoiceRefunds
 	private function afterRefund(array $result, int $invoiceId, int $email): void
 	{
 		$safely = (new InvoiceMutationSupport($this->context))->runAfterInvoiceChange(...);
-		$safely(fn () => $this->reconcileAffiliateRefunds($result['invoice_ids']));
+		$safely(fn () => self::reconcileAffiliateRefunds($result['invoice_ids']));
 		$safely(fn () => app(\App\Services\Bots\BotCommerceNotifications::class)->invoiceRefunded((int) $result['payment_id']));
 		$safely(fn () => $this->context->active_log_final(sprintf($this->context->lang()['Invoice_admin_refund'],
 			$result['uid'], $invoiceId, $result['amount']).' 交易明细处', $result['uid'], 6, $invoiceId));
@@ -314,7 +323,7 @@ final class InvoiceRefunds
 		return $affected;
 	}
 
-	public function reconcileAffiliateRefunds(array $invoiceIds): void
+	public static function reconcileAffiliateRefunds(array $invoiceIds): void
 	{
 		$settlement = app(\App\Services\Logic\AffiliateCommissionSettlement::class);
 		foreach (array_unique($invoiceIds) as $invoiceId) {

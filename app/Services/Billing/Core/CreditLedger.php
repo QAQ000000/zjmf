@@ -37,7 +37,7 @@ final class CreditLedger
         return ['operation_type' => $operation, 'invoice_id' => $invoiceId];
     }
 
-    public function refundableAmount(int $invoiceId, string $invoiceType): string
+    public function refundableAmount(int $invoiceId, string $invoiceType, ?int $uid = null): string
     {
         [$applied, $applyBindings] = $this->condition($invoiceId, self::APPLY, 'relid = ? AND description LIKE ?', [$invoiceId, '%Credit Applied to Invoice #%']);
         [$removed, $removeBindings] = $this->condition($invoiceId, self::REMOVE, 'relid = ? AND description LIKE ?', [$invoiceId, '%Credit Removed from Invoice #%']);
@@ -49,7 +49,8 @@ final class CreditLedger
             "SUM(CASE WHEN ($applied) THEN amount ELSE 0 END) AS applied, ".
             "SUM(CASE WHEN ($renewed) THEN amount ELSE 0 END) AS renewed, ".
             "SUM(CASE WHEN ($removed) THEN amount ELSE 0 END) AS removed", $bindings,
-        )->whereRaw("($applied) OR ($renewed) OR ($removed)", $bindings)->first();
+        )->when($uid !== null, fn (Builder $query) => $query->where('uid', $uid))
+            ->whereRaw("(($applied) OR ($renewed) OR ($removed))", $bindings)->first();
 
         // These sets and the nested BCMath order are inherited from creditRefund().
         return bcadd((string) ($totals->applied ?? 0),
