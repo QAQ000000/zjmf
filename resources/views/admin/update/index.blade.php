@@ -27,13 +27,18 @@
         <div class="success" role="status">
             <strong>更新完成。</strong>
             <p>版本：{{ $result['release'] }}</p>
-            <p>业务库专项升级和 Laravel 迁移已完成，项目根目录的 <code>update/</code> 已删除。</p>
+            <p>业务库专项升级和 Laravel 迁移已完成。@if($result['update_directory_removed'])项目根目录的 <code>update/</code> 已删除。@endif</p>
             @if($result['maintenance_active'])
                 <p>外部维护模式仍在生效。请由运维核对后解除，再恢复队列、Cron 和其他写入者。</p>
             @else
                 <p>请按发布说明刷新缓存并确认站点正常，再恢复队列、Cron 和其他写入者。</p>
             @endif
         </div>
+        @if(!$result['update_directory_removed'])
+            <div class="notice">
+                当前 PHP 用户无权删除项目根目录的 <code>update/</code>。请用项目属主执行 <code>rm -rf update</code>，再重新打开本页点击“继续更新”清除更新进度；在此之前请勿覆盖其他源码包。
+            </div>
+        @endif
     @elseif($inspection)
         <h2>更新预检通过</h2>
         <p>更新包版本：<strong>{{ $inspection['release'] }}</strong>（PHP {{ $inspection['php'] }}）</p>
@@ -43,6 +48,11 @@
             <p>私有备份和业务库阶段已完成。本次继续执行 Laravel 迁移。</p>
         @else
             <p>本次先完成私有备份和业务库专项升级，再执行 Laravel 迁移。</p>
+        @endif
+        @if(!$inspection['update_directory_removable'])
+            <div class="notice">
+                当前 PHP 用户无权删除项目根目录的 <code>update/</code>，无需为此放开项目目录权限。更新仍可执行；数据库和迁移完成后，请用项目属主执行 <code>rm -rf update</code>，再回到本页点击“继续更新”清除更新进度。
+            </div>
         @endif
         <div class="notice">
             <strong>执行前请确认：</strong>已停止并排空队列 worker、Cron、MySQL 事件及所有其他数据库写入者。维护模式不会停止已运行的进程。

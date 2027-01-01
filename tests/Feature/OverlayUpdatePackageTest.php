@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Closure;
+use App\Services\Database\DatabaseUpgradeFailed;
 use App\Services\Deployment\OverlayUpdateBlocked;
 use App\Services\Deployment\OverlayUpdateJournal;
 use App\Services\Deployment\OverlayUpdatePackage;
@@ -14,7 +15,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 use Tests\TestCase;
+use Throwable;
 
 final class OverlayUpdatePackageTest extends TestCase
 {
@@ -28,8 +31,8 @@ final class OverlayUpdatePackageTest extends TestCase
         $this->installSchema();
         $this->root = sys_get_temp_dir().'/zjmf-overlay-update-'.bin2hex(random_bytes(8));
         $this->copyReleaseFiles();
-        mkdir($this->root.'/update', 0700, true);
-        mkdir($this->root.'/vendor', 0700, true);
+        $this->ensureDirectory($this->root.'/update');
+        $this->ensureDirectory($this->root.'/vendor');
         file_put_contents($this->root.'/vendor/autoload.php', '<?php');
         $this->writeManifest();
     }
@@ -59,8 +62,15 @@ final class OverlayUpdatePackageTest extends TestCase
     public function test_public_request_cannot_open_update_page_or_post(): void
     {
         $this->app->instance('env', 'local');
-        $this->getJson('/update')->assertOk()->assertJsonPath('status', 405);
+        // The updater is a plain page, so a visitor without a session gets a real 401 rather than HTTP 200.
+        $this->getJson('/update')->assertUnauthorized()->assertJsonPath('status', 401)->assertJsonPath('msg', '您还没有登录');
         $this->postJson('/update', ['writers_paused' => '1'])->assertStatus(419);
+        $this->assertFileExists($this->root.'/update/manifest.json');
+    }
+
+    public function test_other_admin_endpoints_keep_their_legacy_unauthenticated_body(): void
+    {
+        $this->getJson('/admin/rbac')->assertOk()->assertJsonPath('status', 405);
     }
 
     public function test_non_super_admin_cannot_open_the_updater(): void
@@ -147,6 +157,36 @@ final class OverlayUpdatePackageTest extends TestCase
         (new OverlayUpdatePackage($this->root))->inspect();
     }
 
+    /** Every runtime source file counts, including payment plugins and views; vendored code does not. */
+    public function test_fingerprint_covers_app_plugins_and_views_but_not_third_party_code(): void
+    {
+        $package = new OverlayUpdatePackage($this->root);
+        $before = $package->fingerprint();
+        $thirdParty = $this->root.'/public/plugins/sms/fixture/vendor/guzzlehttp/client.php';
+        $this->ensureDirectory(dirname($thirdParty));
+        file_put_contents($thirdParty, '<?php // vendored');
+        $this->assertSame($before, $package->fingerprint(), 'Vendored code is not part of the release identity.');
+
+        foreach (['public/plugins/gateways/epay_alipay/controller/IndexController.php', 'resources/views/admin/update/index.blade.php',
+            'app/Services/System/DriverLifecycleData.php', 'config/app.php', 'routes/home.php'] as $path) {
+            $target = $this->root.'/'.$path;
+            $this->ensureDirectory(dirname($target));
+            file_put_contents($target, '<?php // tampered');
+            $this->assertNotSame($before, $package->fingerprint(), $path.' must change the fingerprint.');
+            unlink($target);
+            $this->assertSame($before, $package->fingerprint());
+        }
+    }
+
+    public function test_a_missing_source_directory_blocks_the_preflight(): void
+    {
+        rmdir($this->root.'/routes');
+
+        $this->expectException(OverlayUpdateBlocked::class);
+        $this->expectExceptionMessage('routes');
+        (new OverlayUpdatePackage($this->root))->inspect();
+    }
+
     public function test_confirmation_and_preflight_are_required_before_maintenance_or_database_work(): void
     {
         $events = [];
@@ -201,10 +241,55 @@ final class OverlayUpdatePackageTest extends TestCase
         $this->assertFalse($runner->available());
     }
 
+    /** Minimal-privilege deployments keep the project root read-only for the PHP user. */
+    public function test_an_unwritable_project_root_is_reported_and_left_for_the_owner_to_clean_up(): void
+    {
+        $events = [];
+        $maintenance = new ArrayMaintenanceMode();
+        $this->app->instance(MaintenanceMode::class, $maintenance);
+        $runner = $this->runner($events, package: new OverlayUpdatePackage($this->root, static fn (): bool => false), maintenance: $maintenance);
+        $this->app->instance(OverlayUpdateRunner::class, $runner);
+        $this->assertFalse($runner->inspect()['update_directory_removable']);
+        $this->withSession(['ADMIN_ID' => 1])->get('/update')->assertOk()->assertSee('无权删除项目根目录');
+
+        $result = $runner->apply(true);
+
+        $this->assertSame(['business:down', 'migrations:down'], $events);
+        $this->assertSame('completed', $result['status']);
+        $this->assertFalse($result['update_directory_removed']);
+        $this->assertFalse($result['maintenance_active']);
+        $this->assertDirectoryExists($this->root.'/update');
+        $this->assertSame('cleanup', $this->journalState()['phase']);
+
+        // A privileged run, or the owner deleting update/, finishes without touching the database again.
+        $events = [];
+        $result = $this->runner($events)->apply(true);
+        $this->assertSame([], $events);
+        $this->assertTrue($result['update_directory_removed']);
+        $this->assertDirectoryDoesNotExist($this->root.'/update');
+        $this->assertFileDoesNotExist($this->root.'/storage/framework/overlay-update-state.json');
+    }
+
+    public function test_the_owner_can_finish_by_deleting_update_before_a_privileged_retry(): void
+    {
+        $events = [];
+        $this->runner($events, package: new OverlayUpdatePackage($this->root, static fn (): bool => false))->apply(true);
+        $this->assertDirectoryExists($this->root.'/update');
+        unlink($this->root.'/update/manifest.json');
+        rmdir($this->root.'/update');
+
+        $events = [];
+        $result = $this->runner($events)->apply(true);
+
+        $this->assertSame([], $events);
+        $this->assertTrue($result['update_directory_removed']);
+        $this->assertFileDoesNotExist($this->root.'/storage/framework/overlay-update-state.json');
+    }
+
     public function test_business_upgrade_failure_preserves_maintenance_marker_and_database_phase(): void
     {
         $events = [];
-        $runner = $this->runner($events, businessFails: true);
+        $runner = $this->runner($events, businessFailure: new OverlayUpdateBlocked('fixture business failure'));
         try {
             $runner->apply(true);
             $this->fail('A failed business upgrade must not consume the release.');
@@ -212,7 +297,56 @@ final class OverlayUpdatePackageTest extends TestCase
             $this->assertSame(['business:down'], $events);
             $this->assertTrue(app(MaintenanceMode::class)->active());
         }
-        $this->assertSame('business', json_decode(file_get_contents($this->root.'/storage/framework/overlay-update-state.json'), true)['phase']);
+        $this->assertSame('business', $this->journalState()['phase']);
+        $this->assertFileExists($this->root.'/update/manifest.json');
+    }
+
+    /** A backup or preflight failure changes nothing, so the site must not stay in maintenance. */
+    public function test_business_failure_before_any_write_restores_service_and_exposes_the_cause(): void
+    {
+        $events = [];
+        $runner = $this->runner($events, businessFailure: new DatabaseUpgradeFailed(
+            'Database upgrade failed at backup (No database upgrade writes were made.)', 'backup', false, null,
+            new RuntimeException("mysqldump: unknown variable 'set-gtid-purged=OFF'"),
+        ));
+        try {
+            $runner->apply(true);
+            $this->fail('A failed business upgrade must stop the update.');
+        } catch (OverlayUpdateBlocked $error) {
+            $this->assertStringContainsString('尚未写入任何数据', $error->getMessage());
+            $this->assertStringContainsString("unknown variable 'set-gtid-purged=OFF'", $error->getMessage());
+        }
+        $this->assertSame(['business:down'], $events);
+        $this->assertFalse(app(MaintenanceMode::class)->active());
+        $this->assertFileDoesNotExist($this->root.'/storage/framework/overlay-update-state.json');
+        $this->assertFileExists($this->root.'/update/manifest.json');
+
+        // Nothing was written, so the retry after the fix starts from the beginning.
+        $events = [];
+        $this->runner($events)->apply(true);
+        $this->assertSame(['business:down', 'migrations:down'], $events);
+        $this->assertDirectoryDoesNotExist($this->root.'/update');
+    }
+
+    public function test_business_failure_after_writes_keeps_maintenance_and_the_phase_for_resume(): void
+    {
+        $events = [];
+        $runner = $this->runner($events, businessFailure: new DatabaseUpgradeFailed(
+            'Database upgrade failed at credit_structure (Maintenance remains active.)', 'credit_structure', true, '/private/fixture/manifest.json',
+            new RuntimeException('Injected upgrade DDL failure'),
+        ));
+        try {
+            $runner->apply(true);
+            $this->fail('A failed business upgrade must stop the update.');
+        } catch (OverlayUpdateBlocked $error) {
+            $this->assertStringContainsString('保持维护模式', $error->getMessage());
+            $this->assertStringContainsString('credit_structure', $error->getMessage());
+            $this->assertStringContainsString('/private/fixture/manifest.json', $error->getMessage());
+            $this->assertStringContainsString('Injected upgrade DDL failure', $error->getMessage());
+        }
+        $this->assertSame(['business:down'], $events);
+        $this->assertTrue(app(MaintenanceMode::class)->active());
+        $this->assertSame('business', $this->journalState()['phase']);
         $this->assertFileExists($this->root.'/update/manifest.json');
     }
 
@@ -227,7 +361,7 @@ final class OverlayUpdatePackageTest extends TestCase
             $this->assertSame(['business:down', 'migrations:down'], $events);
             $this->assertTrue(app(MaintenanceMode::class)->active());
         }
-        $state = json_decode(file_get_contents($this->root.'/storage/framework/overlay-update-state.json'), true);
+        $state = $this->journalState();
         $this->assertSame('migrations', $state['phase']);
         $this->assertSame('/private/fixture/manifest.json', $state['backup_manifest']);
 
@@ -249,7 +383,7 @@ final class OverlayUpdatePackageTest extends TestCase
             $this->assertSame(['business:down', 'migrations:down'], $events);
             $this->assertTrue(app(MaintenanceMode::class)->active());
         }
-        $this->assertSame('cleanup', json_decode(file_get_contents($this->root.'/storage/framework/overlay-update-state.json'), true)['phase']);
+        $this->assertSame('cleanup', $this->journalState()['phase']);
         unlink($this->root.'/update/extra.txt');
 
         $events = [];
@@ -304,17 +438,18 @@ final class OverlayUpdatePackageTest extends TestCase
         array &$events,
         int $migrationResult = 0,
         bool $preflightFails = false,
-        bool $businessFails = false,
+        ?Throwable $businessFailure = null,
         bool $addExtraFileAfterMigrations = false,
         ?ArrayMaintenanceMode $maintenance = null,
         ?Closure $databaseLock = null,
+        ?OverlayUpdatePackage $package = null,
     ): OverlayUpdateRunner {
         $maintenance ??= new ArrayMaintenanceMode();
         $databaseLock ??= static function (): void {};
         $this->app->instance(MaintenanceMode::class, $maintenance);
 
         return new OverlayUpdateRunner(
-            new OverlayUpdatePackage($this->root),
+            $package ?? new OverlayUpdatePackage($this->root),
             new OverlayUpdateJournal($this->root.'/storage/framework'),
             $maintenance,
             static function () use ($preflightFails): void {
@@ -323,10 +458,10 @@ final class OverlayUpdatePackageTest extends TestCase
                 }
             },
             static fn (): array => ['completed' => true],
-            static function () use (&$events, $maintenance, $businessFails): array {
+            static function () use (&$events, $maintenance, $businessFailure): array {
                 $events[] = 'business:'.($maintenance->active() ? 'down' : 'up');
-                if ($businessFails) {
-                    throw new OverlayUpdateBlocked('fixture business failure');
+                if ($businessFailure !== null) {
+                    throw $businessFailure;
                 }
                 return ['status' => 'completed', 'backup_manifest' => '/private/fixture/manifest.json'];
             },
@@ -339,6 +474,11 @@ final class OverlayUpdatePackageTest extends TestCase
             },
             $databaseLock,
         );
+    }
+
+    private function journalState(): array
+    {
+        return json_decode((string) file_get_contents($this->root.'/storage/framework/overlay-update-state.json'), true, flags: JSON_THROW_ON_ERROR);
     }
 
     private function installSchema(): void
@@ -354,7 +494,7 @@ final class OverlayUpdatePackageTest extends TestCase
             $table->unsignedTinyInteger('status')->default(1);
         });
         DB::table('role')->insert(['id' => 2, 'status' => 1]);
-        Schema::create('role_user', static function (Blueprint $table): void {
+        Schema::create('role_user', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('user_id');
             $table->unsignedBigInteger('role_id');
@@ -364,15 +504,20 @@ final class OverlayUpdatePackageTest extends TestCase
 
     private function copyReleaseFiles(): void
     {
+        foreach (OverlayUpdatePackage::SOURCE_DIRECTORIES as $path) {
+            $this->ensureDirectory($this->root.'/'.$path);
+        }
         foreach (OverlayUpdatePackage::SOURCE_FILES as $path) {
             $destination = $this->root.'/'.$path;
-            mkdir(dirname($destination), 0700, true);
+            $this->ensureDirectory(dirname($destination));
             $this->assertTrue(copy(base_path($path), $destination), 'Unable to copy release fixture: '.$path);
         }
-        foreach (glob(base_path('database/migrations/*_*.php')) ?: [] as $source) {
-            $destination = $this->root.'/database/migrations/'.basename($source);
-            mkdir(dirname($destination), 0700, true);
-            $this->assertTrue(copy($source, $destination));
+    }
+
+    private function ensureDirectory(string $path): void
+    {
+        if (!is_dir($path) && !@mkdir($path, 0700, true) && !is_dir($path)) {
+            throw new RuntimeException('Unable to create the fixture directory '.$path);
         }
     }
 

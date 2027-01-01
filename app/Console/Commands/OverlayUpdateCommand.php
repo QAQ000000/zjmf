@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Database\DatabaseUpgradeFailed;
 use App\Services\Deployment\OverlayUpdateBlocked;
 use App\Services\Deployment\OverlayUpdateRunner;
 use Illuminate\Console\Command;
@@ -32,7 +33,9 @@ final class OverlayUpdateCommand extends Command
             return self::SUCCESS;
         } catch (Throwable $error) {
             Log::error('Source overlay command failed.', ['trace_id' => $trace, 'exception' => $error]);
-            $this->error(($error instanceof OverlayUpdateBlocked ? $error->getMessage() : 'See the application log.').' Trace: '.$trace);
+            // Blocked conditions carry a message written for the operator; anything else is summarised by its root cause.
+            $reason = $error instanceof OverlayUpdateBlocked ? $error->getMessage() : 'Failed: '.DatabaseUpgradeFailed::describe($error);
+            $this->error($reason.' Trace: '.$trace);
 
             return self::FAILURE;
         }

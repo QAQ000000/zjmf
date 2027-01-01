@@ -3,6 +3,7 @@
 namespace App\Services\Deployment;
 
 use App\Services\Database\BusinessDatabaseUpgrade;
+use App\Services\Database\DatabaseUpgradeFailed;
 use App\Services\Database\UpgradeSnapshot;
 use Closure;
 use Illuminate\Contracts\Foundation\MaintenanceMode;
@@ -62,7 +63,7 @@ final class OverlayUpdateRunner
             if ($state['phase'] !== OverlayUpdateJournal::CLEANUP) {
                 $this->ensureMaintenance($state['maintenance_id']);
                 if ($state['phase'] === OverlayUpdateJournal::BUSINESS) {
-                    $business = $this->applyBusinessUpgrade($audit);
+                    $business = $this->business($audit, $state);
                     if (is_string($business['backup_manifest'] ?? null)) {
                         $state['backup_manifest'] = $business['backup_manifest'];
                     }
@@ -73,16 +74,21 @@ final class OverlayUpdateRunner
                 $state = $this->advance($state, OverlayUpdateJournal::CLEANUP);
                 $audit['phase'] = $state['phase'];
             }
-            $this->package->remove($state['release'], $state['build_sha256']);
+            $removed = $this->package->remove($state['release'], $state['build_sha256']);
             $this->releaseMaintenance($state['maintenance_id']);
             $maintenanceActive = $this->mode()->active();
-            $this->journal->clear();
-            Log::info('Source overlay update completed.', $audit + ['maintenance_active' => $maintenanceActive]);
+            // Without write access to the project root the checkpoint stays, so a later run only retries the removal.
+            if ($removed) {
+                $this->journal->clear();
+            }
+            Log::info('Source overlay update completed.',
+                $audit + ['maintenance_active' => $maintenanceActive, 'update_directory_removed' => $removed]);
 
-            return ['status' => 'completed', 'release' => $state['release'], 'update_directory_removed' => true,
+            return ['status' => 'completed', 'release' => $state['release'], 'update_directory_removed' => $removed,
                 'maintenance_active' => $maintenanceActive];
         } catch (Throwable $error) {
-            Log::warning('Source overlay update interrupted.', $audit + ['error_type' => $error::class]);
+            Log::warning('Source overlay update interrupted.',
+                $audit + ['error_type' => $error::class, 'cause' => DatabaseUpgradeFailed::describe($error)]);
             throw $error;
         } finally {
             if ($databaseLock !== null) {
@@ -126,7 +132,9 @@ final class OverlayUpdateRunner
     private function preflight(?array $state, ?string $release = null): array
     {
         $phase = $state['phase'] ?? OverlayUpdateJournal::BUSINESS;
-        $package = $phase === OverlayUpdateJournal::CLEANUP ? $state : $this->package->inspect();
+        // Computed once per run: it reads every released source file.
+        $fingerprint = $this->package->fingerprint();
+        $package = $phase === OverlayUpdateJournal::CLEANUP ? $state : $this->package->inspect($fingerprint);
         if ($release !== null && $package['release'] !== $release) {
             throw new OverlayUpdateBlocked('待更新的版本已更换，请重新打开更新页确认。');
         }
@@ -135,7 +143,7 @@ final class OverlayUpdateRunner
             || !hash_equals($state['build_sha256'], $package['build_sha256']))) {
             throw new OverlayUpdateBlocked('更新进度与当前发布包或数据库配置不匹配，请先恢复原发布环境。');
         }
-        if ($phase === OverlayUpdateJournal::CLEANUP && !hash_equals($package['build_sha256'], $this->package->fingerprint())) {
+        if ($phase === OverlayUpdateJournal::CLEANUP && !hash_equals($package['build_sha256'], $fingerprint)) {
             throw new OverlayUpdateBlocked('更新进度与当前源码不匹配，请勿在更新完成前覆盖其他发布包。');
         }
         $this->package->checkCleanup($package['release'], $package['build_sha256'], $phase === OverlayUpdateJournal::CLEANUP);
@@ -147,7 +155,7 @@ final class OverlayUpdateRunner
         }
 
         return ['release' => $package['release'], 'build_sha256' => $package['build_sha256'], 'php' => PHP_VERSION,
-            'phase' => $phase, 'database_id' => $databaseId];
+            'phase' => $phase, 'database_id' => $databaseId, 'update_directory_removable' => $this->package->removable()];
     }
 
     private function previewBusinessUpgrade(): void
@@ -175,6 +183,27 @@ final class OverlayUpdateRunner
         Log::info('Source overlay business database phase completed.', $audit + ['backup_manifest' => $result['backup_manifest'] ?? null]);
 
         return $result;
+    }
+
+    /** A business failure before any write leaves nothing to resume from, so the site may serve again. */
+    private function business(array $audit, array $state): array
+    {
+        try {
+            return $this->applyBusinessUpgrade($audit);
+        } catch (DatabaseUpgradeFailed $error) {
+            Log::warning('Source overlay business database phase failed.',
+                $audit + ['phase' => $error->phase, 'writes_started' => $error->writesStarted, 'cause' => $error->cause()]);
+            if ($error->writesStarted) {
+                throw new OverlayUpdateBlocked('业务库升级在「'.$error->phase.'」阶段失败且已经写入部分数据，站点保持维护模式。'
+                    .'请保持停写，修复原因后重新执行更新以续做，或按备份清单恢复：'.($error->backupManifest ?? '无')
+                    .'。原因：'.$error->cause());
+            }
+            $this->releaseMaintenance($state['maintenance_id']);
+            $this->journal->clear();
+
+            throw new OverlayUpdateBlocked('业务库升级在「'.$error->phase.'」阶段失败，尚未写入任何数据；已恢复站点访问并清除更新进度。'
+                .'修复原因后可重新执行更新。原因：'.$error->cause());
+        }
     }
 
     private function migrate(): void
