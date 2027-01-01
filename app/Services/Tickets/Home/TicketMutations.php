@@ -39,8 +39,7 @@ final class TicketMutations
 		$rule = ["dptid" => "require|number", "title" => "require", "content" => "require|length:0,10000", "email" => "email"];
 		$msg = ["dptid.require" => "请选择工单部门", "dptid.number" => "类型错误", "title.require" => "请输入工单标题", "content.require" => "请输入工单内容", "email.email" => "邮箱格式错误"];
 		$validate = new \think\Validate($rule, $msg);
-		$validate_result = $validate->check($params);
-		if (!$validate_result) {
+		if (!$validate->check($params)) {
 			return json(["status" => 406, "msg" => $validate->getError()]);
 		}
 		$uid = $request->uid;

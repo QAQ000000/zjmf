@@ -196,8 +196,7 @@ final class TicketQueries
 		$ticket["department"] = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $ticket["dptid"])->find();
 		[$ticket['host_id'], $ticket['host']] = TicketHost::display((int) $ticket['host_id'], (int) $uid);
 		$ticket["product"] = "";
-		$priority = ["high" => "高", "medium" => "中", "low" => "低"];
-		$ticket["priority"] = $priority[$ticket["priority"]] ?? "";
+		$ticket["priority"] = ["high" => "高", "medium" => "中", "low" => "低"][$ticket["priority"]] ?? "";
 		$result["status"] = 200;
 		$result["data"] = ["list" => $list, "ticket" => $ticket, "evaluate" => $evaluate, "feedback_request" => $department["feedback_request"] ?? 0];
 		return jsons($result);

@@ -47,7 +47,6 @@ final class InvoiceLists
 		$keywords = !empty($params["keywords"]) ? $params["keywords"] : "";
 		$data = [];
 		$client_currency = getUserCurrency($uid);
-		$suffix = $client_currency["suffix"];
 		$data["currency"] = $client_currency;
 		$matchedStatuses = [];
 		$matchedTypes = [];

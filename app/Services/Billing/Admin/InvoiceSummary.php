@@ -147,8 +147,7 @@ final class InvoiceSummary
 		$creditRefund = $this->creditRefund($id, $invoices["type"]);
 		$paid = bcadd($netReceipts, $creditRefund, 2);
 		$surplus = bcsub($amount, $paid, 2);
-		$invoices["pay_amount"] = $interfacePay;
-		$invoices["pay_amount"] = $currency["prefix"] . bcsub($invoices["pay_amount"], 0, 2) . $currency["suffix"];
+		$invoices["pay_amount"] = $currency["prefix"] . bcsub($interfacePay, 0, 2) . $currency["suffix"];
 		$invoices["surplus"] = $surplus;
 		$invoices["credit_zh"] = $currency["prefix"] . bcsub($invoices["credit"], 0, 2) . $currency["suffix"];
 		$invoices["surplus_zh"] = $currency["prefix"] . bcsub($surplus, 0, 2) . $currency["suffix"];
@@ -177,8 +176,7 @@ final class InvoiceSummary
 				// lines whose host has been removed remain the original invoice evidence.
 				if ($host_data && count($description_parts) === 2) {
 					$new_des[0] = $description_parts[0] . "(" . ($host_data["domain"] ?? "") . "),IP(" . ($host_data["dedicatedip"] ?? "") . "),购买时长：" . ($billing_cycle[$host_data["billingcycle"] ?? ""] ?? "") . "(" . $description_parts[1];
-					$new_des = implode("\n", $new_des);
-					$m["description"] = $new_des;
+					$m["description"] = implode("\n", $new_des);
 				}
 			}
 		}

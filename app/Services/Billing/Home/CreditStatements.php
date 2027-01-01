@@ -106,15 +106,8 @@ final class CreditStatements
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "invoices" => $invoices, "invoice_status" => $status]);
 	}
 
-	public function userInvoice()
+	private function invoicePagination(): array
 	{
-		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
-		$params = $this->request->param();
-		unset($params["uid"]);
-		$uid = intval($this->request->uid);
-		if (!$uid) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
 		$page = input("get.page", 1, "intval");
 		$limit = input("get.limit", 10, "intval");
 		$order = input("get.order", "id");
@@ -127,6 +120,19 @@ final class CreditStatements
 		if (!in_array($sort, ["asc", "desc"])) {
 			$sort = "asc";
 		}
+		return [$page, $limit, $order, $sort];
+	}
+
+	public function userInvoice()
+	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
+		$params = $this->request->param();
+		unset($params["uid"]);
+		$uid = intval($this->request->uid);
+		if (!$uid) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		[$page, $limit, $order, $sort] = $this->invoicePagination();
 		$where = $this->get_search($params);
 		$count = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.payment,i.status,cu.prefix,cu.suffix,i.type")->where($where)->where("i.type", "credit_limit")->where("i.uid", $uid)->count();
 		$type_arr = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "产品升降级", "credit_limit" => "信用额"];
@@ -186,18 +192,7 @@ final class CreditStatements
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$uid = $this->request->uid;
-		$page = input("get.page", 1, "intval");
-		$limit = input("get.limit", 10, "intval");
-		$order = input("get.order", "id");
-		$sort = input("get.sort", "DESC");
-		$page = $page >= 1 ? $page : config("page");
-		$limit = $limit >= 1 ? $limit : config("limit");
-		if (!in_array($order, ["id", "create_time", "due_time", "paid_time", "subtotal", "payment", "status"])) {
-			$order = "id";
-		}
-		if (!in_array($sort, ["asc", "desc"])) {
-			$sort = "asc";
-		}
+		[$page, $limit, $order, $sort] = $this->invoicePagination();
 		$invoice_payment_status = config("invoice_payment_status") ?? [];
 		$gateways = gateway_list();
 		$detail = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->field("b.username,b.companyname,a.status,a.status as status_zh,a.paid_time,a.payment,a.payment as payment_zh,a.subtotal,a.total,a.credit,a.id")->leftJoin("clients b", "a.uid = b.id")->where("a.id", $invoice_id)->where("a.uid", $uid)->where("a.is_delete", 0)->withAttr("status_zh", function ($value, $data) use($invoice_payment_status) {

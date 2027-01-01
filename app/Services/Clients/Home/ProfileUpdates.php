@@ -32,8 +32,7 @@ final class ProfileUpdates
         if (true !== $validate->remove("country", "require")->check($data)) {
             return json(["status" => 400, "msg" => $validate->getError()]);
         }
-        unset($data["__token__"]);
-        unset($data["_method"]);
+        unset($data["__token__"], $data["_method"]);
         $customs = $data['custom'] ?? null;
         unset($data['custom']);
         if (array_key_exists('custom', $this->request->param())) {

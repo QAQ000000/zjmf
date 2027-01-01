@@ -136,22 +136,7 @@ trait HostLifecycle
 				return $result;
 			}
 		}
-		$suspensionGuard = null;
-		if ($type === "due") {
-			$suspensionGuard = RenewalSuspension::eligible((int) $id, (int) $host["uid"], $creditInvoiceId)
-				->where("serverid", $host["serverid"])->where("dcimid", $host["dcimid"])
-				->where("suspendreason", $host["suspendreason"]);
-			if ($creditInvoiceId !== null) {
-				$suspensionGuard->where("suspend_time", $host["suspend_time"]);
-			}
-		} elseif (in_array($type, ["flow", "用量超额"], true)) {
-			$suspensionGuard = DB::table("host")->where("id", $id)->where("uid", $host["uid"])
-				->where("serverid", $host["serverid"])->where("dcimid", $host["dcimid"])->where("domainstatus", "Suspended")
-				->where("suspendreason", $host["suspendreason"])
-				->where(function (Builder $query): void {
-					$query->where("nextduedate", 0)->orWhere("nextduedate", ">", time());
-				});
-		}
+		$suspensionGuard = $this->unsuspendGuard($id, $host, $type, $creditInvoiceId);
 		if (!empty($type)) {
 			$host["suspendreason"] = explode("-", (string) ($host["suspendreason"] ?? ""))[0];
 			if ($host["suspendreason"] != $type) {
@@ -212,6 +197,27 @@ trait HostLifecycle
 			$result["msg"] = $module_res["msg"];
 		}
 		return $result;
+	}
+
+	private function unsuspendGuard($id, array $host, $type, ?int $creditInvoiceId): ?Builder
+	{
+		$suspensionGuard = null;
+		if ($type === "due") {
+			$suspensionGuard = RenewalSuspension::eligible((int) $id, (int) $host["uid"], $creditInvoiceId)
+				->where("serverid", $host["serverid"])->where("dcimid", $host["dcimid"])
+				->where("suspendreason", $host["suspendreason"]);
+			if ($creditInvoiceId !== null) {
+				$suspensionGuard->where("suspend_time", $host["suspend_time"]);
+			}
+		} elseif (in_array($type, ["flow", "用量超额"], true)) {
+			$suspensionGuard = DB::table("host")->where("id", $id)->where("uid", $host["uid"])
+				->where("serverid", $host["serverid"])->where("dcimid", $host["dcimid"])->where("domainstatus", "Suspended")
+				->where("suspendreason", $host["suspendreason"])
+				->where(function (Builder $query): void {
+					$query->where("nextduedate", 0)->orWhere("nextduedate", ">", time());
+				});
+		}
+		return $suspensionGuard;
 	}
 
 	public function terminate($id, $cron = "")

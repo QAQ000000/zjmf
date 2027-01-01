@@ -83,21 +83,10 @@ final class CheckoutPage
             } else {
                 // An inline login must compare the guest quote against the merged account cart.
                 $pageQuote = new CheckoutPageQuote((int) $request->uid);
+                $result = null;
                 if (!$request->uid) {
-                    $phoneLogin = !empty($param["phone_code"]);
-                    $result = match ($param["register_or_login"] ?? "") {
-                        "login" => (new ClientAuthentication($request))->loginPageAttempt($phoneLogin ? "phone" : "email"),
-                        "register" => $phoneLogin ? (new ClientRegistration($request))->registerPhone() : (new ClientRegistration($request))->registerEmail(),
-                        default => null,
-                    };
-                    if (($result["status"] ?? null) == 200) {
-                        $identity = app(Check::class)->authenticateClientToken($request->laravelRequest(), $result["jwt"]);
-                        if (($identity["status"] ?? null) !== 1001) {
-                            throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json($identity));
-                        }
-                        userSetCookie($result["jwt"]);
-                        ContactPermissions::require($request->laravelRequest(), 'orders');
-                    } elseif ($result !== null) {
+                    $result = $this->authenticateGuest($request, $param);
+                    if ($result !== null && ($result["status"] ?? null) != 200) {
                         $data["ErrorMsg"] = $result["msg"];
                     }
                 }
@@ -181,6 +170,25 @@ final class CheckoutPage
         }
         $context->selectTheme();
         return $data;
+    }
+
+    private function authenticateGuest(Request $request, array $param)
+    {
+        $phoneLogin = !empty($param["phone_code"]);
+        $result = match ($param["register_or_login"] ?? "") {
+            "login" => (new ClientAuthentication($request))->loginPageAttempt($phoneLogin ? "phone" : "email"),
+            "register" => $phoneLogin ? (new ClientRegistration($request))->registerPhone() : (new ClientRegistration($request))->registerEmail(),
+            default => null,
+        };
+        if (($result["status"] ?? null) == 200) {
+            $identity = app(Check::class)->authenticateClientToken($request->laravelRequest(), $result["jwt"]);
+            if (($identity["status"] ?? null) !== 1001) {
+                throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json($identity));
+            }
+            userSetCookie($result["jwt"]);
+            ContactPermissions::require($request->laravelRequest(), 'orders');
+        }
+        return $result;
     }
 
     private function cartFingerprint(int $uid): string

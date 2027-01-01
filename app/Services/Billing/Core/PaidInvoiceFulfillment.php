@@ -190,16 +190,7 @@ final class PaidInvoiceFulfillment
 		} else {
 			$this->fulfillStep($steps, 0, "dcim_add_on", $deliver);
 		}
-		\Illuminate\Support\Facades\DB::table("invoices")->where("id", $invoiceid)->update([
-			"invoice_num" => $invoiceData["invoice_num"] ?: $this->context->date("Ymd") . $invoiceData["uid"] . mt_rand(100000, 999999),
-			"is_delete" => 0,
-		]);
-		if (($invoiceData["type"] ?? "") === "combine") {
-			foreach (app(\App\Services\Logic\InvoiceCombination::class)->paidChildren($invoiceData, $this->context->invoices) as $childId) {
-				$this->context->invoices->processPaidInvoice($childId, false);
-			}
-		}
-
+		$this->finalizeInvoiceAndChildren($invoiceData);
 		$rechargeOccurrences = [];
 		$async = [];
 		$tracked = [];
@@ -265,6 +256,31 @@ final class PaidInvoiceFulfillment
 				throw new \RuntimeException("Legacy invoice notification dispatch failed");
 			}
 		}
+		if ($steps !== null) {
+			$this->deliverTrackedEffects($invoiceid, $steps, $tracked);
+		}
+		if ($steps?->hasIncomplete($refundedItems)) {
+			throw new \RuntimeException("Invoice {$invoiceid} has unresolved fulfillment items");
+		}
+		return true;
+	}
+
+	private function finalizeInvoiceAndChildren(array $invoiceData): void
+	{
+		$invoiceid = (int) $invoiceData["id"];
+		DB::table("invoices")->where("id", $invoiceid)->update([
+			"invoice_num" => $invoiceData["invoice_num"] ?: $this->context->date("Ymd") . $invoiceData["uid"] . mt_rand(100000, 999999),
+			"is_delete" => 0,
+		]);
+		if (($invoiceData["type"] ?? "") === "combine") {
+			foreach (app(\App\Services\Logic\InvoiceCombination::class)->paidChildren($invoiceData, $this->context->invoices) as $childId) {
+				$this->context->invoices->processPaidInvoice($childId, false);
+			}
+		}
+	}
+
+	private function deliverTrackedEffects(int $invoiceid, PaidInvoiceEffects $steps, array $tracked): void
+	{
 		$remoteTasks = [];
 		foreach ($tracked as [$task, $runLocally]) {
 			if (!$runLocally) {
@@ -297,10 +313,6 @@ final class PaidInvoiceFulfillment
 		if ($errors !== []) {
 			throw new \RuntimeException("Invoice {$invoiceid} incomplete: " . implode(", ", $errors));
 		}
-		if ($steps?->hasIncomplete($refundedItems)) {
-			throw new \RuntimeException("Invoice {$invoiceid} has unresolved fulfillment items");
-		}
-		return true;
 	}
 
 	private function deliverAddOn(array $invoice): bool

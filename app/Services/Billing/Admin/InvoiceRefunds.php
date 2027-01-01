@@ -108,14 +108,9 @@ final class InvoiceRefunds
 				if (($invoice["type"] ?? null) === "credit_limit") {
 					return ["status" => 400, "msg" => lang("信用额还款账单不可退款")];
 				}
-				if ($requestId !== "") {
-					$previous = DB::table('accounts')->where('refund', $id)->where('refund_request_id', $requestId)
-						->lockForUpdate()->first(['refund_request_hash']);
-					if ($previous !== null) {
-						return $previous->refund_request_hash === $requestHash
-							? ["status" => 200, "msg" => lang("SUCCESS MESSAGE")]
-							: ["status" => 400, "msg" => "退款请求编号已用于其他退款参数"];
-					}
+				$previous = $this->previousRefundResult($id, $requestId, $requestHash);
+				if ($previous !== null) {
+					return $previous;
 				}
 
 				InvoiceRefundAmount::checkProductHistory($invoice);
@@ -173,6 +168,23 @@ final class InvoiceRefunds
 		$this->afterRefund($result, $invoice_id, $email);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
+
+    private function previousRefundResult(int $receiptId, string $requestId, string $requestHash): ?array
+    {
+        if ($requestId === '') {
+            return null;
+        }
+
+        $previous = DB::table('accounts')->where('refund', $receiptId)->where('refund_request_id', $requestId)
+            ->lockForUpdate()->first(['refund_request_hash']);
+        if ($previous === null) {
+            return null;
+        }
+
+        return $previous->refund_request_hash === $requestHash
+            ? ['status' => 200, 'msg' => lang('SUCCESS MESSAGE')]
+            : ['status' => 400, 'msg' => '退款请求编号已用于其他退款参数'];
+    }
 
     private function refundAmount(int $invoiceId, int $id, string $received, string $requested): string|array
     {

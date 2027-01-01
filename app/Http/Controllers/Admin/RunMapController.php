@@ -194,31 +194,7 @@ class RunMapController extends AdminBaseController
 				$result = $host_logic->suspend($active_type_param[0], $active_type_param[1], $active_type_param[2], $active_type_param[3]);
 				break;
 			case 3:
-				$description = trim($res_data["description"]);
-				$repayment = str_starts_with($description, '信用额还款 - 解除暂停');
-				$payment = str_starts_with($description, '账单支付 - 解除暂停');
-				// Older balance renewals and credit repayments shared this label and an empty reason.
-				if ($repayment || ($active_type_param[2] ?? null) === "due" || str_starts_with($description, "产品续费 - 解除暂停")
-					|| $payment) {
-					$hostId = (int) $res_data["host_id"];
-					$creditId = $active_type_param['credit_invoice_id'] ?? null;
-					if ($payment && ($active_type_param[2] ?? '') === ''
-						&& \Illuminate\Support\Facades\DB::table('host as h')->join('orders as o', 'o.id', '=', 'h.orderid')
-							->join('invoices as source', 'source.id', '=', 'o.invoiceid')
-							->leftJoin('invoices as debt', 'debt.id', '=', 'source.invoice_id')
-							->where('h.id', $hostId)->where(fn ($query) => $query->where('source.use_credit_limit', 1)
-								->orWhere('debt.type', 'credit_limit'))->exists()) {
-						return ['status' => 400, 'msg' => '旧账单任务关联信用额，无法确认暂停原因，请人工核查'];
-					}
-					if ($hostId !== (int) ($active_type_param[0] ?? 0) || (!$repayment && !configuration("cron_host_unsuspend"))
-						|| (($repayment || $creditId !== null) && (!is_int($creditId) || $creditId <= 0))
-						|| !RenewalSuspension::eligible($hostId, (int) $res_data["user_id"], $creditId)->exists()) {
-						return ["status" => 400, "msg" => "当前产品不符合解除暂停条件"];
-					}
-					return $host_logic->unsuspend($hostId, (int) ($active_type_param[1] ?? 0), "due", false, $creditId);
-				}
-				$result = $host_logic->unsuspend($active_type_param[0], $active_type_param[1], $active_type_param[2], $active_type_param[3]);
-				break;
+				return $this->retryUnsuspension($host_logic, $res_data, $active_type_param);
 			case 4:
 				$result = $host_logic->terminate($active_type_param[0], $active_type_param[1]);
 				break;
@@ -243,6 +219,35 @@ class RunMapController extends AdminBaseController
 		}
 		return $result;
 	}
+
+	private function retryUnsuspension(\App\Services\Logic\Host $host_logic, array $res_data, array $active_type_param): array
+	{
+		$description = trim($res_data["description"]);
+		$repayment = str_starts_with($description, '信用额还款 - 解除暂停');
+		$payment = str_starts_with($description, '账单支付 - 解除暂停');
+		// Older balance renewals and credit repayments shared this label and an empty reason.
+		if ($repayment || ($active_type_param[2] ?? null) === "due" || str_starts_with($description, "产品续费 - 解除暂停")
+			|| $payment) {
+			$hostId = (int) $res_data["host_id"];
+			$creditId = $active_type_param['credit_invoice_id'] ?? null;
+			if ($payment && ($active_type_param[2] ?? '') === ''
+				&& \Illuminate\Support\Facades\DB::table('host as h')->join('orders as o', 'o.id', '=', 'h.orderid')
+					->join('invoices as source', 'source.id', '=', 'o.invoiceid')
+					->leftJoin('invoices as debt', 'debt.id', '=', 'source.invoice_id')
+					->where('h.id', $hostId)->where(fn ($query) => $query->where('source.use_credit_limit', 1)
+						->orWhere('debt.type', 'credit_limit'))->exists()) {
+				return ['status' => 400, 'msg' => '旧账单任务关联信用额，无法确认暂停原因，请人工核查'];
+			}
+			if ($hostId !== (int) ($active_type_param[0] ?? 0) || (!$repayment && !configuration("cron_host_unsuspend"))
+				|| (($repayment || $creditId !== null) && (!is_int($creditId) || $creditId <= 0))
+				|| !RenewalSuspension::eligible($hostId, (int) $res_data["user_id"], $creditId)->exists()) {
+				return ["status" => 400, "msg" => "当前产品不符合解除暂停条件"];
+			}
+			return $host_logic->unsuspend($hostId, (int) ($active_type_param[1] ?? 0), "due", false, $creditId);
+		}
+		return $host_logic->unsuspend($active_type_param[0], $active_type_param[1], $active_type_param[2], $active_type_param[3]);
+	}
+
 	/**
 	 * @title 定时任务执行,曲线趋势图
 	 * @description 接口说明: 定时任务执行,曲线趋势图

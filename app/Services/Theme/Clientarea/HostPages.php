@@ -135,11 +135,8 @@ final class HostPages
             $data["ForceContract"]["base"] = $tpl["base"] ?? null;
             $data["ForceContract"]["suspended_type"] = $tpl["suspended_type"] ?? null;
             $data["ForceContract"]["suspended"] = $tpl["suspended"] ?? null;
-            if ($regdate + intval($tpl["suspended"] ?? 0) * 24 * 3600 <= time()) {
-                $data["ForceContract"]["regdated"] = true;
-            } else {
-                $data["ForceContract"]["regdated"] = false;
-            }
+            $data["ForceContract"]["regdated"] =
+                $regdate + intval($tpl["suspended"] ?? 0) * 24 * 3600 <= time();
         }
         if ($isNat) {
             $data["Detail"] = $getHeader["data"] ?? [];

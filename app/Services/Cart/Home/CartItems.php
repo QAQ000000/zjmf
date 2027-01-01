@@ -44,8 +44,7 @@ final class CartItems
 			$msg = ["pid.require" => lang("CART_ADDTOSHOP_VERIFY_PID_REQUIRE"), "pid.number" => lang("CART_ADDTOSHOP_VERIFY_PID_NUMBER"), "serverid.number" => lang("CART_ADDTOSHOP_VERIFY_SERVERID_REQUIRE"), "configoption.array" => lang("CART_ADDTOSHOP_VERIFY_CONFIG_ARRAY"), "customfield.array" => lang("CART_ADDTOSHOP_VERIFY_CUSTOM_ARRAY"), "qty.number" => lang("CART_ADDTOSHOP_VERIFY_QTY_NUMBER"), "os.array" => lang("CART_ADDTOSHOP_VERIFY_OS_ARRAY"), "hostid.integer" => lang("CART_ADDTOSHOP_VERIFY_HOSTID_INTEGER")];
 			$param = $request->param();
 			$validate = new \think\Validate($rule, $msg);
-			$result = $validate->check($param);
-			if (!$result) {
+			if (!$validate->check($param)) {
 				return jsons(["status" => 406, "msg" => $validate->getError()]);
 			}
 			$pid = $param["pid"];
@@ -157,8 +156,7 @@ final class CartItems
 					return jsons($check_res2);
 				}
 			}
-			$developer_app = checkDeveloperApp($pid);
-			if (!empty($developer_app)) {
+			if (!empty(checkDeveloperApp($pid))) {
 				ContactPermissions::require($request->laravelRequest(), 'products');
 				$hostid = intval($param["hostid"] ?? 0);
 				if (empty($hostid)) {
