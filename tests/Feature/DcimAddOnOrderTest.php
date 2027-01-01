@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\RequireContactPermission;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
@@ -191,7 +192,19 @@ class DcimAddOnOrderTest extends TestCase
         $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
 
         $this->postJson('/dcim/check_reinstall', ['id' => 41], $this->identity(14))
-            ->assertOk()->assertJsonPath('status', 400);
+            ->assertOk()->assertJsonPath('status', 403);
+    }
+
+    public function test_status_checks_still_hide_hosts_without_the_route_permission_middleware(): void
+    {
+        $this->withoutMiddleware(RequireContactPermission::class);
+        $this->useSupplier();
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+
+        foreach (['check_reinstall' => 41, 'refresh_all_power_status' => [41], 'check_all_status' => [41]] as $action => $id) {
+            $this->postJson('/dcim/'.$action, ['id' => $id], $this->identity(14))
+                ->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('data');
+        }
     }
 
     public function test_physical_reinstall_check_uses_the_server_permission_and_returns_purchase_price(): void
@@ -244,8 +257,8 @@ class DcimAddOnOrderTest extends TestCase
             ->andReturn(['status' => 200, 'data' => ['windows_finish' => true]]);
 
         $ids = ['id' => [41, 42, 43, 44, 41]];
-        $this->postJson('/dcim/refresh_all_power_status', $ids, $this->identity(14))->assertOk()->assertJsonPath('status', 400);
-        $this->postJson('/dcim/check_all_status', $ids, $this->identity(14))->assertOk()->assertJsonPath('status', 400);
+        $this->postJson('/dcim/refresh_all_power_status', $ids, $this->identity(14))->assertOk()->assertJsonPath('status', 403);
+        $this->postJson('/dcim/check_all_status', $ids, $this->identity(14))->assertOk()->assertJsonPath('status', 403);
         $this->postJson('/dcim/refresh_all_power_status', $ids, $this->identity())->assertOk()
             ->assertJsonPath('status', 200)->assertJsonCount(3, 'data')->assertJsonFragment(['id' => 43, 'status' => 'on'])
             ->assertJsonFragment(['id' => 42, 'status' => 'off', 'msg' => 'Physical off'])
