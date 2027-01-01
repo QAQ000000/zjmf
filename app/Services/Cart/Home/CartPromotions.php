@@ -3,6 +3,7 @@
 namespace App\Services\Cart\Home;
 
 use App\Services\Logic\Cart;
+use App\Support\ContactPermissions;
 
 final class CartPromotions
 {
@@ -29,6 +30,7 @@ final class CartPromotions
 	 */
 	public function addPromoToShop(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'orders');
 		if ($request->isPost()) {
 			$promo = $request->param("promo");
 			if (!is_string($promo)) {
@@ -75,6 +77,7 @@ final class CartPromotions
 	 */
 	public function removePromoToShop(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'orders');
 		if ($request->isPost()) {
 			$uid = $request->uid;
 			$shop = new \app\common\logic\Shop($uid);

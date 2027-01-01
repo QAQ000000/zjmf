@@ -4,6 +4,7 @@ namespace App\Services\Billing\Home;
 
 use App\Services\Billing\Core\InvoiceRefundDisplay;
 use App\Services\Logic\Menu;
+use App\Support\ContactPermissions;
 use Illuminate\Support\Facades\DB;
 
 final class InvoiceDetails
@@ -16,6 +17,7 @@ final class InvoiceDetails
 	 */
 	public function create()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = intval($this->request->uid);
 		$size = input("size/d") ?? config("page_size");
 		$page = input("page/d") ?? config("page_num");
@@ -59,6 +61,7 @@ final class InvoiceDetails
 	 */
 	public function read($id)
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = intval($this->request->uid);
 		$where = ["i.uid" => $uid, "i.id" => $id];
 		$row = db("invoices")->alias("i")->join("clients c", "c.id=i.uid")->field("i.id,i.uid,c.username,i.create_time,i.due_time,i.payment,i.credit,i.subtotal,i.status,i.payment,c.username,c.country,c.province,c.city")->where($where)->find();
@@ -103,6 +106,7 @@ final class InvoiceDetails
 	 */
 	public function getInvoicesDetail()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$items = config("invoice_type");
 		$uid = $this->request->uid;
 		$params = $this->request->param();

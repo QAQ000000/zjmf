@@ -2,6 +2,7 @@
 
 namespace App\Services\Cart\Home;
 
+use App\Support\ContactPermissions;
 use Illuminate\Support\Facades\DB;
 
 final class AccountPurchasingQueries
@@ -20,6 +21,7 @@ final class AccountPurchasingQueries
 	 */
 	public function getGateway()
 	{
+		ContactPermissions::require(request(), 'invoices');
 		$client = DB::table("clients")->where("id", request()->uid)->first(["credit", "currency"]);
 		$data = ["gateways" => gateway_list(), "client" => $client === null ? null : (array) $client];
 		return jsons(["status" => 200, "msg" => "请求成功", "data" => $data]);
@@ -27,6 +29,7 @@ final class AccountPurchasingQueries
 
 	public function getCredit()
 	{
+		ContactPermissions::require(request(), 'invoices');
 		$uid = $this->context->request->uid;
 		$credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
 		$currency = getUserCurrency($uid);
@@ -71,6 +74,7 @@ final class AccountPurchasingQueries
 	 */
 	public function hostInfo()
 	{
+		ContactPermissions::require(request(), 'products');
 		$param = $this->context->request->param();
 		$uid = request()->uid;
 		$hids = is_array($param["hostid"] ?? null) ? $param["hostid"] : [];
@@ -104,6 +108,7 @@ final class AccountPurchasingQueries
 
 	public function ontrialAndMax()
 	{
+		ContactPermissions::require(request(), 'orders');
 		$uid = \request()->uid;
 		$param = $this->context->request->param();
 		$pid = intval($param["pid"] ?? 0);

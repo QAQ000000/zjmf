@@ -9,8 +9,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class RequireContactPermission
 {
-    public function handle(Request $request, Closure $next, string $permission): Response
+    public function handle(Request $request, Closure $next, string $permission, string ...$alternatives): Response
     {
-        return ContactPermissions::allows($request, $permission) ? $next($request) : ContactPermissions::denied();
+        return ContactPermissions::allows($request, $permission, ...$alternatives) ? $next($request) : ContactPermissions::denied();
     }
 }

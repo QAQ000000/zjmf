@@ -2,6 +2,7 @@
 
 namespace App\Services\Cart\Pages;
 
+use App\Http\Middleware\Check;
 use App\Services\Billing\Home\BalancePayment;
 use App\Services\Billing\Home\HomePaymentContext;
 use App\Services\Captcha\CaptchaManager;
@@ -15,6 +16,7 @@ use App\Services\Clients\Home\ClientRegistration;
 use App\Services\Clients\Home\LoginPageData;
 use App\Services\Clients\Home\OAuthProviders;
 use App\Services\Clients\Home\ProfileUpdates;
+use App\Support\ContactPermissions;
 use App\Support\ThinkDbBridge;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -24,6 +26,7 @@ final class CheckoutPage
 {
     public function data(Request $request, HomeCartContext $cartContext, $param, CartPageContext $context)
     {
+        ContactPermissions::require($request->laravelRequest(), 'orders');
         if ($request->isPost() && ($param["statuscart"] ?? "") === "checkout") {
             try {
                 return Cache::lock("cart:checkout:" . hash("sha256", $request->session()->getId()), 120)->block(10,
@@ -88,20 +91,30 @@ final class CheckoutPage
                         default => null,
                     };
                     if (($result["status"] ?? null) == 200) {
+                        $identity = app(Check::class)->authenticateClientToken($request->laravelRequest(), $result["jwt"]);
+                        if (($identity["status"] ?? null) !== 1001) {
+                            throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json($identity));
+                        }
                         userSetCookie($result["jwt"]);
-                        $request->uid = $context->viewModel()->userinfo($result["jwt"])["uid"];
+                        ContactPermissions::require($request->laravelRequest(), 'orders');
                     } elseif ($result !== null) {
                         $data["ErrorMsg"] = $result["msg"];
                     }
                 }
                 if (($result["status"] ?? null) == 200 || $request->uid) {
+                    // Reject an unauthorized wallet payment before creating an order or reusing a redirect.
+                    if (($param["paymt"] ?? "") === "credit") {
+                        ContactPermissions::require($request->laravelRequest(), 'invoices');
+                    }
                     $uid = (int) $request->uid;
                     $checkoutKey = "cart:completed:" . hash("sha256", $request->session()->getId() . "|" . $uid . "|" . $request->url() . "|" . json_encode($param));
                     $completed = Cache::get($checkoutKey);
                     if ($completed && $completed["cart"] === $this->cartFingerprint($uid)) {
                         throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($completed["url"]));
                     }
-                    (new ProfileUpdates($request, home_system_lang()))->setSaler();
+                    if (ContactPermissions::allows($request->laravelRequest(), 'profile')) {
+                        (new ProfileUpdates($request, home_system_lang()))->setSaler();
+                    }
                     $settle = app(HomeCheckout::class)->settle($request, $cartContext->request, pageQuote: $pageQuote);
                     if ($settle["status"] == 200) {
                         $url = $context->viewModel()->domain . "/viewbilling?id=" . $settle["data"]["invoiceid"] . "&wakeup=1";
@@ -163,7 +176,8 @@ final class CheckoutPage
         $af_model = empty($param["aff"]) ? null : \App\Support\ThinkDbBridge::name("affiliates")->where("url_identy", $param["aff"])->find();
         $data["aff"] = $af_model["uid"] ?? "";
         if ($request->uid) {
-            $data["client"] = ThinkDbBridge::name("clients")->field("credit,currency")->where("id", $request->uid)->find();
+            $fields = ContactPermissions::allows($request->laravelRequest(), 'invoices') ? "credit,currency" : "currency";
+            $data["client"] = ThinkDbBridge::name("clients")->field($fields)->where("id", $request->uid)->find();
         }
         $context->selectTheme();
         return $data;

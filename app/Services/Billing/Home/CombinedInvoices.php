@@ -3,6 +3,7 @@
 namespace App\Services\Billing\Home;
 
 use App\Services\Logic\InvoiceCombination;
+use App\Support\ContactPermissions;
 
 final class CombinedInvoices
 {
@@ -10,6 +11,7 @@ final class CombinedInvoices
 
     public function getCombineInvoices()
     {
+        ContactPermissions::require($this->request->laravelRequest(), 'invoices');
         $uid = (int) $this->request->uid;
         $data = app(InvoiceCombination::class)->preview($uid, $this->request->param("ids"));
 
@@ -18,6 +20,7 @@ final class CombinedInvoices
 
     public function combineInvoices()
     {
+        ContactPermissions::require($this->request->laravelRequest(), 'invoices');
         $uid = (int) $this->request->uid;
         try {
             $result = app(InvoiceCombination::class)->create($uid, $this->request->param("ids"));

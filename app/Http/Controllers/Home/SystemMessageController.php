@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Clients\Home\SystemMessageList;
+use App\Support\ContactPermissions;
 
 /**
  * @title 系统消息
@@ -60,6 +61,7 @@ class SystemMessageController extends \cmf\controller\HomeBaseController
 	 */
 	public function readSystemMessage()
 	{
+		ContactPermissions::require(request(), 'profile');
 		$uid = (int) $this->request->uid;
 		$param = $this->request->param();
 		$ids = (array) ($param["ids"] ?? []);
@@ -100,6 +102,7 @@ class SystemMessageController extends \cmf\controller\HomeBaseController
 	 */
 	public function deleteSystemMessage()
 	{
+		ContactPermissions::require(request(), 'profile');
 		$uid = (int) $this->request->uid;
 		$param = $this->request->param();
 		$ids = (array) ($param["ids"] ?? []);

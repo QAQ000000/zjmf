@@ -8,7 +8,10 @@ use Illuminate\Http\Request;
 
 final class ContactPermissions
 {
-    public static function allows(Request $request, string $permission): bool
+    public const DASHBOARD = ['profile', 'products', 'manageproducts', 'orders', 'invoices', 'tickets', 'affiliates', 'contacts', 'emails'];
+
+    /** A single check accepts any listed permission. Require separate checks when all are needed. */
+    public static function allows(Request $request, string $permission, string ...$alternatives): bool
     {
         $contactId = (int) $request->attributes->get('contactid', 0);
         if ($contactId === 0) {
@@ -16,17 +19,23 @@ final class ContactPermissions
         }
 
         $uid = (int) $request->attributes->get('uid', 0);
-        $permissions = $uid > 0 && $contactId > 0
-            ? ThinkDbBridge::name('contacts')->where('id', $contactId)->where('uid', $uid)
-                ->where('status', 1)->value('permissions')
-            : null;
+        if ($uid <= 0 || $contactId <= 0) {
+            return false;
+        }
 
-        return is_string($permissions) && in_array($permission, array_map('trim', explode(',', $permissions)), true);
+        $granted = app(SiteDataCache::class)->remember("contact_permissions:$uid:$contactId", static function () use ($uid, $contactId): array {
+            $permissions = ThinkDbBridge::name('contacts')->where('id', $contactId)->where('uid', $uid)
+                ->where('status', 1)->value('permissions');
+
+            return is_string($permissions) ? array_filter(array_map('trim', explode(',', $permissions))) : [];
+        });
+
+        return (bool) array_intersect([$permission, ...$alternatives], $granted);
     }
 
-    public static function require(Request $request, string $permission): void
+    public static function require(Request $request, string $permission, string ...$alternatives): void
     {
-        if (!self::allows($request, $permission)) {
+        if (!self::allows($request, $permission, ...$alternatives)) {
             throw new HttpResponseException(self::denied());
         }
     }

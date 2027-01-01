@@ -2,6 +2,8 @@
 
 namespace App\Services\Billing\Home;
 
+use App\Support\ContactPermissions;
+
 final class VoucherProfiles
 {
     public const ISSUE_TYPES = ["person" => "个人", "company" => "公司"];
@@ -13,6 +15,7 @@ final class VoucherProfiles
 
     public function getVoucherInfoList()
     {
+        ContactPermissions::require($this->request->laravelRequest(), 'invoices');
         $uid = $this->request->uid;
         $params = $this->request->param();
         $page = !empty($params["page"]) ? intval($params["page"]) : config("page");
@@ -31,6 +34,7 @@ final class VoucherProfiles
 
     public function getVoucherInfo()
     {
+        ContactPermissions::require($this->request->laravelRequest(), 'invoices');
         $param = $this->request->param();
         if (isset($param["id"])) {
             $id = intval($param["id"] ?? 0);
@@ -45,6 +49,7 @@ final class VoucherProfiles
 
     public function postVoucherInfo()
     {
+        ContactPermissions::require($this->request->laravelRequest(), 'invoices');
         $uid = (int) $this->request->uid;
         $id = 0;
         $param = $this->request->only(["id", "issue_type", "title", "voucher_type", "tax_id", "bank", "account", "address", "phone"]);
@@ -85,6 +90,7 @@ final class VoucherProfiles
 
     public function deleteVoucherInfo()
     {
+        ContactPermissions::require($this->request->laravelRequest(), 'invoices');
         $uid = $this->request->uid;
         $param = $this->request->param();
         $id = intval($param["id"] ?? 0);
@@ -102,6 +108,7 @@ final class VoucherProfiles
 
     public function getVoucherPostList()
     {
+        ContactPermissions::require($this->request->laravelRequest(), 'invoices');
         $uid = $this->request->uid;
         $params = $this->request->param();
         $page = !empty($params["page"]) ? intval($params["page"]) : config("page");
@@ -116,6 +123,7 @@ final class VoucherProfiles
 
     public function getVoucherPost()
     {
+        ContactPermissions::require($this->request->laravelRequest(), 'invoices');
         $uid = $this->request->uid;
         $param = $this->request->param();
         if (isset($param["id"])) {
@@ -131,6 +139,7 @@ final class VoucherProfiles
 
     public function postVoucherPost()
     {
+        ContactPermissions::require($this->request->laravelRequest(), 'invoices');
         $uid = $this->request->uid;
         $param = $this->request->param();
         $id = 0;
@@ -177,6 +186,7 @@ final class VoucherProfiles
 
     public function deleteVoucherPost()
     {
+        ContactPermissions::require($this->request->laravelRequest(), 'invoices');
         $param = $this->request->param();
         $uid = $this->request->uid;
         $id = intval($param["id"] ?? 0);
@@ -201,6 +211,7 @@ final class VoucherProfiles
 
     public function postVoucherDefaultPost()
     {
+        ContactPermissions::require($this->request->laravelRequest(), 'invoices');
         $param = $this->request->param();
         $uid = $this->request->uid;
         $id = intval($param["id"] ?? 0);

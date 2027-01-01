@@ -3,6 +3,7 @@
 namespace App\Services\Billing\Home;
 
 use App\Services\Logic\InvoiceCombination;
+use App\Support\ContactPermissions;
 use App\Support\ThinkDbBridge;
 
 final class PaymentInvoiceAccess
@@ -29,6 +30,7 @@ final class PaymentInvoiceAccess
 	 */
 	public function invoicePage(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'invoices');
 		$uid = $request->uid;
 		$invoiceid = input("post.invoiceid", null, "int");
 		if (empty($invoiceid)) {
@@ -77,6 +79,7 @@ final class PaymentInvoiceAccess
 	 */
 	public function useCreditPage()
 	{
+		ContactPermissions::require(request(), 'invoices');
 		$invoiceId = $this->context->request->param("invoiceid");
 		$uid = (int) $this->context->request->uid;
 		$invoice = $this->context->canUseTemplateInvoice($this->context->request) ? $this->context->templateInvoice($uid, $invoiceId) : null;
@@ -90,17 +93,7 @@ final class PaymentInvoiceAccess
 	}
 	public function canUseTemplateInvoice(\think\Request $request): bool
 	{
-		$uid = (int) $request->uid;
-		$contactId = (int) $request->contactid;
-		if ($uid <= 0) {
-			return false;
-		}
-		if ($contactId === 0) {
-			return true;
-		}
-		$permissions = ThinkDbBridge::name("contacts")->where("id", $contactId)->where("uid", $uid)
-			->where("status", 1)->value("permissions");
-		return is_string($permissions) && in_array("invoices", array_map("trim", explode(",", $permissions)), true);
+		return (int) $request->uid > 0 && ContactPermissions::allows($request->laravelRequest(), 'invoices');
 	}
 	public function templateInvoice(int $uid, mixed $invoiceId, bool $lock = false): ?array
 	{

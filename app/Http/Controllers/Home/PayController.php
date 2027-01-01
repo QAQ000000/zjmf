@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Billing\Home as BillingHome;
+use App\Support\ContactPermissions;
 
 /**
  * @title 支付
@@ -24,6 +25,7 @@ class PayController extends CommonController
 	 */
 	public function getGatewayList($module = "gateways")
 	{
+		ContactPermissions::require(request(), 'invoices');
 		$data = gateway_list($module);
 		return jsons(["status" => 200, "data" => $data, "msg" => lang("SUCCESS MESSAGE")]);
 	}

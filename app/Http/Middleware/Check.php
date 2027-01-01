@@ -85,6 +85,17 @@ class Check
         return $this->checkClientToken($request, $token);
     }
 
+    /** Authenticate a session supplied outside the standard cookie/header flow. */
+    public function authenticateClientToken(Request $request, string $token): array
+    {
+        $identity = $this->checkClientToken($request, $token);
+        if (($identity['status'] ?? null) === 1001) {
+            $this->attachUserToRequest($request, $identity);
+        }
+
+        return $identity;
+    }
+
     public function checkClientToken(Request|\think\Request $request, string $token): array
     {
         if ($token === '' || $token === 'null' || count(explode('.', $token)) !== 3) {

@@ -11,6 +11,7 @@ use App\Services\Clients\Home\SecondaryVerification;
 use App\Services\Clients\Home\PhoneBinding;
 use App\Services\Clients\Home\EmailBinding;
 use App\Services\Clients\Home\LoginNotifications;
+use App\Support\ContactPermissions;
 
 /**
  * @title 前台用户
@@ -94,7 +95,9 @@ class UserController extends CommonController
 	*/
 	public function index(?\think\Request $request = null)
 	{
-		return app(\App\Services\Clients\ClientProfile::class)->read($request ?? $this->request ?? new \think\Request());
+		$request ??= $this->request ?? new \think\Request();
+		ContactPermissions::require($request->laravelRequest(), 'profile');
+		return app(\App\Services\Clients\ClientProfile::class)->read($request);
 	}
 	/**
 	 * @title 二次验证切换开关
@@ -551,6 +554,7 @@ class UserController extends CommonController
 	 */
 	public function getSaler()
 	{
+		ContactPermissions::require(request(), 'profile');
 		$uid = $this->request->uid;
 		$client = db("clients")->field("sale_id")->where("id", $uid)->find();
 		if (empty($client["sale_id"]) || $client["sale_id"] == 0) {

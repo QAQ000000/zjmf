@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Home;
 
+use App\Support\ContactPermissions;
 use Closure;
 
 final class InvoicePayment
@@ -13,6 +14,7 @@ final class InvoicePayment
 	 */
 	public function sendPay()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$id = input("id/d");
 		$where = ["id" => $id, "uid" => $uid];

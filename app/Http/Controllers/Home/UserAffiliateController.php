@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Clients\Home\AffiliateHistory;
+use App\Support\ContactPermissions;
 
 /**
  * @title 前台用户
@@ -30,6 +31,7 @@ class UserAffiliateController extends CommonController
 	 */
 	public function activation(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'affiliates');
 		$id = $request->uid;
 		if (configuration("affiliate_enabled") != 1) {
 			return json(["status" => 400, "msg" => "未开启推介计划"]);
@@ -110,6 +112,7 @@ class UserAffiliateController extends CommonController
 	 */
 	public function withdraw(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'affiliates');
 		if ($this->request->isPost()) {
 			$id = $request->uid;
 			$param = $this->request->param();

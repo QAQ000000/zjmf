@@ -2,11 +2,14 @@
 
 namespace App\Services\Clients\Home;
 
+use App\Support\ContactPermissions;
+
 final class SystemMessageList
 {
 	public const MESSAGE_TYPES = [1 => "work_order_message", 2 => "product_news", 3 => "on_site_news", 4 => "event_news"];
 	public function read(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'profile');
 		$uid = (int) $request->uid;
 		$params = $data = $request->param();
 		if (array_key_exists("uid", $data)) {
@@ -63,6 +66,7 @@ final class SystemMessageList
 
 	public function unread(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'profile');
 		$uid = (int) $request->uid;
 		$unread_count = [];
 		$unread_count_num = 0;

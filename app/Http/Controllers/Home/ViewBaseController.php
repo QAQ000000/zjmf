@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Home;
 use App\Services\Theme\BladeRenderer;
 use App\Services\Theme\ThemeSelection;
 use App\Support\ClientRequestRecord;
+use App\Support\ContactPermissions;
 use App\Support\SiteDataCache;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -167,8 +168,8 @@ class ViewBaseController extends CommonController
 		}
 		$verify["Verify"] = $this->ViewModel->verify();
 		$data["ShowBreadcrumb"] = !empty($data["Breadcrumb"]);
-		$shop = new \app\common\logic\Shop(request()->uid, false);
-		$data["CartShopData"] = $shop->getShoppingCart();
+		$data["CartShopData"] = ContactPermissions::allows(request(), 'orders')
+			? (new \app\common\logic\Shop(request()->uid, false))->getShoppingCart() : [];
 		$data["CustomDepot"] = $this->ViewModel->getDepot();
 		$_LANG = [];
 		$lang = get_lang("all");
@@ -330,28 +331,33 @@ class ViewBaseController extends CommonController
 	public function pushParam(\think\Request $request)
 	{
 		$id = $request->uid;
-		$data = \App\Support\ThinkDbBridge::name("affiliates")->alias("a")->join("clients c", "c.id=a.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("a.*,cu.suffix,cu.prefix")->where("uid", $id)->find();
-		$aff = ["affStatus" => $data ? 1 : 0, "affNum" => $data ? $data["visitors"] : 0];
+		$auth = $request->laravelRequest();
+		$affiliate = ContactPermissions::allows($auth, 'affiliates')
+			? DB::table("affiliates")->where("uid", $id)->first(["visitors"]) : null;
 		$now = time();
-		$hosts = DB::table("host")->where("uid", $id)->where("domainstatus", "Active")->selectRaw(
-			"COUNT(CASE WHEN nextduedate BETWEEN ? AND ? THEN 1 END) AS nextduedate3,
-			COUNT(CASE WHEN nextduedate BETWEEN ? AND ? THEN 1 END) AS nextduedate7,
-			COUNT(CASE WHEN create_time BETWEEN ? AND ? THEN 1 END) AS createduedate7,
-			COUNT(CASE WHEN create_time BETWEEN ? AND ? THEN 1 END) AS createduedate30",
-			[$now, $now + 259200, $now, $now + 604800, $now - 604800, $now, $now - 2592000, $now]
-		)->first();
-		$certifi_person = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $id)->column("status");
-		$totals = DB::table("accounts")->where("uid", $id)->selectRaw(
-			"SUM(CASE WHEN create_time BETWEEN ? AND ? THEN amount_in ELSE 0 END) AS recent, SUM(amount_in) AS total",
-			[$now - 604800, $now]
-		)->first();
-		$recent = number_format(round((float) $totals->recent, 2), 2);
+		$hosts = ContactPermissions::allows($auth, 'products')
+			? DB::table("host")->where("uid", $id)->where("domainstatus", "Active")->selectRaw(
+				"COUNT(CASE WHEN nextduedate BETWEEN ? AND ? THEN 1 END) AS nextduedate3,
+				COUNT(CASE WHEN nextduedate BETWEEN ? AND ? THEN 1 END) AS nextduedate7,
+				COUNT(CASE WHEN create_time BETWEEN ? AND ? THEN 1 END) AS createduedate7,
+				COUNT(CASE WHEN create_time BETWEEN ? AND ? THEN 1 END) AS createduedate30",
+				[$now, $now + 259200, $now, $now + 604800, $now - 604800, $now, $now - 2592000, $now]
+			)->first() : null;
+		$certification = ContactPermissions::allows($auth, 'profile')
+			? DB::table("certifi_person")->where("auth_user_id", $id)->value("status") : null;
+		$totals = ContactPermissions::allows($auth, 'invoices')
+			? DB::table("accounts")->where("uid", $id)->selectRaw(
+				"SUM(CASE WHEN create_time BETWEEN ? AND ? THEN amount_in ELSE 0 END) AS recent, SUM(amount_in) AS total",
+				[$now - 604800, $now]
+			)->first() : null;
+		$recent = number_format(round((float) $totals?->recent, 2), 2);
 		return [
-			"aff" => $aff, "nextduedate3" => (int) $hosts->nextduedate3, "nextduedate7" => (int) $hosts->nextduedate7,
-			"_user" => ClientRequestRecord::read((int) $id), "user_certtfi" => $certifi_person ? $certifi_person[0] : 0,
+			"aff" => ["affStatus" => $affiliate ? 1 : 0, "affNum" => $affiliate?->visitors ?? 0],
+			"nextduedate3" => (int) $hosts?->nextduedate3, "nextduedate7" => (int) $hosts?->nextduedate7,
+			"user_certtfi" => $certification ?? 0,
 			// Both legacy dashboard amounts use the same seven-day window.
-			"accounts7" => $recent, "accounts30" => $recent, "accounts" => number_format(round((float) $totals->total, 2), 2),
-			"createduedate7" => (int) $hosts->createduedate7, "createduedate30" => (int) $hosts->createduedate30,
+			"accounts7" => $recent, "accounts30" => $recent, "accounts" => number_format(round((float) $totals?->total, 2), 2),
+			"createduedate7" => (int) $hosts?->createduedate7, "createduedate30" => (int) $hosts?->createduedate30,
 		];
 	}
 }

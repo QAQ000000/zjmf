@@ -6,6 +6,7 @@ use App\Services\Clients\Home\AffiliateHistory;
 use App\Services\Downloads\Home\ProductDownloads;
 use App\Services\Tickets\Home\TicketMutations;
 use App\Services\Tickets\Home\TicketQueries;
+use App\Support\ContactPermissions;
 
 final class SupportPages
 {
@@ -145,6 +146,7 @@ final class SupportPages
 
     public function viewticket(\think\Request $request)
     {
+        ContactPermissions::require($request->laravelRequest(), 'tickets');
         $Ticket = app(TicketQueries::class);
         if ($request->isPost()) {
             $uploadImage = ($this->ticketUploadImage)();
@@ -171,6 +173,7 @@ final class SupportPages
 
     public function submitticket(\think\Request $request)
     {
+        ContactPermissions::require($request->laravelRequest(), 'tickets');
         $Ticket = app(TicketQueries::class);
         if ($request->isPost()) {
             $uploadImage = ($this->ticketUploadImage)();

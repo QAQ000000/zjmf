@@ -8,6 +8,7 @@ use App\Services\Billing\Home\CombinedInvoices;
 use App\Services\Billing\Home\CreditStatements;
 use App\Services\Billing\Home\InvoiceDetails;
 use App\Services\Billing\Home\InvoiceLists;
+use App\Support\ContactPermissions;
 
 final class BillingPages
 {
@@ -235,6 +236,7 @@ final class BillingPages
 
     public function pay(\think\Request $request)
     {
+        ContactPermissions::require($request->laravelRequest(), 'invoices');
         $action = $request->param("action");
         $paymentContext = new BillingHome\HomePaymentContext($request);
         if ($action === "recharge") {

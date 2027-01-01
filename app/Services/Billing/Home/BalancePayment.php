@@ -4,6 +4,7 @@ namespace App\Services\Billing\Home;
 
 use App\Services\Http\DownstreamBinding;
 use App\Services\Logic\InvoiceBalance;
+use App\Support\ContactPermissions;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Validator;
 
@@ -23,6 +24,7 @@ final class BalancePayment
 	 */
 	public function applyCredit(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'invoices');
 		$uid = $request->uid;
 		$param = $request->param();
 		$validator = Validator::make($param, [

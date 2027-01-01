@@ -8,6 +8,7 @@ use App\Services\Cart\Home\ProductCatalogue;
 use App\Services\Cart\Home\ProductConfiguration;
 use App\Services\Cart\Home\ProductQuote;
 use App\Services\Theme\ThemeSelection;
+use App\Support\ContactPermissions;
 
 defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "cart");
 defined("VIEW_TEMPLATE_WEBSITE") || define("VIEW_TEMPLATE_WEBSITE", true);
@@ -142,6 +143,7 @@ class ViewCartController extends ViewBaseController
 	 */
 	public function addPromoToShop(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'orders');
 		$promo = $request->param("promo");
 		if (!is_string($promo)) {
 			return jsons(["status" => 406, "msg" => "优惠码格式错误"]);

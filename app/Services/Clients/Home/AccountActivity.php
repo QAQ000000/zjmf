@@ -2,10 +2,13 @@
 
 namespace App\Services\Clients\Home;
 
+use App\Support\ContactPermissions;
+
 final class AccountActivity
 {
     public function user_action_log(\think\Request $request)
     {
+        ContactPermissions::require($request->laravelRequest(), 'profile');
         $page = $request->param("page", 1);
         $limit = $request->param("limit", 10);
         $orderby = $request->param("orderby", "id");

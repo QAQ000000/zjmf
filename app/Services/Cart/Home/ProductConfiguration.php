@@ -4,6 +4,7 @@ namespace App\Services\Cart\Home;
 
 use App\Models\Product;
 use App\Services\Logic\Cart;
+use App\Support\ContactPermissions;
 
 final class ProductConfiguration
 {
@@ -65,7 +66,7 @@ final class ProductConfiguration
 		$alloption = $this->context->handleTreeArr($alloption);
 		$allow_qty = $product["allow_qty"];
 		$developer_app = checkDeveloperApp($pid);
-		if (!empty($developer_app)) {
+		if (!empty($developer_app) && ContactPermissions::allows(request(), 'products')) {
 			$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,b.name,a.dedicatedip")->leftJoin("products b", "a.productid = b.id")->leftJoin("customfields c", "c.relid = b.id")->where("c.type", "product")->where("a.domainstatus", "Active")->where(function (\think\db\Query $query) use($developer_app) {
 				if ($developer_app["type"] == "finance") {
 					$query->where("c.fieldname", "type_zjmffinance");
@@ -185,6 +186,7 @@ final class ProductConfiguration
 	 */
 	public function editToshopPage()
 	{
+		ContactPermissions::require(request(), 'orders');
 		$params = $this->context->request->param();
 		$i = filter_var($params["i"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0]]);
 		if ($i === false) {
@@ -232,7 +234,7 @@ final class ProductConfiguration
 		$alloption = $this->context->handleLinkAgeLevel($alloption);
 		$alloption = $this->context->handleTreeArr($alloption);
 		$developer_app = checkDeveloperApp($pid);
-		if (!empty($developer_app)) {
+		if (!empty($developer_app) && ContactPermissions::allows(request(), 'products')) {
 			$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,b.name")->leftJoin("products b", "a.productid = b.id")->leftJoin("customfields c", "c.relid = b.id")->where("c.type", "product")->where("a.domainstatus", "Active")->where(function (\think\db\Query $query) use($developer_app) {
 				if ($developer_app["type"] == "finance") {
 					$query->where("c.fieldname", "type_zjmffinance");

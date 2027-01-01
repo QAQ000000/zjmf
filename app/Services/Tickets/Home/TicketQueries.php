@@ -3,12 +3,14 @@
 namespace App\Services\Tickets\Home;
 
 use App\Services\Tickets\TicketHost;
+use App\Support\ContactPermissions;
 
 final class TicketQueries
 {
 
 	public function getOpenTicketPage(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'tickets');
 		$uid = $request->uid;
 		$can = cmf_get_conf("nologin_send_ticket", 0);
 		if (empty($uid) && empty($can)) {
@@ -51,6 +53,7 @@ final class TicketQueries
 
 	public function getDepartmentList(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'tickets');
 		$uid = $request->uid;
 		$can = cmf_get_conf("nologin_send_ticket", 0);
 		if (empty($uid) && empty($can)) {
@@ -71,6 +74,7 @@ final class TicketQueries
 
 	public function ticketDetail(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'tickets');
 		$params = input("get.");
 		$uid = $request->uid;
 		$tid = $params["tid"] ?? "";
@@ -201,6 +205,7 @@ final class TicketQueries
 
 	public function getList(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'tickets');
 		$param = $request->param();
 		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : config("page");
 		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;

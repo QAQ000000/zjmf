@@ -2,8 +2,10 @@
 
 namespace App\Services\Theme;
 
+use App\Http\Middleware\Check;
 use App\Services\Captcha\CaptchaManager;
 use App\Support\ClientRequestRecord;
+use App\Support\ContactPermissions;
 
 final class ClientViewData
 {
@@ -16,35 +18,26 @@ final class ClientViewData
     public function userinfo($strjwt = "")
     {
         $jwt = is_string($strjwt) ? $strjwt : userGetCookie();
-        $jwt = html_entity_decode($jwt);
-        $uid = \think\facade\Cache::get("client_user_login_token_" . $jwt);
-        if ($uid) {
-            try {
-                $jwtAuth = json_encode(\App\Support\ClientJwt::decode($jwt));
-            } catch (\UnexpectedValueException) {
-                return [];
-            }
-            $authInfo = json_decode($jwtAuth, true);
-            $checkJwtToken = ["status" => 1001, "msg" => "Token验证通过", "id" => $authInfo["userinfo"]["id"], "nbf" => $authInfo["nbf"], "ip" => $authInfo["ip"], "contactid" => $authInfo["userinfo"]["contactid"] ?? 0, "username" => $authInfo["userinfo"]["username"]];
-            $pass = \think\facade\Cache::get("client_user_update_pass_" . $uid);
-            if ($pass && $checkJwtToken["nbf"] < $pass) {
-                $authInfo = false;
-            }
-            $ip_check = configuration("home_ip_check");
-            if (get_client_ip() !== $checkJwtToken["ip"] && $ip_check == 1) {
-                $authInfo = false;
-            }
-        } else {
-            $authInfo = false;
+        if (!is_string($jwt) || $jwt === '') {
+            return [];
         }
-        if ($authInfo) {
-            $userinfo = ClientRequestRecord::project((int) $uid, "username,sex,avatar,companyname,email,country,province,city,address1,phonenumber,lastloginip,credit,language,status,id");
-        } else {
-            $userinfo = [];
+        $session = request()->duplicate();
+        $identity = app(Check::class)->authenticateClientToken($session, html_entity_decode($jwt));
+        if (($identity['status'] ?? null) !== 1001) {
+            return [];
         }
+        $uid = (int) $identity['id'];
+        $fields = ContactPermissions::allows($session, 'profile')
+            ? 'username,sex,avatar,companyname,email,country,province,city,address1,phonenumber,lastloginip,language,status,id'
+            : 'id';
+        if (ContactPermissions::allows($session, 'invoices')) {
+            $fields .= ',credit';
+        }
+        $userinfo = ClientRequestRecord::project($uid, $fields) ?? [];
         if (is_string($strjwt)) {
-            $userinfo["uid"] = $uid;
+            $userinfo['uid'] = $uid;
         }
+
         return $userinfo;
     }
 }

@@ -2,8 +2,10 @@
 
 namespace App\Services\Provisioning\Home;
 
+use App\Http\Middleware\Check;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\SecurityGroups\ProxyCloud;
+use App\Support\ContactPermissions;
 use Closure;
 
 final class ClientContent
@@ -26,49 +28,14 @@ final class ClientContent
 	 */
 	public function getClientAreaContent()
 	{
-		$userGetCookie = userGetCookie();
-		if ($userGetCookie) {
-			$jwt = $userGetCookie;
-		} else {
-			$jwt = input("get.jwt");
-			$jwt = html_entity_decode($jwt);
+		$jwt = userGetCookie() ?: input("get.jwt");
+		$jwt = is_string($jwt) ? html_entity_decode($jwt) : "";
+		$identity = app(Check::class)->authenticateClientToken(request(), $jwt);
+		if (($identity['status'] ?? null) !== 1001) {
+			return json(["status" => 405, "msg" => $identity["msg"]]);
 		}
+		ContactPermissions::require(request(), 'products');
 		$v10 = input("get.v10", false);
-		try {
-			if (empty($jwt) || $jwt == "null" || count(explode(".", $jwt)) != 3) {
-				throw new \Exception("请登陆后再试");
-			}
-			$tmp = \think\facade\Cache::get("client_user_login_token_" . $jwt);
-			if (!$tmp) {
-				throw new \Exception("请登陆后再试");
-			}
-			$jwtAuth = json_encode(\App\Support\ClientJwt::decode($jwt));
-			$authInfo = json_decode($jwtAuth, true);
-			$msg = [];
-			if (!empty($authInfo["userinfo"])) {
-				$checkJwtToken = ["status" => 1001, "msg" => "Token验证通过", "id" => $authInfo["userinfo"]["id"], "nbf" => $authInfo["nbf"], "ip" => $authInfo["ip"], "contactid" => $authInfo["userinfo"]["contactid"] ?? 0, "username" => $authInfo["userinfo"]["username"]];
-			} else {
-				throw new \Exception("Token验证不通过,用户不存在");
-			}
-		} catch (\Firebase\JWT\SignatureInvalidException $e) {
-			throw new \Exception("Token验证不通过,用户不存在");
-		} catch (\Firebase\JWT\ExpiredException $e) {
-			throw new \Exception("登录已过期");
-		} catch (\think\Exception $e) {
-			exit($e->getMessage());
-		}
-		$pass = \think\facade\Cache::get("client_user_update_pass_" . $tmp);
-		if ($pass && $checkJwtToken["nbf"] < $pass) {
-			return json(["status" => 405, "msg" => "密码已修改,请重新登陆"]);
-		}
-		$ip_check = configuration("home_ip_check");
-		if (get_client_ip() !== $checkJwtToken["ip"] && $ip_check == 1) {
-			return json(["status" => 405, "msg" => "登录失效,请重新登录"]);
-		}
-		if ($checkJwtToken["status"] == 1001 && $tmp == $checkJwtToken["id"]) {
-		} else {
-			return json(["status" => 405, "msg" => "请登陆后再试"]);
-		}
 		$id = input("get.id", 0, "int");
 		$key = input("get.key", "");
 		if (empty($id)) {
@@ -79,7 +46,7 @@ final class ClientContent
 		if (empty($host)) {
 			return \think\Response::create("")->code(200);
 		}
-		if ($checkJwtToken["id"] != $host["uid"] || ProxyCloud::blocks($host, $key)) {
+		if ($identity["id"] != $host["uid"] || ProxyCloud::blocks($host, $key)) {
 			return \think\Response::create("")->code(200);
 		}
 		if (in_array($host["api_type"], ["zjmf_api", "resource"], true)) {
@@ -122,6 +89,7 @@ final class ClientContent
 	 */
 	public function postClientAreaContent(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'products');
 		$uid = $request->uid;
 		$id = input("post.id", 0, "intval");
 		$key = input("post.key", "");

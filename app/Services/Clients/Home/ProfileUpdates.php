@@ -2,6 +2,8 @@
 
 namespace App\Services\Clients\Home;
 
+use App\Support\ContactPermissions;
+
 final class ProfileUpdates
 {
     public function __construct(
@@ -11,6 +13,7 @@ final class ProfileUpdates
 
     public function update(\think\Request $request)
     {
+        ContactPermissions::require($request->laravelRequest(), 'profile');
         $id = $request->uid;
         $data = $params = $this->request->only(["username", "sex", "avatar", "profession", "signature", "companyname", "country", "province", "city", "region", "address1", "postcode", "currency", "defaultgateway", "notes", "language", "know_us", "custom", "qq", "marketing_emails_opt_in", "send_close"]);
         foreach (['marketing_emails_opt_in', 'send_close'] as $flag) {
@@ -172,6 +175,7 @@ final class ProfileUpdates
 
     public function setSaler()
     {
+        ContactPermissions::require($this->request->laravelRequest(), 'profile');
         $param = $this->request->param();
         $sale_id = isset($param["sale_id"]) ? intval($param["sale_id"]) : 0;
         $uid = (int) $this->request->uid;

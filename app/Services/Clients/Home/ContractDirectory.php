@@ -2,12 +2,20 @@
 
 namespace App\Services\Clients\Home;
 
+use App\Support\ContactPermissions;
+
 final class ContractDirectory
 {
 	public function __construct(private readonly \think\Request $request) {}
 
 	public static function requireEnabled(): void
 	{
+		// Contracts include the customer's legal identity and the covered products.
+		ContactPermissions::require(request(), 'profile');
+		ContactPermissions::require(request(), 'products');
+		if (!request()->isMethodSafe()) {
+			ContactPermissions::require(request(), 'orders');
+		}
 		if (!configuration("contract_open")) {
 			echo json_encode(["status" => 400, "msg" => "合同功能未开启"]);
 			exit;

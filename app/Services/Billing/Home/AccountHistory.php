@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Home;
 
+use App\Support\ContactPermissions;
 use Illuminate\Support\Facades\DB;
 
 final class AccountHistory
@@ -39,6 +40,7 @@ final class AccountHistory
 	 */
 	public function accountsRecord()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$params = $this->request->param();
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
@@ -93,6 +95,7 @@ final class AccountHistory
 	 */
 	public function creditRecord()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$params = $this->request->param();
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
@@ -166,6 +169,7 @@ final class AccountHistory
 	 */
 	public function creditLimitRecord()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$params = $this->request->only(["limit", "page", "order", "sort", "status"]);
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
@@ -227,6 +231,7 @@ final class AccountHistory
 	 */
 	public function rechargeRecord()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$params = $this->request->param();
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
@@ -277,6 +282,7 @@ final class AccountHistory
 	 */
 	public function refundRecord()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$params = $this->request->param();
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
@@ -322,6 +328,7 @@ final class AccountHistory
 	 */
 	public function withdrawRecord()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$page = input("page") ?? config("page");
 		$limit = input("limit") ?? config("limit");

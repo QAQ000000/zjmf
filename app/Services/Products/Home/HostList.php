@@ -5,6 +5,7 @@ namespace App\Services\Products\Home;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\ClientHostListRelations;
 use App\Services\Logic\HostUpstreamBinding;
+use App\Support\ContactPermissions;
 use think\db\Query;
 
 final class HostList
@@ -67,6 +68,7 @@ final class HostList
 	 */
 	public function getList(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'products');
 		$uid = $request->uid;
 		$groupid = input("get.groupid", 0);
 		$page = $request->page ?? input("get.page", 1, "intval");
@@ -236,6 +238,7 @@ final class HostList
 	 */
 	public function postRemark(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'manageproducts');
 		$uid = $request->uid;
 		$id = input("post.id", 0, "intval");
 		$remark = input("post.remark", "");
@@ -264,6 +267,7 @@ final class HostList
 	 */
 	public function postSaveCate(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'manageproducts');
 		$uid = $request->uid;
 		$cate_id = $request->param("cate_id");
 		$cate_name = $request->param("cate_name");
@@ -294,6 +298,7 @@ final class HostList
 	 */
 	public function deleteCate(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'manageproducts');
 		$uid = $request->uid;
 		$cate_id = $request->param("cate_id");
 		if (empty($cate_id)) {
@@ -322,6 +327,7 @@ final class HostList
 	 */
 	public function postTransferCate(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'manageproducts');
 		$uid = $request->uid;
 		$param = $request->param();
 		$host_id = $param["host_id"] ?? 0;

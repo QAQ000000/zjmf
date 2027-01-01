@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Home;
 
 use App\Support\AdminSession;
 use App\Support\ClientRequestRecord;
+use App\Support\ContactPermissions;
 use Illuminate\Http\UploadedFile;
 
 /**
@@ -122,6 +123,7 @@ class UploadController extends \cmf\controller\HomeBaseController
 	{
 		$uid = (int) $this->request->uid;
 		if ($uid > 0 && (int) (ClientRequestRecord::read($uid)["status"] ?? 0) === 1) {
+			ContactPermissions::require($this->request->laravelRequest(), 'tickets', 'profile');
 			return true;
 		}
 		$adminId = (int) session("ADMIN_ID");

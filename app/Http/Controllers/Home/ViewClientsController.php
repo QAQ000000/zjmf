@@ -24,6 +24,7 @@ use App\Services\Theme\Clientarea\HostPages;
 use App\Services\Theme\Clientarea\SupportPages;
 use App\Services\Theme\ThemeOutput;
 use App\Support\ClientRequestRecord;
+use App\Support\ContactPermissions;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\HtmlString;
 
@@ -208,10 +209,11 @@ class ViewClientsController extends ViewBaseController
 		$request->limit = $limit;
 		$request->orderby = $orderby;
 		$request->sort = $sort;
-		$param_msg = $this->pushParam($request);
 		$index = app(ClientDashboard::class)->read($request);
+		$param_msg = $this->pushParam($request);
 		$request->type = "index";
-		$getList = (new HostList($this->lang))->getList($request);
+		$getList = ContactPermissions::allows($request->laravelRequest(), 'products')
+			? (new HostList($this->lang))->getList($request) : [];
 		$dataClientarea["index"] = $index["data"] ?? [];
 		$dataClientarea["hostlist"] = $getList["data"]["list"] ?? [];
 		$dataClientarea["Total"] = $getList["data"]["sum"] ?? 0;

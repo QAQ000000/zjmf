@@ -200,6 +200,13 @@ class ClientActivityLogWorkflowTest extends TestCase
 
     public function test_a_subaccount_token_keeps_the_same_customer_scope(): void
     {
+        Schema::create('contacts', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->integer('uid');
+            $table->integer('status');
+            $table->string('permissions');
+        });
+        DB::table('contacts')->insert(['id' => 71, 'uid' => 7, 'status' => 1, 'permissions' => 'products']);
         $this->authenticate(71);
         $response = $this->getReadOnly('/user_logdcims?hid=41&uid=8&contactid=81')
             ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.count', 2);

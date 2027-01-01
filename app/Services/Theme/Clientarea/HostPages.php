@@ -14,6 +14,7 @@ use App\Services\Renewals\Home\HostRenewal;
 use App\Services\Theme\ThemeSelection;
 use App\Services\Upgrades\Home\ConfigurationWorkflow;
 use App\Services\Upgrades\Home\ProductWorkflow;
+use App\Support\ContactPermissions;
 
 final class HostPages
 {
@@ -71,7 +72,8 @@ final class HostPages
             unset($getList["data"]["domainstatus"]["Overdue_Active"]);
             unset($getList["data"]["domainstatus"]["Deleted"]);
             $data["isSslPage"] = 1;
-            $data["certifi_log"] = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $request->uid)->where("type", 1)->find();
+            $data["certifi_log"] = ContactPermissions::allows($request->laravelRequest(), 'profile')
+                ? \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $request->uid)->where("type", 1)->find() : null;
             if ($data["certifi_log"]) {
                 $data["certifi_log"]["lastname"] = mb_substr($data["certifi_log"]["certifi_name"], 0, 1);
                 $data["certifi_log"]["firstname"] = mb_substr($data["certifi_log"]["certifi_name"], 1);
@@ -97,6 +99,9 @@ final class HostPages
         $uid = (int) $request->uid;
         if (!ClientHostDetails::canView(request()) || !ClientHostDetails::stillOwned($hostId, $uid)) {
             return redirect("/service");
+        }
+        if ($request->isPost()) {
+            ContactPermissions::require($request->laravelRequest(), 'orders');
         }
         $request->host_id = $hostId;
         $request->hostid = $hostId;
@@ -346,10 +351,13 @@ final class HostPages
 
     public function mulitrenew(\think\Request $request)
     {
+        if ($request->isPost() && $request->param('action') === 'batchrenew') {
+            ContactPermissions::require($request->laravelRequest(), 'orders');
+        }
         $source = ClientHostDetails::positiveId($request->param('renew_invoice'));
         if ($source && $request->isGet()) {
-            $cycles = ClientHostDetails::canView(request()) && \App\Support\ContactPermissions::allows(request(), 'orders')
-                && \App\Support\ContactPermissions::allows(request(), 'invoices')
+            $cycles = ClientHostDetails::canView(request()) && ContactPermissions::allows(request(), 'orders')
+                && ContactPermissions::allows(request(), 'invoices')
                 ? \App\Services\Renewals\RenewalInvoiceOffer::cycles((int) $request->uid, $source) : [];
             if (!$cycles) {
                 return redirect('/billing');

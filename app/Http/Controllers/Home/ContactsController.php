@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Support\ContactPermissions;
+
 /**
  * @title 前台子账户管理
  * @description 接口说明: 子账户管理
@@ -49,6 +51,7 @@ class ContactsController extends CommonController
 	public function index(?\think\Request $request = null)
 	{
 		$request = $request ?? $this->request ?? new \think\Request();
+		ContactPermissions::require($request->laravelRequest(), 'contacts');
 		$param = $request->param();
 		$uid = $request->uid;
 		$cid = $param["cid"] ?? 0;

@@ -3,13 +3,27 @@
 namespace App\Services\Clients;
 
 use App\Support\ClientRequestRecord;
+use App\Support\ContactPermissions;
 
 final class ClientProfile
 {
     public function read(\think\Request $request, bool $full = true, bool $withGroup = true, bool $credentials = true)
 	{
 		$id = $request->uid;
+		$auth = $request->laravelRequest();
+		$canBill = ContactPermissions::allows($auth, 'invoices');
+		if (!ContactPermissions::allows($auth, 'profile')) {
+			// Shared templates need the signed-in identity even on pages that do not require profile access.
+			$user = ["id" => $id, "username" => (string) $auth->attributes->get('uname')];
+			if ($canBill) {
+				$user["credit"] = ClientRequestRecord::read((int) $id)["credit"] ?? 0;
+			}
+			return jsons(["status" => 200, "user" => $user]);
+		}
 		$userinfo = ClientRequestRecord::project((int) $id, "id,username,usertype,sex,profession,signature,companyname,groupid,email,wechat_id,country,province,city,region,address1,postcode,phonenumber,currency,defaultgateway,credit,billingcid,cardtype,cardlastfour,host,language,emailoptout,marketing_emails_opt_in,overrideautoclose,allow_sso,know_us,is_login_sms_reminder,password,create_time,sale_id,qq,api_password,second_verify,status,email_remind,api_open,send_close");
+		if (!$canBill) {
+			unset($userinfo["credit"], $userinfo["cardtype"], $userinfo["cardlastfour"], $userinfo["billingcid"]);
+		}
 		$userinfo["defaultgateway"] = getGateway($id);
 		$userinfo["is_password"] = isset($userinfo["password"][1]) ? 1 : 0;
 		unset($userinfo["password"]);

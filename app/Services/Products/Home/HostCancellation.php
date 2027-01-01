@@ -2,6 +2,7 @@
 
 namespace App\Services\Products\Home;
 
+use App\Support\ContactPermissions;
 use Illuminate\Support\Facades\DB;
 
 final class HostCancellation
@@ -23,6 +24,7 @@ final class HostCancellation
 	 */
 	public function getCancelPage(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'products');
 		$id = intval($request->id);
 		$uid = $request->uid;
 		if (empty($id)) {
@@ -64,6 +66,7 @@ final class HostCancellation
 	 */
 	public function postCancel(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'orders');
 		$param = $request->param();
 		$id = intval($param["id"] ?? 0);
 		$uid = $request->uid;
@@ -119,6 +122,7 @@ final class HostCancellation
 	 */
 	public function deleteCancel()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'orders');
 		$uid = (int) $this->request->uid;
 		$hid = (int) $this->request->param("id", 0);
 		$host = DB::table("host")->where("id", $hid)->where("uid", $uid);

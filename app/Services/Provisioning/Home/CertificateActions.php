@@ -76,6 +76,7 @@ final class CertificateActions
 	}
 	public function sslCertDown($orderNo)
 	{
+		ContactPermissions::require(request(), 'products');
 		if (empty($orderNo)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";

@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AdminOAuthCallback;
 use App\Http\Middleware\RequireContactPermission;
+use App\Support\ContactPermissions;
 use Illuminate\Support\Facades\Route;
 
 // Stable public documents precede the legacy one/two/three-segment theme catch-alls.
@@ -42,32 +43,38 @@ Route::middleware(['user.check'])->group(function () {
     Route::post("pwreset", [App\Http\Controllers\Home\ViewClientsController::class, 'pwreset']);
     Route::get("bind", [App\Http\Controllers\Home\ViewClientsController::class, 'bind']);
     Route::post("bind", [App\Http\Controllers\Home\ViewClientsController::class, 'bind']);
-    Route::get("details", [App\Http\Controllers\Home\ViewClientsController::class, 'details']);
-    Route::post("details", [App\Http\Controllers\Home\ViewClientsController::class, 'details']);
-    Route::get("security", [App\Http\Controllers\Home\ViewClientsController::class, 'security']);
-    Route::get("verified", [App\Http\Controllers\Home\ViewClientsController::class, 'verified']);
-    Route::post("verified", [App\Http\Controllers\Home\ViewClientsController::class, 'verified']);
-    Route::get("message", [App\Http\Controllers\Home\ViewClientsController::class, 'message']);
-    Route::get("systemlog", [App\Http\Controllers\Home\ViewClientsController::class, 'systemlog']);
-    Route::get("loginlog", [App\Http\Controllers\Home\ViewClientsController::class, 'loginlog']);
-    Route::get("apilog", [App\Http\Controllers\Home\ViewClientsController::class, 'apilog']);
-    Route::get("billing", [App\Http\Controllers\Home\ViewClientsController::class, 'billing']);
-    Route::any("combinebilling", [App\Http\Controllers\Home\ViewClientsController::class, 'combinebilling']);
-    Route::get("viewbilling", [App\Http\Controllers\Home\ViewClientsController::class, 'ViewBilling']);
-    Route::get("transaction", [App\Http\Controllers\Home\ViewClientsController::class, 'transaction']);
-    Route::get("invoicelist", [App\Http\Controllers\Home\ViewClientsController::class, 'invoicelist']);
-    Route::post("invoicelist", [App\Http\Controllers\Home\ViewClientsController::class, 'invoicelist']);
-    Route::get("invoicecompany", [App\Http\Controllers\Home\ViewClientsController::class, 'invoicecompany']);
-    Route::post("invoicecompany", [App\Http\Controllers\Home\ViewClientsController::class, 'invoicecompany']);
-    Route::get("invoiceaddress", [App\Http\Controllers\Home\ViewClientsController::class, 'invoiceaddress']);
-    Route::post("invoiceaddress", [App\Http\Controllers\Home\ViewClientsController::class, 'invoiceaddress']);
-    Route::get("addfunds", [App\Http\Controllers\Home\ViewClientsController::class, 'addfunds']);
-    Route::get("supporttickets", [App\Http\Controllers\Home\ViewClientsController::class, 'supporttickets']);
-    Route::get("submitticket", [App\Http\Controllers\Home\ViewClientsController::class, 'submitticket']);
-    Route::get("viewticket", [App\Http\Controllers\Home\ViewClientsController::class, 'viewticket']);
-    Route::post("viewticket", [App\Http\Controllers\Home\ViewClientsController::class, 'viewticket']);
-    Route::post("submitticket", [App\Http\Controllers\Home\ViewClientsController::class, 'submitticket']);
-    Route::get("affiliates", [App\Http\Controllers\Home\ViewClientsController::class, 'affiliates']);
+    Route::middleware(RequireContactPermission::class.':profile')->group(function () {
+        Route::get("details", [App\Http\Controllers\Home\ViewClientsController::class, 'details']);
+        Route::post("details", [App\Http\Controllers\Home\ViewClientsController::class, 'details']);
+        Route::get("security", [App\Http\Controllers\Home\ViewClientsController::class, 'security']);
+        Route::get("verified", [App\Http\Controllers\Home\ViewClientsController::class, 'verified']);
+        Route::post("verified", [App\Http\Controllers\Home\ViewClientsController::class, 'verified']);
+        Route::get("message", [App\Http\Controllers\Home\ViewClientsController::class, 'message']);
+        Route::get("systemlog", [App\Http\Controllers\Home\ViewClientsController::class, 'systemlog']);
+        Route::get("loginlog", [App\Http\Controllers\Home\ViewClientsController::class, 'loginlog']);
+        Route::get("apilog", [App\Http\Controllers\Home\ViewClientsController::class, 'apilog']);
+    });
+    Route::middleware(RequireContactPermission::class.':invoices')->group(function () {
+        Route::get("billing", [App\Http\Controllers\Home\ViewClientsController::class, 'billing']);
+        Route::any("combinebilling", [App\Http\Controllers\Home\ViewClientsController::class, 'combinebilling']);
+        Route::get("viewbilling", [App\Http\Controllers\Home\ViewClientsController::class, 'ViewBilling']);
+        Route::get("transaction", [App\Http\Controllers\Home\ViewClientsController::class, 'transaction']);
+        Route::get("invoicelist", [App\Http\Controllers\Home\ViewClientsController::class, 'invoicelist']);
+        Route::post("invoicelist", [App\Http\Controllers\Home\ViewClientsController::class, 'invoicelist']);
+        Route::get("invoicecompany", [App\Http\Controllers\Home\ViewClientsController::class, 'invoicecompany']);
+        Route::post("invoicecompany", [App\Http\Controllers\Home\ViewClientsController::class, 'invoicecompany']);
+        Route::get("invoiceaddress", [App\Http\Controllers\Home\ViewClientsController::class, 'invoiceaddress']);
+        Route::post("invoiceaddress", [App\Http\Controllers\Home\ViewClientsController::class, 'invoiceaddress']);
+        Route::get("addfunds", [App\Http\Controllers\Home\ViewClientsController::class, 'addfunds']);
+    });
+    Route::middleware(RequireContactPermission::class.':tickets')->group(function () {
+        Route::get("supporttickets", [App\Http\Controllers\Home\ViewClientsController::class, 'supporttickets']);
+        Route::get("submitticket", [App\Http\Controllers\Home\ViewClientsController::class, 'submitticket']);
+        Route::get("viewticket", [App\Http\Controllers\Home\ViewClientsController::class, 'viewticket']);
+        Route::post("viewticket", [App\Http\Controllers\Home\ViewClientsController::class, 'viewticket']);
+        Route::post("submitticket", [App\Http\Controllers\Home\ViewClientsController::class, 'submitticket']);
+    });
+    Route::get("affiliates", [App\Http\Controllers\Home\ViewClientsController::class, 'affiliates'])->middleware(RequireContactPermission::class.':affiliates');
     // The application store and developer marketplace were retired in b208657 together
     // with DeveloperCatalogue, but these five entries kept pointing at a controller method
     // whose Developer controller no longer exists, so they answered 500 instead of 404.
@@ -75,12 +82,14 @@ Route::middleware(['user.check'])->group(function () {
     Route::any("appincome", static fn () => abort(404));
     Route::any("apptransaction", static fn () => abort(404));
     Route::any("applog", static fn () => abort(404));
-    Route::get("clientarea", [App\Http\Controllers\Home\ViewClientsController::class, 'clientarea']);
-    Route::get("service", [App\Http\Controllers\Home\ViewClientsController::class, 'service']);
+    Route::get("clientarea", [App\Http\Controllers\Home\ViewClientsController::class, 'clientarea'])
+        ->middleware(RequireContactPermission::class.':'.implode(',', ContactPermissions::DASHBOARD));
+    Route::get("service", [App\Http\Controllers\Home\ViewClientsController::class, 'service'])->middleware(RequireContactPermission::class.':products');
+    // HostPages keeps the legacy ownership redirect before checking the requested order action.
     Route::get("servicedetail", [App\Http\Controllers\Home\ViewClientsController::class, 'servicedetail']);
     Route::post("servicedetail", [App\Http\Controllers\Home\ViewClientsController::class, 'servicedetail']);
-    Route::any("mulitrenew", [App\Http\Controllers\Home\ViewClientsController::class, 'mulitrenew']);
-    Route::post("pay", [App\Http\Controllers\Home\ViewClientsController::class, 'pay']);
+    Route::any("mulitrenew", [App\Http\Controllers\Home\ViewClientsController::class, 'mulitrenew'])->middleware(RequireContactPermission::class.':products');
+    Route::post("pay", [App\Http\Controllers\Home\ViewClientsController::class, 'pay'])->middleware(RequireContactPermission::class.':invoices');
     Route::get("verify", [App\Http\Controllers\Home\ViewClientsController::class, 'verify']);
     Route::get("news", [App\Http\Controllers\Home\ViewClientsController::class, 'news']);
     Route::get("newslist", [App\Http\Controllers\Home\ViewClientsController::class, 'news']);
@@ -90,17 +99,21 @@ Route::middleware(['user.check'])->group(function () {
     Route::get("knowledgebaselist", [App\Http\Controllers\Home\ViewClientsController::class, 'knowledgebase']);
     Route::get("knowledgebaseview", [App\Http\Controllers\Home\ViewClientsController::class, 'knowledgebaseview']);
     Route::get("downloads", [App\Http\Controllers\Home\ViewClientsController::class, 'downloads']);
-    Route::get("creditlimit", [App\Http\Controllers\Home\ViewClientsController::class, 'credit']);
-    Route::get("apimanage", [App\Http\Controllers\Home\ViewClientsController::class, 'apimanage']);
-    Route::get("contracthost", [App\Http\Controllers\Home\ViewClientsController::class, 'contractHost']);
-    Route::get("contract", [App\Http\Controllers\Home\ViewClientsController::class, 'contract']);
+    Route::get("creditlimit", [App\Http\Controllers\Home\ViewClientsController::class, 'credit'])->middleware(RequireContactPermission::class.':invoices');
+    Route::get("apimanage", [App\Http\Controllers\Home\ViewClientsController::class, 'apimanage'])->middleware(RequireContactPermission::class.':profile');
+    Route::middleware(RequireContactPermission::class.':profile')->group(function () {
+        Route::get("contracthost", [App\Http\Controllers\Home\ViewClientsController::class, 'contractHost']);
+        Route::get("contract", [App\Http\Controllers\Home\ViewClientsController::class, 'contract']);
+    });
     Route::get("authorDown", [App\Http\Controllers\Home\ViewClientsController::class, 'authorDown']);
     Route::get("cart", [App\Http\Controllers\Home\ViewCartController::class, 'cart'])->middleware(App\Http\Middleware\CatalogPurchaseMetadata::class);
     Route::post("cart", [App\Http\Controllers\Home\ViewCartController::class, 'cart'])->middleware(App\Http\Middleware\CatalogPurchaseMetadata::class);
     Route::any("store/{alias}", [App\Http\Controllers\Home\ViewCartController::class, 'cart'])->middleware(App\Http\Middleware\CatalogPurchaseMetadata::class);
     Route::any("buy/{alias}", [App\Http\Controllers\Home\ViewCartController::class, 'cart'])->middleware(App\Http\Middleware\CatalogPurchaseMetadata::class);
-    Route::get("credit", [App\Http\Controllers\Home\ViewClientsController::class, 'credit']);
-    Route::get("creditdetail", [App\Http\Controllers\Home\ViewClientsController::class, 'creditdetail']);
+    Route::middleware(RequireContactPermission::class.':invoices')->group(function () {
+        Route::get("credit", [App\Http\Controllers\Home\ViewClientsController::class, 'credit']);
+        Route::get("creditdetail", [App\Http\Controllers\Home\ViewClientsController::class, 'creditdetail']);
+    });
     Route::get("getLinkAgeList", [App\Http\Controllers\Home\ViewCartController::class, 'getLinkAgeList']);
     Route::get("link_list", [App\Http\Controllers\Home\CartController::class, 'getLinkAgeListJson']);
 });
@@ -108,7 +121,8 @@ Route::get("", [App\Http\Controllers\Home\ViewController::class, 'index'])->name
 Route::get("demo/{pid?}", [App\Http\Controllers\Home\DemoController::class, 'demo']);
 // Route::get("del_cwxt_home_login", [App\Http\Controllers\Home\IndexController::class, 'del_cwxt_home_login']);
 Route::middleware(['zjmf.check'])->group(function () {
-    Route::get("index", [App\Http\Controllers\Home\IndexController::class, 'index']);
+    Route::get("index", [App\Http\Controllers\Home\IndexController::class, 'index'])
+        ->middleware(RequireContactPermission::class.':'.implode(',', ContactPermissions::DASHBOARD));
     Route::middleware(RequireContactPermission::class.':profile')->group(function () {
         Route::get("user_info", [App\Http\Controllers\Home\UserController::class, 'index']);
         Route::put("user_info", [App\Http\Controllers\Home\UserController::class, 'update']);
@@ -152,59 +166,73 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::get("get_areas", [App\Http\Controllers\Home\UserController::class, 'getAreas']);
     Route::post("modify_password", [App\Http\Controllers\Home\UserController::class, 'modifyPassword']);
     Route::post("logOut", [App\Http\Controllers\Home\UserController::class, 'logOut']);
-    Route::get("sys_messgage", [App\Http\Controllers\Home\SystemMessageController::class, 'getMessageList']);
-    Route::get("sys_messgage_unread", [App\Http\Controllers\Home\SystemMessageController::class, 'getUnreadList']);
-    Route::post("read_messgage", [App\Http\Controllers\Home\SystemMessageController::class, 'readSystemMessage']);
-    Route::post("delete_messgage", [App\Http\Controllers\Home\SystemMessageController::class, 'deleteSystemMessage']);
-    Route::get("affpage", [App\Http\Controllers\Home\UserAffiliateController::class, 'affpage']);
-    Route::get("activation", [App\Http\Controllers\Home\UserAffiliateController::class, 'activation']);
-    Route::get("affindex", [App\Http\Controllers\Home\UserAffiliateController::class, 'affindex']);
-    Route::get("useraffi_list", [App\Http\Controllers\Home\UserAffiliateController::class, 'useraffilist']);
-    Route::post("withdraw", [App\Http\Controllers\Home\UserAffiliateController::class, 'withdraw']);
-    Route::any("withdrawrecord", [App\Http\Controllers\Home\UserAffiliateController::class, 'withdrawrecord']);
-    Route::any("affbuyrecord", [App\Http\Controllers\Home\UserAffiliateController::class, 'affbuyrecord']);
-    Route::get("certifi_ping", [App\Http\Controllers\Home\CertificationController::class, 'ping']);
-    Route::get("contract/host", [App\Http\Controllers\Home\ContractController::class, 'host']);
-    Route::post("contract/base_info", [App\Http\Controllers\Home\ContractController::class, 'contractBaseInfo']);
-    Route::post("contract/contract", [App\Http\Controllers\Home\ContractController::class, 'contractCreate']);
-    Route::get("contract/contract_page", [App\Http\Controllers\Home\ContractController::class, 'contract']);
-    Route::post("contract/contract_sign", [App\Http\Controllers\Home\ContractController::class, 'contractSign']);
-    Route::post("contract/contract/{id}", [App\Http\Controllers\Home\ContractController::class, 'contractPost']);
-    Route::get("contract/contract", [App\Http\Controllers\Home\ContractController::class, 'contractList']);
-    Route::get("contract/download/{id}", [App\Http\Controllers\Home\ContractController::class, 'download']);
-    Route::get("contract/post/{id}", [App\Http\Controllers\Home\ContractController::class, 'postPage']);
-    Route::post("contract/post/{id}", [App\Http\Controllers\Home\ContractController::class, 'postPost']);
-    // Route::get("contract/post_cancel/{id}", [App\Http\Controllers\Home\ContractController::class, 'postCancel']);
-    Route::post("contract/cancel/{id}", [App\Http\Controllers\Home\ContractController::class, 'cancel']);
-    Route::delete("contract/delete/{id}", [App\Http\Controllers\Home\ContractController::class, 'delete']);
-    Route::get("contract/mail/{id}", [App\Http\Controllers\Home\ContractController::class, 'mail']);
-    Route::post("orders", [App\Http\Controllers\Home\OrderController::class, 'orders']);
-    Route::post("check_order", [App\Http\Controllers\Home\OrderController::class, 'checkOrder']);
-    // [missing in source] Route::post("queryMerchantOrder", [App\Http\Controllers\Plugin\Wx_payController::class, 'index']);
-    Route::get("get_gateways/{module?}", [App\Http\Controllers\Home\PayController::class, 'getGatewayList']);
-    Route::get("recharge_page", [App\Http\Controllers\Home\PayController::class, 'rechargePage']);
-    Route::post("recharge", [App\Http\Controllers\Home\PayController::class, 'recharge']);
-    // Route::get("order_list", [App\Http\Controllers\Home\PayController::class, 'orderList']);
-    Route::post("start_pay", [App\Http\Controllers\Home\PayController::class, 'startPay']);
-    Route::get("use_credit_page", [App\Http\Controllers\Home\PayController::class, 'useCreditPage']);
-    Route::post("invoice_page", [App\Http\Controllers\Home\PayController::class, 'invoicePage']);
-    Route::post("apply_credit", [App\Http\Controllers\Home\PayController::class, 'applyCredit']);
-    Route::post("ticket/evaluate", [App\Http\Controllers\Home\TicketController::class, 'evaluate']);
-    Route::get("ticket/list", [App\Http\Controllers\Home\TicketController::class, 'getList']);
+    Route::middleware(RequireContactPermission::class.':profile')->group(function () {
+        Route::get("sys_messgage", [App\Http\Controllers\Home\SystemMessageController::class, 'getMessageList']);
+        Route::get("sys_messgage_unread", [App\Http\Controllers\Home\SystemMessageController::class, 'getUnreadList']);
+        Route::post("read_messgage", [App\Http\Controllers\Home\SystemMessageController::class, 'readSystemMessage']);
+        Route::post("delete_messgage", [App\Http\Controllers\Home\SystemMessageController::class, 'deleteSystemMessage']);
+    });
+    Route::middleware(RequireContactPermission::class.':affiliates')->group(function () {
+        Route::get("affpage", [App\Http\Controllers\Home\UserAffiliateController::class, 'affpage']);
+        Route::get("activation", [App\Http\Controllers\Home\UserAffiliateController::class, 'activation']);
+        Route::get("affindex", [App\Http\Controllers\Home\UserAffiliateController::class, 'affindex']);
+        Route::get("useraffi_list", [App\Http\Controllers\Home\UserAffiliateController::class, 'useraffilist']);
+        Route::post("withdraw", [App\Http\Controllers\Home\UserAffiliateController::class, 'withdraw']);
+        Route::any("withdrawrecord", [App\Http\Controllers\Home\UserAffiliateController::class, 'withdrawrecord']);
+        Route::any("affbuyrecord", [App\Http\Controllers\Home\UserAffiliateController::class, 'affbuyrecord']);
+    });
+    Route::middleware(RequireContactPermission::class.':profile')->group(function () {
+        Route::get("certifi_ping", [App\Http\Controllers\Home\CertificationController::class, 'ping']);
+        Route::get("contract/host", [App\Http\Controllers\Home\ContractController::class, 'host']);
+        Route::post("contract/base_info", [App\Http\Controllers\Home\ContractController::class, 'contractBaseInfo']);
+        Route::post("contract/contract", [App\Http\Controllers\Home\ContractController::class, 'contractCreate']);
+        Route::get("contract/contract_page", [App\Http\Controllers\Home\ContractController::class, 'contract']);
+        Route::post("contract/contract_sign", [App\Http\Controllers\Home\ContractController::class, 'contractSign']);
+        Route::post("contract/contract/{id}", [App\Http\Controllers\Home\ContractController::class, 'contractPost']);
+        Route::get("contract/contract", [App\Http\Controllers\Home\ContractController::class, 'contractList']);
+        Route::get("contract/download/{id}", [App\Http\Controllers\Home\ContractController::class, 'download']);
+        Route::get("contract/post/{id}", [App\Http\Controllers\Home\ContractController::class, 'postPage']);
+        Route::post("contract/post/{id}", [App\Http\Controllers\Home\ContractController::class, 'postPost']);
+        // Route::get("contract/post_cancel/{id}", [App\Http\Controllers\Home\ContractController::class, 'postCancel']);
+        Route::post("contract/cancel/{id}", [App\Http\Controllers\Home\ContractController::class, 'cancel']);
+        Route::delete("contract/delete/{id}", [App\Http\Controllers\Home\ContractController::class, 'delete']);
+        Route::get("contract/mail/{id}", [App\Http\Controllers\Home\ContractController::class, 'mail']);
+    });
+    Route::middleware(RequireContactPermission::class.':invoices')->group(function () {
+        Route::post("orders", [App\Http\Controllers\Home\OrderController::class, 'orders']);
+        Route::post("check_order", [App\Http\Controllers\Home\OrderController::class, 'checkOrder']);
+        // [missing in source] Route::post("queryMerchantOrder", [App\Http\Controllers\Plugin\Wx_payController::class, 'index']);
+        Route::get("get_gateways/{module?}", [App\Http\Controllers\Home\PayController::class, 'getGatewayList']);
+        Route::get("recharge_page", [App\Http\Controllers\Home\PayController::class, 'rechargePage']);
+        Route::post("recharge", [App\Http\Controllers\Home\PayController::class, 'recharge']);
+        // Route::get("order_list", [App\Http\Controllers\Home\PayController::class, 'orderList']);
+        Route::post("start_pay", [App\Http\Controllers\Home\PayController::class, 'startPay']);
+        Route::get("use_credit_page", [App\Http\Controllers\Home\PayController::class, 'useCreditPage']);
+        Route::post("invoice_page", [App\Http\Controllers\Home\PayController::class, 'invoicePage']);
+        Route::post("apply_credit", [App\Http\Controllers\Home\PayController::class, 'applyCredit']);
+    });
+    Route::middleware(RequireContactPermission::class.':tickets')->group(function () {
+        Route::post("ticket/evaluate", [App\Http\Controllers\Home\TicketController::class, 'evaluate']);
+        Route::get("ticket/list", [App\Http\Controllers\Home\TicketController::class, 'getList']);
+    });
+    // Checkout checks orders before settlement and preserves its legacy 406 response.
     Route::post("cart/settle", [App\Http\Controllers\Home\CartController::class, 'settle']);
-    Route::get("cartgateway", [App\Http\Controllers\Home\CartController::class, 'getGateway']);
-    Route::delete("invoices/{id}", [App\Http\Controllers\Home\UserInvoiceController::class, 'deleteOrder']);
-    Route::get("get_invoices", [App\Http\Controllers\Home\UserInvoiceController::class, 'getInvoices']);
-    Route::get("get_invoices_detail", [App\Http\Controllers\Home\UserInvoiceController::class, 'getInvoicesDetail']);
-    // Route::get("finance_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'financeRecord']);
-    Route::get("accounts_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'accountsRecord']);
-    Route::get("credit_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'creditRecord']);
-    // Route::get("consume_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'consumeRecord']);
-    Route::get("recharge_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'rechargeRecord']);
-    Route::get("refund_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'refundRecord']);
-    Route::get("withdraw_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'withdrawRecord']);
-    Route::get("get_combine_invoices", [App\Http\Controllers\Home\UserInvoiceController::class, 'getCombineInvoices']);
-    Route::post("combine_invoices", [App\Http\Controllers\Home\UserInvoiceController::class, 'combineInvoices']);
+    Route::middleware(RequireContactPermission::class.':invoices')->group(function () {
+        Route::get("cartgateway", [App\Http\Controllers\Home\CartController::class, 'getGateway']);
+        Route::delete("invoices/{id}", [App\Http\Controllers\Home\UserInvoiceController::class, 'deleteOrder']);
+        Route::get("get_invoices", [App\Http\Controllers\Home\UserInvoiceController::class, 'getInvoices']);
+        Route::get("get_invoices_detail", [App\Http\Controllers\Home\UserInvoiceController::class, 'getInvoicesDetail']);
+        // Route::get("finance_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'financeRecord']);
+        Route::get("accounts_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'accountsRecord']);
+        Route::get("credit_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'creditRecord']);
+        // Route::get("consume_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'consumeRecord']);
+        Route::get("recharge_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'rechargeRecord']);
+        Route::get("refund_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'refundRecord']);
+        Route::get("withdraw_record", [App\Http\Controllers\Home\UserInvoiceController::class, 'withdrawRecord']);
+        Route::get("get_combine_invoices", [App\Http\Controllers\Home\UserInvoiceController::class, 'getCombineInvoices']);
+        Route::post("combine_invoices", [App\Http\Controllers\Home\UserInvoiceController::class, 'combineInvoices']);
+    });
+    // These detail actions use the products guard in their services and preserve legacy empty/400/406 responses.
     Route::get("getHostStatus", [App\Http\Controllers\Home\HostController::class, 'getHostStatus']);
     // Existing actions previously exposed by TP5 Route::controller("host", "home/Host").
     Route::get("host/upgradehost", [App\Http\Controllers\Home\HostController::class, 'getUpgradeHost']);
@@ -261,88 +289,109 @@ Route::middleware(['zjmf.check'])->group(function () {
         Route::post("/upgrade/remove_promo_code_product", [App\Http\Controllers\Home\UpgradeController::class, 'RemovePromoFromProduct']);
         Route::post("/upgrade/checkout_upgrade_product", [App\Http\Controllers\Home\UpgradeController::class, 'checkoutProductUpgrade']);
     });
-    Route::get("credit_limit", [App\Http\Controllers\Home\CreditLimitController::class, 'index']);
-    Route::get("credit_limit/list", [App\Http\Controllers\Home\CreditLimitController::class, 'list']);
-    Route::get("credit_limit/user_invoice", [App\Http\Controllers\Home\CreditLimitController::class, 'userInvoice']);
-    Route::get("credit_limit/user_invoice_detail", [App\Http\Controllers\Home\CreditLimitController::class, 'creditLimitInvoice']);
-    Route::post("credit_limit/prepayment", [App\Http\Controllers\Home\CreditLimitController::class, 'creditLimitPrepayment']);
+    Route::middleware(RequireContactPermission::class.':invoices')->group(function () {
+        Route::get("credit_limit", [App\Http\Controllers\Home\CreditLimitController::class, 'index']);
+        Route::get("credit_limit/list", [App\Http\Controllers\Home\CreditLimitController::class, 'list']);
+        Route::get("credit_limit/user_invoice", [App\Http\Controllers\Home\CreditLimitController::class, 'userInvoice']);
+        Route::get("credit_limit/user_invoice_detail", [App\Http\Controllers\Home\CreditLimitController::class, 'creditLimitInvoice']);
+        Route::post("credit_limit/prepayment", [App\Http\Controllers\Home\CreditLimitController::class, 'creditLimitPrepayment']);
+    });
     Route::middleware(RequireContactPermission::class.':contacts')->group(function () {
         Route::get("contacts/index", [App\Http\Controllers\Home\ContactsController::class, 'index']);
         Route::post("contacts/save", [App\Http\Controllers\Home\ContactsController::class, 'save']);
         Route::delete("contacts/del", [App\Http\Controllers\Home\ContactsController::class, 'delete']);
     });
-    Route::get("user_logs", [App\Http\Controllers\Home\RecordLogController::class, 'getUserLogs']);
-    Route::get("user_logdcims", [App\Http\Controllers\Home\RecordLogController::class, 'getUserLogDcs']);
-    Route::get("ticket/department", [App\Http\Controllers\Home\TicketController::class, 'getDepartmentList']);
-    Route::get("ticket/get_custom", [App\Http\Controllers\Home\TicketController::class, 'getTicketCustom']);
-    Route::get("ticket/ticket_page", [App\Http\Controllers\Home\TicketController::class, 'getOpenTicketPage']);
-    Route::post("ticket/create", [App\Http\Controllers\Home\TicketController::class, 'createTicket']);
-    Route::get("ticket/detail", [App\Http\Controllers\Home\TicketController::class, 'ticketDetail']);
-    Route::post("ticket/reply", [App\Http\Controllers\Home\TicketController::class, 'replyTicket']);
-    Route::post("ticket/close", [App\Http\Controllers\Home\TicketController::class, 'closeTicket']);
-    Route::post("ticket/download", [App\Http\Controllers\Home\TicketController::class, 'downloadAttachment']);
-    Route::post("dcim/buy_flow_packet", [App\Http\Controllers\Home\DcimController::class, 'buyFlowPacket']);
-    Route::post("dcim/check_reinstall", [App\Http\Controllers\Home\DcimController::class, 'checkReinstall']);
-    Route::post("dcim/buy_reinstall_times", [App\Http\Controllers\Home\DcimController::class, 'buyReinstallTimes']);
-    Route::post("dcim/on", [App\Http\Controllers\Home\DcimController::class, 'on']);
-    Route::post("dcim/off", [App\Http\Controllers\Home\DcimController::class, 'off']);
-    Route::post("dcim/reboot", [App\Http\Controllers\Home\DcimController::class, 'reboot']);
-    Route::post("dcim/bmc", [App\Http\Controllers\Home\DcimController::class, 'bmc']);
-    Route::post("dcim/kvm", [App\Http\Controllers\Home\DcimController::class, 'kvm']);
-    Route::post("dcim/ikvm", [App\Http\Controllers\Home\DcimController::class, 'ikvm']);
-    Route::post("dcim/reinstall", [App\Http\Controllers\Home\DcimController::class, 'reinstall']);
-    Route::get("dcim/resintall_status", [App\Http\Controllers\Home\DcimController::class, 'getReinstallStatus']);
-    Route::post("dcim/rescue", [App\Http\Controllers\Home\DcimController::class, 'rescue']);
-    Route::post("dcim/crack_pass", [App\Http\Controllers\Home\DcimController::class, 'crackPass']);
-    Route::get("dcim/traffic_usage", [App\Http\Controllers\Home\DcimController::class, 'getTrafficUsage']);
-    Route::post("dcim/cancel_task", [App\Http\Controllers\Home\DcimController::class, 'cancelReinstall']);
-    Route::post("dcim/unsuspend_reinstall", [App\Http\Controllers\Home\DcimController::class, 'unsuspendReload']);
-    Route::post("dcim/refresh_all_power_status", [App\Http\Controllers\Home\DcimController::class, 'refreshPowerStatus']);
-    Route::post("dcim/traffic", [App\Http\Controllers\Home\DcimController::class, 'traffic']);
-    Route::post("dcim/novnc", [App\Http\Controllers\Home\DcimController::class, 'novnc']);
-    Route::post("dcim/check_all_status", [App\Http\Controllers\Home\DcimController::class, 'checkAllReinstallStatus']);
-    Route::get("dcim/detail", [App\Http\Controllers\Home\DcimController::class, 'detail']);
-    Route::post("dcim/hide_result", [App\Http\Controllers\Home\DcimController::class, 'hideLastResult']);
-    Route::post("dcim/refresh_power_status", [App\Http\Controllers\Home\DcimController::class, 'refreshServerPowerStatus']);
-    Route::get('hosts/{id}/security-groups', [App\Http\Controllers\Home\SecurityGroupController::class, 'handle'])->whereNumber('id');
-    Route::post('hosts/{id}/security-groups/{action}', [App\Http\Controllers\Home\SecurityGroupController::class, 'handle'])
-        ->whereNumber('id')->whereIn('action', ['create', 'save', 'delete', 'apply', 'unlink']);
+    Route::get("user_logs", [App\Http\Controllers\Home\RecordLogController::class, 'getUserLogs'])->middleware(RequireContactPermission::class.':profile');
+    Route::get("user_logdcims", [App\Http\Controllers\Home\RecordLogController::class, 'getUserLogDcs'])->middleware(RequireContactPermission::class.':products');
+    Route::middleware(RequireContactPermission::class.':tickets')->group(function () {
+        Route::get("ticket/department", [App\Http\Controllers\Home\TicketController::class, 'getDepartmentList']);
+        Route::get("ticket/get_custom", [App\Http\Controllers\Home\TicketController::class, 'getTicketCustom']);
+        Route::get("ticket/ticket_page", [App\Http\Controllers\Home\TicketController::class, 'getOpenTicketPage']);
+        Route::post("ticket/create", [App\Http\Controllers\Home\TicketController::class, 'createTicket']);
+        Route::get("ticket/detail", [App\Http\Controllers\Home\TicketController::class, 'ticketDetail']);
+        Route::post("ticket/reply", [App\Http\Controllers\Home\TicketController::class, 'replyTicket']);
+        Route::post("ticket/close", [App\Http\Controllers\Home\TicketController::class, 'closeTicket']);
+        Route::post("ticket/download", [App\Http\Controllers\Home\TicketController::class, 'downloadAttachment']);
+    });
+    Route::middleware(RequireContactPermission::class.':products')->group(function () {
+        Route::post("dcim/check_reinstall", [App\Http\Controllers\Home\DcimController::class, 'checkReinstall']);
+        Route::get("dcim/resintall_status", [App\Http\Controllers\Home\DcimController::class, 'getReinstallStatus']);
+        Route::get("dcim/traffic_usage", [App\Http\Controllers\Home\DcimController::class, 'getTrafficUsage']);
+        Route::post("dcim/refresh_all_power_status", [App\Http\Controllers\Home\DcimController::class, 'refreshPowerStatus']);
+        Route::post("dcim/traffic", [App\Http\Controllers\Home\DcimController::class, 'traffic']);
+        Route::post("dcim/check_all_status", [App\Http\Controllers\Home\DcimController::class, 'checkAllReinstallStatus']);
+        Route::get("dcim/detail", [App\Http\Controllers\Home\DcimController::class, 'detail']);
+        Route::post("dcim/refresh_power_status", [App\Http\Controllers\Home\DcimController::class, 'refreshServerPowerStatus']);
+        Route::get('hosts/{id}/security-groups', [App\Http\Controllers\Home\SecurityGroupController::class, 'handle'])->whereNumber('id');
+    });
+    Route::middleware(RequireContactPermission::class.':manageproducts')->group(function () {
+        Route::post("dcim/buy_flow_packet", [App\Http\Controllers\Home\DcimController::class, 'buyFlowPacket']);
+        Route::post("dcim/buy_reinstall_times", [App\Http\Controllers\Home\DcimController::class, 'buyReinstallTimes']);
+        Route::post("dcim/on", [App\Http\Controllers\Home\DcimController::class, 'on']);
+        Route::post("dcim/off", [App\Http\Controllers\Home\DcimController::class, 'off']);
+        Route::post("dcim/reboot", [App\Http\Controllers\Home\DcimController::class, 'reboot']);
+        Route::post("dcim/bmc", [App\Http\Controllers\Home\DcimController::class, 'bmc']);
+        Route::post("dcim/kvm", [App\Http\Controllers\Home\DcimController::class, 'kvm']);
+        Route::post("dcim/ikvm", [App\Http\Controllers\Home\DcimController::class, 'ikvm']);
+        Route::post("dcim/reinstall", [App\Http\Controllers\Home\DcimController::class, 'reinstall']);
+        Route::post("dcim/rescue", [App\Http\Controllers\Home\DcimController::class, 'rescue']);
+        Route::post("dcim/crack_pass", [App\Http\Controllers\Home\DcimController::class, 'crackPass']);
+        Route::post("dcim/cancel_task", [App\Http\Controllers\Home\DcimController::class, 'cancelReinstall']);
+        Route::post("dcim/unsuspend_reinstall", [App\Http\Controllers\Home\DcimController::class, 'unsuspendReload']);
+        Route::post("dcim/novnc", [App\Http\Controllers\Home\DcimController::class, 'novnc']);
+        Route::post("dcim/hide_result", [App\Http\Controllers\Home\DcimController::class, 'hideLastResult']);
+        Route::post('hosts/{id}/security-groups/{action}', [App\Http\Controllers\Home\SecurityGroupController::class, 'handle'])
+            ->whereNumber('id')->whereIn('action', ['create', 'save', 'delete', 'apply', 'unlink']);
+    });
+    // The default provision action selects products or manageproducts by operation.
     Route::post("provision/default", [App\Http\Controllers\Home\ProvisionController::class, 'execute']);
-    Route::post("provision/custom/{id}", [App\Http\Controllers\Home\ProvisionController::class, 'customFunc']);
+    Route::post("provision/custom/{id}", [App\Http\Controllers\Home\ProvisionController::class, 'customFunc'])->middleware(RequireContactPermission::class.':manageproducts');
     Route::get("provision/chart/{id}", [App\Http\Controllers\Home\ProvisionController::class, 'getChartData']);
-    Route::post("/provision/button", [App\Http\Controllers\Home\ProvisionController::class, 'execCustomButton']);
-    Route::post("/provision/sslCertFunc", [App\Http\Controllers\Home\ProvisionController::class, 'sslCertCustomButton']);
-    Route::get("/provision/certDown/{orderNo}", [App\Http\Controllers\Home\ProvisionController::class, 'sslCertDown']);
-    Route::post("/zjmf_api/provision/custom/content", [App\Http\Controllers\Home\ProvisionController::class, 'postClientAreaContent']);
-    Route::get("navindex", [App\Http\Controllers\Home\CommonController::class, 'index']);
-    Route::get("addindex_page", [App\Http\Controllers\Home\CommonController::class, 'addindexPage']);
-    Route::post("addindex_post", [App\Http\Controllers\Home\CommonController::class, 'addindexPost']);
-    Route::post("addindex_del", [App\Http\Controllers\Home\CommonController::class, 'addindexDel']);
-    Route::get("create_list", [App\Http\Controllers\Home\IndexController::class, 'createList']);
-    Route::post("cart/clear", [App\Http\Controllers\Home\CartController::class, 'clearCart']);
-    Route::post("uploads", [App\Http\Controllers\Home\UploadController::class, 'upload']);
-    Route::post("upper/dcim_client/reinstall", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientReinstall']);
-    Route::post("upper/dcim_client/crack_pass", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientCrackPass']);
-    Route::post("upper/dcim_client/cancel_task", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientCancelReinstall']);
-    Route::post("upper/dcim_client/resintall_status", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientReinstallStatus']);
-    Route::post("upper/dcim_client/get_os", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientGetOs']);
-    // Existing actions previously exposed by TP5 Route::controller("voucher", "home/Voucher").
-    Route::get("voucher/arealist", [App\Http\Controllers\Home\VoucherController::class, 'getAreaList']);
-    Route::get("voucher/currency", [App\Http\Controllers\Home\VoucherController::class, 'getCurrency']);
-    Route::get("voucher/voucherlist", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherList']);
-    Route::get("voucher/voucherdetail", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherDetail']);
-    Route::get("voucher/voucherrequest", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherRequest']);
-    Route::get("voucher/issuevoucher", [App\Http\Controllers\Home\VoucherController::class, 'getIssueVoucher']);
-    Route::post("voucher/issuevoucher", [App\Http\Controllers\Home\VoucherController::class, 'postIssueVoucher']);
-    Route::get("voucher/voucherinfolist", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherInfoList']);
-    Route::get("voucher/voucherinfo", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherInfo']);
-    Route::post("voucher/voucherinfo", [App\Http\Controllers\Home\VoucherController::class, 'postVoucherInfo']);
-    Route::delete("voucher/voucherinfo", [App\Http\Controllers\Home\VoucherController::class, 'deleteVoucherInfo']);
-    Route::get("voucher/voucherpostlist", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherPostList']);
-    Route::get("voucher/voucherpost", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherPost']);
-    Route::post("voucher/voucherpost", [App\Http\Controllers\Home\VoucherController::class, 'postVoucherPost']);
-    Route::delete("voucher/voucherpost", [App\Http\Controllers\Home\VoucherController::class, 'deleteVoucherPost']);
-    Route::post("voucher/voucherdefaultpost", [App\Http\Controllers\Home\VoucherController::class, 'postVoucherDefaultPost']);
+    Route::middleware(RequireContactPermission::class.':manageproducts')->group(function () {
+        Route::post("/provision/button", [App\Http\Controllers\Home\ProvisionController::class, 'execCustomButton']);
+        Route::post("/provision/sslCertFunc", [App\Http\Controllers\Home\ProvisionController::class, 'sslCertCustomButton']);
+    });
+    Route::middleware(RequireContactPermission::class.':products')->group(function () {
+        Route::get("/provision/certDown/{orderNo}", [App\Http\Controllers\Home\ProvisionController::class, 'sslCertDown']);
+        Route::post("/zjmf_api/provision/custom/content", [App\Http\Controllers\Home\ProvisionController::class, 'postClientAreaContent']);
+    });
+    Route::middleware(RequireContactPermission::class.':profile')->group(function () {
+        Route::get("navindex", [App\Http\Controllers\Home\CommonController::class, 'index']);
+        Route::get("addindex_page", [App\Http\Controllers\Home\CommonController::class, 'addindexPage']);
+        Route::post("addindex_post", [App\Http\Controllers\Home\CommonController::class, 'addindexPost']);
+        Route::post("addindex_del", [App\Http\Controllers\Home\CommonController::class, 'addindexDel']);
+    });
+    Route::get("create_list", [App\Http\Controllers\Home\IndexController::class, 'createList'])->middleware(RequireContactPermission::class.':products');
+    Route::post("cart/clear", [App\Http\Controllers\Home\CartController::class, 'clearCart'])->middleware(RequireContactPermission::class.':orders');
+    Route::post("uploads", [App\Http\Controllers\Home\UploadController::class, 'upload'])->middleware(RequireContactPermission::class.':tickets,profile');
+    Route::middleware(RequireContactPermission::class.':manageproducts')->group(function () {
+        Route::post("upper/dcim_client/reinstall", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientReinstall']);
+        Route::post("upper/dcim_client/crack_pass", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientCrackPass']);
+        Route::post("upper/dcim_client/cancel_task", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientCancelReinstall']);
+    });
+    Route::middleware(RequireContactPermission::class.':products')->group(function () {
+        Route::post("upper/dcim_client/resintall_status", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientReinstallStatus']);
+        Route::post("upper/dcim_client/get_os", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientGetOs']);
+    });
+    Route::middleware(RequireContactPermission::class.':invoices')->group(function () {
+        // Existing actions previously exposed by TP5 Route::controller("voucher", "home/Voucher").
+        Route::get("voucher/arealist", [App\Http\Controllers\Home\VoucherController::class, 'getAreaList']);
+        Route::get("voucher/currency", [App\Http\Controllers\Home\VoucherController::class, 'getCurrency']);
+        Route::get("voucher/voucherlist", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherList']);
+        Route::get("voucher/voucherdetail", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherDetail']);
+        Route::get("voucher/voucherrequest", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherRequest']);
+        Route::get("voucher/issuevoucher", [App\Http\Controllers\Home\VoucherController::class, 'getIssueVoucher']);
+        Route::post("voucher/issuevoucher", [App\Http\Controllers\Home\VoucherController::class, 'postIssueVoucher']);
+        Route::get("voucher/voucherinfolist", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherInfoList']);
+        Route::get("voucher/voucherinfo", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherInfo']);
+        Route::post("voucher/voucherinfo", [App\Http\Controllers\Home\VoucherController::class, 'postVoucherInfo']);
+        Route::delete("voucher/voucherinfo", [App\Http\Controllers\Home\VoucherController::class, 'deleteVoucherInfo']);
+        Route::get("voucher/voucherpostlist", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherPostList']);
+        Route::get("voucher/voucherpost", [App\Http\Controllers\Home\VoucherController::class, 'getVoucherPost']);
+        Route::post("voucher/voucherpost", [App\Http\Controllers\Home\VoucherController::class, 'postVoucherPost']);
+        Route::delete("voucher/voucherpost", [App\Http\Controllers\Home\VoucherController::class, 'deleteVoucherPost']);
+        Route::post("voucher/voucherdefaultpost", [App\Http\Controllers\Home\VoucherController::class, 'postVoucherDefaultPost']);
+    });
     Route::middleware(RequireContactPermission::class.':manageproducts')->group(function () {
         Route::any("product_divert/pushserver", [App\Http\Controllers\Home\ViewProductDivertController::class, 'pushserver']);
         Route::get("product_divert/pushpulllist", [App\Http\Controllers\Home\ViewProductDivertController::class, 'pushpulllist']);
@@ -377,9 +426,9 @@ Route::middleware(['user.check'])->group(function () {
     Route::get("cart/all", [App\Http\Controllers\Home\CartController::class, 'getProducts']);
     Route::get("cart/get_product_config", [App\Http\Controllers\Home\CartController::class, 'getProductConfig']);
     Route::get("cart/summary", [App\Http\Controllers\Home\CartController::class, 'summary']);
-    Route::get("cart/ontrialmax", [App\Http\Controllers\Home\CartController::class, 'ontrialAndMax']);
-    Route::get("cart/hostinfo", [App\Http\Controllers\Home\CartController::class, 'hostInfo']);
-    Route::get("cart/credit", [App\Http\Controllers\Home\CartController::class, 'getCredit']);
+    Route::get("cart/ontrialmax", [App\Http\Controllers\Home\CartController::class, 'ontrialAndMax'])->middleware(RequireContactPermission::class.':orders');
+    Route::get("cart/hostinfo", [App\Http\Controllers\Home\CartController::class, 'hostInfo'])->middleware(RequireContactPermission::class.':products');
+    Route::get("cart/credit", [App\Http\Controllers\Home\CartController::class, 'getCredit'])->middleware(RequireContactPermission::class.':invoices');
     Route::get("cart/stock_control", [App\Http\Controllers\Home\CartController::class, 'getQty']);
     // Route::post("cart/resource_product", [App\Http\Controllers\Home\CartController::class, 'postResourceProduct']);
     Route::post("cart/createproducts", [App\Http\Controllers\Home\CartController::class, 'postCreateProducts']);
@@ -390,15 +439,17 @@ Route::middleware(['user.check'])->group(function () {
     // Route::get("cart/advanced_config", [App\Http\Controllers\Home\CartController::class, 'advancedConfig']);
     // Route::get("cart/set_config_post", [App\Http\Controllers\Home\CartController::class, 'setConfigPost']);
     Route::post("cart/get_total", [App\Http\Controllers\Home\CartController::class, 'getTotal']);
-    Route::post("cart/add_to_shop", [App\Http\Controllers\Home\CartController::class, 'addToShop']);
-    Route::post("cart/modify_product_qty", [App\Http\Controllers\Home\CartController::class, 'modifyProductQty']);
-    Route::get("cart/edit_to_shop_page", [App\Http\Controllers\Home\CartController::class, 'editToShopPage']);
-    Route::post("cart/edit_to_shop", [App\Http\Controllers\Home\CartController::class, 'editToShop']);
-    Route::get("cart/get_shop_data", [App\Http\Controllers\Home\CartController::class, 'getShopDataPage']);
-    Route::post("cart/add_promo", [App\Http\Controllers\Home\CartController::class, 'addPromoToShop']);
-    Route::post("cart/remove_promo", [App\Http\Controllers\Home\CartController::class, 'removePromoToShop']);
-    Route::post("cart/remove_product", [App\Http\Controllers\Home\CartController::class, 'removeProduct']);
-    Route::get("cart/check_page", [App\Http\Controllers\Home\CartController::class, 'checkoutPage']);
+    Route::middleware(RequireContactPermission::class.':orders')->group(function () {
+        Route::post("cart/add_to_shop", [App\Http\Controllers\Home\CartController::class, 'addToShop']);
+        Route::post("cart/modify_product_qty", [App\Http\Controllers\Home\CartController::class, 'modifyProductQty']);
+        Route::get("cart/edit_to_shop_page", [App\Http\Controllers\Home\CartController::class, 'editToShopPage']);
+        Route::post("cart/edit_to_shop", [App\Http\Controllers\Home\CartController::class, 'editToShop']);
+        Route::get("cart/get_shop_data", [App\Http\Controllers\Home\CartController::class, 'getShopDataPage']);
+        Route::post("cart/add_promo", [App\Http\Controllers\Home\CartController::class, 'addPromoToShop']);
+        Route::post("cart/remove_promo", [App\Http\Controllers\Home\CartController::class, 'removePromoToShop']);
+        Route::post("cart/remove_product", [App\Http\Controllers\Home\CartController::class, 'removeProduct']);
+        Route::get("cart/check_page", [App\Http\Controllers\Home\CartController::class, 'checkoutPage']);
+    });
     Route::get("cart/prolist", [App\Http\Controllers\Home\CartController::class, 'proList']);
     Route::get("news/list", [App\Http\Controllers\Home\NewsController::class, 'getList']);
     Route::get("news/notice", [App\Http\Controllers\Home\NewsController::class, 'getNotice']);
@@ -416,16 +467,18 @@ Route::middleware(['user.check'])->group(function () {
     Route::post("knowledge_base/tags_list", [App\Http\Controllers\Home\KnowledgeBaseController::class, 'tagsList']);
     Route::get("knowledge_base/view_article/{id}", [App\Http\Controllers\Home\KnowledgeBaseController::class, 'viewArticle']);
     Route::get("sale_list", [App\Http\Controllers\Home\IndexController::class, 'SaleList']);
-    Route::get("ticket/download", [App\Http\Controllers\Home\TicketController::class, 'download']);
-    Route::get("get_saler", [App\Http\Controllers\Home\UserController::class, 'getSaler']);
-    Route::post("set_saler", [App\Http\Controllers\Home\UserController::class, 'setSaler']);
-    Route::get("dcim/download", [App\Http\Controllers\Home\DcimController::class, 'download']);
+    Route::get("ticket/download", [App\Http\Controllers\Home\TicketController::class, 'download'])->middleware(RequireContactPermission::class.':tickets');
+    Route::middleware(RequireContactPermission::class.':profile')->group(function () {
+        Route::get("get_saler", [App\Http\Controllers\Home\UserController::class, 'getSaler']);
+        Route::post("set_saler", [App\Http\Controllers\Home\UserController::class, 'setSaler']);
+    });
+    Route::get("dcim/download", [App\Http\Controllers\Home\DcimController::class, 'download'])->middleware(RequireContactPermission::class.':products');
     Route::get("dcim/novnc", [App\Http\Controllers\Home\DcimController::class, 'novncPage']);
     Route::post("dcim/novnc/paste", [App\Http\Controllers\Home\DcimController::class, 'novncPage']);
     Route::get("product_list_page", [App\Http\Controllers\Home\LoginController::class, 'getProuductlistPage']);
     Route::get("config_general/header", [App\Http\Controllers\Home\IndexController::class, 'getHeader']);
-    Route::post("upload_image", [App\Http\Controllers\Home\UploadController::class, 'uploadImage']);
-    Route::post("home/upload_file", [App\Http\Controllers\Home\UploadController::class, 'uploadFile']);
+    Route::post("upload_image", [App\Http\Controllers\Home\UploadController::class, 'uploadImage'])->middleware(RequireContactPermission::class.':tickets,profile');
+    Route::post("home/upload_file", [App\Http\Controllers\Home\UploadController::class, 'uploadFile'])->middleware(RequireContactPermission::class.':tickets,profile');
     Route::get("download/product_file", [App\Http\Controllers\Home\DownController::class, 'productFile']);
     Route::get("download/cates", [App\Http\Controllers\Home\DownController::class, 'cates']);
     Route::post("download/search", [App\Http\Controllers\Home\DownController::class, 'search']);

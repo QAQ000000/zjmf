@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Http\Middleware\Check;
 use App\Services\Captcha\CaptchaManager;
 use App\Services\Clients\Home\OAuthLoginBinding;
 use App\Services\Clients\Home\OAuthProviders;
 use App\Services\Clients\Home\RegistrationSalesperson;
 use App\Services\Security\LoginPlugins;
 use App\Services\Security\RegistrationEmailAllowlist;
+use App\Support\ContactPermissions;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -401,32 +403,16 @@ class OauthController extends CommonController
 	public function userStatusinfo()
 	{
 		$jwt = userGetCookie();
-		$jwt = html_entity_decode($jwt);
-		$uid = \think\facade\Cache::get("client_user_login_token_" . $jwt);
-		if ($uid) {
-			try {
-				$jwtAuth = json_encode(\App\Support\ClientJwt::decode($jwt));
-			} catch (\UnexpectedValueException) {
-				return [];
-			}
-			$authInfo = json_decode($jwtAuth, true);
-			$checkJwtToken = ["status" => 1001, "msg" => "Token验证通过", "id" => $authInfo["userinfo"]["id"], "nbf" => $authInfo["nbf"], "ip" => $authInfo["ip"], "contactid" => $authInfo["userinfo"]["contactid"] ?? 0, "username" => $authInfo["userinfo"]["username"]];
-			$pass = \think\facade\Cache::get("client_user_update_pass_" . $uid);
-			if ($pass && $checkJwtToken["nbf"] < $pass) {
-				$authInfo = false;
-			}
-			$ip_check = configuration("home_ip_check");
-			if (get_client_ip() !== $checkJwtToken["ip"] && $ip_check == 1) {
-				$authInfo = false;
-			}
-		} else {
-			$authInfo = false;
+		if (!is_string($jwt) || $jwt === '') {
+			return [];
 		}
-		if ($authInfo) {
-			$userinfo = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-		} else {
-			$userinfo = [];
+		$session = request()->duplicate();
+		$identity = app(Check::class)->authenticateClientToken($session, html_entity_decode($jwt));
+		if (($identity['status'] ?? null) !== 1001) {
+			return [];
 		}
-		return $userinfo;
+		ContactPermissions::require($session, 'profile');
+
+		return \App\Support\ThinkDbBridge::name("clients")->field("id")->where("id", $identity['id'])->find() ?? [];
 	}
 }

@@ -3,6 +3,7 @@
 namespace App\Services\Billing\Home;
 
 use App\Services\Billing\Core\InvoiceRefundDisplay;
+use App\Support\ContactPermissions;
 use Illuminate\Support\Facades\DB;
 
 final class InvoiceLists
@@ -35,6 +36,7 @@ final class InvoiceLists
 	 */
 	public function index()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$params = $this->request->only(["limit", "page", "order", "sort", "status", "keywords"]);
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
@@ -316,6 +318,7 @@ final class InvoiceLists
 	 */
 	public function getInvoices()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$params = $this->request->only(["limit", "page", "order", "sort", "status"]);
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");

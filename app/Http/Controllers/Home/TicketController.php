@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Tickets\Home\TicketQueries;
+use App\Support\ContactPermissions;
 
 /**
  * @title 前台工单
@@ -54,6 +55,7 @@ class TicketController extends CommonController
 	 */
 	public function getTicketCustom(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'tickets');
 		$param = $request->param();
 		$depart_id = \intval($param["depart_id"] ?? 0);
 		if (empty($depart_id)) {
@@ -149,6 +151,7 @@ class TicketController extends CommonController
 	 */
 	public function downloadAttachment(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'tickets');
 		header("Access-Control-Expose-Headers: Content-disposition");
 		$params = $request->param();
 		$uid = $request->uid;
@@ -208,6 +211,7 @@ class TicketController extends CommonController
 	 */
 	public function download()
 	{
+		ContactPermissions::require(request(), 'tickets');
 		header("Access-Control-Expose-Headers: Content-disposition");
 		$params = $this->request->param();
 		if (!isset($params["type"][0])) {

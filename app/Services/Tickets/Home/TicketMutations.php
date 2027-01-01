@@ -3,6 +3,7 @@
 namespace App\Services\Tickets\Home;
 
 use App\Services\Tickets\TicketHost;
+use App\Support\ContactPermissions;
 use Illuminate\Support\Facades\DB;
 
 final class TicketMutations
@@ -30,6 +31,7 @@ final class TicketMutations
 	 */
 	public function createTicket(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'tickets');
 		$params = input("post.");
 		if ($request->attachment) {
 			$params["attachment"] = $request->attachment;
@@ -227,6 +229,7 @@ final class TicketMutations
 	 */
 	public function replyTicket(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'tickets');
 		$params = input("post.");
 		$rule = ["tid" => "require", "content" => "require|length:0,10000", "email" => "email"];
 		$msg = ["tid.require" => "ID错误", "content.require" => "请输入回复内容", "email.email" => "邮箱格式错误"];
@@ -344,6 +347,7 @@ final class TicketMutations
 	 */
 	public function closeTicket(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'tickets');
 		$params = input("post.");
 		if (empty($params["tid"])) {
 			$result["status"] = 406;
@@ -404,6 +408,7 @@ final class TicketMutations
 	 */
 	public function evaluate(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'tickets');
 		$tid = input("post.tid");
 		$type = input("post.type", "r");
 		$rid = input("post.rid");

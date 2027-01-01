@@ -6,6 +6,7 @@ use App\Services\Logic\Cart;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Cart\UpstreamPurchaseConstraints;
 use App\Services\Products\StockAvailability;
+use App\Support\ContactPermissions;
 
 final class CartItems
 {
@@ -33,6 +34,7 @@ final class CartItems
 	 */
 	public function addToShop(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'orders');
 		$uid = $request->uid;
 		if (!buyProductMustBindPhone($uid)) {
 			return jsons(["status" => 400, "msg" => lang("CART_ADDTOSHOP_PHONE_ERROR")]);
@@ -157,6 +159,7 @@ final class CartItems
 			}
 			$developer_app = checkDeveloperApp($pid);
 			if (!empty($developer_app)) {
+				ContactPermissions::require($request->laravelRequest(), 'products');
 				$hostid = intval($param["hostid"] ?? 0);
 				if (empty($hostid)) {
 					return jsons(["status" => 400, "msg" => lang("CART_CHECK_DEVELOPER_APP_HOST_ERROR")]);
@@ -199,6 +202,7 @@ final class CartItems
 	 */
 	public function editToShop(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'orders');
 		if ($request->isPost()) {
 			$rule = ["i" => "require|number", "billingcycle" => "require", "serverid" => "number", "configoption" => "array", "customfield" => "array", "currencyid" => "number", "qty" => "number", "os" => "array", "hostid" => "integer"];
 			$msg = ["i.require" => lang("CART_EDIT_TOSHOP_VERIFY_I_REQUIRE"), "i.number" => lang("CART_EDIT_TOSHOP_VERIFY_I_NUMBER"), "billingcycle.require" => lang("CART_EDIT_TOSHOP_VERIFY_bill_REQUIRE"), "serverid.number" => lang("CART_EDIT_TOSHOP_VERIFY_SID_NUMBER"), "configoption.array" => lang("CART_EDIT_TOSHOP_VERIFY_CONF_ARRAY"), "customfield.array" => lang("CART_EDIT_TOSHOP_VERIFY_CUSTOM_ARRAY"), "qty.number" => lang("CART_ADDTOSHOP_VERIFY_QTY_NUMBER"), "os.array" => lang("CART_ADDTOSHOP_VERIFY_OS_ARRAY"), "hostid.integer" => lang("CART_ADDTOSHOP_VERIFY_HOSTID_INTEGER")];
@@ -250,6 +254,7 @@ final class CartItems
 			}
 			$developer_app = checkDeveloperApp($pid);
 			if (!empty($developer_app)) {
+				ContactPermissions::require($request->laravelRequest(), 'products');
 				$hostid = intval($param["hostid"] ?? 0);
 				if (empty($hostid)) {
 					return jsons(["status" => 400, "msg" => lang("CART_CHECK_DEVELOPER_APP_HOST_ERROR")]);

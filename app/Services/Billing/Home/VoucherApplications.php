@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Home;
 
+use App\Support\ContactPermissions;
 use Illuminate\Support\Facades\DB;
 
 final class VoucherApplications
@@ -9,6 +10,7 @@ final class VoucherApplications
 	public function __construct(private readonly \think\Request $request) {}
 	public function getAreaList()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$areas = \App\Support\ThinkDbBridge::name("areas")->field("area_id,pid,name")->where("show", 1)->where("data_flag", 1)->select()->toArray();
 		$areas = getStructuredTree($areas);
 		$data = ["areas" => $areas];
@@ -17,6 +19,7 @@ final class VoucherApplications
 
 	public function getCurrency()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$data = ["currency" => getUserCurrency($uid)];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
@@ -24,6 +27,7 @@ final class VoucherApplications
 
 	public function getVoucherList()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$params = $this->request->param();
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
@@ -47,6 +51,7 @@ final class VoucherApplications
 
 	public function getVoucherDetail()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$param = $this->request->param();
 		$id = intval($param["id"] ?? 0);
 		if ($id <= 0) {
@@ -89,6 +94,7 @@ final class VoucherApplications
 
 	public function getVoucherRequest()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$params = $this->request->param();
 		$keywords = $params["keywords"] ?? "";
@@ -114,6 +120,7 @@ final class VoucherApplications
 
 	public function getIssueVoucher()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$param = $this->request->param();
 		$uid = $this->request->uid;
 		$invoice_ids = $param["invoice_ids"] ?? [];
@@ -152,6 +159,7 @@ final class VoucherApplications
 
 	public function postIssueVoucher()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$uid = $this->request->uid;
 		$param = $this->request->param();
 		$type_id = intval($param["type_id"] ?? 0);

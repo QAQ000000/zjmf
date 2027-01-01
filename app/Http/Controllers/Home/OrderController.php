@@ -9,6 +9,7 @@ use App\Services\Logic\Currencies;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
 use App\Services\Logic\PaidInvoiceDispatches;
+use App\Support\ContactPermissions;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\DB;
 
@@ -16,6 +17,7 @@ class OrderController extends CommonController
 {
 	public function orders()
 	{
+		ContactPermissions::require(request(), 'invoices');
 		$re = [];
 		$re["status"] = 400;
 		$re["msg"] = "请求错误";
@@ -178,6 +180,7 @@ class OrderController extends CommonController
 	}
 	public function checkOrder()
 	{
+		ContactPermissions::require(request(), 'invoices');
 		$uid = request()->uid;
 		$params = $this->request->param();
 		$invoice_id = isset($params["id"]) ? intval($params["id"]) : "";

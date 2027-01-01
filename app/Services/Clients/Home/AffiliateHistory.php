@@ -2,11 +2,14 @@
 
 namespace App\Services\Clients\Home;
 
+use App\Support\ContactPermissions;
+
 final class AffiliateHistory
 {
 
 	public function affpage(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'affiliates');
 		$id = $request->uid;
 		$userinfo = db("clients")->field("activation")->where("id", $id)->find();
 		return json(["status" => 200, "aff" => $userinfo["activation"], "msg" => lang("SUCCESS MESSAGE")]);
@@ -14,6 +17,7 @@ final class AffiliateHistory
 
 	public function affindex(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'affiliates');
 		$id = $request->uid;
 		$data = \App\Support\ThinkDbBridge::name("affiliates")->alias("a")->join("clients c", "c.id=a.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("a.*,cu.suffix,cu.prefix")->where("uid", $id)->find();
 		$affiliate_withdraw = configuration("affiliate_withdraw") ?: 0;
@@ -93,6 +97,7 @@ final class AffiliateHistory
 
 	public function withdrawrecord(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'affiliates');
 		$page = $request->param("page") ?? config("page");
 		$limit = $request->param("limit") ?? config("limit");
 		$order = $request->param("order") ?? "a.id";
@@ -130,6 +135,7 @@ final class AffiliateHistory
 
 	public function affbuyrecord(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'affiliates');
 		$page = $request->param("page") ?? config("page");
 		$limit = $request->param("limit") ?? config("limit");
 		$order = $request->param("order") ?? "i.id";
@@ -227,6 +233,7 @@ final class AffiliateHistory
 
 	public function useraffilist(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'affiliates');
 		$page = $request->param("page") ?? config("page");
 		$limit = $request->param("limit") ?? config("limit");
 		$order = $request->param("order") ?? "a.id";

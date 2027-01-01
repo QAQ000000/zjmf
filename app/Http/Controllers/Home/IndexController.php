@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Clients\Home\ClientDashboard;
+use App\Support\ContactPermissions;
 
 /**
  * @title 前台首页
@@ -58,6 +59,7 @@ class IndexController extends CommonController
 	 */
 	public function createList(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'products');
 		$uid = $this->request->uid;
 		$data = \App\Support\ThinkDbBridge::name("nav_group")->field("*")->order("order", "asc")->select()->toArray();
 		foreach ($data as $key => $value) {

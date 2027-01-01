@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Home;
 
 use App\Services\Billing\Home\CreditStatements;
 use App\Services\Billing\Home\CreditStatementDetails;
+use App\Support\ContactPermissions;
 
 /**
  * @title 前台 用户信用额管理
@@ -157,6 +158,7 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 	}
 	public function getInvoicesDetail($id)
 	{
+		ContactPermissions::require(request(), 'invoices');
 		return app(CreditStatementDetails::class)->read([(int) $id], (int) request()->uid)[(int) $id];
 	}
 	/**
@@ -168,6 +170,7 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 	 */
 	public function creditLimitPrepayment()
 	{
+		ContactPermissions::require(request(), 'invoices');
 		$result = app(\App\Services\Logic\Invoices::class)->createCreditLimitPrepayment((int) request()->uid);
 		return jsonrule($result);
 	}

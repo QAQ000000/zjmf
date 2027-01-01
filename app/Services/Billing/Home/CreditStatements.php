@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Home;
 
+use App\Support\ContactPermissions;
 use App\Support\CreditBillDate;
 
 final class CreditStatements
@@ -9,6 +10,7 @@ final class CreditStatements
 	public function __construct(private readonly \think\Request $request) {}
 	public function index()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$data = $this->request->param();
 		$uid = intval($this->request->uid);
 		$user = \App\Support\ThinkDbBridge::name("clients")->alias("a")->field("username,phonenumber,email,is_open_credit_limit,credit_limit,repayment_date,bill_generation_date,bill_repayment_period,credit_limit_create_time,b.prefix,b.suffix")->leftJoin("currencies b", "a.currency = b.id")->where("a.id", $uid)->find();
@@ -35,6 +37,7 @@ final class CreditStatements
 
 	public function list()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$params = $this->request->param();
 		unset($params["uid"]);
 		$uid = intval($this->request->uid);
@@ -105,6 +108,7 @@ final class CreditStatements
 
 	public function userInvoice()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$params = $this->request->param();
 		unset($params["uid"]);
 		$uid = intval($this->request->uid);
@@ -175,6 +179,7 @@ final class CreditStatements
 
 	public function creditLimitInvoice(bool $paginate = true)
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$params = $this->request->param();
 		$invoice_id = isset($params["id"]) ? intval($params["id"]) : "";
 		if (!$invoice_id) {
@@ -276,6 +281,7 @@ final class CreditStatements
 
 	public function creditLimitUsed()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'invoices');
 		$params = $this->request->param();
 		$order = input("get.order", "id");
 		$sort = input("get.sort", "DESC");

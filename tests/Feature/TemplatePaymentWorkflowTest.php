@@ -142,8 +142,8 @@ class TemplatePaymentWorkflowTest extends TestCase
             ['id' => 18, 'uid' => 7, 'status' => 1, 'permissions' => 'invoices'],
         ]);
         $this->authenticate(17);
-        $this->getJson('/use_credit_page?invoiceid=71')->assertOk()->assertJsonPath('status', 406);
-        $this->billing(['pay' => 'true'])->assertOk()->assertDontSee('ViewBilling');
+        $this->getJson('/use_credit_page?invoiceid=71')->assertOk()->assertJsonPath('status', 403);
+        $this->billing(['pay' => 'true'])->assertOk()->assertJsonPath('status', 403)->assertDontSee('ViewBilling');
         $this->assertSame([], DpaymentPlugin::$calls);
 
         $this->authenticate(18);

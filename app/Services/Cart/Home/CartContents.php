@@ -5,6 +5,7 @@ namespace App\Services\Cart\Home;
 use App\Services\Logic\Cart;
 use App\Services\Http\DownstreamBinding;
 use App\Services\Cart\CheckoutCartInput;
+use App\Support\ContactPermissions;
 
 final class CartContents
 {
@@ -45,6 +46,7 @@ final class CartContents
 	 */
 	public function getShopDataPage(\think\Request $request, bool $checkoutPage = false)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'orders');
 		$param = $request->param();
 		$currency = intval($param["currency"] ?? 0);
 		$pos = [];
@@ -68,8 +70,7 @@ final class CartContents
 		}
 		$pagedata["gateway_list"] = gateway_list("gateways");
 		$pagedata["default_gateway"] = getGateway($uid);
-		$client_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
-		$pagedata["credit"] = $client_credit > 0 ? $client_credit : number_format(0, 2);
+		$pagedata["credit"] = $this->availableCredit($uid);
 		return jsons(["status" => 200, "msg" => lang("CART_FETDATA_SUCCESS"), "data" => $pagedata]);
 	}
 
@@ -110,6 +111,7 @@ final class CartContents
 	 */
 	public function modifyProductQty()
 	{
+		ContactPermissions::require(request(), 'orders');
 		if ($this->context->request->isPost()) {
 			$params = $this->context->request->param();
 			$i = filter_var($params["i"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0]]);
@@ -133,8 +135,7 @@ final class CartContents
 			$pagedata = $shop_logic->getShopPageData(0, $pos);
 			$pagedata["gateway_list"] = gateway_list("gateways");
 			$pagedata["default_gateway"] = getGateway($uid);
-			$client_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
-			$pagedata["credit"] = $client_credit > 0 ? $client_credit : number_format(0, 2);
+			$pagedata["credit"] = $this->availableCredit($uid);
 			return jsons(["status" => 200, "msg" => lang("CART_FETDATA_SUCCESS"), "data" => $pagedata]);
 		}
 		return jsons(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
@@ -150,6 +151,7 @@ final class CartContents
 	 */
 	public function removeProduct(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'orders');
 		$param = $this->context->request->param();
 		$i = $param["i"] ?? [];
 		$uid = $request->uid;
@@ -180,6 +182,7 @@ final class CartContents
 	 */
 	public function checkoutPage(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'orders');
 		$uid = $request->uid;
 		if (empty($uid)) {
 			return json(["status" => 400, "msg" => lang("CART_CHECKOUT_PAGE_UID_ERROR")]);
@@ -198,9 +201,17 @@ final class CartContents
 		$returndata["total_price"] = $pagedata["total_price"];
 		$returndata["total_desc"] = $pagedata["total_desc"];
 		$returndata["gateway_list"] = gateway_list("gateways");
-		$user_info = \App\Support\ThinkDbBridge::name("clients")->field("id, credit,username")->where("id", $uid)->find();
-		$returndata["user_info"] = $user_info;
-		$returndata["user_info"]["credit_desc"] = $currency["prefix"] . $user_info["credit"] . $currency["suffix"];
+		$fields = "id";
+		if (ContactPermissions::allows($request->laravelRequest(), 'invoices')) {
+			$fields .= ",credit";
+		}
+		if (ContactPermissions::allows($request->laravelRequest(), 'profile')) {
+			$fields .= ",username";
+		}
+		$returndata["user_info"] = \App\Support\ThinkDbBridge::name("clients")->field($fields)->where("id", $uid)->find();
+		if (isset($returndata["user_info"]["credit"])) {
+			$returndata["user_info"]["credit_desc"] = $currency["prefix"] . $returndata["user_info"]["credit"] . $currency["suffix"];
+		}
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $returndata]);
 	}
 
@@ -215,6 +226,7 @@ final class CartContents
 	 */
 	public function clearCart(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'orders');
 		$uid = $request->uid;
 		$downstream = null;
 		if ($request->is_api == 1) {
@@ -241,4 +253,12 @@ final class CartContents
 		}
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
+
+    private function availableCredit($uid)
+    {
+        $credit = ContactPermissions::allows(request(), 'invoices')
+            ? \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit") : 0;
+
+        return $credit > 0 ? $credit : number_format(0, 2);
+    }
 }

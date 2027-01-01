@@ -31,6 +31,7 @@ final class SiteDataCache
         'role_user' => ['admin_roles'],
         'auth_rule' => ['admin_rules'],
         'clients' => ['clients'],
+        'contacts' => ['contact_permissions'],
         'credit' => ['ledger_schema'],
         'host' => ['host_binding_columns'],
         'products' => ['host_binding_columns', 'web_catalogue'],
@@ -45,7 +46,7 @@ final class SiteDataCache
 
     private const SCHEMA_ONLY = ['ledger_schema', 'configuration_schema', 'host_binding_columns'];
 
-    private const REQUEST_ONLY = ['clients', 'admin_user', 'admin_web_token', 'admin_roles', 'host_binding_columns', 'certification', 'ledger_schema', 'configuration_schema'];
+    private const REQUEST_ONLY = ['clients', 'contact_permissions', 'admin_user', 'admin_web_token', 'admin_roles', 'host_binding_columns', 'certification', 'ledger_schema', 'configuration_schema'];
 
     private WeakMap $requestValues;
 

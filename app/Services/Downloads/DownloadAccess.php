@@ -4,6 +4,7 @@ namespace App\Services\Downloads;
 
 use App\Http\Middleware\Check;
 use App\Services\Logic\ProductDisplayCycle;
+use App\Support\ContactPermissions;
 use Illuminate\Support\Facades\DB;
 
 final class DownloadAccess
@@ -13,9 +14,10 @@ final class DownloadAccess
         $request = request();
         $uid = (int) $request->attributes->get('uid');
         if ($uid > 0) {
-            return $uid;
+            return ContactPermissions::allows($request, 'products') ? $uid : 0;
         }
         // Legacy download links carry a session JWT. Require the same verification as a login.
+        $request = $request->duplicate();
         $jwt = $request->query('jwt');
         $check = new Check;
         if ($request->hasHeader('authorization')) {
@@ -29,6 +31,11 @@ final class DownloadAccess
             return 0;
         }
         $uid = (int) $auth['id'];
+        $request->attributes->set('uid', $uid);
+        $request->attributes->set('contactid', $auth['contactid'] ?? 0);
+        if (!ContactPermissions::allows($request, 'products')) {
+            return 0;
+        }
 
         return DB::table('clients')->where('id', $uid)->where('status', 1)->exists() ? $uid : 0;
     }

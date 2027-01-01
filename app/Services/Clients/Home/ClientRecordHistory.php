@@ -3,6 +3,7 @@
 namespace App\Services\Clients\Home;
 
 use App\Support\ClientActivityLogDescription;
+use App\Support\ContactPermissions;
 use App\Support\LogListSort;
 
 final class ClientRecordHistory
@@ -10,6 +11,7 @@ final class ClientRecordHistory
 
 	public function getUserLogs(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'profile');
 		$uid = $request->uid;
 		if (!$uid) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -59,6 +61,7 @@ final class ClientRecordHistory
 
 	public function getUserLogDcs(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'products');
 		$uid = $request->uid;
 		if (!$uid) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);

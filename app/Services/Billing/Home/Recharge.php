@@ -4,6 +4,7 @@ namespace App\Services\Billing\Home;
 
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceClosureGuard;
+use App\Support\ContactPermissions;
 use App\Support\ThinkDbBridge;
 use RuntimeException;
 
@@ -31,6 +32,7 @@ final class Recharge
 	 */
 	public function rechargePage()
 	{
+		ContactPermissions::require(request(), 'invoices');
 		$uid = request()->uid;
 		$params = $this->context->request->only(["limit", "page", "order", "sort", "keywords"]);
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
@@ -136,6 +138,7 @@ final class Recharge
 	 */
 	public function recharge()
 	{
+		ContactPermissions::require(request(), 'invoices');
 		if ($this->checkEnabled() != 1) {
 			return jsons(["status" => 400, "msg" => "充值未开放"]);
 		}

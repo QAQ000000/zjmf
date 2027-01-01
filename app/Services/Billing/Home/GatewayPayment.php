@@ -4,6 +4,7 @@ namespace App\Services\Billing\Home;
 
 use App\Services\Logic\DcimAddOnPurchase;
 use App\Services\Logic\InvoiceBalance;
+use App\Support\ContactPermissions;
 use App\Support\ThinkDbBridge;
 
 final class GatewayPayment
@@ -29,6 +30,7 @@ final class GatewayPayment
 	 */
 	public function startPay(\think\Request $request)
 	{
+		ContactPermissions::require($request->laravelRequest(), 'invoices');
 		$param = $request->param();
 		$uid = $request->uid;
 		$payment = $param["payment"] ?? "";
@@ -83,6 +85,7 @@ final class GatewayPayment
 	}
 	public function confirmTemplatePayment(\think\Request $request, int $invoiceId, bool $useBalance): array
 	{
+		ContactPermissions::require($request->laravelRequest(), 'invoices');
 		$uid = (int) $request->uid;
 		$gatewayFailure = null;
 		try {

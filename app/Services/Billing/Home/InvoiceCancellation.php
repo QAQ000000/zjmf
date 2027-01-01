@@ -5,6 +5,7 @@ namespace App\Services\Billing\Home;
 use App\Services\Logic\DcimAddOnCancellation;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceClosureGuard;
+use App\Support\ContactPermissions;
 use App\Support\ThinkDbBridge;
 use Closure;
 use DomainException;
@@ -27,6 +28,8 @@ final class InvoiceCancellation
      */
     public function deleteOrder()
     {
+        $auth = $this->request instanceof \think\Request ? $this->request->laravelRequest() : request();
+        ContactPermissions::require($auth, 'invoices');
         $id = $this->request->param()['id'] ?? null;
         $uid = $this->request->uid;
         if (!$id) {

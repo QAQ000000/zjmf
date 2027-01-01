@@ -2,6 +2,8 @@
 
 namespace App\Services\Clients\Home;
 
+use App\Support\ContactPermissions;
+
 final class ApiResourceHistory
 {
 	public function __construct(private readonly \think\Request $request) {}
@@ -48,6 +50,7 @@ final class ApiResourceHistory
 
 	public function apiLog()
 	{
+		ContactPermissions::require($this->request->laravelRequest(), 'profile');
 		$param = $this->request->param();
 		$page = !empty($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = !empty($param["limit"]) ? intval($param["limit"]) : config("limit");
