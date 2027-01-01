@@ -54,17 +54,8 @@ final class UpgradeSnapshot
         try {
             $this->privateFile($sql, '');
             $this->credentials($credentials, $connection);
-            $arguments = [$dumpBinary, '--defaults-file='.$credentials, '--single-transaction', '--quick',
-                '--skip-lock-tables', '--skip-add-locks', '--no-tablespaces', '--set-gtid-purged=OFF',
-                '--hex-blob', '--result-file='.$sql];
-            if ($objects['routines'] !== []) {
-                $arguments[] = '--routines';
-            }
-            if ($objects['events'] !== []) {
-                $arguments[] = '--events';
-            }
-            // Views and triggers are included by mysqldump's normal database export.
-            $arguments[] = $target['database'];
+            $arguments = $this->dumpArguments($dumpBinary, $credentials, $sql, $target['database'], $objects,
+                $this->mariaDbClient($dumpBinary, $connection));
             $this->run(new Process($arguments), 'Database snapshot');
             if ($objects !== $this->objects($connection, $target['database'])) {
                 throw new RuntimeException('Database objects changed during the snapshot; pause all writers and retry.');
@@ -185,7 +176,53 @@ final class UpgradeSnapshot
         if ($connection->getDriverName() !== 'mysql' || $connection->transactionLevel() !== 0) {
             throw new RuntimeException('Upgrade snapshots require MySQL with no active Laravel transaction.');
         }
+
         return $connection;
+    }
+
+    /**
+     * MariaDB's mysqldump exits with "unknown variable" for the MySQL-only --set-gtid-purged,
+     * so that flag is only passed to a MySQL or Percona client.
+     *
+     * @param array{routines: list<mixed>, events: list<string>} $objects
+     * @return list<string>
+     */
+    public function dumpArguments(string $dumpBinary, string $credentials, string $sql, string $database, array $objects, bool $mariadb): array
+    {
+        $arguments = [$dumpBinary, '--defaults-file='.$credentials, '--single-transaction', '--quick',
+            '--skip-lock-tables', '--skip-add-locks', '--no-tablespaces', '--hex-blob', '--result-file='.$sql];
+        if (!$mariadb) {
+            $arguments[] = '--set-gtid-purged=OFF';
+        }
+        if ($objects['routines'] !== []) {
+            $arguments[] = '--routines';
+        }
+        if ($objects['events'] !== []) {
+            $arguments[] = '--events';
+        }
+        // Views and triggers are included by mysqldump's normal database export.
+        $arguments[] = $database;
+
+        return $arguments;
+    }
+
+    /** MariaDB names itself in the client banner and in VERSION(); MySQL and Percona do not. */
+    public static function isMariaDb(string $banner): bool
+    {
+        return stripos($banner, 'mariadb') !== false;
+    }
+
+    private function mariaDbClient(string $dumpBinary, Connection $connection): bool
+    {
+        $version = new Process([$dumpBinary, '--version']);
+        $version->setTimeout(30)->run();
+        if ($version->isSuccessful()) {
+            return self::isMariaDb($version->getOutput().$version->getErrorOutput());
+        }
+        // The banner could not be read: fall back to the flavour of the server this client talks to.
+        $server = $connection->selectOne('SELECT VERSION() AS version');
+
+        return self::isMariaDb((string) ($server->version ?? ''));
     }
 
     private function target(Connection $connection): array
