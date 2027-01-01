@@ -430,8 +430,6 @@ Route::middleware(['user.check'])->group(function () {
     Route::get("cart/hostinfo", [App\Http\Controllers\Home\CartController::class, 'hostInfo'])->middleware(RequireContactPermission::class.':products');
     Route::get("cart/credit", [App\Http\Controllers\Home\CartController::class, 'getCredit'])->middleware(RequireContactPermission::class.':invoices');
     Route::get("cart/stock_control", [App\Http\Controllers\Home\CartController::class, 'getQty']);
-    // Route::post("cart/resource_product", [App\Http\Controllers\Home\CartController::class, 'postResourceProduct']);
-    Route::post("cart/createproducts", [App\Http\Controllers\Home\CartController::class, 'postCreateProducts']);
     Route::post("cart/productsgroups", [App\Http\Controllers\Home\CartController::class, 'postProductGroups']);
     Route::get("cart/global_search", [App\Http\Controllers\Home\CartController::class, 'globalSearch']);
     Route::get("cart/index", [App\Http\Controllers\Home\CartController::class, 'index']);

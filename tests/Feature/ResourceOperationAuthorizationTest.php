@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Admin\ZjmfFinanceApiController;
 use App\Http\Controllers\Api\UpgradeSystemController;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
 use App\Services\Logic\UpperReaches;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -26,6 +28,35 @@ class ResourceOperationAuthorizationTest extends TestCase
         $this->createTables();
         config(['zjmf.jwt_key' => str_repeat('resource-operation-test', 2)]);
         $this->withoutExceptionHandling();
+    }
+
+    public static function routeModes(): array
+    {
+        return ['registered' => [false], 'cached' => [true]];
+    }
+
+    #[DataProvider('routeModes')]
+    public function test_product_import_is_only_available_through_the_admin_route(bool $cached): void
+    {
+        $router = $this->app['router'];
+        if ($cached) {
+            $routes = $router->getRoutes();
+            foreach ($routes as $route) {
+                $route->prepareForSerialization();
+            }
+            $router->setCompiledRoutes($routes->compile());
+        }
+
+        $this->withExceptionHandling();
+        $this->postJson('/cart/createproducts')->assertStatus(405);
+        $this->asCustomer(7)->postJson('/cart/createproducts')->assertStatus(405);
+
+        $path = '/'.trim(config('zjmf.admin_prefix', 'admin'), '/').'/zjmf_finance_api/inputproduct';
+        $route = $router->getRoutes()->match(Request::create($path, 'POST'));
+        $this->assertSame(ZjmfFinanceApiController::class.'@inputProduct', $route->getActionName());
+        $this->assertContains('admin.check', $route->gatherMiddleware());
+        $this->postJson($path)->assertOk()->assertJsonPath('status', 405);
+        $this->assertDatabaseCount('products', 2);
     }
 
     public static function manualOperations(): array

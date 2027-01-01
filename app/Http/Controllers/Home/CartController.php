@@ -39,15 +39,10 @@ class CartController extends CommonController
 		$this->imageaddress = config("servers");
 		$this->osIco = config("system");
 	}
-	/** @see HomeCart\ResourceProductImport::postProductGroups() */
+	/** @see HomeCart\ProductCatalogue::postProductGroups() */
 	public function postProductGroups()
 	{
-		return (new HomeCart\ResourceProductImport($this->homeCartContext()))->postProductGroups();
-	}
-	/** @see HomeCart\ResourceProductImport::postCreateProducts() */
-	public function postCreateProducts()
-	{
-		return (new HomeCart\ResourceProductImport($this->homeCartContext()))->postCreateProducts();
+		return (new HomeCart\ProductCatalogue($this->homeCartContext()))->postProductGroups();
 	}
 	/** @see HomeCart\AccountPurchasingQueries::getCredit() */
 	public function getCredit()

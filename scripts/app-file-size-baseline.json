@@ -49,7 +49,6 @@
         "App\\Services\\Cart\\CheckoutProductItems::prepare": 124,
         "App\\Services\\Cart\\Home\\CartItems::addToShop": 149,
         "App\\Services\\Cart\\Home\\ProductOptions::getOptions": 162,
-        "App\\Services\\Cart\\Home\\ResourceProductImport::postCreateProducts": 234,
         "App\\Services\\Cart\\Pages\\CataloguePage::data": 121,
         "App\\Services\\Cart\\Pages\\CheckoutPage::pageData": 130,
         "App\\Services\\Cart\\Pages\\ConfigurationPage::data": 134,

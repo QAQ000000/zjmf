@@ -214,6 +214,44 @@ final class ProductCatalogue
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "product_groups" => $productgroups ?? [], "currencies" => $currenciesfilter, "default_currency" => $currency, "products" => $newfilterproducts, "first_groups" => $first_groups, "order_page_style" => intval(configuration("order_page_style"))]);
 	}
 
+	/**
+	 * @title 获取分组
+	 * @description 接口说明:获取分组
+	 * @author xiong
+	 * @time 2021-10-20
+	 * @url /cart/productsgroups
+	 * @method POST
+	 */
+	public function postProductGroups()
+	{
+		$resource = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$resource_id = $resource["id"] ?? 0;
+		$first_groups = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id,name")->where("hidden", 0)->where("is_upstream", 1)->where("zjmf_api_id", $resource_id)->order("order", "asc")->order("id", "asc")->select()->toArray();
+		$product_groups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,gid,name")->where("hidden", 0)->where("is_upstream", 1)->where("zjfm_api_id", $resource_id)->order("order", "asc")->order("id", "asc")->select()->toArray();
+		$groups = [];
+		$_product_groups = [];
+		$second = [];
+		foreach ($product_groups as $second_key => $second) {
+			$_product_groups[$second["gid"]][$second_key]["id"] = $second["id"];
+			$_product_groups[$second["gid"]][$second_key]["name"] = $second["name"];
+		}
+		foreach ($first_groups as $first_key => $first) {
+			if (!empty($_product_groups[$second["gid"]])) {
+				$groups[$first_key]["id"] = $first["id"];
+				$groups[$first_key]["name"] = $first["name"];
+				$groups[$first_key]["second"] = array_merge($_product_groups[$second["gid"]]);
+			}
+		}
+		if (count($groups) == 0) {
+			$groups[0]["id"] = 0;
+			$groups[0]["name"] = "一级分组(系统默认)";
+			$second[0]["id"] = 0;
+			$second[0]["name"] = "二级分组(系统默认)";
+			$groups[0]["second"] = $second;
+		}
+		return jsons(["status" => 200, "data" => $groups]);
+	}
+
 	public function getProductGroups($first_gid = "")
 	{
 		$filterproductgroups = [];
