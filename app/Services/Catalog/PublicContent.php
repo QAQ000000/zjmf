@@ -97,7 +97,13 @@ final class PublicContent
         if ($group['page'] < $group['pages']) {
             $lines[] = '[下一页]('.$group['url'].'.md?page='.($group['page'] + 1).')';
         }
-        array_push($lines, '', '来源：'.$group['url'], '',
+        if ($group['related']) {
+            array_push($lines, '', '## 同类分组', '');
+            foreach ($group['related'] as $related) {
+                $lines[] = '- ['.$this->text($related['name']).']('.$related['url'].')';
+            }
+        }
+        array_push($lines, '', '来源：'.$group['page_url'], '',
             '分组资料更新时间：'.$this->date($group['updated_at']));
         return implode("\n", $lines)."\n";
     }
@@ -130,7 +136,7 @@ final class PublicContent
     public function structuredGroup(array $group): array
     {
         return ['@context' => 'https://schema.org', '@type' => 'CollectionPage', 'name' => $group['name'],
-            'url' => $group['url'], 'description' => $group['description'], 'mainEntity' => [
+            'url' => $group['page_url'], 'description' => $group['description'], 'mainEntity' => [
                 '@type' => 'ItemList', 'itemListElement' => array_map(static fn ($product, $index) => [
                     '@type' => 'ListItem', 'position' => ($group['page'] - 1) * PublicCatalogue::PAGE_SIZE + $index + 1,
                     'name' => $product['name'], 'url' => $product['url'],

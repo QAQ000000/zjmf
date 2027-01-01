@@ -48,6 +48,7 @@ final class PublicCatalogue
                 $row = $this->legacyText((array) $group, ['name', 'headline', 'tagline']);
                 $description = $this->groupDescription($row['seo_description'] ?? '', $row['tagline'], $row['headline']);
                 return ['url' => '/cart?fid='.(int) $row['gid'].'&gid='.(int) $row['id'], 'name' => $row['name'],
+                    'catalog_url' => '/catalog/groups/'.(int) $row['id'],
                     'description' => $description ?: '查看配置与报价'];
             })->all();
     }
@@ -71,7 +72,7 @@ final class PublicCatalogue
             return null;
         }
         $group = $this->groupQuery()->where('g.id', $id)
-            ->select('g.id as group_id', 'g.name', 'g.headline', 'g.tagline', 'g.update_time', 'f.name as first_name', 'gp.*')->first();
+            ->select('g.id as group_id', 'g.gid as first_id', 'g.name', 'g.headline', 'g.tagline', 'g.update_time', 'f.name as first_name', 'gp.*')->first();
         if (!$group) {
             return null;
         }
@@ -79,9 +80,25 @@ final class PublicCatalogue
         $total = (clone $query)->count();
         $rows = $this->productRows($query->orderBy('p.order')->orderBy('p.id')->forPage($page, self::PAGE_SIZE));
         $quotes = $this->prices->forProducts($rows);
-        return $this->groupData((array) $group) + ['products' => array_map(
-            fn ($row) => $this->listing($row, $quotes), $rows), 'total' => $total, 'page' => $page,
+        $products = array_map(fn ($row) => $this->listing($row, $quotes), $rows);
+        $data = $this->groupData((array) $group, $products);
+        $data['page_url'] = $data['url'].($page > 1 ? '?page='.$page : '');
+        if ($page > 1) {
+            $data['title'] .= '（第 '.$page.' 页）';
+        }
+        return $data + ['products' => $products, 'related' => $this->relatedGroups((int) $group->first_id, $id),
+            'total' => $total, 'page' => $page,
             'pages' => max(1, (int) ceil($total / self::PAGE_SIZE))];
+    }
+
+    private function relatedGroups(int $firstId, int $currentId): array
+    {
+        return $this->productQuery()->where('g.gid', $firstId)->where('g.id', '<>', $currentId)
+            ->select('g.id', 'g.name', 'g.order')->distinct()->orderBy('g.order')->orderBy('g.id')->limit(4)
+            ->get()->map(fn ($group) => [
+                'name' => html_entity_decode($group->name, ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+                'url' => $this->site->url('/catalog/groups/'.(int) $group->id),
+            ])->all();
     }
 
     public function product(int $id): ?array
@@ -145,13 +162,19 @@ final class PublicCatalogue
         return $query->get()->map(static fn ($row) => (array) $row)->all();
     }
 
-    private function groupData(array $row): array
+    private function groupData(array $row, array $products = []): array
     {
         $row = $this->legacyText($row, ['name', 'first_name', 'headline', 'tagline']);
         $id = (int) $row['group_id'];
         $description = $this->groupDescription($row['seo_description'] ?? '', $row['tagline'], $row['headline']);
+        if ($description === '' && $products) {
+            $names = array_slice(array_unique(array_filter(array_column($products, 'name'))), 0, 3);
+            if ($names) {
+                $description = mb_strimwidth($row['name'].'分组提供'.implode('、', $names).'的配置与报价。', 0, 320, '…', 'UTF-8');
+            }
+        }
         return ['id' => $id, 'name' => $row['name'], 'first_name' => $row['first_name'],
-            'title' => trim((string) ($row['seo_title'] ?? '')) ?: $row['name'].' | '.$this->site->name(),
+            'title' => $this->meaningful($row['seo_title'] ?? '') ?: $row['name'].' - 配置与报价 | '.$this->site->name(),
             'description' => $description ?: $row['name'].'商品、配置与公开报价。',
             'keywords' => $this->keywords($row['seo_keywords'] ?? ''), 'headline' => $row['headline'], 'tagline' => $row['tagline'],
             'content_markdown' => $row['content_markdown'] ?? '', 'url' => $this->site->url('/catalog/groups/'.$id),

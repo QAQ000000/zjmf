@@ -34,7 +34,7 @@ final class CatalogController extends Controller
         $page = $this->page($request);
         $group = $this->catalogue->group($id, $page);
         abort_if(!$group || $page > $group['pages'], 404);
-        $url = $group['url'].($page > 1 ? '?page='.$page : '');
+        $url = $group['page_url'];
         if (str_ends_with($request->path(), '.md')) {
             return $this->markdown($this->content->group($group), $url);
         }
@@ -124,7 +124,7 @@ final class CatalogController extends Controller
                 $crumbs[] = ['@type' => 'ListItem', 'position' => 2, 'name' => $data['product']['group_name'], 'item' => $data['product']['group_url']];
             }
             $entity = $data['product'] ?? $data['group'];
-            $crumbs[] = ['@type' => 'ListItem', 'position' => count($crumbs) + 1, 'name' => $entity['name'], 'item' => $entity['url']];
+            $crumbs[] = ['@type' => 'ListItem', 'position' => count($crumbs) + 1, 'name' => $entity['name'], 'item' => $data['canonical']];
             $structured = ['@context' => 'https://schema.org', '@graph' => [$structured,
                 ['@type' => 'BreadcrumbList', 'itemListElement' => $crumbs]]];
         }

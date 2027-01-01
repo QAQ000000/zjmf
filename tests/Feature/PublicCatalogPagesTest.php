@@ -61,9 +61,53 @@ final class PublicCatalogPagesTest extends TestCase
         $md = $this->get('/catalog/products/3.md')->assertOk()->assertHeader('Content-Type', 'text/markdown; charset=UTF-8')
             ->assertHeader('Link', '<https://catalog.example.test/catalog/products/3>; rel="canonical"');
         $md->assertSee('10.30 CNY', false)->assertSee('100.50 CNY', false)->assertSee('Group **notes**', false);
-        $this->get('/catalog/groups/2')->assertOk()->assertSee('Group SEO')->assertSee('10.30 CNY');
+        $this->get('/catalog/groups/2')->assertOk()->assertSee('<title>Group SEO</title>', false)
+            ->assertSee('content="Group description"', false)->assertSee('10.30 CNY');
         $this->get('/catalog/groups/2.md')->assertOk()->assertSee('/catalog/products/3.md');
         $this->get('/catalog/index.md')->assertOk()->assertSee('/catalog/groups/2.md');
+    }
+
+    public function test_group_fallback_uses_only_public_products_on_the_current_page(): void
+    {
+        $settings = app(PublicationSettings::class);
+        $settings->save('group', 2, ['seo_title' => '', 'seo_description' => '.']);
+        DB::table('product_groups')->where('id', 2)->update(['headline' => '。', 'tagline' => '']);
+        $this->product(4);
+        $settings->save('product', 4, ['publish_mode' => 'off']);
+        $description = 'Public plans分组提供Product 3的配置与报价。';
+        $html = $this->get('/catalog/groups/2')->assertOk()
+            ->assertSee('<title>Public plans - 配置与报价 | Example &amp; Co</title>', false)
+            ->assertSee('content="'.$description.'"', false)->assertDontSee('Product 4')
+            ->assertDontSee('同类分组')->getContent();
+        $this->assertSame($description, $this->graph($html)[0]['description']);
+        $this->get('/catalog/groups/2.md')->assertOk()->assertSee($description)->assertDontSee('Product 4');
+        $settings->save('product', 3, ['publish_mode' => 'off']);
+        $this->get('/catalog/groups/2')->assertOk()->assertDontSee('Product 3')->assertSee('本页暂无公开商品');
+    }
+
+    public function test_related_groups_are_distinct_public_siblings_in_catalogue_order_with_a_four_link_limit(): void
+    {
+        DB::table('product_first_groups')->insert(['id' => 2, 'name' => 'Other']);
+        $settings = app(PublicationSettings::class);
+        foreach (range(4, 13) as $id) {
+            DB::table('product_groups')->insert(['id' => $id, 'gid' => $id === 4 ? 2 : 1,
+                'name' => 'Sibling &amp; '.$id, 'order' => $id === 13 ? 0 : $id, 'hidden' => $id === 5 ? 1 : 0]);
+            $settings->save('group', $id, ['publish_mode' => $id === 6 ? 'off' : 'on']);
+            if ($id !== 7) {
+                $this->product($id, false);
+                DB::table('products')->where('id', $id)->update(['gid' => $id]);
+            }
+        }
+        $settings->save('product', 8, ['publish_mode' => 'off']);
+        $this->product(14, false);
+        DB::table('products')->where('id', 14)->update(['gid' => 13]);
+        foreach (['', '.md'] as $suffix) {
+            $body = $this->get('/catalog/groups/2'.$suffix)->assertOk()->assertSeeInOrder([
+                '同类分组', '/catalog/groups/13', '/catalog/groups/9', '/catalog/groups/10', '/catalog/groups/11',
+            ])->getContent();
+            $this->assertSame(4, substr_count($body, 'Sibling'));
+            $this->assertStringNotContainsString('/catalog/groups/12', $body);
+        }
     }
 
     public static function specifications(): iterable
@@ -326,9 +370,15 @@ final class PublicCatalogPagesTest extends TestCase
             $this->product($id, false);
         }
         $page = $this->get('/catalog/groups/2?page=2')->assertOk()->getContent();
+        $url = 'https://catalog.example.test/catalog/groups/2?page=2';
+        $this->assertStringContainsString('<title>Group SEO（第 2 页）</title>', $page);
+        $this->assertStringContainsString('rel="canonical" href="'.$url.'"', $page);
+        $this->assertSame($url, $this->graph($page)[0]['url']);
+        $this->assertSame($url, $this->graph($page)[1]['itemListElement'][1]['item']);
         $this->assertSame(20, substr_count($page, '>Markdown</a>'));
         $this->assertStringContainsString('rel="next"', $page);
         $this->get('/catalog/groups/2.md?page=2')->assertOk()
+            ->assertSee('来源：'.$url, false)
             ->assertSee('/catalog/groups/2.md?page=1', false)->assertSee('/catalog/groups/2.md?page=3', false);
         $first = simplexml_load_string($this->get('/catalog/sitemap/products-1.xml')->assertOk()->getContent());
         $second = simplexml_load_string($this->get('/catalog/sitemap/products-2.xml')->assertOk()->getContent());

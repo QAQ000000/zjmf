@@ -248,10 +248,11 @@
             </div>
             <div class="qr-discover__plans">
                 @foreach($catalogGroups as $group)
-                <a href="{{ $group['url'] }}" class="qr-discover__plan">
-                    <h3>{{ $group['name'] }}</h3>
+                <article class="qr-discover__plan">
+                    <h3><a href="{{ $group['catalog_url'] }}">{{ $group['name'] }}</a></h3>
                     <p>{{ \Illuminate\Support\Str::limit($group['description'], 112, '…') }}</p>
-                </a>
+                    <a class="qr-discover__buy" href="{{ $group['url'] }}" aria-label="立即选购 {{ $group['name'] }}">立即选购 <span aria-hidden="true">→</span></a>
+                </article>
                 @endforeach
             </div>
         </section>

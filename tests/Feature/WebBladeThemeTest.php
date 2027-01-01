@@ -151,11 +151,20 @@ final class WebBladeThemeTest extends TestCase
             && !str_contains($sql, 'sqlite_master') && !str_contains($sql, 'information_schema.tables'))->count());
         $this->assertFalse($queries->contains(fn ($sql) => str_contains($sql, 'shd_pricing')));
         $document = \Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR);
-        $links = $document->querySelectorAll('section[aria-labelledby="qr-plans"] a');
+        $links = $document->querySelectorAll('section[aria-labelledby="qr-plans"] a[href^="/cart"]');
         $this->assertSame([
             '/cart', '/cart?fid=1&gid=6', '/cart?fid=2&gid=42', '/cart?fid=1&gid=7', '/cart?fid=1&gid=8',
             '/cart?fid=1&gid=9', '/cart?fid=1&gid=10', '/cart?fid=1&gid=11', '/cart?fid=1&gid=12',
         ], array_map(fn ($link) => $link->getAttribute('href'), iterator_to_array($links)));
+        $cards = $document->querySelectorAll('.qr-discover__plan');
+        $this->assertSame(8, $cards->length);
+        foreach ([6, 42, 7, 8, 9, 10, 11, 12] as $index => $id) {
+            $card = $cards->item($index);
+            $this->assertSame(2, $card->querySelectorAll('a')->length);
+            $this->assertSame('/catalog/groups/'.$id, $card->querySelector('h3 a')->getAttribute('href'));
+            $this->assertSame('Group & '.$id, $card->querySelector('h3 a')->textContent);
+            $this->assertSame('立即选购 Group & '.$id, $card->querySelector('.qr-discover__buy')->getAttribute('aria-label'));
+        }
         DB::table('product_first_groups')->update(['hidden' => 1]);
         DB::table('news_type')->where('id', 12)->update(['hidden' => 1]);
         $this->get('/index.html')->assertOk()->assertDontSee('class="qr-container qr-discover"', false);
