@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Clients\Home\MccertFaceProvider;
 use App\Services\Clients\Home\MccertVerification;
 use App\Support\ClientJwt;
 use Illuminate\Database\Schema\Blueprint;
@@ -40,8 +41,8 @@ final class MccertCertificationPluginTest extends TestCase
         Schema::create('options', static function (Blueprint $table): void { $table->id(); });
         (require database_path('migrations/2026_11_28_000010_link_certification_attempts_to_invoices.php'))->up();
         DB::table('clients')->insert([
-            ['id' => 7, 'status' => 1, 'defaultgateway' => 'fixture_gateway'],
-            ['id' => 9, 'status' => 1, 'defaultgateway' => 'fixture_gateway'],
+            ['id' => 7, 'status' => 1, 'defaultgateway' => 'fixture_gateway', 'username' => 'mccert-test-client'],
+            ['id' => 9, 'status' => 1, 'defaultgateway' => 'fixture_gateway', 'username' => 'other-client'],
         ]);
         DB::table('configuration')->insert([
             'setting' => 'cookie_clientarea_nmae', 'value' => 'mccert-fixture-cookie',
@@ -87,7 +88,7 @@ final class MccertCertificationPluginTest extends TestCase
 
     public function test_video_upload_is_rejected_until_server_side_consent_is_recorded(): void
     {
-        $session = self::session('a');
+        $session = self::sessionId('a');
         $this->createPendingAttempt($session);
         Http::fake();
 
@@ -101,7 +102,7 @@ final class MccertCertificationPluginTest extends TestCase
 
     public function test_consent_is_owner_scoped_and_records_only_a_timestamp(): void
     {
-        $session = self::session('b');
+        $session = self::sessionId('b');
         $this->createPendingAttempt($session);
         $this->postJson('/mccert/consent', [
             'certify_id' => $session, 'type' => 'personal', 'consent' => '1',
@@ -123,7 +124,7 @@ final class MccertCertificationPluginTest extends TestCase
 
     public function test_consent_is_refused_while_the_certification_invoice_is_unpaid(): void
     {
-        $session = self::session('c');
+        $session = self::sessionId('c');
         $this->createPendingAttempt($session, invoiceId: 41);
         $this->insertInvoice(41, 'certifi_person', 'Unpaid');
 
@@ -140,7 +141,7 @@ final class MccertCertificationPluginTest extends TestCase
     public function test_successful_face_verification_uses_provider_calls_and_cleans_private_video(): void
     {
         config(['app.url' => 'https://mccert.example.test']);
-        $session = self::session('d');
+        $session = self::sessionId('d');
         $this->createPendingAttempt($session);
         $this->acceptConsent($session, 'personal');
         Http::fake([
@@ -177,7 +178,7 @@ final class MccertCertificationPluginTest extends TestCase
     {
         config(['app.url' => 'https://mccert.example.test']);
         DB::table('configuration')->insert(['setting' => 'certifi_realname', 'value' => '1']);
-        $session = self::session('e');
+        $session = self::sessionId('e');
         $this->createPendingAttempt($session);
         $this->acceptConsent($session, 'personal');
         $this->fakeProviders(1, 900);
@@ -192,7 +193,7 @@ final class MccertCertificationPluginTest extends TestCase
     {
         config(['app.url' => 'https://mccert.example.test']);
         DB::table('configuration')->insert(['setting' => 'certifi_realname', 'value' => '1']);
-        $session = self::session('f');
+        $session = self::sessionId('f');
         $this->createPendingAttempt($session, type: 2);
         $this->acceptConsent($session, 'company');
         $this->fakeProviders(1, 900);
@@ -208,7 +209,7 @@ final class MccertCertificationPluginTest extends TestCase
     public function test_rejected_face_match_marks_the_native_attempt_failed_without_saving_the_video(): void
     {
         config(['app.url' => 'https://mccert.example.test']);
-        $session = self::session('1');
+        $session = self::sessionId('1');
         $this->createPendingAttempt($session);
         $this->acceptConsent($session, 'personal');
         $this->fakeProviders(3);
@@ -220,12 +221,75 @@ final class MccertCertificationPluginTest extends TestCase
         $this->assertSame([], glob($this->videoRoot.'/*') ?: []);
     }
 
+    /** A personal-to-company application logs certifi_log.type = 3 but is a company attempt. */
+    public function test_a_personal_to_company_attempt_is_verified_as_a_company_attempt(): void
+    {
+        config(['app.url' => 'https://mccert.example.test']);
+        DB::table('configuration')->insert(['setting' => 'certifi_realname', 'value' => '1']);
+        $session = self::sessionId('9');
+        $this->createPendingAttempt($session, type: 3);
+        $this->fakeProviders(1, 900);
+
+        $this->assertSame($session, app(MccertVerification::class)->openSession(7, 2, [])['certify_id']);
+        $this->acceptConsent($session, 'company');
+        $this->verify($session, 'company')->assertOk()->assertJsonPath('status', 200);
+
+        $this->assertDatabaseHas('certifi_company', ['auth_user_id' => 7, 'status' => 3]);
+        $this->assertDatabaseHas('certifi_log', ['uid' => 7, 'type' => 3, 'status' => 3, 'certifi_type' => 'Mccert']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'username' => 'mccert-test-client']);
+    }
+
+    public function test_opening_the_form_updates_the_mccert_attempt_only_and_not_a_newer_unrelated_log(): void
+    {
+        config(['app.url' => 'https://mccert.example.test']);
+        $session = self::sessionId('a');
+        $this->createPendingAttempt($session);
+        // A later, unrelated certification log must not be touched by the Mccert form.
+        DB::table('certifi_log')->insert([
+            'uid' => 7, 'certifi_name' => 'Other Attempt', 'card_type' => 1, 'idcard' => '11010519491231002X', 'status' => 3,
+            'type' => 1, 'certifi_type' => 'artificial', 'create_time' => time() + 5, 'invoice_id' => 0, 'notes' => 'keep me',
+        ]);
+
+        $opened = app(MccertVerification::class)->openSession(7, 1, []);
+
+        $this->assertSame(200, $opened['status']);
+        $this->assertSame($session, $opened['certify_id']);
+        $this->assertDatabaseHas('certifi_person', ['auth_user_id' => 7, 'status' => 4, 'certify_id' => $session]);
+        $this->assertDatabaseHas('certifi_log', ['certifi_type' => 'Mccert', 'status' => 4, 'notes' => $opened['notes']]);
+        $this->assertDatabaseHas('certifi_log', ['certifi_type' => 'artificial', 'status' => 3, 'notes' => 'keep me']);
+    }
+
+    public function test_opening_the_form_for_a_closed_attempt_changes_nothing(): void
+    {
+        config(['app.url' => 'https://mccert.example.test']);
+        $this->createPendingAttempt(self::sessionId('b'));
+        DB::table('certifi_person')->where('auth_user_id', 7)->update(['status' => 1]);
+        DB::table('certifi_log')->where('certifi_type', 'Mccert')->update(['status' => 1]);
+
+        $this->assertSame(409, app(MccertVerification::class)->openSession(7, 1, [])['status']);
+        $this->assertDatabaseHas('certifi_person', ['auth_user_id' => 7, 'status' => 1, 'certify_id' => self::sessionId('b')]);
+    }
+
+    /** The verdict rule without HTTP: only an explicit match at or above the minimum passes. */
+    public function test_the_verdict_rule_passes_an_explicit_match_at_or_above_the_minimum_only(): void
+    {
+        $provider = new MccertFaceProvider();
+        $this->assertSame('passed', $provider->judge(['Validate_Result' => 1, 'Similarity' => 800], 800.0)['kind']);
+        foreach ([[2, 999], [3, 999], [1, 799.99], [-1, 900], [4, 900]] as [$validation, $similarity]) {
+            $this->assertSame('rejected', $provider->judge(['Validate_Result' => $validation, 'Similarity' => $similarity], 800.0)['kind'],
+                "Validate_Result=$validation Similarity=$similarity");
+        }
+        foreach ([null, [], ['Validate_Result' => 'x', 'Similarity' => 900], ['Validate_Result' => 1], ['Validate_Result' => 1, 'Similarity' => 'INF']] as $malformed) {
+            $this->assertSame('unavailable', $provider->judge($malformed, 800.0)['kind'], (string) json_encode($malformed));
+        }
+    }
+
     /** "Possibly the same person" is not an identification, however high the score is. */
     public function test_an_uncertain_match_never_passes(): void
     {
         config(['app.url' => 'https://mccert.example.test']);
         Log::spy();
-        $session = self::session('2');
+        $session = self::sessionId('2');
         $this->createPendingAttempt($session);
         $this->acceptConsent($session, 'personal');
         $this->fakeProviders(2, 999);
@@ -241,7 +305,7 @@ final class MccertCertificationPluginTest extends TestCase
     {
         config(['app.url' => 'https://mccert.example.test']);
         Log::spy();
-        $session = self::session('3');
+        $session = self::sessionId('3');
         $this->createPendingAttempt($session);
         $this->acceptConsent($session, 'personal');
         $this->fakeProviders(1, 799.99);
@@ -258,7 +322,7 @@ final class MccertCertificationPluginTest extends TestCase
         DB::table('plugin')->where('name', 'Mccert')->update(['config' => json_encode([
             'ali_liveness_code' => 'fixture-live-code', 'ali_face_code' => 'fixture-face-code', 'similarity_min' => '700',
         ], JSON_THROW_ON_ERROR)]);
-        $session = self::session('4');
+        $session = self::sessionId('4');
         $this->createPendingAttempt($session);
         $this->acceptConsent($session, 'personal');
         $this->fakeProviders(1, 750);
@@ -270,7 +334,7 @@ final class MccertCertificationPluginTest extends TestCase
     {
         config(['app.url' => 'https://mccert.example.test']);
         Log::spy();
-        $session = self::session('5');
+        $session = self::sessionId('5');
         $this->createPendingAttempt($session);
         $this->acceptConsent($session, 'personal');
         $this->fakeProviders(1, null);
@@ -291,7 +355,7 @@ final class MccertCertificationPluginTest extends TestCase
     {
         config(['app.url' => 'https://mccert.example.test']);
         Log::spy();
-        $session = self::session('6');
+        $session = self::sessionId('6');
         $this->createPendingAttempt($session);
         $this->acceptConsent($session, 'personal');
         // A private directory that cannot be created is a server-side fault, not the client's.
@@ -311,7 +375,7 @@ final class MccertCertificationPluginTest extends TestCase
 
     public function test_a_configuration_problem_is_reported_without_failing_the_pending_attempt(): void
     {
-        $session = self::session('7');
+        $session = self::sessionId('7');
         $this->createPendingAttempt($session);
         $this->acceptConsent($session, 'personal');
         config(['app.url' => 'http://mccert.example.test']);
@@ -332,7 +396,7 @@ final class MccertCertificationPluginTest extends TestCase
 
     public function test_the_plugin_form_leaves_the_attempt_pending_when_the_service_is_misconfigured(): void
     {
-        $session = self::session('8');
+        $session = self::sessionId('8');
         $this->createPendingAttempt($session);
         config(['app.url' => 'http://mccert.example.test']);
         $request = Request::create('/verified?uid=7');
@@ -357,16 +421,21 @@ final class MccertCertificationPluginTest extends TestCase
         chmod($path, 0600);
         $signature = hash_hmac('sha256', $token.'|webm|'.$expires, (string) config('app.key'));
 
-        $this->get('/api/mccert/video/'.$token.'/webm/'.$expires.'/'.$signature)
-            ->assertOk()->assertStreamedContent('private-fixture-video')
-            ->assertHeader('Content-Type', 'video/webm')
-            ->assertHeader('Cache-Control', 'private, no-store, max-age=0');
+        $response = $this->get('/api/mccert/video/'.$token.'/webm/'.$expires.'/'.$signature)->assertOk();
+        $this->assertSame('private-fixture-video', $response->streamedContent());
+        $headers = $response->baseResponse->headers;
+        $this->assertSame('video/webm', $headers->get('Content-Type'));
+        // A face capture is for one provider fetch only: never public, never stored.
+        $this->assertTrue($headers->hasCacheControlDirective('private'));
+        $this->assertTrue($headers->hasCacheControlDirective('no-store'));
+        $this->assertFalse($headers->hasCacheControlDirective('public'));
+        $this->assertSame('0', (string) $headers->getCacheControlDirective('max-age'));
         $this->get('/api/mccert/video/'.$token.'/webm/'.(time() - 1).'/'.$signature)->assertNotFound();
         $this->get('/api/mccert/video/'.$token.'/webm/'.$expires.'/'.str_repeat('0', 64))->assertNotFound();
     }
 
-    /** A session id in the exact shape startSession() issues. */
-    private static function session(string $character): string
+    /** A session id in the exact shape startSession() issues (not named session(): that is the parent TestCase's method). */
+    private static function sessionId(string $character): string
     {
         return str_repeat($character, 32);
     }

@@ -37,6 +37,7 @@ final class DatabaseUpgradeFailed extends RuntimeException
         // Collapse whitespace; fall back without the UTF-8 flag when the message holds raw bytes.
         $message = (string) (preg_replace('/\s+/u', ' ', $message) ?? preg_replace('/\s+/', ' ', $message));
 
-        return $root::class.': '.Str::limit((string) preg_replace('/[\x00-\x1f\x7f]/', '', $message), 300);
+        // Str::limit() appends "..." by default; the single-character ellipsis keeps one line short.
+        return $root::class.': '.Str::limit((string) preg_replace('/[\x00-\x1f\x7f]/', '', $message), 300, '…');
     }
 }

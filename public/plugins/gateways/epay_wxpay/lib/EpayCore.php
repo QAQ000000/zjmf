@@ -4,7 +4,7 @@
  * 说明：
  * 包含发起支付、查询订单、回调验证等功能
  */
-namespace gateways\epay_alipay\lib;
+namespace gateways\epay_wxpay\lib;
 
 class EpayCore
 {

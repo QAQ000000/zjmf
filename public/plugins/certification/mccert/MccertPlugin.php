@@ -51,13 +51,12 @@ final class MccertPlugin extends Plugin
     {
         $request = request();
         $uid = (int) $request->attributes->get('uid', $request->uid ?? 0);
-        $logic = new MccertLogic();
-        $session = $logic->startSession($uid, $type, $certifi);
+        $session = (new MccertLogic())->openSession($uid, $type, $certifi);
         if (($session['status'] ?? null) !== 200) {
             $error = htmlspecialchars((string) ($session['msg'] ?? '人脸实名暂不可用'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            // A broken session fails the attempt; a configuration problem is the administrator's
-            // to fix and must leave the client's pending attempt untouched.
-            if (!isset($session['configuration_problem'])) {
+            // Only an invalid session fails the attempt. A configuration problem is the administrator's
+            // to fix and a closed attempt is not ours to touch; both leave the records as they are.
+            if (($session['status'] ?? null) === 400) {
                 if ($type === 1) {
                     updatePersonalCertifiStatus(['status' => 2, 'auth_fail' => (string) ($session['msg'] ?? '人脸实名暂不可用')]);
                 } else {
@@ -66,12 +65,6 @@ final class MccertPlugin extends Plugin
             }
 
             return '<p role="alert">'.$error.'</p>';
-        }
-        $record = ['status' => 4, 'certify_id' => $session['certify_id'], 'auth_fail' => '', 'notes' => $session['notes']];
-        if ($type === 1) {
-            updatePersonalCertifiStatus($record);
-        } else {
-            updateCompanyCertifiStatus($record);
         }
 
         return view('plugins.certification.mccert.form', [

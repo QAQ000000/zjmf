@@ -196,7 +196,7 @@ final class EpayGatewayCompatibilityTest extends TestCase
     }
 
     #[DataProvider('gateways')]
-    public function test_return_honours_a_configured_landing_page_and_falls_back_to_the_invoice_list(string $directory, string $name): void
+    public function test_return_honours_a_configured_landing_page_and_falls_back_to_the_invoice_list(string $directory, string $name, string $type = '', string $handle = ''): void
     {
         $this->seedPlugin($name, ['return_url' => 'https://portal.example.test/thanks']);
         $this->sendCallback($directory, 'returnHandle', $this->signedQuery($directory))->assertRedirect('https://portal.example.test/thanks');
@@ -208,7 +208,7 @@ final class EpayGatewayCompatibilityTest extends TestCase
 
     /** ePay has no partial payments: a callback below the cash still due must not reach the ledger. */
     #[DataProvider('gateways')]
-    public function test_an_underpaid_callback_is_refused_without_recording(string $directory, string $name): void
+    public function test_an_underpaid_callback_is_refused_without_recording(string $directory, string $name, string $type = '', string $handle = ''): void
     {
         $this->seedPlugin($name);
         Log::spy();
@@ -222,7 +222,7 @@ final class EpayGatewayCompatibilityTest extends TestCase
     }
 
     #[DataProvider('gateways')]
-    public function test_the_amount_due_follows_wallet_credit_and_currency_conversion_like_the_payment_handler(string $directory, string $name): void
+    public function test_the_amount_due_follows_wallet_credit_and_currency_conversion_like_the_payment_handler(string $directory, string $name, string $type = '', string $handle = ''): void
     {
         $this->seedPlugin($name);
         // Invoice 50: 10.00 due, of which 4.00 is covered by the client's wallet; the gateway collects 6.00.

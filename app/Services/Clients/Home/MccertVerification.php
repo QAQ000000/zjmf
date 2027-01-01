@@ -5,7 +5,6 @@ namespace App\Services\Clients\Home;
 use App\Services\Logic\CertificationSubmission;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
@@ -32,19 +31,19 @@ final class MccertVerification
     /** The provider's Similarity is thousand-scale; a clear match scores well above this. */
     private const DEFAULT_SIMILARITY_MIN = 800.0;
 
-    private const LIVENESS_URL = 'https://xeliveness.market.alicloudapi.com/identity/liveness_video_verification';
-
-    private const LIVENESS_IMAGE_URL = 'https://xeliveness.market.alicloudapi.com/liveness/liveness_image/';
-
-    private const FACE_URL = 'https://zfa.market.alicloudapi.com/efficient/idfaceIdentity';
-
     private const REJECTED_MESSAGE = '人脸核验未通过';
+
+    /**
+     * certifi_log.type: 1 = personal, 2 = company, 3 = personal-to-company. Like
+     * CertificationSubmission::latestAttempt(), the company flows share one record.
+     */
+    private const TYPES = [1, 2, 3];
 
     public function __construct(private readonly ?string $privateVideoDirectory = null) {}
 
     public function startSession(int $uid, int $type, array $certification): array
     {
-        if ($uid <= 0 || !in_array($type, [1, 2], true)) {
+        if ($uid <= 0 || !in_array($type, self::TYPES, true)) {
             return ['status' => 400, 'msg' => '实名认证会话无效'];
         }
         $problem = $this->configurationProblem($this->config());
@@ -55,9 +54,7 @@ final class MccertVerification
         $table = $this->table($type);
         $record = DB::table($table)->where('auth_user_id', $uid)->first(['status', 'certify_id']);
         $existingId = is_string($record->certify_id ?? null) ? $record->certify_id : '';
-        $log = $existingId !== ''
-            ? DB::table('certifi_log')->where('uid', $uid)->where('type', $type)->where('certifi_type', self::PLUGIN)->latest('id')->first(['status', 'notes'])
-            : null;
+        $log = $existingId !== '' ? $this->attemptQuery($uid, $type)->latest('id')->first(['status', 'notes']) : null;
         $notes = is_string($log->notes ?? null) ? $log->notes : '';
         if ((int) ($record->status ?? 0) === 4 && (int) ($log->status ?? 0) === 4
             && $this->validSessionId($existingId) && $this->sessionIsBound($notes, $existingId)) {
@@ -68,6 +65,44 @@ final class MccertVerification
 
         return ['status' => 200, 'certify_id' => $session,
             'notes' => 'Mccert session created:'.$session.' at '.time()];
+    }
+
+    /**
+     * Start or reuse the session and bind it to the client's pending Mccert attempt. The
+     * certification record and that exact log row are updated, never "whatever row is newest".
+     */
+    public function openSession(int $uid, int $type, array $certification): array
+    {
+        $session = $this->startSession($uid, $type, $certification);
+        if (($session['status'] ?? null) !== 200) {
+            return $session;
+        }
+        $bound = DB::transaction(function () use ($uid, $type, $session): bool {
+            $log = $this->attemptQuery($uid, $type)->lockForUpdate()->latest('id')->first(['id', 'status']);
+            $table = $this->table($type);
+            $record = DB::table($table)->where('auth_user_id', $uid)->lockForUpdate()->latest('id')->first(['id', 'status']);
+            if ($log === null || $record === null || (int) $log->status !== 4 || (int) $record->status !== 4) {
+                return false;
+            }
+            DB::table($table)->where('id', $record->id)->update([
+                'certify_id' => $session['certify_id'], 'auth_fail' => '', 'update_time' => time(),
+            ]);
+            DB::table('certifi_log')->where('id', $log->id)->update(['error' => '', 'notes' => $session['notes']]);
+
+            return true;
+        }, attempts: 3);
+        if (!$bound) {
+            return ['status' => 409, 'msg' => '认证状态已变化，请刷新页面后重试'];
+        }
+
+        return $session;
+    }
+
+    /** The client's Mccert log rows for one flow; company applications and upgrades are looked up together. */
+    private function attemptQuery(int $uid, int $type): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('certifi_log')->where('uid', $uid)->whereIn('type', $type === 1 ? [1] : [2, 3])
+            ->where('certifi_type', self::PLUGIN);
     }
 
     public function getAuthStatus(string $sessionId): array
@@ -115,7 +150,7 @@ final class MccertVerification
 
     public function verify(int $uid, int $type, string $sessionId, UploadedFile $video): array
     {
-        if (!$this->validSessionId($sessionId) || !in_array($type, [1, 2], true)) {
+        if (!$this->validSessionId($sessionId) || !in_array($type, self::TYPES, true)) {
             return ['status' => 400, 'msg' => '实名认证会话无效或已过期'];
         }
         $lock = null;
@@ -150,7 +185,7 @@ final class MccertVerification
             $this->cleanupExpiredVideos();
             $stored = $this->storeVideo($contents, $video->getMimeType() === 'video/mp4' ? 'mp4' : 'webm');
             try {
-                $result = $this->compare($config, $attempt['record'], $stored);
+                $result = app(MccertFaceProvider::class)->compare($config, $attempt['record'], $this->videoUrl($stored));
             } finally {
                 @unlink($stored['path']);
             }
@@ -258,7 +293,7 @@ final class MccertVerification
 
     private function pendingAttempt(int $uid, int $type, string $sessionId, bool $lock = false): array
     {
-        if ($uid <= 0 || !in_array($type, [1, 2], true)) {
+        if ($uid <= 0 || !in_array($type, self::TYPES, true)) {
             return ['error' => ['status' => 404, 'msg' => '实名认证会话无效或已过期']];
         }
         $recordQuery = DB::table($this->table($type))->where('auth_user_id', $uid);
@@ -266,12 +301,11 @@ final class MccertVerification
             $recordQuery->lockForUpdate();
         }
         $record = $recordQuery->first();
-        $logQuery = DB::table('certifi_log')->where('uid', $uid)->where('type', $type)
-            ->where('certifi_type', self::PLUGIN)->latest('id');
+        $logQuery = $this->attemptQuery($uid, $type);
         if ($lock) {
             $logQuery->lockForUpdate();
         }
-        $log = $logQuery->first();
+        $log = $logQuery->latest('id')->first();
         if ($record === null || $log === null || (int) $record->status !== 4 || (int) $log->status !== 4
             || !is_string($record->certify_id) || !hash_equals($record->certify_id, $sessionId)
             || !$this->sessionIsBound((string) ($log->notes ?? ''), $sessionId)) {
@@ -318,8 +352,7 @@ final class MccertVerification
                 || !hash_equals($record->certify_id, $sessionId)) {
                 return null;
             }
-            $log = DB::table('certifi_log')->where('uid', $uid)->where('type', $type)->where('certifi_type', self::PLUGIN)
-                ->latest('id')->lockForUpdate()->first(['id', 'status', 'certifi_name']);
+            $log = $this->attemptQuery($uid, $type)->latest('id')->lockForUpdate()->first(['id', 'status', 'certifi_name']);
             if ($log === null || (int) $log->status !== 4) {
                 return null;
             }
@@ -351,91 +384,6 @@ final class MccertVerification
             // The certification itself is saved; the suspension is lifted again by certifi_ping.
             $this->audit('warning', 'Certified client could not be unsuspended.', $uid, ['exception_type' => $error::class]);
         }
-    }
-
-    /** @return array{kind: string, reason: string} */
-    private function compare(array $config, object $record, array $stored): array
-    {
-        $videoUrl = $this->videoUrl($stored);
-        $liveness = Http::asForm()->acceptJson()->withHeaders([
-            'Authorization' => 'APPCODE '.$config['ali_liveness_code'],
-        ])->timeout(45)->post(self::LIVENESS_URL, [
-            'liveness_video_url' => $videoUrl, 'motions' => 'MOUTH', 'complexity' => '2',
-        ]);
-        $result = $liveness->json();
-        if (!$liveness->successful() || !is_array($result) || ($result['status'] ?? null) !== 'OK') {
-            return ['kind' => 'unavailable', 'reason' => 'liveness_unavailable'];
-        }
-        $live = $result['result'] ?? null;
-        if (!is_array($live) || !($live['passed'] ?? false)) {
-            return ['kind' => 'rejected', 'reason' => 'liveness_rejected'];
-        }
-        $motions = $live['motions'] ?? null;
-        if (!is_array($motions) || $motions === []) {
-            return ['kind' => 'rejected', 'reason' => 'liveness_motion_missing'];
-        }
-        foreach ($motions as $motion) {
-            if (!is_array($motion) || !($motion['passed'] ?? false) || !is_numeric($motion['score'] ?? null)
-                || (float) $motion['score'] < 0.25) {
-                return ['kind' => 'rejected', 'reason' => 'liveness_motion_failed'];
-            }
-        }
-        $imageId = $live['feature_image_id'] ?? null;
-        if (!is_string($imageId) || preg_match('/\A[A-Za-z0-9._-]{1,128}\z/D', $imageId) !== 1) {
-            return ['kind' => 'unavailable', 'reason' => 'feature_image_unavailable'];
-        }
-        $imageResponse = Http::accept('image/jpeg, image/png').withHeaders([
-            'Authorization' => 'APPCODE '.$config['ali_liveness_code'],
-        ])->timeout(20)->get(self::LIVENESS_IMAGE_URL.rawurlencode($imageId));
-        $image = $imageResponse->body();
-        $imageMime = strtolower(trim(explode(';', (string) $imageResponse->header('Content-Type'))[0]));
-        if (!$imageResponse->successful() || !in_array($imageMime, ['image/jpeg', 'image/png'], true)
-            || strlen($image) < 1000 || strlen($image) > self::MAX_VIDEO_BYTES) {
-            return ['kind' => 'unavailable', 'reason' => 'feature_image_unavailable'];
-        }
-        // The provider's Threshold parameter is a liveness threshold, not a face-similarity one,
-        // so the decision relies on its verdict plus the returned Similarity instead.
-        $comparison = Http::asForm()->acceptJson()->withHeaders([
-            'Authorization' => 'APPCODE '.$config['ali_face_code'],
-        ])->timeout(30)->post(self::FACE_URL, [
-            'name' => (string) $record->auth_real_name,
-            'number' => (string) $record->auth_card_number,
-            'base64Str' => base64_encode($image),
-            'liveChk' => '0',
-        ]);
-        $face = $comparison->json();
-        if (!$comparison->successful() || !is_array($face) || (int) ($face['error_code'] ?? -1) !== 0) {
-            return ['kind' => 'unavailable', 'reason' => 'comparison_unavailable'];
-        }
-
-        return $this->judge($face['result'] ?? null, (float) $config['similarity_min']);
-    }
-
-    /**
-     * Validate_Result 1 means "same person", 2 "possibly the same person" and 3 "not the same
-     * person". Only an explicit match whose thousand-scale Similarity reaches the configured
-     * minimum passes; any other well-formed verdict is a refusal. A malformed answer is never
-     * accepted and leaves the attempt retryable.
-     *
-     * @return array{kind: string, reason: string}
-     */
-    private function judge(mixed $result, float $similarityMin): array
-    {
-        $validation = is_array($result) ? filter_var($result['Validate_Result'] ?? null, FILTER_VALIDATE_INT) : false;
-        if ($validation === false) {
-            return ['kind' => 'unavailable', 'reason' => 'comparison_malformed'];
-        }
-        if ($validation !== 1) {
-            return ['kind' => 'rejected', 'reason' => 'validate_result_'.$validation];
-        }
-        $similarity = is_array($result) ? ($result['Similarity'] ?? null) : null;
-        if (!is_numeric($similarity) || !is_finite((float) $similarity)) {
-            return ['kind' => 'unavailable', 'reason' => 'similarity_missing'];
-        }
-
-        return (float) $similarity >= $similarityMin
-            ? ['kind' => 'passed', 'reason' => 'similarity_above_minimum']
-            : ['kind' => 'rejected', 'reason' => 'similarity_below_minimum'];
     }
 
     private function config(): ?array
