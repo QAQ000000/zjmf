@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Support\ContactPermissions;
+
 /**
  * @title 消息中心
  * @description 接口说明
@@ -11,6 +13,7 @@ class MessageController extends \cmf\controller\HomeBaseController
 	private $system_message_type = [1 => "work_order_message", 2 => "product_news", 3 => "on_site_news", 4 => "event_news"];
 	public function message(\think\Request $request)
 	{
+		ContactPermissions::require(request(), 'profile');
 		$uid = (int) $request->uid;
 		$params = $this->request->param();
 		$page = $params["page"] ?? config("page");
@@ -67,6 +70,7 @@ class MessageController extends \cmf\controller\HomeBaseController
 	}
 	public function readMessage($id = null)
 	{
+		ContactPermissions::require(request(), 'profile');
 		$uid = (int) $this->request->uid;
 		$param = $this->request->param();
 		$ids = (array) ($param["ids"] ?? ((int) $id > 0 ? [$id] : []));
@@ -98,6 +102,7 @@ class MessageController extends \cmf\controller\HomeBaseController
 	}
 	public function deleteMessage($id = null)
 	{
+		ContactPermissions::require(request(), 'profile');
 		$uid = (int) $this->request->uid;
 		$param = $this->request->param();
 		$ids = (array) ($param["ids"] ?? ((int) $id > 0 ? [$id] : []));

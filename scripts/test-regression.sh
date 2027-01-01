@@ -8,7 +8,7 @@ export APP_KEY="base64:$("$APP_PHP" -r 'echo base64_encode(random_bytes(32));')"
 export DB_URL='' DB_PREFIX=''
 shared=(RenewalPromotion ServerCredentialMigration AdminServerCredentialPersistence NotificationHostCredential HostPasswordWrite
     OpenApiGateway CatalogueCurrencyAndGateway ClientOptionalRequestDefaults ContactRoutePermissions HomeContactPermissions
-    GatewayCallbackRouting AdminEmptyPluginLists AddonRetirementNavigation SecurityHardening
+    OpenApiCartAndMessagePermissions GatewayCallbackRouting AdminEmptyPluginLists AddonRetirementNavigation SecurityHardening
     ClientStatusDisplay TicketAttachmentWorkflow ResourceOperationAuthorization UploadValidationBoundary
     HomeHostDetailReadProjection AdminListQueryBudget ClientSecurityGroups)
 case ${1:-} in

@@ -18,22 +18,24 @@ Route::middleware(['user.check'])->group(function () {
     Route::get("goods/{fgid?}/{gid?}/{pid?}", [App\Http\Controllers\OpenApi\CartController::class, 'goods']);
     Route::get("goodsconfig", [App\Http\Controllers\OpenApi\CartController::class, 'goodsConfig']);
     Route::post("goods/total", [App\Http\Controllers\OpenApi\CartController::class, 'goodsTotal']);
-    Route::delete("cart/goods/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartRemove']);
-    Route::get("cart/goods/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartEditPage']);
-    Route::put("cart/goods/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartEdit']);
-    Route::put("cart/goods/{position}/qty", [App\Http\Controllers\OpenApi\CartController::class, 'cartModifyQty']);
-    Route::post("cart/goods", [App\Http\Controllers\OpenApi\CartController::class, 'addGoods']);
     Route::get("products", [App\Http\Controllers\OpenApi\CartController::class, 'products']);
     Route::get("productsconfig", [App\Http\Controllers\OpenApi\CartController::class, 'productsConfig']);
     Route::post("products/total", [App\Http\Controllers\OpenApi\CartController::class, 'productsTotal']);
-    Route::get("cart", [App\Http\Controllers\OpenApi\CartController::class, 'cartPage']);
-    Route::delete("cart/products/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartRemove']);
-    Route::get("cart/products/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartEditPage']);
-    Route::put("cart/products/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartEdit']);
-    Route::put("cart/products/{position}/qty", [App\Http\Controllers\OpenApi\CartController::class, 'cartModifyQty']);
-    Route::post("cart/products", [App\Http\Controllers\OpenApi\CartController::class, 'addProducts']);
-    Route::post("cart/promo", [App\Http\Controllers\OpenApi\CartController::class, 'cartAddPromo']);
-    Route::delete("cart/promo", [App\Http\Controllers\OpenApi\CartController::class, 'cartRemovePromo']);
+    Route::middleware(RequireContactPermission::class.':orders')->group(function () {
+        Route::delete("cart/goods/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartRemove']);
+        Route::get("cart/goods/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartEditPage']);
+        Route::put("cart/goods/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartEdit']);
+        Route::put("cart/goods/{position}/qty", [App\Http\Controllers\OpenApi\CartController::class, 'cartModifyQty']);
+        Route::post("cart/goods", [App\Http\Controllers\OpenApi\CartController::class, 'addGoods']);
+        Route::get("cart", [App\Http\Controllers\OpenApi\CartController::class, 'cartPage']);
+        Route::delete("cart/products/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartRemove']);
+        Route::get("cart/products/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartEditPage']);
+        Route::put("cart/products/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartEdit']);
+        Route::put("cart/products/{position}/qty", [App\Http\Controllers\OpenApi\CartController::class, 'cartModifyQty']);
+        Route::post("cart/products", [App\Http\Controllers\OpenApi\CartController::class, 'addProducts']);
+        Route::post("cart/promo", [App\Http\Controllers\OpenApi\CartController::class, 'cartAddPromo']);
+        Route::delete("cart/promo", [App\Http\Controllers\OpenApi\CartController::class, 'cartRemovePromo']);
+    });
 });
 Route::middleware(['zjmf.check'])->group(function () {
     Route::middleware(RequireContactPermission::class.':profile')->group(function () {
@@ -47,6 +49,12 @@ Route::middleware(['zjmf.check'])->group(function () {
         Route::post("real_name_auth/person", [App\Http\Controllers\OpenApi\UserController::class, 'personRealNameAuth']);
         Route::post("real_name_auth/company", [App\Http\Controllers\OpenApi\UserController::class, 'companyRealNameAuth']);
         Route::get("real_name_auth/status", [App\Http\Controllers\OpenApi\UserController::class, 'realNameAuthStatus']);
+        Route::get("log/system", [App\Http\Controllers\OpenApi\LogController::class, 'systemLog']);
+        Route::get("log/login", [App\Http\Controllers\OpenApi\LogController::class, 'loginLog']);
+        Route::get("log/api", [App\Http\Controllers\OpenApi\LogController::class, 'apiLog']);
+        Route::get("message", [App\Http\Controllers\OpenApi\MessageController::class, 'message']);
+        Route::put("message/{id}", [App\Http\Controllers\OpenApi\MessageController::class, 'readMessage']);
+        Route::delete("message/{id}", [App\Http\Controllers\OpenApi\MessageController::class, 'deleteMessage']);
     });
     Route::put("password", [App\Http\Controllers\OpenApi\UserController::class, 'password']);
     Route::middleware(RequireContactPermission::class.':products')->group(function () {
@@ -72,6 +80,8 @@ Route::middleware(['zjmf.check'])->group(function () {
         Route::put("hosts/{id}/renew", [App\Http\Controllers\OpenApi\HostController::class, 'renewAuto']);
     });
     Route::middleware(RequireContactPermission::class.':orders')->group(function () {
+        Route::delete("cart/clear", [App\Http\Controllers\OpenApi\CartController::class, 'cartClear']);
+        Route::post("cart/checkout", [App\Http\Controllers\OpenApi\CartController::class, 'cartCheckout']);
         Route::post("products/{id}/renew", [App\Http\Controllers\OpenApi\ProductController::class, 'renew']);
         Route::post("products/renew/batch", [App\Http\Controllers\OpenApi\ProductController::class, 'renewBatch']);
         Route::post("products/{id}/actions/upgradeconfig", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfig']);
@@ -123,8 +133,6 @@ Route::middleware(['zjmf.check'])->group(function () {
         Route::post("tickets", [App\Http\Controllers\OpenApi\TicketController::class, 'createTicket']);
         Route::post("tickets/{id}/reply", [App\Http\Controllers\OpenApi\TicketController::class, 'replyTicket']);
     });
-    Route::delete("cart/clear", [App\Http\Controllers\OpenApi\CartController::class, 'cartClear']);
-    Route::post("cart/checkout", [App\Http\Controllers\OpenApi\CartController::class, 'cartCheckout']);
     Route::middleware(RequireContactPermission::class.':invoices')->group(function () {
         Route::post("pay", [App\Http\Controllers\OpenApi\PayController::class, 'pay']);
         Route::post("invoices/{id}/fund", [App\Http\Controllers\OpenApi\PayController::class, 'fund']);
@@ -150,10 +158,4 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::get("knowledgebase/{id}", [App\Http\Controllers\OpenApi\KnowledgebaseController::class, 'knowledgebaseContent']);
     Route::get("downloads", [App\Http\Controllers\OpenApi\DownloadsController::class, 'getDownloads']);
     Route::get("downloads/{id}", [App\Http\Controllers\OpenApi\DownloadsController::class, 'Downloads']);
-    Route::get("log/system", [App\Http\Controllers\OpenApi\LogController::class, 'systemLog']);
-    Route::get("log/login", [App\Http\Controllers\OpenApi\LogController::class, 'loginLog']);
-    Route::get("log/api", [App\Http\Controllers\OpenApi\LogController::class, 'apiLog']);
-    Route::get("message", [App\Http\Controllers\OpenApi\MessageController::class, 'message']);
-    Route::put("message/{id}", [App\Http\Controllers\OpenApi\MessageController::class, 'readMessage']);
-    Route::delete("message/{id}", [App\Http\Controllers\OpenApi\MessageController::class, 'deleteMessage']);
 });

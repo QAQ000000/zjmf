@@ -4,6 +4,7 @@ namespace App\Services\Cart\OpenApi;
 
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Logic\Cart;
+use App\Support\ContactPermissions;
 
 final class Configuration
 {
@@ -130,12 +131,13 @@ final class Configuration
 
     public function cartEditPage($request, \Closure $linkage, \Closure $tree)
     {
+        ContactPermissions::require($request->laravelRequest(), 'orders');
         $param = $request->param();
         $i = filter_var($param["position"] ?? null, FILTER_VALIDATE_INT);
         if ($i === false || $i < 0) {
             return json(["status" => 400, "msg" => "Product does not exist"]);
         }
-        $uid = request()->uid;
+        $uid = $request->uid;
         $shop = new \app\common\logic\Shop($uid);
         $cart_data = $shop->getProductSession($i);
         if (empty($cart_data["pid"]) || !is_string($cart_data["billingcycle"] ?? null) || !db("products")->where("id", $cart_data["pid"])->value("id")) {

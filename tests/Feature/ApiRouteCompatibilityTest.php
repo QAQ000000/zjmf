@@ -8,6 +8,7 @@ use App\Http\Controllers\OpenApi\DocumentController;
 use App\Http\Controllers\OpenApi\LoginController;
 use App\Http\Controllers\OpenApi\TicketController;
 use App\Http\Controllers\OpenApi\UserController;
+use App\Http\Middleware\RequireContactPermission;
 use Illuminate\Http\Request;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Routing\RouteCollectionInterface;
@@ -119,7 +120,7 @@ class ApiRouteCompatibilityTest extends TestCase
                 $this->assertSame($prefix.'/cart/goods/{position}', $route->uri());
                 $this->assertSame($method === 'PUT' ? ['PUT'] : ['GET', 'HEAD'], $route->methods());
                 $this->assertSame(CartController::class.'@'.$action, $route->getActionName());
-                $this->assertSame(['api', 'cross.domain', 'user.check'], $route->gatherMiddleware());
+                $this->assertSame(['api', 'cross.domain', 'user.check', RequireContactPermission::class.':orders'], $route->gatherMiddleware());
                 $this->assertSame([], $route->excludedMiddleware());
                 $this->assertSame('17', $route->parameter('position'));
             }

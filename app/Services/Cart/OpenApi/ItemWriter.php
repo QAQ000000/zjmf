@@ -5,12 +5,14 @@ namespace App\Services\Cart\OpenApi;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Cart\UpstreamPurchaseConstraints;
 use App\Services\Products\StockAvailability;
+use App\Support\ContactPermissions;
 
 final class ItemWriter
 {
     public function addProducts($request, \Closure $upstream)
     {
-        $uid = request()->uid;
+        ContactPermissions::require($request->laravelRequest(), 'orders');
+        $uid = $request->uid;
         if (!buyProductMustBindPhone($uid)) {
             return json(["status" => 400, "msg" => "Need to bind a mobile number"]);
         }
@@ -99,7 +101,8 @@ final class ItemWriter
 
     public function addGoods($request, \Closure $upstream)
     {
-        $uid = request()->uid;
+        ContactPermissions::require($request->laravelRequest(), 'orders');
+        $uid = $request->uid;
         if (!buyProductMustBindPhone($uid)) {
             return json(["status" => 400, "msg" => lang("CART_ADDTOSHOP_PHONE_ERROR")]);
         }
@@ -190,6 +193,7 @@ final class ItemWriter
 
     public function cartEdit($request)
     {
+        ContactPermissions::require($request->laravelRequest(), 'orders');
         $rule = ["position" => "require|number", "billingcycle" => "require", "serverid" => "number", "configoption" => "array", "customfield" => "array", "currencyid" => "number", "qty" => "number", "os" => "array", "hostid" => "integer"];
         $msg = ["position.require" => lang("CART_EDIT_TOSHOP_VERIFY_I_REQUIRE"), "position.number" => lang("CART_EDIT_TOSHOP_VERIFY_I_NUMBER"), "billingcycle.require" => lang("CART_EDIT_TOSHOP_VERIFY_bill_REQUIRE"), "serverid.number" => lang("CART_EDIT_TOSHOP_VERIFY_SID_NUMBER"), "configoption.array" => lang("CART_EDIT_TOSHOP_VERIFY_CONF_ARRAY"), "customfield.array" => lang("CART_EDIT_TOSHOP_VERIFY_CUSTOM_ARRAY"), "qty.number" => lang("CART_ADDTOSHOP_VERIFY_QTY_NUMBER"), "os.array" => lang("CART_ADDTOSHOP_VERIFY_OS_ARRAY"), "hostid.integer" => lang("CART_ADDTOSHOP_VERIFY_HOSTID_INTEGER")];
         $param = $request->param();

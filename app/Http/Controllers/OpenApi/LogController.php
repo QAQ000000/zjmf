@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Support\ClientActivityLogDescription;
+use App\Support\ContactPermissions;
 use App\Support\LogListSort;
 
 /**
@@ -13,6 +14,7 @@ class LogController extends \cmf\controller\HomeBaseController
 {
 	public function systemLog(\think\Request $request)
 	{
+		ContactPermissions::require(request(), 'profile');
 		$uid = request()->uid;
 		if (!$uid) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -57,6 +59,7 @@ class LogController extends \cmf\controller\HomeBaseController
 	}
 	public function loginLog(\think\Request $request)
 	{
+		ContactPermissions::require(request(), 'profile');
 		$page = $request->param("page", 1);
 		$limit = $request->param("limit", 10);
 		$orderby = $request->param("orderby", "id");
@@ -123,6 +126,7 @@ class LogController extends \cmf\controller\HomeBaseController
 	}
 	public function apiLog()
 	{
+		ContactPermissions::require(request(), 'profile');
 		$param = $this->request->param();
 		$page = !empty($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = !empty($param["limit"]) ? intval($param["limit"]) : config("limit");

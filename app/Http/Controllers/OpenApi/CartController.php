@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Cart\CheckoutCartInput;
+use App\Support\ClientRequestRecord;
+use App\Support\ContactPermissions;
 
 class CartController extends \cmf\controller\HomeBaseController
 {
@@ -169,6 +171,7 @@ class CartController extends \cmf\controller\HomeBaseController
 	}
 	public function cartPage()
 	{
+		ContactPermissions::require(request(), 'orders');
 		$param = $this->request->param();
 		$pos = [];
 		if (isset($param["position"]) && is_array($param["position"]) && !empty($param["position"])) {
@@ -179,13 +182,12 @@ class CartController extends \cmf\controller\HomeBaseController
 		$pagedata = $shop->getShopPageDataOpenAPI(0, $pos);
 		$pagedata["gateway_list"] = gateway_list_openapi("gateways");
 		$pagedata["default_gateway"] = getGateway($uid);
-		if ($uid) {
-			$pagedata["client"] = \App\Support\ThinkDbBridge::name("clients")->field("username,email,address1,phonenumber,credit")->where("id", $uid)->find();
-		}
+		$this->appendClient($pagedata, (int) $uid, includeProfile: true);
 		return json(["status" => 200, "msg" => "Success message", "data" => $pagedata]);
 	}
 	public function cartRemove()
 	{
+		ContactPermissions::require(request(), 'orders');
 		$param = $this->request->param();
 		$uid = request()->uid;
 		$index = filter_var($param["position"] ?? null, FILTER_VALIDATE_INT);
@@ -199,12 +201,14 @@ class CartController extends \cmf\controller\HomeBaseController
 	}
 	public function cartClear()
 	{
+		ContactPermissions::require(request(), 'orders');
 		$uid = request()->uid;
 		\App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->update(["cart_data" => ""]);
 		return json(["status" => 200, "msg" => "Success message"]);
 	}
 	public function cartAddPromo()
 	{
+		ContactPermissions::require(request(), 'orders');
 		$param = $this->request->param();
 		$promo = $param["promo"] ?? "";
 		if (empty($promo)) {
@@ -220,7 +224,7 @@ class CartController extends \cmf\controller\HomeBaseController
 	}
 	public function cartRemovePromo()
 	{
-		$param = $this->request->param();
+		ContactPermissions::require(request(), 'orders');
 		$uid = $this->request->uid;
 		$shop = new \app\common\logic\Shop($uid);
 		$res = $shop->removePromo();
@@ -231,6 +235,7 @@ class CartController extends \cmf\controller\HomeBaseController
 	}
 	public function cartCheckout()
 	{
+		ContactPermissions::require(request(), 'orders');
         $result = app(\App\Services\Cart\CheckoutOrchestrator::class)->checkout(
             $this->request, $this->request, \App\Services\Cart\CheckoutChannel::OpenApi,
             fn () => [
@@ -292,6 +297,7 @@ class CartController extends \cmf\controller\HomeBaseController
 	}
 	public function cartModifyQty()
 	{
+		ContactPermissions::require(request(), 'orders');
 		$param = $this->request->param();
 		$i = filter_var($param["position"] ?? null, FILTER_VALIDATE_INT);
 		if ($i === false || $i < 0) {
@@ -314,9 +320,22 @@ class CartController extends \cmf\controller\HomeBaseController
 		$pagedata = $shop_logic->getShopPageData(0, $pos);
 		$pagedata["gateway_list"] = gateway_list("gateways");
 		$pagedata["default_gateway"] = getGateway($uid);
-		if ($uid) {
-			$pagedata["client"] = \App\Support\ThinkDbBridge::name("clients")->field("credit")->where("id", $uid)->find();
-		}
+		$this->appendClient($pagedata, (int) $uid, includeProfile: false);
 		return jsons(["status" => 200, "msg" => lang("CART_FETDATA_SUCCESS"), "data" => $pagedata]);
+	}
+
+	private function appendClient(array &$page, int $uid, bool $includeProfile): void
+	{
+		if ($uid <= 0) {
+			return;
+		}
+		$fields = $includeProfile && ContactPermissions::allows(request(), 'profile')
+			? ['username', 'email', 'address1', 'phonenumber'] : [];
+		if (ContactPermissions::allows(request(), 'invoices')) {
+			$fields[] = 'credit';
+		}
+		if ($fields) {
+			$page['client'] = ClientRequestRecord::project($uid, implode(',', $fields));
+		}
 	}
 }

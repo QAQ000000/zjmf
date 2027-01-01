@@ -262,7 +262,7 @@ class CartPricingBehaviorTest extends TestCase
         foreach ([34, 35, 36, 99] as $contactId) {
             $this->authenticateCustomer($contactId);
             $this->postJson($path, ['contactid' => 37])->assertOk()
-                ->assertJsonPath('status', $channel === 'home' ? 406 : 400);
+                ->assertJsonPath('status', $channel === 'home' ? 406 : 403);
             $this->assertNoCheckoutWrites($original);
         }
         $this->authenticateCustomer(37);
