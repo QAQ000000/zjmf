@@ -28,3 +28,12 @@
 - `route:list --except-vendor` 正常加载 1687 条路由，新增路由仅有 `web`、`cross.domain` 中间件；API 文档生成器已有的参数顺序弃用提示仍存在。
 
 PHP 语法及差异检查通过，`storage/`、`bootstrap/cache/` 保持 `www:www 775`，视图、会话及日志目录可由 `www` 写入。PHP 命令使用 `www` 用户和 `/www/server/php/84/bin/php`。不执行业务 cron、上游付款请求或真实交易重放。
+
+## 2027-01-01 补充：随包发布的五个易支付插件
+
+`epay_alipay`、`epay_bank`、`epay_qqpay`、`epay_wxpay`、`epay_usdt` 共用同一份回调实现，本次按审计结论调整：
+
+- 异步通知 `notifyHandle` 只有在签名有效、`trade_status=TRADE_SUCCESS` 且金额不低于账单尚需支付的现金时才回 `success` 并入账。易支付没有分次付款的概念：金额不足的回调直接回 `fail`，不生成入账流水，并写一条含账单号、金额、交易号的警告日志；应付金额与 `OrderController::orderPayHandle()` 使用同一套规则（扣除账户余额抵扣、按网关汇率折算），所以用余额抵扣部分金额的账单仍可正常付清。
+- 同步跳转 `returnHandle` 只负责把客户带回站内：验签失败返回 HTTP 403；验签通过时在异步通知尚未到达的情况下补记一次入账，但不再用入账返回值决定响应——账单已由异步通知处理、金额不足或交易未成功时统一 302 跳转到 `viewbilling?id=账单号`（账单不存在则跳 `invoicelist`），由账单页显示真实状态。插件后台新增可选项“支付完成跳转地址”（`return_url`），填写完整的 http(s) 地址时优先使用；不合法的地址被忽略，不会形成开放跳转。
+- 签名比较改为 `hash_equals`，接受同一签名的大小写形式；`EpayCore::queryOrder()` 改为把商户 `pid`/`key` 放在 POST 请求体，不再出现在 URL 和访问日志中。易支付协议本身的 MD5 签名由上游协议决定，插件无法单方面更换。
+- 自动化测试（`EpayGatewayCompatibilityTest`，已加入 `scripts/test-regression.sh sqlite` 名单）覆盖：足额入账、少付拒绝且不产生流水、余额抵扣与汇率折算下的应付金额、已付款账单的同步跳转、配置跳转地址、大小写签名、篡改/缺失签名与非成功状态。真实网关与真实资金流程仍需在隔离环境按发布流程验收。

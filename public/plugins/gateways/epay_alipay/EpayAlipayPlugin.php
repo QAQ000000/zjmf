@@ -14,7 +14,7 @@ class EpayAlipayPlugin extends Plugin
         'description' => '易支付-支付宝支付',
         'status'      => 1,
         'author'      => 'XiaoTian',
-        'version'     => '1.0',
+        'version'     => '1.1',
         'module'        => 'gateways',
     );
 

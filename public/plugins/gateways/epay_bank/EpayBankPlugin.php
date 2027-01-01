@@ -14,7 +14,7 @@ class EpayBankPlugin extends Plugin
         'description' => '易支付-银联支付',
         'status'      => 1,
         'author'      => 'XiaoTian',
-        'version'     => '1.0',
+        'version'     => '1.1',
         'module'        => 'gateways',
     );
 

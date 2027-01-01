@@ -4,7 +4,7 @@
  * 说明：
  * 包含发起支付、查询订单、回调验证等功能
  */
-namespace gateways\epay_bank\lib;
+namespace gateways\epay_alipay\lib;
 
 class EpayCore
 {
@@ -70,32 +70,19 @@ class EpayCore
 
 	// 异步回调验证
 	public function verifyNotify(){
-		if(!$this->configured || !is_string($_GET['sign'] ?? null)) return false;
-
-		$sign = $this->getSign($_GET);
-
-		if($sign === $_GET['sign']){
-			$signResult = true;
-		}else{
-			$signResult = false;
-		}
-
-		return $signResult;
+		return $this->verifySign();
 	}
 
 	// 同步回调验证
 	public function verifyReturn(){
+		return $this->verifySign();
+	}
+
+	// 回调签名校验：常量时间比较，避免逐字节比较泄露签名
+	private function verifySign(){
 		if(!$this->configured || !is_string($_GET['sign'] ?? null)) return false;
 
-		$sign = $this->getSign($_GET);
-
-		if($sign === $_GET['sign']){
-			$signResult = true;
-		}else{
-			$signResult = false;
-		}
-
-		return $signResult;
+		return hash_equals($this->getSign($_GET), strtolower($_GET['sign']));
 	}
 
 	// 查询订单支付状态
@@ -108,11 +95,12 @@ class EpayCore
 		}
 	}
 
-	// 查询订单
+	// 查询订单（商户密钥随请求体提交，不进入 URL）
 	public function queryOrder($trade_no){
 		$this->requireConfig();
-		$url = $this->api_url.'?act=order&pid=' . $this->pid . '&key=' . $this->key . '&trade_no=' . $trade_no;
-		$response = $this->getHttpResponse($url);
+		$url = $this->api_url.'?act=order';
+		$post = 'pid=' . $this->pid . '&key=' . $this->key . '&trade_no=' . $trade_no;
+		$response = $this->getHttpResponse($url, $post);
 		$arr = json_decode($response, true);
 		return $arr;
 	}
