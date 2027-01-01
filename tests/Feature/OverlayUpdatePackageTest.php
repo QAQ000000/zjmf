@@ -178,6 +178,28 @@ final class OverlayUpdatePackageTest extends TestCase
         }
     }
 
+    /** Composer and Artisan generate bootstrap/cache/*.php on each server; only released source identifies a build. */
+    public function test_fingerprint_ignores_generated_cache_files_under_bootstrap(): void
+    {
+        $package = new OverlayUpdatePackage($this->root);
+        $before = $package->fingerprint();
+        foreach (['bootstrap/cache/packages.php', 'bootstrap/cache/services.php', 'bootstrap/cache/config.php'] as $path) {
+            $target = $this->root.'/'.$path;
+            $this->ensureDirectory(dirname($target));
+            file_put_contents($target, '<?php // generated on the server');
+            $this->assertSame($before, $package->fingerprint(), $path.' must not change the fingerprint.');
+        }
+
+        foreach (['bootstrap/app.php', 'bootstrap/app/Compat/Legacy/stale-copy.php', 'app/bootstrap/cache/nested-cache-is-source.php'] as $path) {
+            $target = $this->root.'/'.$path;
+            $this->ensureDirectory(dirname($target));
+            file_put_contents($target, '<?php // not part of the release');
+            $this->assertNotSame($before, $package->fingerprint(), $path.' must change the fingerprint.');
+            unlink($target);
+            $this->assertSame($before, $package->fingerprint());
+        }
+    }
+
     public function test_a_missing_source_directory_blocks_the_preflight(): void
     {
         rmdir($this->root.'/routes');

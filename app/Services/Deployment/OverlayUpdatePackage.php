@@ -27,6 +27,9 @@ final class OverlayUpdatePackage
     /** Third-party code inside a whitelisted directory does not belong to the release identity. */
     private const EXCLUDED_DIRECTORIES = '~(?:^|/)(?:vendor|node_modules)(?:/|$)~';
 
+    /** Composer and Artisan write these caches on each server from the installed dependencies and local configuration. */
+    private const EXCLUDED_PATHS = '~\Abootstrap/cache/~';
+
     public function __construct(private readonly ?string $projectRoot = null, private readonly ?Closure $writable = null) {}
 
     public function available(): bool
@@ -121,7 +124,7 @@ final class OverlayUpdatePackage
                         continue;
                     }
                     $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
-                    if (preg_match(self::EXCLUDED_DIRECTORIES, $relative) === 1) {
+                    if (preg_match(self::EXCLUDED_DIRECTORIES, $relative) === 1 || preg_match(self::EXCLUDED_PATHS, $relative) === 1) {
                         continue;
                     }
                     $paths[] = $relative;
