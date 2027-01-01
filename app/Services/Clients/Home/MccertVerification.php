@@ -2,9 +2,11 @@
 
 namespace App\Services\Clients\Home;
 
+use App\Services\Logic\CertificationSubmission;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
 
@@ -13,11 +15,30 @@ final class MccertVerification
 {
     private const PLUGIN = 'Mccert';
 
+    /**
+     * The session id is stored in certifi_person.certify_id (varchar(32)) and
+     * certifi_company.certify_id (varchar(50)), so it must never exceed 32 characters.
+     */
+    public const SESSION_ID_PATTERN = '/\A[a-f0-9]{32}\z/D';
+
     private const CONSENT_MAX_AGE = 600;
 
     private const VIDEO_URL_TTL = 180;
 
+    private const MIN_VIDEO_BYTES = 1024;
+
     private const MAX_VIDEO_BYTES = 8_388_608;
+
+    /** The provider's Similarity is thousand-scale; a clear match scores well above this. */
+    private const DEFAULT_SIMILARITY_MIN = 800.0;
+
+    private const LIVENESS_URL = 'https://xeliveness.market.alicloudapi.com/identity/liveness_video_verification';
+
+    private const LIVENESS_IMAGE_URL = 'https://xeliveness.market.alicloudapi.com/liveness/liveness_image/';
+
+    private const FACE_URL = 'https://zfa.market.alicloudapi.com/efficient/idfaceIdentity';
+
+    private const REJECTED_MESSAGE = '人脸核验未通过';
 
     public function __construct(private readonly ?string $privateVideoDirectory = null) {}
 
@@ -26,8 +47,10 @@ final class MccertVerification
         if ($uid <= 0 || !in_array($type, [1, 2], true)) {
             return ['status' => 400, 'msg' => '实名认证会话无效'];
         }
-        if ($this->config() === null) {
-            return ['status' => 400, 'msg' => '人脸实名服务尚未完成配置，请联系管理员'];
+        $problem = $this->configurationProblem($this->config());
+        if ($problem !== null) {
+            // The administrator has to fix this; a pending attempt must not fail because of it.
+            return ['status' => 503, 'msg' => '人脸实名服务尚未完成配置，请联系管理员', 'configuration_problem' => $problem];
         }
         $table = $this->table($type);
         $record = DB::table($table)->where('auth_user_id', $uid)->first(['status', 'certify_id']);
@@ -41,7 +64,7 @@ final class MccertVerification
             return ['status' => 200, 'certify_id' => $existingId, 'notes' => $notes];
         }
 
-        $session = bin2hex(random_bytes(32));
+        $session = bin2hex(random_bytes(16));
 
         return ['status' => 200, 'certify_id' => $session,
             'notes' => 'Mccert session created:'.$session.' at '.time()];
@@ -64,7 +87,7 @@ final class MccertVerification
                 return ['status' => 1, 'msg' => '实名认证已通过'];
             }
             if ((int) $record->status === 2) {
-                return ['status' => 2, 'msg' => '人脸核验未通过'];
+                return ['status' => 2, 'msg' => self::REJECTED_MESSAGE];
             }
         }
 
@@ -114,28 +137,48 @@ final class MccertVerification
                 return ['status' => 403, 'msg' => '请先阅读并同意人脸核验的数据处理说明'];
             }
             $config = $this->config();
-            if ($config === null) {
+            $problem = $this->configurationProblem($config);
+            if ($problem !== null) {
+                $this->audit('warning', 'Face verification is not configured.', $uid, ['reason' => $problem]);
+
                 return ['status' => 503, 'msg' => '人脸实名服务暂不可用，请联系管理员'];
             }
+            $contents = $this->readVideo($video);
+            if ($contents === null) {
+                return ['status' => 400, 'msg' => '自拍视频格式不正确或文件大小不符合要求，请重新录制'];
+            }
             $this->cleanupExpiredVideos();
-            $stored = $this->storeVideo($video);
+            $stored = $this->storeVideo($contents, $video->getMimeType() === 'video/mp4' ? 'mp4' : 'webm');
             try {
                 $result = $this->compare($config, $attempt['record'], $stored);
             } finally {
                 @unlink($stored['path']);
             }
             if ($result['kind'] === 'unavailable') {
+                // No decision was reached: the attempt stays pending so the client can retry.
+                $this->audit('warning', 'Face verification provider returned no decision.', $uid, ['reason' => $result['reason']]);
+
                 return ['status' => 503, 'msg' => '核验服务暂时不可用，请稍后重试'];
             }
             $passed = $result['kind'] === 'passed';
-            if (!$this->finishAttempt($uid, $type, $sessionId, $passed)) {
+            $this->audit($passed ? 'info' : 'warning', 'Face verification decided.', $uid,
+                ['outcome' => $result['kind'], 'reason' => $result['reason']]);
+            if ($this->finishAttempt($uid, $type, $sessionId, $passed) === null) {
                 return ['status' => 409, 'msg' => '认证状态已变化，请刷新后重试'];
             }
 
             return $passed
-                ? ['status' => 200, 'msg' => '人脸核验已完成，正在更新实名认证状态']
-                : ['status' => 400, 'msg' => '人脸核验未通过，请检查后重新提交'];
-        } catch (Throwable) {
+                ? ['status' => 200, 'msg' => $this->completionMessage($type)]
+                : ['status' => 400, 'msg' => self::REJECTED_MESSAGE.'，请检查后重新提交'];
+        } catch (Throwable $error) {
+            // Our own exceptions carry static, PII-free messages. Anything else may embed SQL
+            // bindings (identity numbers), so only its type and origin are recorded.
+            $context = ['exception_type' => $error::class, 'origin' => basename($error->getFile()).':'.$error->getLine()];
+            if ($error instanceof RuntimeException && $error->getFile() === __FILE__) {
+                $context['reason'] = $error->getMessage();
+            }
+            $this->audit('error', 'Face verification failed.', $uid, $context);
+
             return ['status' => 503, 'msg' => '核验服务暂时不可用，请稍后重试'];
         } finally {
             if (is_array($databaseLock)) {
@@ -151,7 +194,18 @@ final class MccertVerification
         }
     }
 
-    /** @return array{pdo: \\PDO, key: string}|false|null */
+    /** Log a reason code for the administrator. Never include names, numbers or media here. */
+    private function audit(string $level, string $message, int $uid, array $context): void
+    {
+        Log::log($level, $message, $context + ['uid' => $uid, 'certifi_type' => self::PLUGIN]);
+    }
+
+    private function completionMessage(int $type): string
+    {
+        return $type === 1 ? '人脸核验已完成，正在更新实名认证状态' : '人脸核验已完成，实名认证进入人工审核';
+    }
+
+    /** @return array{pdo: \PDO, key: string}|false|null */
     private function acquireDatabaseLock(int $uid, int $type, string $sessionId): array|false|null
     {
         $connection = DB::connection();
@@ -223,9 +277,8 @@ final class MccertVerification
             || !$this->sessionIsBound((string) ($log->notes ?? ''), $sessionId)) {
             return ['error' => ['status' => 404, 'msg' => '实名认证会话无效或已过期']];
         }
-        $invoice = app(CertificationSubmission::class)->invoiceForAttempt($log);
-        if (($invoice !== null && $invoice->status !== 'Paid')
-            || ((int) ($log->invoice_id ?? 0) > 0 && $invoice === null)) {
+        $submission = app(CertificationSubmission::class);
+        if ($submission->isAwaitingPayment($log, $submission->invoiceForAttempt($log))) {
             return ['error' => ['status' => 409, 'msg' => '请先完成本次实名认证付款']];
         }
 
@@ -249,93 +302,140 @@ final class MccertVerification
         return $acceptedAt <= time() && time() - $acceptedAt <= self::CONSENT_MAX_AGE;
     }
 
-    private function finishAttempt(int $uid, int $type, string $sessionId, bool $passed): bool
+    /**
+     * Apply the decision the way CertificationController::ping() applies a provider result:
+     * personal approval certifies at once, company approval waits for the administrator (3).
+     * The approval side effects run after the status change is committed.
+     *
+     * @return array{status: int, real_name: string}|null null when the attempt no longer awaits this verification
+     */
+    private function finishAttempt(int $uid, int $type, string $sessionId, bool $passed): ?array
     {
-        return DB::transaction(function () use ($uid, $type, $sessionId, $passed): bool {
+        $finished = DB::transaction(function () use ($uid, $type, $sessionId, $passed): ?array {
             $table = $this->table($type);
             $record = DB::table($table)->where('auth_user_id', $uid)->lockForUpdate()->first(['id', 'status', 'certify_id']);
             if ($record === null || (int) $record->status !== 4 || !is_string($record->certify_id)
                 || !hash_equals($record->certify_id, $sessionId)) {
-                return false;
+                return null;
             }
             $log = DB::table('certifi_log')->where('uid', $uid)->where('type', $type)->where('certifi_type', self::PLUGIN)
-                ->latest('id')->lockForUpdate()->first(['id', 'status']);
+                ->latest('id')->lockForUpdate()->first(['id', 'status', 'certifi_name']);
             if ($log === null || (int) $log->status !== 4) {
-                return false;
+                return null;
             }
-            $now = time();
+            $status = $passed ? ($type === 1 ? 1 : 3) : 2;
+            $failure = $passed ? '' : self::REJECTED_MESSAGE;
             DB::table($table)->where('id', $record->id)->update([
-                'status' => $passed ? 1 : 2, 'auth_fail' => $passed ? '' : '人脸核验未通过', 'update_time' => $now,
+                'status' => $status, 'auth_fail' => $failure, 'update_time' => time(),
             ]);
-            DB::table('certifi_log')->where('id', $log->id)->update([
-                'status' => $passed ? 1 : 2, 'error' => $passed ? '' : '人脸核验未通过',
-            ]);
+            DB::table('certifi_log')->where('id', $log->id)->update(['status' => $status, 'error' => $failure]);
 
-            return true;
+            return ['status' => $status, 'real_name' => (string) ($log->certifi_name ?? '')];
         }, attempts: 3);
+        if (($finished['status'] ?? null) === 1) {
+            $this->applyPersonalApproval($uid, $finished['real_name']);
+        }
+
+        return $finished;
     }
 
+    /** Same side effects as the native provider polling: optional rename and lifting an uncertified suspension. */
+    private function applyPersonalApproval(int $uid, string $realName): void
+    {
+        if ($realName !== '' && (string) configuration('certifi_realname') === '1') {
+            DB::table('clients')->where('id', $uid)->update(['username' => $realName]);
+        }
+        try {
+            unsuspendAfterCertify($uid);
+        } catch (Throwable $error) {
+            // The certification itself is saved; the suspension is lifted again by certifi_ping.
+            $this->audit('warning', 'Certified client could not be unsuspended.', $uid, ['exception_type' => $error::class]);
+        }
+    }
+
+    /** @return array{kind: string, reason: string} */
     private function compare(array $config, object $record, array $stored): array
     {
         $videoUrl = $this->videoUrl($stored);
         $liveness = Http::asForm()->acceptJson()->withHeaders([
             'Authorization' => 'APPCODE '.$config['ali_liveness_code'],
-        ])->timeout(45)->post('https://xeliveness.market.alicloudapi.com/identity/liveness_video_verification', [
+        ])->timeout(45)->post(self::LIVENESS_URL, [
             'liveness_video_url' => $videoUrl, 'motions' => 'MOUTH', 'complexity' => '2',
         ]);
         $result = $liveness->json();
         if (!$liveness->successful() || !is_array($result) || ($result['status'] ?? null) !== 'OK') {
-            return ['kind' => 'unavailable'];
+            return ['kind' => 'unavailable', 'reason' => 'liveness_unavailable'];
         }
         $live = $result['result'] ?? null;
         if (!is_array($live) || !($live['passed'] ?? false)) {
-            return ['kind' => 'rejected'];
+            return ['kind' => 'rejected', 'reason' => 'liveness_rejected'];
         }
         $motions = $live['motions'] ?? null;
         if (!is_array($motions) || $motions === []) {
-            return ['kind' => 'rejected'];
+            return ['kind' => 'rejected', 'reason' => 'liveness_motion_missing'];
         }
         foreach ($motions as $motion) {
             if (!is_array($motion) || !($motion['passed'] ?? false) || !is_numeric($motion['score'] ?? null)
                 || (float) $motion['score'] < 0.25) {
-                return ['kind' => 'rejected'];
+                return ['kind' => 'rejected', 'reason' => 'liveness_motion_failed'];
             }
         }
         $imageId = $live['feature_image_id'] ?? null;
         if (!is_string($imageId) || preg_match('/\A[A-Za-z0-9._-]{1,128}\z/D', $imageId) !== 1) {
-            return ['kind' => 'unavailable'];
+            return ['kind' => 'unavailable', 'reason' => 'feature_image_unavailable'];
         }
-        $imageResponse = Http::accept('image/jpeg, image/png')->withHeaders([
+        $imageResponse = Http::accept('image/jpeg, image/png').withHeaders([
             'Authorization' => 'APPCODE '.$config['ali_liveness_code'],
-        ])->timeout(20)->get('https://xeliveness.market.alicloudapi.com/liveness/liveness_image/'.rawurlencode($imageId));
+        ])->timeout(20)->get(self::LIVENESS_IMAGE_URL.rawurlencode($imageId));
         $image = $imageResponse->body();
         $imageMime = strtolower(trim(explode(';', (string) $imageResponse->header('Content-Type'))[0]));
         if (!$imageResponse->successful() || !in_array($imageMime, ['image/jpeg', 'image/png'], true)
             || strlen($image) < 1000 || strlen($image) > self::MAX_VIDEO_BYTES) {
-            return ['kind' => 'unavailable'];
+            return ['kind' => 'unavailable', 'reason' => 'feature_image_unavailable'];
         }
+        // The provider's Threshold parameter is a liveness threshold, not a face-similarity one,
+        // so the decision relies on its verdict plus the returned Similarity instead.
         $comparison = Http::asForm()->acceptJson()->withHeaders([
             'Authorization' => 'APPCODE '.$config['ali_face_code'],
-        ])->timeout(30)->post('https://zfa.market.alicloudapi.com/efficient/idfaceIdentity', [
+        ])->timeout(30)->post(self::FACE_URL, [
             'name' => (string) $record->auth_real_name,
             'number' => (string) $record->auth_card_number,
             'base64Str' => base64_encode($image),
             'liveChk' => '0',
-            'Threshold' => (string) $config['threshold'],
         ]);
         $face = $comparison->json();
         if (!$comparison->successful() || !is_array($face) || (int) ($face['error_code'] ?? -1) !== 0) {
-            return ['kind' => 'unavailable'];
-        }
-        $validation = filter_var($face['result']['Validate_Result'] ?? null, FILTER_VALIDATE_INT);
-        if (in_array($validation, [1, 2], true)) {
-            return ['kind' => 'passed'];
-        }
-        if (in_array($validation, [-7, -6, -5, -4, -3, -2, -1, 3, 4, 5, 6, 7], true)) {
-            return ['kind' => 'rejected'];
+            return ['kind' => 'unavailable', 'reason' => 'comparison_unavailable'];
         }
 
-        return ['kind' => 'unavailable'];
+        return $this->judge($face['result'] ?? null, (float) $config['similarity_min']);
+    }
+
+    /**
+     * Validate_Result 1 means "same person", 2 "possibly the same person" and 3 "not the same
+     * person". Only an explicit match whose thousand-scale Similarity reaches the configured
+     * minimum passes; any other well-formed verdict is a refusal. A malformed answer is never
+     * accepted and leaves the attempt retryable.
+     *
+     * @return array{kind: string, reason: string}
+     */
+    private function judge(mixed $result, float $similarityMin): array
+    {
+        $validation = is_array($result) ? filter_var($result['Validate_Result'] ?? null, FILTER_VALIDATE_INT) : false;
+        if ($validation === false) {
+            return ['kind' => 'unavailable', 'reason' => 'comparison_malformed'];
+        }
+        if ($validation !== 1) {
+            return ['kind' => 'rejected', 'reason' => 'validate_result_'.$validation];
+        }
+        $similarity = is_array($result) ? ($result['Similarity'] ?? null) : null;
+        if (!is_numeric($similarity) || !is_finite((float) $similarity)) {
+            return ['kind' => 'unavailable', 'reason' => 'similarity_missing'];
+        }
+
+        return (float) $similarity >= $similarityMin
+            ? ['kind' => 'passed', 'reason' => 'similarity_above_minimum']
+            : ['kind' => 'rejected', 'reason' => 'similarity_below_minimum'];
     }
 
     private function config(): ?array
@@ -350,25 +450,44 @@ final class MccertVerification
         if ($liveCode === '' || $faceCode === '' || strlen($liveCode) > 512 || strlen($faceCode) > 512) {
             return null;
         }
-        $threshold = $config['threshold'] ?? '0.3';
-        if (!is_numeric($threshold) || !is_finite((float) $threshold) || (float) $threshold < 0.1 || (float) $threshold > 1.0) {
-            $threshold = '0.3';
+        $minimum = $config['similarity_min'] ?? null;
+        if (!is_numeric($minimum) || !is_finite((float) $minimum) || (float) $minimum < 1 || (float) $minimum > 1000) {
+            $minimum = self::DEFAULT_SIMILARITY_MIN;
         }
 
-        return ['ali_liveness_code' => $liveCode, 'ali_face_code' => $faceCode, 'threshold' => (string) $threshold];
+        return ['ali_liveness_code' => $liveCode, 'ali_face_code' => $faceCode, 'similarity_min' => (float) $minimum];
     }
 
-    private function storeVideo(UploadedFile $video): array
+    /** Configuration faults belong to the administrator, so they never fail the attempt. */
+    private function configurationProblem(?array $config): ?string
     {
-        $extension = match ($video->getMimeType()) {
-            'video/mp4' => 'mp4',
-            'video/webm' => 'webm',
-            default => '',
-        };
-        $size = $video->getSize();
-        if ($extension === '' || !is_int($size) || $size < 1024 || $size > self::MAX_VIDEO_BYTES) {
-            throw new RuntimeException('Unsupported face video.');
+        if ($config === null) {
+            return 'plugin_unconfigured';
         }
+        $appUrl = rtrim((string) config('app.url'), '/');
+        if (parse_url($appUrl, PHP_URL_SCHEME) !== 'https' || !is_string(parse_url($appUrl, PHP_URL_HOST))) {
+            return 'app_url_not_https';
+        }
+
+        return (string) config('app.key') === '' ? 'app_key_missing' : null;
+    }
+
+    /** Read the bytes that actually arrived; neither the reported size nor the reported type is trusted alone. */
+    private function readVideo(UploadedFile $video): ?string
+    {
+        if ($video->getError() !== UPLOAD_ERR_OK || !in_array($video->getMimeType(), ['video/mp4', 'video/webm'], true)) {
+            return null;
+        }
+        $contents = @file_get_contents((string) $video->getRealPath());
+        if (!is_string($contents) || strlen($contents) < self::MIN_VIDEO_BYTES || strlen($contents) > self::MAX_VIDEO_BYTES) {
+            return null;
+        }
+
+        return $contents;
+    }
+
+    private function storeVideo(string $contents, string $extension): array
+    {
         $directory = $this->videoDirectory();
         if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
             throw new RuntimeException('Private face video directory unavailable.');
@@ -377,13 +496,8 @@ final class MccertVerification
         if (is_link($directory) || $realDirectory === false || $this->isPublicPath($realDirectory) || !is_writable($realDirectory)) {
             throw new RuntimeException('Private face video directory unavailable.');
         }
-        $directory = $realDirectory;
         $token = bin2hex(random_bytes(32));
-        $path = $directory.DIRECTORY_SEPARATOR.$token.'.'.$extension;
-        $contents = @file_get_contents($video->getRealPath());
-        if (!is_string($contents) || strlen($contents) !== $size) {
-            throw new RuntimeException('Face video could not be read.');
-        }
+        $path = $realDirectory.DIRECTORY_SEPARATOR.$token.'.'.$extension;
         $handle = @fopen($path, 'xb');
         if ($handle === false) {
             throw new RuntimeException('Private face video could not be created.');
@@ -454,6 +568,6 @@ final class MccertVerification
 
     private function validSessionId(string $sessionId): bool
     {
-        return preg_match('/\A[a-f0-9]{64}\z/D', $sessionId) === 1;
+        return preg_match(self::SESSION_ID_PATTERN, $sessionId) === 1;
     }
 }

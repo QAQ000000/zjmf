@@ -13,7 +13,7 @@ final class MccertPlugin extends Plugin
         'description' => '通过阿里云活体检测及人脸比对完成实名认证',
         'status' => 1,
         'author' => 'XiaoTian',
-        'version' => '1.1.0',
+        'version' => '1.2.0',
         'help_url' => '',
     ];
 
@@ -55,10 +55,14 @@ final class MccertPlugin extends Plugin
         $session = $logic->startSession($uid, $type, $certifi);
         if (($session['status'] ?? null) !== 200) {
             $error = htmlspecialchars((string) ($session['msg'] ?? '人脸实名暂不可用'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            if ($type === 1) {
-                updatePersonalCertifiStatus(['status' => 2, 'auth_fail' => (string) ($session['msg'] ?? '人脸实名暂不可用')]);
-            } else {
-                updateCompanyCertifiStatus(['status' => 2, 'auth_fail' => (string) ($session['msg'] ?? '人脸实名暂不可用')]);
+            // A broken session fails the attempt; a configuration problem is the administrator's
+            // to fix and must leave the client's pending attempt untouched.
+            if (!isset($session['configuration_problem'])) {
+                if ($type === 1) {
+                    updatePersonalCertifiStatus(['status' => 2, 'auth_fail' => (string) ($session['msg'] ?? '人脸实名暂不可用')]);
+                } else {
+                    updateCompanyCertifiStatus(['status' => 2, 'auth_fail' => (string) ($session['msg'] ?? '人脸实名暂不可用')]);
+                }
             }
 
             return '<p role="alert">'.$error.'</p>';

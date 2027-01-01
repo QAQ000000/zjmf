@@ -11,7 +11,7 @@ final class MccertController extends CommonController
     public function consent(Request $request, MccertVerification $verification)
     {
         $data = $request->validate([
-            'certify_id' => ['required', 'regex:/\A[a-f0-9]{64}\z/D'],
+            'certify_id' => ['required', 'regex:'.MccertVerification::SESSION_ID_PATTERN],
             'type' => ['required', 'in:personal,company'],
             'consent' => ['required', 'accepted'],
         ]);
@@ -26,7 +26,7 @@ final class MccertController extends CommonController
         @set_time_limit(120);
         try {
             $data = $request->validate([
-                'certify_id' => ['required', 'regex:/\A[a-f0-9]{64}\z/D'],
+                'certify_id' => ['required', 'regex:'.MccertVerification::SESSION_ID_PATTERN],
                 'type' => ['required', 'in:personal,company'],
                 'video' => ['required', 'file', 'mimes:mp4,webm', 'max:8192'],
             ]);
