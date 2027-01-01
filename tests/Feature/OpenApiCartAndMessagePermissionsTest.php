@@ -109,8 +109,7 @@ final class OpenApiCartAndMessagePermissionsTest extends TestCase
             }
         }
         DB::disableQueryLog();
-        $writes = array_filter(DB::getQueryLog(), static fn (array $query): bool =>
-            preg_match('/^\s*(?:insert|update|delete|replace)\b/i', $query['query']) === 1);
+        $writes = array_filter(DB::getQueryLog(), static fn (array $query): bool => preg_match('/^\s*(?:insert|update|delete|replace)\b/i', $query['query']) === 1);
         $this->assertSame([], $writes);
         $this->assertDatabaseHas('cart_session', ['uid' => 7, 'cart_data' => self::CART]);
         $this->assertDatabaseHas('system_message', ['id' => 1, 'read_time' => 0, 'delete_time' => 0]);
@@ -122,8 +121,9 @@ final class OpenApiCartAndMessagePermissionsTest extends TestCase
         $all = [...$profile, 'credit'];
         foreach ([41 => [], 43 => $profile, 44 => ['credit'], 45 => $all, 0 => $all] as $id => $fields) {
             $response = $this->getJson('/openapi/cart', $this->authorization($id))->assertOk()->assertJsonPath('status', 200);
-            if (!$fields) {
+            if (! $fields) {
                 $response->assertJsonMissingPath('data.client');
+
                 continue;
             }
             $this->assertEqualsCanonicalizing($fields, array_keys($response->json('data.client')));
