@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\SendMessageBatchController;
 use App\Services\Logic\Email;
+use App\Services\Notifications\Email\InvoiceMailContext;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
@@ -162,21 +163,25 @@ final class EmailLegacyTemplateRenderingTest extends TestCase
         $this->assertSame([], $byName->invoke($email, 'Missing template', 'general', 7));
     }
 
-    public function test_recipient_resolution_keeps_legacy_host_and_invoice_identifiers(): void
+    public function test_recipient_resolution_distinguishes_host_and_credit_statement_identifiers(): void
     {
         DB::table('user')->insert(['id' => 9, 'user_email' => 'admin@example.test']);
         DB::table('ticket')->insert(['id' => 71, 'uid' => 7]);
+        DB::table('invoices')->insert(['id' => 11, 'uid' => 8, 'type' => 'credit_limit']);
+        DB::table('invoices')->insert(['id' => 43, 'uid' => 8, 'type' => 'product']);
         $email = new Email();
         $uid = new ReflectionMethod($email, 'getUid');
         $address = new ReflectionMethod($email, 'getEmail');
 
         foreach ([
             ['general', 7, 7], ['product', 11, 7], ['product', 404, 404],
-            ['invoice', 11, 7], ['invoice', 41, 41], ['credit_limit', 41, 7],
+            ['invoice', 11, 7], ['invoice', 41, ''], ['credit_limit', 11, 8], ['credit_limit', 41, ''],
             ['support', 71, 7], ['support', 404, ''], ['admin', 9, 9], ['unknown', 7, ''],
         ] as [$type, $id, $expected]) {
             $this->assertSame($expected, $uid->invoke($email, $type, $id), $type.':'.$id);
         }
+        $this->assertSame(7, $uid->invoke($email, 'invoice', new InvoiceMailContext(11, 41)));
+        $this->assertSame('', $uid->invoke($email, 'invoice', new InvoiceMailContext(11, 43)));
         $this->assertSame('fixture@example.test', $address->invoke($email, 7));
         $this->assertSame('admin@example.test', $address->invoke($email, 9, 'admin'));
         $this->assertNull($address->invoke($email, 404));
