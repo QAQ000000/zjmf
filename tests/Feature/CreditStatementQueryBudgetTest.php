@@ -279,6 +279,28 @@ final class CreditStatementQueryBudgetTest extends TestCase
         $this->assertSame(0, $path->reads);
     }
 
+    public function test_detail_handles_unknown_item_types_and_admin_paid_amount_sort_keeps_its_tie_breaker(): void
+    {
+        $this->child(101);
+        DB::table('invoices')->where('id', 101)->update(['type' => 'legacy']);
+        [$data] = $this->measure('/credit_limit/user_invoice_detail?id=201');
+        $this->assertSame('', $data['invoices'][0]['type']);
+        $this->assertSame('Bank', $data['detail']['payment_zh']);
+
+        foreach ([202 => ['Paid', '100.17'], 203 => ['Paid', '7.02'], 204 => ['Unpaid', '1000.00']] as $id => [$status, $amount]) {
+            DB::table('invoices')->insert(['id' => $id, 'uid' => 7, 'type' => 'credit_limit', 'status' => $status,
+                'subtotal' => $amount, 'total' => $amount, 'payment' => 'bank', 'credit_limit_prepayment' => $id === 202 ? 1 : 0]);
+        }
+        $admin = new CreditInvoiceQueries;
+        $this->app->instance('request', LegacyRequest::create('/statement-fixture?sort=desc&order=paid_amount&limit=3'));
+        $response = $admin->userInvoice(new \think\Request, $admin->searchFilters(...));
+        $data = is_array($response) ? $response : $response->getData(true);
+        $this->assertSame(4, $data['count']);
+        $this->assertSame([202, 201, 203], array_column($data['invoices'], 'id'));
+        $this->assertSame(['100.17', '100.17', '7.02'], array_column($data['invoices'], 'paid_amount'));
+        $this->assertSame(['Prepayment', 'Paid', 'Paid'], array_column($data['invoices'], 'payment_status'));
+    }
+
     private function child(int $id): void
     {
         DB::table('invoices')->insert(['id' => $id, 'uid' => 7, 'invoice_id' => 201, 'status' => 'Paid',

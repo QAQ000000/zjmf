@@ -2,6 +2,7 @@
 
 namespace App\Services\Clients\Admin;
 
+use App\Services\Billing\Core\CreditInvoiceDisplay;
 use think\Request;
 
 final class CreditInvoiceQueries
@@ -23,49 +24,8 @@ final class CreditInvoiceQueries
 		}
 		$where = $searchFilters($params);
 		$count = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.payment,i.status,cu.prefix,cu.suffix,i.type")->where($where)->where("i.use_credit_limit", 1)->count();
-		$type_arr = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "产品升降级", "credit_limit" => "信用额"];
 		$gateways = gateway_list1();
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,c.username,i.uid")->where($where)->where("i.use_credit_limit", 1)->withAttr("payment", function ($value, $data) use($gateways) {
-			if ($data["status"] == "Paid") {
-				if ($data["use_credit_limit"] == 1) {
-					return "信用额";
-				} else {
-					if ($data["sub"] == $data["credit"]) {
-						return "余额支付";
-					} else {
-						if ($data["sub"] > $data["credit"] && $data["credit"] > 0) {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return "部分余额支付+" . $v["title"];
-								}
-							}
-						} else {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return $v["title"];
-								}
-							}
-						}
-					}
-				}
-			} else {
-				foreach ($gateways as $v) {
-					if ($v["name"] == $value) {
-						return $v["title"];
-					}
-				}
-			}
-		})->withAttr("paid_time", function ($value, $data) {
-			if ($data["status"] == "Unpaid" || $data["status"] == "Cancelled") {
-				return "";
-			} else {
-				return $value;
-			}
-		})->withAttr("subtotal", function ($value, $data) {
-			return $data["prefix"] . $value . $data["suffix"];
-		})->withAttr("type", function ($value) use($type_arr) {
-			return $type_arr[$value];
-		})->order($order, $sort)->page($page)->limit($limit)->group("i.id")->select()->toArray();
+		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,c.username,i.uid")->where($where)->where("i.use_credit_limit", 1)->withAttr(CreditInvoiceDisplay::attributes($gateways))->order($order, $sort)->page($page)->limit($limit)->group("i.id")->select()->toArray();
 		$invoice_items = \App\Support\ThinkDbBridge::name("invoice_items")->alias("t")->field("p.name,t.type,t.invoice_id,t.id,t.description")->leftJoin("host h", "t.rel_id = h.id")->leftJoin("products p", "p.id = h.productid")->whereIn("invoice_id", array_column($invoices, "id"))->where("t.delete_time", 0)->select()->toArray();
 		$items = [];
 		$type_arr = config("invoice_type_all");
@@ -99,49 +59,8 @@ final class CreditInvoiceQueries
 		}
 		$where = $searchFilters($params);
 		$count = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.payment,i.status,cu.prefix,cu.suffix,i.type")->where($where)->where("i.type", "credit_limit")->count();
-		$type_arr = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "产品升降级", "credit_limit" => "信用额"];
 		$gateways = gateway_list1();
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,c.username,i.uid,i.credit_limit_prepayment")->where($where)->where("i.type", "credit_limit")->withAttr("payment", function ($value, $data) use($gateways) {
-			if ($data["status"] == "Paid") {
-				if ($data["use_credit_limit"] == 1) {
-					return "信用额";
-				} else {
-					if ($data["sub"] == $data["credit"]) {
-						return "余额支付";
-					} else {
-						if ($data["sub"] > $data["credit"] && $data["credit"] > 0) {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return "部分余额支付+" . $v["title"];
-								}
-							}
-						} else {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return $v["title"];
-								}
-							}
-						}
-					}
-				}
-			} else {
-				foreach ($gateways as $v) {
-					if ($v["name"] == $value) {
-						return $v["title"];
-					}
-				}
-			}
-		})->withAttr("paid_time", function ($value, $data) {
-			if ($data["status"] == "Unpaid" || $data["status"] == "Cancelled") {
-				return "";
-			} else {
-				return $value;
-			}
-		})->withAttr("subtotal", function ($value, $data) {
-			return $data["prefix"] . $value . $data["suffix"];
-		})->withAttr("type", function ($value) use($type_arr) {
-			return $type_arr[$value];
-		});
+		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,c.username,i.uid,i.credit_limit_prepayment")->where($where)->where("i.type", "credit_limit")->withAttr(CreditInvoiceDisplay::attributes($gateways));
 		if ($order === "paid_amount") {
 			$invoices->orderRaw("CASE WHEN i.status = 'Paid' THEN i.subtotal ELSE 0 END " . $sort)
 				->order("i.id", $sort);
@@ -190,49 +109,8 @@ final class CreditInvoiceQueries
 		}
 		$where = $searchFilters($params);
 		$count = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.payment,i.status,cu.prefix,cu.suffix,i.type")->where($where)->where("i.invoice_id", $invoice_id)->count();
-		$type_arr = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "产品升降级", "credit_limit" => "信用额"];
 		$gateways = gateway_list1();
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->leftJoin("host h", "t.rel_id = h.id")->leftJoin("products p", "p.id = h.productid")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,p.name")->where($where)->where("i.invoice_id", $invoice_id)->withAttr("payment", function ($value, $data) use($gateways) {
-			if ($data["status"] == "Paid") {
-				if ($data["use_credit_limit"] == 1) {
-					return "信用额";
-				} else {
-					if ($data["sub"] == $data["credit"]) {
-						return "余额支付";
-					} else {
-						if ($data["sub"] > $data["credit"] && $data["credit"] > 0) {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return "部分余额支付+" . $v["title"];
-								}
-							}
-						} else {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return $v["title"];
-								}
-							}
-						}
-					}
-				}
-			} else {
-				foreach ($gateways as $v) {
-					if ($v["name"] == $value) {
-						return $v["title"];
-					}
-				}
-			}
-		})->withAttr("paid_time", function ($value, $data) {
-			if ($data["status"] == "Unpaid" || $data["status"] == "Cancelled") {
-				return "";
-			} else {
-				return $value;
-			}
-		})->withAttr("subtotal", function ($value, $data) {
-			return $data["prefix"] . $value . $data["suffix"];
-		})->withAttr("type", function ($value) use($type_arr) {
-			return $type_arr[$value];
-		})->order($order, $sort)->page($page)->limit($limit)->group("i.id")->select()->toArray();
+		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->leftJoin("host h", "t.rel_id = h.id")->leftJoin("products p", "p.id = h.productid")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,p.name")->where($where)->where("i.invoice_id", $invoice_id)->withAttr(CreditInvoiceDisplay::attributes($gateways))->order($order, $sort)->page($page)->limit($limit)->group("i.id")->select()->toArray();
 		$status = config("invoice_payment_status");
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "invoices" => $invoices, "invoice_status" => $status]);
 	}
