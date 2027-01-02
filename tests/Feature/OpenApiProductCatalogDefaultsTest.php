@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\OpenApi\CartController;
+use App\Services\Logic\Cart;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -114,9 +116,43 @@ final class OpenApiProductCatalogDefaultsTest extends TestCase
         $this->getJson('/openapi/productsconfig')->assertOk()->assertExactJson(['status' => 400, 'msg' => 'param miss']);
     }
 
+    public function test_public_cycle_projection_keeps_key_order_raw_amounts_and_loose_legacy_inputs(): void
+    {
+        $fields = [
+            'hour' => 'hsetupfee', 'day' => 'dsetupfee', 'monthly' => 'msetupfee', 'quarterly' => 'qsetupfee',
+            'semiannually' => 'ssetupfee', 'annually' => 'asetupfee', 'biennially' => 'bsetupfee', 'triennially' => 'tsetupfee',
+            'fourly' => 'foursetupfee', 'fively' => 'fivesetupfee', 'sixly' => 'sixsetupfee', 'sevenly' => 'sevensetupfee',
+            'eightly' => 'eightsetupfee', 'ninely' => 'ninesetupfee', 'tenly' => 'tensetupfee',
+            'ontrial' => 'ontrialfee', 'onetime' => 'osetupfee',
+        ];
+        $cart = new Cart;
+        $controller = new CartController;
+        $expected = $row = [];
+        foreach ($fields as $cycle => $fee) {
+            $this->assertSame($fee, $cart->changeCycleToupfee($cycle));
+            $expected[$cycle] = $row[$cycle] = count($row).'.00';
+            $expected[$cycle.'_setup_fee'] = $row[$fee] = '-'.count($row).'.25';
+        }
+        $this->assertSame($expected, $controller->subPricing(array_reverse(array_keys($fields)), [$row]));
+        $this->assertSame([], $controller->subPricing(['free', 'unknown'], [$row]));
+        $this->assertSame([], $controller->subPricing(['monthly'], []));
+        $row['hour'] = -1;
+        $row['monthly'] = 0;
+        $this->assertSame(['monthly' => 0, 'monthly_setup_fee' => '-5.25'], $controller->subPricing(['hour', 'monthly'], [$row]));
+        $next = array_replace($row, ['monthly' => '12.30', 'msetupfee' => 0]);
+        $this->assertSame(['monthly' => '12.30', 'monthly_setup_fee' => 0], $controller->subPricing(['monthly'], [$row, $next]));
+        foreach (['free', 'unknown', '', null, false, 0, 1, ['monthly']] as $cycle) {
+            $this->assertSame($cycle, $cart->changeCycleToupfee($cycle));
+        }
+        $this->assertSame('hsetupfee', $cart->changeCycleToupfee(true));
+    }
+
     public function test_product_configuration_projects_config_price_records_without_scalar_array_reads(): void
     {
         $this->seedConfiguration(true);
+        DB::table('pricing')->insert([
+            'type' => 'configoptions', 'relid' => 43, 'currency' => 2, 'monthly' => '99.99', 'msetupfee' => '10.00',
+        ]);
 
         $this->getJson('/openapi/productsconfig?product_id=101')->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.first_group.0.group.0.products.0.configoptions.0.sub.0.pricing.0.monthly', '3.25')

@@ -11,6 +11,10 @@ use Illuminate\Support\Facades\DB;
 
 class Cart
 {
+	// Public price fields and legacy product indexes share this order.
+	public const PRICING_CYCLES = ["hour", "day", "monthly", "quarterly", "semiannually", "annually", "biennially", "triennially",
+		"fourly", "fively", "sixly", "sevenly", "eightly", "ninely", "tenly", "ontrial", "onetime"];
+
 	protected $recurringCycles;
 	public function getRecurringCycles()
 	{
@@ -104,9 +108,7 @@ class Cart
 		}
 		$pricing = $requestedCycle === "free" ? [] : AdminOrderBilling::productPricing($pid, $currencyid, $payType);
 		// Retain the legacy indexes for paid periods and append free as a separate entry.
-		$periods = ["hour", "day", "monthly", "quarterly", "semiannually", "annually", "biennially", "triennially",
-			"fourly", "fively", "sixly", "sevenly", "eightly", "ninely", "tenly", "ontrial", "onetime", "free"];
-		foreach ($periods as $index => $cycle) {
+		foreach ([...self::PRICING_CYCLES, "free"] as $index => $cycle) {
 			if (AdminOrderBilling::isCycleAvailable($payType, $pricing, $cycle)) {
 				$base = ProductBasePrice::forCycle($pricing, $cycle);
 				$product["child"][$currencyid][$index] = [
@@ -121,42 +123,15 @@ class Cart
 	}
 	public function changeCycleToupfee($cycle)
 	{
-		if ($cycle == "hour") {
-			$cycle = "hsetupfee";
-		} elseif ($cycle == "onetime") {
-			$cycle = "osetupfee";
-		} elseif ($cycle == "day") {
-			$cycle = "dsetupfee";
-		} elseif ($cycle == "ontrial") {
-			$cycle = "ontrialfee";
-		} elseif ($cycle == "monthly") {
-			$cycle = "msetupfee";
-		} elseif ($cycle == "quarterly") {
-			$cycle = "qsetupfee";
-		} elseif ($cycle == "semiannually") {
-			$cycle = "ssetupfee";
-		} elseif ($cycle == "annually") {
-			$cycle = "asetupfee";
-		} elseif ($cycle == "biennially") {
-			$cycle = "bsetupfee";
-		} elseif ($cycle == "triennially") {
-			$cycle = "tsetupfee";
-		} elseif ($cycle == "fourly") {
-			$cycle = "foursetupfee";
-		} elseif ($cycle == "fively") {
-			$cycle = "fivesetupfee";
-		} elseif ($cycle == "sixly") {
-			$cycle = "sixsetupfee";
-		} elseif ($cycle == "sevenly") {
-			$cycle = "sevensetupfee";
-		} elseif ($cycle == "eightly") {
-			$cycle = "eightsetupfee";
-		} elseif ($cycle == "ninely") {
-			$cycle = "ninesetupfee";
-		} elseif ($cycle == "tenly") {
-			$cycle = "tensetupfee";
+		if (!is_string($cycle)) {
+			// The legacy comparison is loose. In particular, true matches the first period.
+			$index = array_search($cycle, self::PRICING_CYCLES);
+			if ($index === false) {
+				return $cycle;
+			}
+			$cycle = self::PRICING_CYCLES[$index];
 		}
-		return $cycle;
+		return config("price_type")[$cycle][1] ?? $cycle;
 	}
 	public function cataloguePricing(array $products, $currency, $uid, ?array $subIds = null): array
 	{

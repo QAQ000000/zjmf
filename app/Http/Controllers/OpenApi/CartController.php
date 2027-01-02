@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Cart\CheckoutCartInput;
+use App\Services\Logic\Cart;
 use App\Support\ClientRequestRecord;
 use App\Support\ContactPermissions;
 
@@ -18,78 +19,17 @@ class CartController extends \cmf\controller\HomeBaseController
 	}
 	public function subPricing($configoptions_cycle, $pricings)
 	{
-		$configoptions_pricing = [];
-		foreach ($pricings as $key => $pricing) {
-			if ($pricing["hour"] >= 0 && in_array("hour", $configoptions_cycle)) {
-				$configoptions_pricing["hour"] = $pricing["hour"];
-				$configoptions_pricing["hour_setup_fee"] = $pricing["hsetupfee"];
-			}
-			if ($pricing["day"] >= 0 && in_array("day", $configoptions_cycle)) {
-				$configoptions_pricing["day"] = $pricing["day"];
-				$configoptions_pricing["day_setup_fee"] = $pricing["dsetupfee"];
-			}
-			if ($pricing["monthly"] >= 0 && in_array("monthly", $configoptions_cycle)) {
-				$configoptions_pricing["monthly"] = $pricing["monthly"];
-				$configoptions_pricing["monthly_setup_fee"] = $pricing["msetupfee"];
-			}
-			if ($pricing["quarterly"] >= 0 && in_array("quarterly", $configoptions_cycle)) {
-				$configoptions_pricing["quarterly"] = $pricing["quarterly"];
-				$configoptions_pricing["quarterly_setup_fee"] = $pricing["qsetupfee"];
-			}
-			if ($pricing["semiannually"] >= 0 && in_array("semiannually", $configoptions_cycle)) {
-				$configoptions_pricing["semiannually"] = $pricing["semiannually"];
-				$configoptions_pricing["semiannually_setup_fee"] = $pricing["ssetupfee"];
-			}
-			if ($pricing["annually"] >= 0 && in_array("annually", $configoptions_cycle)) {
-				$configoptions_pricing["annually"] = $pricing["annually"];
-				$configoptions_pricing["annually_setup_fee"] = $pricing["asetupfee"];
-			}
-			if ($pricing["biennially"] >= 0 && in_array("biennially", $configoptions_cycle)) {
-				$configoptions_pricing["biennially"] = $pricing["biennially"];
-				$configoptions_pricing["biennially_setup_fee"] = $pricing["bsetupfee"];
-			}
-			if ($pricing["triennially"] >= 0 && in_array("triennially", $configoptions_cycle)) {
-				$configoptions_pricing["triennially"] = $pricing["triennially"];
-				$configoptions_pricing["triennially_setup_fee"] = $pricing["tsetupfee"];
-			}
-			if ($pricing["fourly"] >= 0 && in_array("fourly", $configoptions_cycle)) {
-				$configoptions_pricing["fourly"] = $pricing["fourly"];
-				$configoptions_pricing["fourly_setup_fee"] = $pricing["foursetupfee"];
-			}
-			if ($pricing["fively"] >= 0 && in_array("fively", $configoptions_cycle)) {
-				$configoptions_pricing["fively"] = $pricing["fively"];
-				$configoptions_pricing["fively_setup_fee"] = $pricing["fivesetupfee"];
-			}
-			if ($pricing["sixly"] >= 0 && in_array("sixly", $configoptions_cycle)) {
-				$configoptions_pricing["sixly"] = $pricing["sixly"];
-				$configoptions_pricing["sixly_setup_fee"] = $pricing["sixsetupfee"];
-			}
-			if ($pricing["sevenly"] >= 0 && in_array("sevenly", $configoptions_cycle)) {
-				$configoptions_pricing["sevenly"] = $pricing["sevenly"];
-				$configoptions_pricing["sevenly_setup_fee"] = $pricing["sevensetupfee"];
-			}
-			if ($pricing["eightly"] >= 0 && in_array("eightly", $configoptions_cycle)) {
-				$configoptions_pricing["eightly"] = $pricing["eightly"];
-				$configoptions_pricing["eightly_setup_fee"] = $pricing["eightsetupfee"];
-			}
-			if ($pricing["ninely"] >= 0 && in_array("ninely", $configoptions_cycle)) {
-				$configoptions_pricing["ninely"] = $pricing["ninely"];
-				$configoptions_pricing["ninely_setup_fee"] = $pricing["ninesetupfee"];
-			}
-			if ($pricing["tenly"] >= 0 && in_array("tenly", $configoptions_cycle)) {
-				$configoptions_pricing["tenly"] = $pricing["tenly"];
-				$configoptions_pricing["tenly_setup_fee"] = $pricing["tensetupfee"];
-			}
-			if ($pricing["ontrial"] >= 0 && in_array("ontrial", $configoptions_cycle)) {
-				$configoptions_pricing["ontrial"] = $pricing["ontrial"];
-				$configoptions_pricing["ontrial_setup_fee"] = $pricing["ontrialfee"];
-			}
-			if ($pricing["onetime"] >= 0 && in_array("onetime", $configoptions_cycle)) {
-				$configoptions_pricing["onetime"] = $pricing["onetime"];
-				$configoptions_pricing["onetime_setup_fee"] = $pricing["osetupfee"];
+		$fields = config("price_type");
+		$prices = [];
+		foreach ($pricings as $pricing) {
+			foreach (Cart::PRICING_CYCLES as $cycle) {
+				if ($pricing[$cycle] >= 0 && in_array($cycle, $configoptions_cycle)) {
+					$prices[$cycle] = $pricing[$cycle];
+					$prices[$cycle . "_setup_fee"] = $pricing[$fields[$cycle][1]];
+				}
 			}
 		}
-		return $configoptions_pricing;
+		return $prices;
 	}
 	public function productsTotal()
 	{
