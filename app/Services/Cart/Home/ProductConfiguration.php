@@ -78,18 +78,8 @@ final class ProductConfiguration
 			})->where("a.uid", $uid)->select()->toArray();
 		}
 		$cids = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.id")->leftJoin("product_config_links b", "b.gid = a.gid")->leftJoin("product_config_groups c", "a.gid = c.id")->where("b.pid", $pid)->order("a.order", "asc")->order("a.id", "asc")->column("a.id");
-		$links = \App\Support\ThinkDbBridge::name("product_config_options_links")->whereIN("config_id", $cids)->where("type", "condition")->where("relation_id", 0)->withAttr("sub_id", function ($value) {
-			return json_decode($value, true);
-		})->select()->toArray();
-		if (!empty($links[0])) {
-			foreach ($links as &$link) {
-				$result = \App\Support\ThinkDbBridge::name("product_config_options_links")->where("relation_id", $link["id"])->withAttr("sub_id", function ($value) {
-					return json_decode($value, true);
-				})->select()->toArray();
-				$link["result"] = $result;
-			}
-		}
-		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "servers" => $serversfilter, "currency" => $currency, "dafault_currencyid" => $currencyid, "product" => $product, "option" => $alloption, "custom_fields" => $fields, "allow_qty" => $allow_qty, "developer_app" => !empty($developer_app) ? 1 : 0, "hosts" => $hosts ?? [], "links" => $links ?? []]);
+		$links = $config_logic->configurationLinks($cids);
+		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "servers" => $serversfilter, "currency" => $currency, "dafault_currencyid" => $currencyid, "product" => $product, "option" => $alloption, "custom_fields" => $fields, "allow_qty" => $allow_qty, "developer_app" => !empty($developer_app) ? 1 : 0, "hosts" => $hosts ?? [], "links" => $links]);
 	}
 
 	public function getLinkAgeListJson()
@@ -246,17 +236,7 @@ final class ProductConfiguration
 			})->where("a.uid", $uid)->select()->toArray();
 		}
 		$cids = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.id")->leftJoin("product_config_links b", "b.gid = a.gid")->leftJoin("product_config_groups c", "a.gid = c.id")->where("b.pid", $pid)->order("a.order", "asc")->order("a.id", "asc")->column("a.id");
-		$links = \App\Support\ThinkDbBridge::name("product_config_options_links")->whereIN("config_id", $cids)->where("type", "condition")->where("relation_id", 0)->withAttr("sub_id", function ($value) {
-			return json_decode($value, true);
-		})->select()->toArray();
-		if (!empty($links[0])) {
-			foreach ($links as &$link) {
-				$result = \App\Support\ThinkDbBridge::name("product_config_options_links")->where("relation_id", $link["id"])->withAttr("sub_id", function ($value) {
-					return json_decode($value, true);
-				})->select()->toArray();
-				$link["result"] = $result;
-			}
-		}
-		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "servers" => $serversfilter, "currency" => $currency, "dafault_currencyid" => $currencyid, "product" => $product, "option" => $alloption, "custom_fields" => $fields, "config_options" => $cart_data["configoptions"], "custom_fields_value" => $cart_data["customfield"] ?? [], "billingcyle" => $billingcycle, "host" => $cart_data["host"] ?? "", "password" => $cart_data["password"] ?? "", "qty" => $cart_data["qty"], "hostid" => $cart_data["hostid"], "hosts" => $hosts ?? [], "links" => $links ?? [], "developer_app" => !empty($developer_app) ? 1 : 0]);
+		$links = $config_logic->configurationLinks($cids);
+		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "servers" => $serversfilter, "currency" => $currency, "dafault_currencyid" => $currencyid, "product" => $product, "option" => $alloption, "custom_fields" => $fields, "config_options" => $cart_data["configoptions"], "custom_fields_value" => $cart_data["customfield"] ?? [], "billingcyle" => $billingcycle, "host" => $cart_data["host"] ?? "", "password" => $cart_data["password"] ?? "", "qty" => $cart_data["qty"], "hostid" => $cart_data["hostid"], "hosts" => $hosts ?? [], "links" => $links, "developer_app" => !empty($developer_app) ? 1 : 0]);
 	}
 }

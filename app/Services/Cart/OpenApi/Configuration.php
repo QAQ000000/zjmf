@@ -113,17 +113,7 @@ final class Configuration
         $alloption = $linkage($alloption);
         $alloption = $tree($alloption);
         $cids = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.id")->leftJoin("product_config_links b", "b.gid = a.gid")->leftJoin("product_config_groups c", "a.gid = c.id")->where("b.pid", $pid)->order("a.order", "asc")->order("a.id", "asc")->column("a.id");
-        $links = \App\Support\ThinkDbBridge::name("product_config_options_links")->whereIN("config_id", $cids)->where("type", "condition")->where("relation_id", 0)->withAttr("sub_id", function ($value) {
-            return json_decode($value, true);
-        })->select()->toArray();
-        if (!empty($links[0])) {
-            foreach ($links as &$link) {
-                $result = \App\Support\ThinkDbBridge::name("product_config_options_links")->where("relation_id", $link["id"])->withAttr("sub_id", function ($value) {
-                    return json_decode($value, true);
-                })->select()->toArray();
-                $link["result"] = $result;
-            }
-        }
+        $links = $config_logic->configurationLinks($cids);
         $data["option"] = $alloption;
         $data["links"] = $links;
         return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
@@ -177,17 +167,7 @@ final class Configuration
         $alloption = $linkage($alloption);
         $alloption = $tree($alloption);
         $cids = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.id")->leftJoin("product_config_links b", "b.gid = a.gid")->leftJoin("product_config_groups c", "a.gid = c.id")->where("b.pid", $pid)->order("a.order", "asc")->order("a.id", "asc")->column("a.id");
-        $links = \App\Support\ThinkDbBridge::name("product_config_options_links")->whereIN("config_id", $cids)->where("type", "condition")->where("relation_id", 0)->withAttr("sub_id", function ($value) {
-            return json_decode($value, true);
-        })->select()->toArray();
-        if (!empty($links[0])) {
-            foreach ($links as &$link) {
-                $result = \App\Support\ThinkDbBridge::name("product_config_options_links")->where("relation_id", $link["id"])->withAttr("sub_id", function ($value) {
-                    return json_decode($value, true);
-                })->select()->toArray();
-                $link["result"] = $result;
-            }
-        }
+        $links = $config_logic->configurationLinks($cids);
         $data["option"] = $alloption;
         $data["links"] = $links;
         return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);

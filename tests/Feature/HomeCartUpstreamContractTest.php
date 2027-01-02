@@ -136,6 +136,94 @@ final class HomeCartUpstreamContractTest extends TestCase
         $this->assertSame(2, $this->cart()['products'][0]['qty']);
     }
 
+    public static function linkEngines(): array
+    {
+        return [['InnoDB'], ['MyISAM']];
+    }
+
+    #[DataProvider('linkEngines')]
+    public function test_cart_configuration_batches_all_link_rows_without_changing_order_or_edit_aliases(string $engine): void
+    {
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+        $this->seedCart();
+        DB::statement('ALTER TABLE product_config_options_links ADD INDEX (config_id), ENGINE='.$engine);
+        DB::table('product_config_groups')->insert(['id' => 31, 'name' => 'Options']);
+        DB::table('product_config_links')->insert(['gid' => 31, 'pid' => 11]);
+        DB::table('product_config_options')->insert([
+            ['id' => 41, 'gid' => 31, 'option_type' => 1, 'option_name' => 'Memory', 'hidden' => 0],
+            ['id' => 42, 'gid' => 31, 'option_type' => 1, 'option_name' => 'Hidden', 'hidden' => 1],
+        ]);
+        DB::table('product_config_options_sub')->insert(['id' => 51, 'config_id' => 41, 'option_name' => 'Large']);
+        DB::table('pricing')->insert(['type' => 'configoptions', 'relid' => 51, 'currency' => 1, 'monthly' => 5, 'msetupfee' => 2]);
+        $rows = [[9999, 90, 'condition', 0, '[51]'], [9998, 41, 'result', 0, '[]']];
+        foreach (range(100, 1) as $n) {
+            $id = 10 * $n;
+            $rows[] = [$id, $n % 2 ? 42 : 41, 'condition', 0, '{"51":{"min":1}}'];
+            if ($n !== 2) {
+                $rows[] = [$id + 2, 90, 'result', $id, 'null'];
+                $rows[] = [$id + 1, 41, 'other', $id, '[3,1]'];
+            }
+        }
+        DB::table('product_config_options_links')->insert(array_map(static fn ($r) => [
+            'id' => $r[0], 'config_id' => $r[1], 'type' => $r[2], 'relation_id' => $r[3],
+            'sub_id' => $r[4], 'relation' => 'seq', 'upstream_id' => 9000 + $r[0],
+        ], $rows));
+        $defaults = [];
+        foreach ([0, 1, 20, 100] as $size) {
+            DB::table('product_config_options_links')->where('type', 'condition')->where('id', '<=', 1000)
+                ->update(['relation_id' => DB::raw('IF(id <= '.($size * 10).', 0, 99999)')]);
+            $expected = $this->legacyCartLinks();
+            $this->assertCount($size, $expected);
+            foreach (['/cart/set_config?pid=11', '/cart/edit_to_shop_page?i=0', '/openapi/goodsconfig?pid=11',
+                '/openapi/cart/goods/0', '/openapi/cart/products/0'] as $path) {
+                [$body, $reads] = $this->configurationPage($path);
+                $this->assertSame($size === 0 ? 1 : 2, $reads, $path);
+                $page = $body['data'] ?? $body;
+                $this->assertSame([41], array_column($page['option'], 'id'));
+                $this->assertSame($expected, $page['links'], $path);
+                if (isset($body['data'])) {
+                    $body['data']['links'] = [];
+                } else {
+                    $body['links'] = [];
+                }
+                $defaults[$path] ??= $body;
+                $this->assertSame($defaults[$path], $body, $path);
+            }
+            $this->assertSame($defaults['/openapi/cart/goods/0'], $defaults['/openapi/cart/products/0']);
+        }
+    }
+
+    private function legacyCartLinks(): array
+    {
+        $table = 'product_config_options_links';
+        $decode = static fn ($row) => array_replace((array) $row, ['sub_id' => json_decode($row->sub_id, true)]);
+        $links = DB::table($table)->whereIn('config_id', [41, 42])->where('type', 'condition')->where('relation_id', 0)
+            ->get()->map($decode)->all();
+        foreach ($links as $index => $link) {
+            $links[$index]['result'] = DB::table($table)->where('relation_id', $link['id'])->get()->map($decode)->all();
+        }
+
+        return $links;
+    }
+
+    private function configurationPage(string $path): array
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            mt_srand(1287);
+            $body = $this->getJson($path)->assertOk()->assertJsonPath('status', 200)->json();
+            $reads = array_filter(DB::getQueryLog(), static fn ($query) => str_contains($query['query'], '`product_config_options_links`'));
+        } finally {
+            DB::disableQueryLog();
+        }
+        $product = ($body['data'] ?? $body)['product'];
+        $this->assertMatchesRegularExpression('/^S[a-zA-Z0-9]{12}$/', $product['host']['host']);
+        $this->assertMatchesRegularExpression('/^[a-zA-Z0-9]{12}$/', $product['password']['password']);
+
+        return [$body, count($reads)];
+    }
+
     public function test_legacy_minimal_cart_line_has_safe_edit_page_defaults(): void
     {
         $this->seedCart();

@@ -151,20 +151,9 @@ final class UpgradeConfigCandidates
         $optionIds = ThinkDbBridge::name('product_config_options')->alias('a')
             ->join('product_config_links b', 'b.gid = a.gid')->where('b.pid', $productId)
             ->order('a.order', 'asc')->order('a.id', 'asc')->column('a.id');
-        $decodeSubIds = static fn ($value) => json_decode((string) $value, true);
-        $links = ThinkDbBridge::name('product_config_options_links')->whereIn('config_id', $optionIds)
-            ->where('type', 'condition')->where('relation_id', 0)->withAttr('sub_id', $decodeSubIds)->select()->toArray();
+        $links = $this->configOptions->configurationLinks($optionIds);
         if (!$links) {
             return ['links' => []];
-        }
-
-        $byCondition = [];
-        foreach (ThinkDbBridge::name('product_config_options_links')->whereIn('relation_id', array_column($links, 'id'))
-            ->withAttr('sub_id', $decodeSubIds)->select() as $result) {
-            $byCondition[$result['relation_id']][] = $result;
-        }
-        foreach ($links as $index => $link) {
-            $links[$index]['result'] = $byCondition[$link['id']] ?? [];
         }
         $conditions = array_column($links, 'config_id');
         $stored = ThinkDbBridge::name('host_config_options')->alias('hco')->join('host h', 'h.id = hco.relid')

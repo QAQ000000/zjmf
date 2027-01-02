@@ -31,6 +31,12 @@ class ConfigOptions
 		return (new Catalogue\ConfigurationCatalogue($this->configurationContext()))->getConfigInfo($pid, $admin, $currencyId, $cycle);
 	}
 
+	/** @see Catalogue\ConfigurationCatalogue::configurationLinks() */
+	public function configurationLinks(array $optionIds): array
+	{
+		return (new Catalogue\ConfigurationCatalogue($this->configurationContext()))->configurationLinks($optionIds);
+	}
+
 	/** @see Catalogue\ConfigurationPricing::configShow() */
 	public function configShow($configInfo, $user_currcy_id, $billingcycle, $uid = 0, $upgrade = false)
 	{

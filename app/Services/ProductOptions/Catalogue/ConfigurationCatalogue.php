@@ -2,12 +2,35 @@
 
 namespace App\Services\ProductOptions\Catalogue;
 
+use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\DB;
 use App\Services\Logic\Pricing;
 
 final class ConfigurationCatalogue
 {
     public function __construct(private readonly ConfigurationContext $context) {}
+
+    /** Preserve hidden conditions and all child types in the order returned by the database. */
+    public function configurationLinks(array $optionIds): array
+    {
+        $decodeSubIds = static fn ($value) => json_decode((string) $value, true);
+        $links = ThinkDbBridge::name('product_config_options_links')->whereIn('config_id', $optionIds)
+            ->where('type', 'condition')->where('relation_id', 0)->withAttr('sub_id', $decodeSubIds)->select()->toArray();
+        if (!$links) {
+            return [];
+        }
+
+        $byCondition = [];
+        foreach (ThinkDbBridge::name('product_config_options_links')->whereIn('relation_id', array_column($links, 'id'))
+            ->withAttr('sub_id', $decodeSubIds)->select() as $result) {
+            $byCondition[$result['relation_id']][] = $result;
+        }
+        foreach ($links as $index => $link) {
+            $links[$index]['result'] = $byCondition[$link['id']] ?? [];
+        }
+
+        return $links;
+    }
 
 	public function getConfigInfo($pid, $admin = false, ?int $currencyId = null, string $cycle = "")
 	{
