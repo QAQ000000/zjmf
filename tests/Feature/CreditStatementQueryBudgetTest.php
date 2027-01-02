@@ -134,7 +134,7 @@ final class CreditStatementQueryBudgetTest extends TestCase
         $this->assertCount(0, $this->reads($queries, 'invoice_items'));
     }
 
-    public function test_authentication_ownership_and_legacy_contact_access_are_preserved(): void
+    public function test_statement_requires_authentication_ownership_and_invoice_permission(): void
     {
         $this->child(101);
         DB::table('invoices')->insert(['id' => 102, 'invoice_id' => 201, 'uid' => 8, 'status' => 'Paid', 'type' => 'product']);
@@ -148,9 +148,14 @@ final class CreditStatementQueryBudgetTest extends TestCase
         $this->assertSame(['Owned item'], array_column($data['invoices'][0]['invoice_items'], 'description'));
         $this->getJson('/credit_limit/user_invoice_detail?id=201', $this->authorization(8))->assertJsonPath('status', 400);
         DB::table('contacts')->insert(['id' => 40, 'uid' => 7, 'status' => 1, 'username' => 'Contact', 'permissions' => 'profile']);
-        $this->getJson('/credit_limit/user_invoice_detail?id=201', ['Authorization' => 'Bearer '.createJwt([
-            'id' => 7, 'username' => 'Owner', 'contactid' => 40,
-        ])])->assertJsonPath('status', 200)->assertJsonCount(1, 'data.invoices');
+        DB::table('contacts')->insert(['id' => 41, 'uid' => 7, 'status' => 1, 'username' => 'Billing', 'permissions' => 'invoices']);
+        $contact = static fn (int $id) => ['Authorization' => 'Bearer '.createJwt([
+            'id' => 7, 'username' => 'Owner', 'contactid' => $id,
+        ])];
+        $this->getJson('/credit_limit/user_invoice_detail?id=201', $contact(40))
+            ->assertJsonPath('status', 403)->assertJsonMissingPath('data');
+        $this->getJson('/credit_limit/user_invoice_detail?id=201', $contact(41))
+            ->assertJsonPath('status', 200)->assertJsonCount(1, 'data.invoices')->assertJsonPath('data.invoices.0.id', 101);
     }
 
     public function test_projection_preserves_historical_fields_and_credit_description_matching(): void
