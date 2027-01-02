@@ -37,6 +37,22 @@ class ViewAdminBaseController extends BaseController
 		parse_str((string) request()->server("QUERY_STRING", ""), $query);
 		return $query;
 	}
+	protected function displayPage($data, bool $includeRedirectUrl = false)
+	{
+		// 与 unwrap() 不同，旧页面只接受数组，JSON 标量也按空数据处理。
+		if ($data instanceof \Illuminate\Http\JsonResponse) {
+			$data = $data->getData(true);
+		} elseif ($data instanceof \Symfony\Component\HttpFoundation\Response) {
+			$data = json_decode((string) $data->getContent(), true);
+		}
+		$data = is_array($data) ? $data : [];
+		$template = explode("/", $_SERVER["REDIRECT_URL"] ?? "")[2] ?? "";
+		if ($includeRedirectUrl) {
+			$data["REDIRECT_URL"] = $template;
+		}
+		return $this->view($template, $data);
+	}
+
 	protected function view($tplName, $data = [])
 	{
 		// 旧代码用 $_SERVER["REDIRECT_URL"] 推导模板名，但那是 Apache mod_rewrite
