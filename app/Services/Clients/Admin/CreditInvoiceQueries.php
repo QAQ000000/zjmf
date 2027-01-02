@@ -24,7 +24,7 @@ final class CreditInvoiceQueries
 		$where = $searchFilters($params);
 		$count = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.payment,i.status,cu.prefix,cu.suffix,i.type")->where($where)->where("i.use_credit_limit", 1)->count();
 		$type_arr = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "产品升降级", "credit_limit" => "信用额"];
-		$gateways = gateway_list();
+		$gateways = gateway_list1();
 		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,c.username,i.uid")->where($where)->where("i.use_credit_limit", 1)->withAttr("payment", function ($value, $data) use($gateways) {
 			if ($data["status"] == "Paid") {
 				if ($data["use_credit_limit"] == 1) {
@@ -79,7 +79,6 @@ final class CreditInvoiceQueries
 			$value["name"] = implode(", ", $items[$value["id"]]);
 		}
 		$status = config("invoice_payment_status");
-		$gateway = gateway_list();
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "invoices" => $invoices, "invoice_status" => $status]);
 	}
 
@@ -101,7 +100,7 @@ final class CreditInvoiceQueries
 		$where = $searchFilters($params);
 		$count = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.payment,i.status,cu.prefix,cu.suffix,i.type")->where($where)->where("i.type", "credit_limit")->count();
 		$type_arr = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "产品升降级", "credit_limit" => "信用额"];
-		$gateways = gateway_list();
+		$gateways = gateway_list1();
 		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,c.username,i.uid,i.credit_limit_prepayment")->where($where)->where("i.type", "credit_limit")->withAttr("payment", function ($value, $data) use($gateways) {
 			if ($data["status"] == "Paid") {
 				if ($data["use_credit_limit"] == 1) {
@@ -166,7 +165,6 @@ final class CreditInvoiceQueries
 			}
 		}
 		$status = config("credit_limit_invoice_payment_status");
-		$gateway = gateway_list();
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "invoices" => $invoices, "invoice_status" => config("invoice_payment_status"), "credit_limit_invoice_status" => $status]);
 	}
 
@@ -193,7 +191,7 @@ final class CreditInvoiceQueries
 		$where = $searchFilters($params);
 		$count = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.payment,i.status,cu.prefix,cu.suffix,i.type")->where($where)->where("i.invoice_id", $invoice_id)->count();
 		$type_arr = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "产品升降级", "credit_limit" => "信用额"];
-		$gateways = gateway_list();
+		$gateways = gateway_list1();
 		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->leftJoin("host h", "t.rel_id = h.id")->leftJoin("products p", "p.id = h.productid")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,p.name")->where($where)->where("i.invoice_id", $invoice_id)->withAttr("payment", function ($value, $data) use($gateways) {
 			if ($data["status"] == "Paid") {
 				if ($data["use_credit_limit"] == 1) {
@@ -236,7 +234,6 @@ final class CreditInvoiceQueries
 			return $type_arr[$value];
 		})->order($order, $sort)->page($page)->limit($limit)->group("i.id")->select()->toArray();
 		$status = config("invoice_payment_status");
-		$gateway = gateway_list();
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "invoices" => $invoices, "invoice_status" => $status]);
 	}
 

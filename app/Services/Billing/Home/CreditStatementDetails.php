@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 /** Related display data for an already selected set of customer invoices. */
 final class CreditStatementDetails
 {
-    public function read(array $invoiceIds, int $uid): array
+    public function read(array $invoiceIds, int $uid, ?array $gateways = null): array
     {
         $invoiceIds = array_values(array_unique(array_map('intval', $invoiceIds)));
         if ($invoiceIds === []) {
@@ -25,9 +25,9 @@ final class CreditStatementDetails
             $details[$invoiceId]['invoice_items'][] = $item;
         }
 
-        $gateways = [];
-        foreach (gateway_list() as $gateway) {
-            $gateways[$gateway['name']] ??= $gateway['title'];
+        $titles = [];
+        foreach ($gateways ?? gateway_list1() as $gateway) {
+            $titles[$gateway['name']] ??= $gateway['title'];
         }
         $accounts = DB::table('accounts')->select('invoice_id', 'id', 'pay_time', 'gateway', 'trans_id', 'amount_in', 'amount_out', 'fees')
             ->whereIntegerInRaw('invoice_id', $invoiceIds)->where('delete_time', 0)->get();
@@ -35,7 +35,7 @@ final class CreditStatementDetails
             $row = (array) $row;
             $invoiceId = $row['invoice_id'];
             unset($row['invoice_id']);
-            $row['gateway'] = $gateways[$row['gateway']] ?? $row['gateway'];
+            $row['gateway'] = $titles[$row['gateway']] ?? $row['gateway'];
             $details[$invoiceId]['accounts'][] = $row;
         }
         $this->appendCreditHistory($details, $invoiceIds, $uid);

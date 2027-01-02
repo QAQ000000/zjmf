@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Http\Controllers\Home\CreditLimitController;
 use App\Http\LegacyRequest;
 use App\Services\Billing\Home\CreditStatementDetails;
+use App\Services\Billing\Home\CreditStatements;
+use App\Services\Clients\Admin\CreditInvoiceQueries;
 use App\Support\SiteDataCache;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -196,6 +198,85 @@ final class CreditStatementQueryBudgetTest extends TestCase
         $this->assertSame(['Bank', lang('CREDITLIMIT_CREDIT_APPLIED'), lang('CREDITLIMIT_CREDIT_REMOVED'),
             lang('CREDITLIMIT_CREDIT_APPLIED_RENEW'), null, null], array_column($data['accounts'], 'gateway'));
         $this->assertSame([], app(CreditStatementDetails::class)->read([], 7));
+    }
+
+    public function test_all_seven_statement_views_keep_payment_precedence_and_read_only_gateway_titles(): void
+    {
+        DB::table('plugin')->insert(['name' => 'bank', 'title' => 'Later bank', 'module' => 'gateways', 'status' => 1]);
+        DB::table('invoices')->where('id', 201)->update(['use_credit_limit' => 1, 'payment' => 'gone']);
+        DB::table('invoice_items')->insert(['invoice_id' => 201, 'uid' => 7, 'description' => 'Statement']);
+        $samples = [
+            101 => ['Paid', 'bank', '5.00', 1, '信用额'],
+            102 => ['Paid', 'bank', '5.00', 0, '余额支付'],
+            103 => ['Paid', 'bank', '1.20', 0, '部分余额支付+Bank'],
+            104 => ['Paid', 'bank', '0.00', 0, 'Bank'],
+            105 => ['Paid', 'gone', '1.20', 0, null],
+            106 => ['Unpaid', 'bank', '5.00', 1, 'Bank'],
+            107 => ['Cancelled', 'bank', '1.20', 0, 'Bank'],
+            108 => ['Refunded', 'gone', '0.00', 0, null],
+        ];
+        foreach ($samples as $id => [$status, $gateway, $credit, $useLimit]) {
+            DB::table('invoices')->insert(['id' => $id, 'uid' => 7, 'invoice_id' => 201, 'type' => 'credit_limit',
+                'status' => $status, 'paid_time' => 1700000000, 'due_time' => 2000000000, 'use_credit_limit' => $useLimit,
+                'subtotal' => '5.00', 'total' => '5.00', 'credit' => $credit, 'payment' => $gateway]);
+            DB::table('invoice_items')->insert(['invoice_id' => $id, 'uid' => 7, 'description' => 'Item '.$id]);
+        }
+        DB::table('accounts')->insert(['invoice_id' => 103, 'uid' => 7, 'gateway' => 'bank', 'amount_in' => '3.80']);
+        $path = new class
+        {
+            public int $reads = 0;
+
+            public function __toString(): string
+            {
+                $this->reads++;
+
+                return public_path('plugins');
+            }
+        };
+        config(['zjmf.paths.plugins' => $path]);
+        $request = LegacyRequest::create('/statement-fixture', 'GET', ['id' => 201, 'sort' => 'asc']);
+        $request->attributes->set('uid', 7);
+        $this->app->instance('request', $request);
+        $legacy = new \think\Request($request);
+        $home = new CreditStatements($legacy);
+        $admin = new CreditInvoiceQueries;
+        $views = [];
+        foreach (['list', 'userInvoice', 'creditLimitInvoice', 'creditLimitUsed'] as $method) {
+            $views['home.'.$method] = $home->{$method}();
+            if ($method !== 'creditLimitUsed') {
+                $input = $method === 'creditLimitInvoice' ? $legacy->withInput(['invoice_id' => 201]) : $legacy;
+                $views['admin.'.$method] = $admin->{$method}($input, $admin->searchFilters(...));
+            }
+        }
+        foreach ($views as $name => $response) {
+            $data = is_array($response) ? $response : $response->getData(true);
+            $this->assertSame(200, $data['status'], $name);
+            $data = $data['data'] ?? $data;
+            $rows = array_column($data['invoices'], null, 'id');
+            $ids = match (true) {
+                str_ends_with($name, '.list') => [101, 106, 201],
+                str_ends_with($name, '.userInvoice') => [...array_keys($samples), 201],
+                default => array_keys($samples),
+            };
+            $this->assertSame($ids, array_keys($rows), $name);
+            foreach (array_intersect_key($samples, $rows) as $id => [$status, , , , $payment]) {
+                $row = $rows[$id];
+                $this->assertSame($payment, $row['payment'], $name.'.'.$id);
+                $this->assertSame(in_array($status, ['Unpaid', 'Cancelled'], true) ? '' : 1700000000, $row['paid_time']);
+                $this->assertSame('¥5.00元', $row['subtotal']);
+                $this->assertSame('5.00', $row['sub']);
+                $this->assertSame('信用额', $row['type']);
+            }
+            if ($name === 'home.creditLimitInvoice') {
+                $this->assertSame('', $data['detail']['payment_zh']);
+                $this->assertSame('Bank', $rows[103]['accounts'][0]['gateway']);
+            }
+            if ($name === 'admin.userInvoice') {
+                $this->assertSame('5.00', $rows[103]['paid_amount']);
+                $this->assertSame('0.00', $rows[108]['paid_amount']);
+            }
+        }
+        $this->assertSame(0, $path->reads);
     }
 
     private function child(int $id): void
