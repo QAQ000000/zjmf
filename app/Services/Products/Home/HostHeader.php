@@ -131,7 +131,7 @@ final class HostHeader
 			}
 			return jsons(["status" => 200, "data" => $data]);
 		};
-		$returndata = [];
+		$returndata = ["upstream_info_available" => $this->supportsUpstreamInfo($host_data)];
 		$host_data["group"] = $details->navigationGroup($host_data["groupid"]);
 		$host = ClientHostDetails::renewalHost($host_id, $uid);
 		if (!$host) {
@@ -344,6 +344,19 @@ final class HostHeader
 		$returndata["second"]["second_verify_action_home"] = explode(",", configuration("second_verify_action_home"));
 		$returndata["system_button"] = $system_button;
 		return $finish($returndata);
+	}
+
+	private function supportsUpstreamInfo(array $host): bool
+	{
+		$driver = $host["api_type"] ?? null;
+		if (!in_array($driver, ["zjmf_api", "resource"], true) || (int) ($host["dcimid"] ?? 0) <= 0) {
+			return false;
+		}
+		if ($driver === "zjmf_api" && (int) ($host["zjmf_api_id"] ?? 0) <= 0) {
+			return false;
+		}
+
+		return $driver !== "resource" || function_exists("resourceCurl");
 	}
 
 	private function whmcsOsOptions(int $hostId): array

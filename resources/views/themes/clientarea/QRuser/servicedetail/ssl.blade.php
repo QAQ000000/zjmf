@@ -4,6 +4,7 @@
 
 @include('theme::includes.paymodal')
 @include('theme::partials.servicedetail.ssl-summary')
+@include('theme::partials.servicedetail.upstream-info')
 @include('theme::partials.servicedetail.ssl-verification-modal')
 @include('theme::partials.servicedetail.ssl-issue-modal')
 @include('theme::partials.servicedetail.ssl-remark-modal')

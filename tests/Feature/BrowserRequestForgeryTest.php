@@ -196,6 +196,11 @@ class BrowserRequestForgeryTest extends TestCase
         $middleware = $this->app->make(\App\Http\Middleware\PreventBrowserRequestForgery::class);
         $exempt = (new \ReflectionProperty(\App\Http\Middleware\PreventBrowserRequestForgery::class, 'except'))->getValue($middleware);
         $this->assertContains('gateway/hpj_alipay_pay/index/notifyHandle', $exempt);
+        foreach (['epay_alipay', 'epay_bank', 'epay_qqpay', 'epay_usdt', 'epay_wxpay'] as $directory) {
+            foreach (['notifyHandle', 'returnHandle'] as $action) {
+                $this->assertContains('gateway/'.$directory.'/index/'.$action, $exempt);
+            }
+        }
         $this->assertNotContains('gateway/hpj_alipay_pay/index/unlistedAction', $exempt);
         $this->post('/gateway/hpj_alipay_pay/index/unlistedAction')->assertStatus(419);
     }

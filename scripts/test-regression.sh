@@ -19,7 +19,9 @@ case ${1:-} in
             OpenApiHostModuleProjection HostUpstreamDispatch AdminHostDetailProjection AdminTicketHostMissingDefaults AdminBusinessMissingDefaults
             SecurityHeaders LegacyAdminQuerySource LegacyDebugOutput
             UpstreamHostHeaderCompatibility HomeHostHeaderRegression OpenApiDocumentSignatureCompatibility
-            ClientHostDetailsWorkflow InvoiceBalanceWorkflow AutomaticRenewal RenewalSuspension BalanceRenewalFulfillment PaidRenewalRecovery "${shared[@]}")
+            ClientHostDetailsWorkflow InvoiceBalanceWorkflow AutomaticRenewal RenewalSuspension BalanceRenewalFulfillment PaidRenewalRecovery
+            EpayGatewayCompatibility MccertCertificationPlugin OverlayUpdatePackage DatabaseUpgradeFailureReport BrowserRequestForgery
+            "${shared[@]}")
         runner=("$APP_PHP" -d disable_functions= -d opcache.enable_cli=0 -d memory_limit=1G vendor/bin/phpunit --do-not-cache-result)
         ;;
     mysql)
@@ -30,7 +32,7 @@ case ${1:-} in
             AdminProductUpstreamEdit CustomOptionMargins AdminOrderOptionalOsCompatibility BusinessDatabaseUpgrade CronCandidateSnapshot
             DcimAddOnMysqlConcurrency DcimAddOnOrder HomeAcceptanceDefaultsRegression HomeCartUpstreamContract
             RegistrationEmailAllowlistSettings RemovedDriverUpgradePath RenewalAndCreditRepaymentAccounting
-            HpjGatewayReceipt InvoicePartialRefundDisplay "${shared[@]}")
+            HpjGatewayReceipt InvoicePartialRefundDisplay MccertCertificationPlugin "${shared[@]}")
         runner=(bash scripts/test-mysql57.sh)
         ;;
     *) echo 'Usage: bash scripts/test-regression.sh sqlite|mysql' >&2; exit 2 ;;

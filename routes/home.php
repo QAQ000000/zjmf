@@ -148,6 +148,8 @@ Route::middleware(['zjmf.check'])->group(function () {
         Route::post("bind_email_handle", [App\Http\Controllers\Home\UserController::class, 'bind_email_handle']);
         Route::post("change_email", [App\Http\Controllers\Home\UserController::class, 'change_email']);
         Route::post("change_email_handle", [App\Http\Controllers\Home\UserController::class, 'change_email_handle']);
+        Route::post('mccert/consent', [App\Http\Controllers\Home\MccertController::class, 'consent']);
+        Route::post('mccert/verify', [App\Http\Controllers\Home\MccertController::class, 'verify']);
         Route::get("certifi", [App\Http\Controllers\Home\CertificationController::class, 'Certifi']);
         Route::post("person_certifi_post", [App\Http\Controllers\Home\CertificationController::class, 'personCertifiPost']);
         // Route::post("person_query_post", [App\Http\Controllers\Home\CertificationController::class, 'personQueryPost']);
@@ -345,6 +347,7 @@ Route::middleware(['zjmf.check'])->group(function () {
     });
     // The default provision action selects products or manageproducts by operation.
     Route::post("provision/default", [App\Http\Controllers\Home\ProvisionController::class, 'execute']);
+    Route::post("provision/upstream-info", [App\Http\Controllers\Home\ProvisionController::class, 'upstreamInfo'])->middleware(RequireContactPermission::class.':products');
     Route::post("provision/custom/{id}", [App\Http\Controllers\Home\ProvisionController::class, 'customFunc'])->middleware(RequireContactPermission::class.':manageproducts');
     Route::get("provision/chart/{id}", [App\Http\Controllers\Home\ProvisionController::class, 'getChartData']);
     Route::middleware(RequireContactPermission::class.':manageproducts')->group(function () {

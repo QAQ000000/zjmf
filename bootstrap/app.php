@@ -61,6 +61,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->web(replace: [
             PreventRequestForgery::class => PreventBrowserRequestForgery::class,
         ]);
+        $middleware->preventRequestsDuringMaintenance(except: ['update']);
         $middleware->encryptCookies(except: [ThemeComposer::MODE_COOKIE]);
 
         // Preserve empty strings ("") like ThinkPHP 5.1 so NOT NULL columns don't receive NULL

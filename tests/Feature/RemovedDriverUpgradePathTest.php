@@ -34,13 +34,16 @@ final class RemovedDriverUpgradePathTest extends TestCase
     {
         app(DriverLifecycleData::class)->retireRemovedPackage();
 
-        foreach (['alipay', 'epayalipay', 'usercustom'] as $name) {
+        foreach (['alipay', 'usercustom'] as $name) {
             $this->assertDatabaseHas(DriverLifecycle::TABLE, ['module' => 'gateways', 'name' => $name, 'state' => 'retired']);
         }
+        // The ePay family ships again, so it must not be retired by the conversion.
+        $this->assertFalse(DriverLifecycle::isRetired('gateways', 'EpayAlipay'));
         $this->assertFalse(DriverLifecycle::isRetired('gateways', 'HpjAlipayPay'));
-        foreach ([801, 802, 803] as $id) {
+        foreach ([801, 803] as $id) {
             $this->assertDatabaseHas('plugin', ['id' => $id, 'status' => 0]);
         }
+        $this->assertDatabaseHas('plugin', ['id' => 802, 'status' => 1]);
         $this->assertDatabaseHas('plugin', ['id' => 804, 'status' => 1]);
     }
 
@@ -51,6 +54,7 @@ final class RemovedDriverUpgradePathTest extends TestCase
             ['id' => 2, 'defaultgateway' => 'usercustom'],
             ['id' => 3, 'defaultgateway' => 'HpjAlipayPay'],
             ['id' => 4, 'defaultgateway' => '801'],
+            ['id' => 5, 'defaultgateway' => 'EpayAlipay'],
         ]);
 
         // The conversion needs the registry table, exactly as an upgraded site has it.
@@ -63,6 +67,7 @@ final class RemovedDriverUpgradePathTest extends TestCase
         $this->assertDatabaseHas('clients', ['id' => 2, 'defaultgateway' => '']);
         $this->assertDatabaseHas('clients', ['id' => 3, 'defaultgateway' => 'HpjAlipayPay']);
         $this->assertDatabaseHas('clients', ['id' => 4, 'defaultgateway' => '']);
+        $this->assertDatabaseHas('clients', ['id' => 5, 'defaultgateway' => 'EpayAlipay']);
     }
 
     public function test_gateway_cleanup_respects_explicit_lifecycle_and_ignores_other_modules(): void
@@ -101,5 +106,35 @@ final class RemovedDriverUpgradePathTest extends TestCase
     public function test_the_upgrade_version_moved_so_a_finished_site_runs_the_new_step(): void
     {
         $this->assertSame('finance-host-purchases-20261230', BusinessDatabaseUpgrade::VERSION);
+    }
+
+    public function test_the_restore_step_reopens_retired_epay_gateways_without_enabling_plugin_rows(): void
+    {
+        foreach (['EpayAlipay', 'EpayBank', 'EpayQqpay', 'EpayWxpay'] as $index => $name) {
+            DB::table('plugin')->insert([
+                'id' => 900 + $index, 'name' => $name, 'module' => 'gateways', 'title' => $name, 'status' => 1, 'config' => '{}',
+            ]);
+        }
+        app(DriverLifecycleData::class)->ensure();
+        // Reproduce the state the earlier removal conversion left behind: the
+        // removed channels and the four ePay channels retired, their plugin rows disabled.
+        app(DriverLifecycleData::class)->retireRemovedPackage();
+        DB::table(DriverLifecycle::TABLE)->where('module', 'gateways')->whereIn('name', [
+            'epayalipay', 'epaybank', 'epayqqpay', 'epaywxpay',
+        ])->update(['state' => 'retired']);
+        DB::table('plugin')->whereIn('id', [900, 901, 902, 903])->update(['status' => 0]);
+        $this->assertTrue(DriverLifecycle::isRetired('gateways', 'EpayAlipay'));
+
+        app(DriverLifecycleData::class)->restoreReturnedPackage();
+
+        foreach (['epayalipay', 'epaybank', 'epayqqpay', 'epaywxpay'] as $name) {
+            $this->assertDatabaseHas(DriverLifecycle::TABLE, ['module' => 'gateways', 'name' => $name, 'state' => 'active']);
+        }
+        $this->assertFalse(DriverLifecycle::isRetired('gateways', 'EpayAlipay'));
+        // Drivers that are really gone stay retired, and no payment channel is switched on.
+        $this->assertTrue(DriverLifecycle::isRetired('gateways', 'AliPay'));
+        foreach ([900, 901, 902, 903] as $id) {
+            $this->assertDatabaseHas('plugin', ['id' => $id, 'status' => 0]);
+        }
     }
 }

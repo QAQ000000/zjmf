@@ -62,6 +62,11 @@ class AdminCheck
         }
 
         if (!$sessionAdminId) {
+            // The updater is a server-rendered page rather than the admin SPA, so it answers with a real HTTP status.
+            if ($request->routeIs('update.*')) {
+                return response()->json(['status' => 401, 'msg' => '您还没有登录'], 401);
+            }
+
             return response()->json(['status' => 405, 'msg' => '您还没有登录']);
         }
 

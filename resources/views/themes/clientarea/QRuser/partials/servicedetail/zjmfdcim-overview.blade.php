@@ -195,7 +195,7 @@ data-func="{{ $item['func'] ?? '' }}" data-type="{{ $item['type'] ?? '' }}" data
 
   @endif
 
-
+  @include('theme::partials.servicedetail.upstream-info')
 
   <!-- 结束 -->
 </div>

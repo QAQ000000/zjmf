@@ -181,11 +181,32 @@ curl -sS -D - -o /dev/null -H 'Accept: application/json' 'http://127.0.0.1/opena
 
 如果当前表前缀下已有表，但缺少 `configuration` 或 `user`，安装命令会拒绝导入。请先恢复缺失表，或改用空库。即使指定 `--force` 也会执行这个检查。独立测试实例安装后可运行 `zjmf:seed-demo` 生成[可选测试数据](demo-test-data.md)，正式安装与升级不会加载这些数据。
 
+`zjmf:install` 不会写入 `database_upgrade_history` 的完成记录，所以全新安装后 `php scripts/upgrade-database.php --check` 显示 `completed: false` 属于预期，并不表示缺少结构：Laravel 安装迁移与业务库专项升级调用相同的实现，全新安装无需再执行 `--apply`。专项升级只面向已有业务库；全新库日后通过 `/update` 覆盖更新时，更新器会先备份再执行一次可重入的专项升级并记下完成记录。
+
 ### 已有业务库升级
 
 部署前备份数据库，在隔离副本核对目标连接及待执行的升级。历史初始化 SQL 位于 `database/legacy/mysql-schema.sql`，包含 `DROP TABLE`，仅用于新建空库或隔离恢复。该文件应留在 `database/legacy/`，因为 Laravel 在没有迁移记录时会自动导入 `database/schema/` 下与连接名称对应的文件，即使指定了 `migrate --path`。
 
-发布代码并执行 `composer install --no-dev --optimize-autoloader`。本次发布要求执行专项升级时，按[原业务库升级流程](database-upgrade-script.md)运行 `scripts/upgrade-database.php --check` 并核对升级范围，再暂停写入者并应用专项升级。该脚本直接升级业务结构，使用独立升级记录。
+`/update` 是**源码覆盖后的数据库更新器**，不是代码上传或发布器。它要求超级管理员会话与 Laravel CSRF；未登录访问返回 HTTP 401，非超级管理员返回 403。预检确认 PHP 8.4.1+、已安装的 Laravel 与 `composer.lock` 一致、`mysql`/`mysqldump` 客户端可执行（MySQL 与 MariaDB 客户端均可；MariaDB 的 `mysqldump` 不接受 MySQL 专有的 `--set-gtid-purged`，更新器按客户端版本自动省略）、私有备份目录可用，并检查业务库升级条件。POST 前还必须实际暂停并排空队列 worker、Cron、MySQL 事件、独立集成程序和其他数据库写入者，再勾选确认。维护模式不能停止已经运行的写入进程。
+
+构建源码覆盖包时，在完成全部代码、依赖锁文件和迁移后，以发布用 PHP 生成专用标记；发布 ID 只允许字母、数字、点、下划线和短横线：
+
+```bash
+/www/server/php/84/bin/php scripts/write-overlay-manifest.php overlay-2027-01-01-2
+```
+
+将生成的 `update/manifest.json` 随源码包覆盖到项目根目录。从 Git 打包源码时请使用 `git -c core.autocrlf=false -c core.eol=lf archive`：在启用了 `core.autocrlf=true` 的 Windows 机器上直接 `git archive` 会把全部文本文件写成 CRLF，Linux 下 `bash scripts/*.sh`、`./artisan` 会直接失败（`fingerprint()` 会归一化行尾，所以这种包能通过预检却跑不起来）。清单中的 `build_sha256` 绑定站点运行时实际加载的全部源码——`app/`、`bootstrap/`（不含 `bootstrap/cache/`：Composer 与 Artisan 在各服务器上生成的 `packages.php`、`services.php` 及配置、路由缓存不参与校验）、`config/`、`database/migrations/` 与 `database/seeders/`、`lang/`、`public/plugins/`（不含其中的 `vendor`、`node_modules`）、`public/language/`、`resources/views/`、`resources/legacy_config/`、`resources/legacy_captcha/`、`routes/`，以及 `artisan`、`composer.json`、`composer.lock` 和 `public/index.php` 等入口文件——用来拒绝旧清单、不完整覆盖或被改动过的支付插件与模板；清单不包含命令或脚本。解压覆盖不会删除旧版本已移除的文件，残留文件同样使校验失败（页面只提示“不匹配”），覆盖后可对照解压出的包目录用 `diff -rq --strip-trailing-cr -x vendor -x node_modules 包目录/目录 站点目录/目录` 逐个目录找出并删除残留。覆盖代码、执行 `composer install --no-dev --optimize-autoloader` 并确认站点 PHP/FPM 使用目标 PHP 后，才访问 `/update`。更新页依次创建业务库私有备份、运行现有业务库专项升级并核验，然后执行 `migrate --force`。成功后仅删除项目根目录下只含 `manifest.json` 的 `update/` 空目录，不递归删除其他文件；PHP 运行用户对项目根目录没有写权限时，数据库和迁移照常完成，页面会提示由项目属主执行 `rm -rf update`，之后重新打开更新页点击“继续更新”清除进度记录即可，不需要为此放开项目目录权限。预先处于维护模式的站点不会被更新器自动开放。
+
+更新器在 `storage/framework/overlay-update-state.json` 以 0600 权限保存发布、数据库目标、阶段及私有备份清单路径；它先取本机文件锁，再持有覆盖整个更新周期的 MySQL 命名锁，以串行化共享同一数据库的多节点更新。业务库阶段成功后会先持久化阶段和备份路径，再进入迁移；进入清理阶段后重试只清理目录和完成维护收尾，不会重跑数据库步骤。若浏览器、PHP-FPM 或代理超时，先等待原请求退出并确认互斥锁已释放；然后以 Web 用户和同一套源码在命令行检查或继续同一进度：
+
+```bash
+/usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:overlay-update
+/usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:overlay-update --writers-paused
+```
+
+第一条只预检/报告进度；第二条会继续更新，因此仅在重新确认所有数据库写入者仍已暂停后使用。若 `update/` 有清单之外的文件，更新器拒绝递归删除；先人工核对这些文件，再移走确认无用的额外文件并重试。失败处理按阶段区分：业务库阶段在**写入任何数据之前**失败（预检、备份，例如 `mysqldump` 不可用）时，更新器自动解除自己启用的维护模式并清除进度，站点恢复访问，页面和命令行直接给出失败阶段与根因（如 `mysqldump` 的原始报错），修复后重新执行即可；业务库阶段在**已经写入部分数据之后**失败，或迁移阶段失败时，保持维护模式与停写，进度记录保留，页面显示失败阶段、备份清单路径和根因，修复后重新执行会从该阶段续做，或按备份清单恢复。其他意外错误的根因摘要同样写入带追踪号的应用日志。不要直接删除私有进度文件。更新页不下载、解压或执行包内任意脚本，也不替代代码/数据库预备份；旧在线覆盖/解压 API 仍保持禁用。
+
+本次发布要求执行专项升级时，按[原业务库升级流程](database-upgrade-script.md)运行 `scripts/upgrade-database.php --check` 并核对升级范围，再暂停写入者并应用专项升级。该脚本直接升级业务结构，使用独立升级记录。
 
 以 Web 用户应用待执行的 Laravel 迁移。如果本次发布同时要求两种升级，按照对应发布说明安排执行顺序，并先在隔离副本验证。生产库禁用 `migrate:fresh`、`migrate:refresh` 和指向历史初始化 SQL 的 `--schema-path`。
 

@@ -1,6 +1,6 @@
 # 驱动生命周期与未付款订单策略升级
 
-本轮业务升级版本为 `removed-driver-retirement-20261218`。安装迁移与现有业务库升级调用相同实现；已有业务库使用[带备份的升级入口](database-upgrade-script.md)，不要重新导入安装 SQL。
+本轮业务升级版本为 `finance-host-purchases-20261230`。安装迁移与现有业务库升级调用相同实现；已有业务库使用[带备份的升级入口](database-upgrade-script.md)，不要重新导入安装 SQL。易支付通道重新随包发布不改变业务升级版本号，由独立的安装迁移处理。
 
 ## 驱动生命周期
 
@@ -8,7 +8,9 @@
 
 历史转换只为 `gateways/paypal`、`oauth/qq`、`oauth/weibo` 写入缺失的退役记录；已有显式状态保留。其他已安装驱动初始化为 `active`。运行时的支付列表、支付回调、OAuth 类解析、邮件和短信发送、实名认证方法选择和调用、插件发现、安装和启用统一消费生命周期状态，不再维护提供方黑名单。新驱动沿用现有安装流程，无需加入运行时白名单；新增退役通过 `DriverLifecycle::retire($module, $name)` 写入数据并使缓存失效。
 
-已随包删除的支付通道（`ali_pay`、四个 `epay_*`、`user_custom`、`user_custom16`、`wx_pay`）由 `DriverLifecycleData::retireRemovedPackage()` 转换：把对应身份提升为 `retired` 并停用残留插件行。该转换与 `ensure()` 分开，因为 `ensure()` 必须保留管理员显式设置的状态；两者都由安装迁移 `2026_12_18_000001` 与显式数据库升级（步骤 `removed_drivers`）执行，所以只跑升级脚本的站点同样会退役。
+已随包删除的支付通道（`ali_pay`、`user_custom`、`user_custom16`、`wx_pay`）由 `DriverLifecycleData::retireRemovedPackage()` 转换：把对应身份提升为 `retired` 并停用残留插件行。该转换与 `ensure()` 分开，因为 `ensure()` 必须保留管理员显式设置的状态；两者都由安装迁移 `2026_12_18_000001` 与显式数据库升级（步骤 `removed_drivers`）执行，所以只跑升级脚本的站点同样会退役。
+
+重新随包发布的四个易支付通道（`epay_alipay`、`epay_bank`、`epay_qqpay`、`epay_wxpay`）由 `DriverLifecycleData::restoreReturnedPackage()` 重新开放：只把早期移除转换留下的退役身份改回 `active`，不会自动启用残留插件行，管理员仍需在后台安装或启用并重新填写接口参数。该转换只由安装迁移 `2026_12_27_000001` 执行一次，不进入 `ensure()`，所以管理员之后显式停用的状态会保留；`epay_usdt` 为新增通道，首次安装即为可用状态。已经被旧版本清理的客户默认支付方式不会自动恢复。
 
 生命周期表缺失时，运行时回退到历史退役名单，未知驱动保持可用，避免未升级环境直接报错。完成生命周期数据升级后，运行时使用数据库中的显式状态。迁移保留驱动配置及客户账务数据。
 

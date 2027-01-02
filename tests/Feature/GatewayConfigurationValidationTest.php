@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use Tests\TestCase;
 
-/** Only the Xunhupay gateways ship; the ePay family and the local Alipay/WeChat drivers were removed. */
+/** Shipped gateways: Xunhupay and the ePay family (epay_alipay/bank/qqpay/wxpay/usdt). */
 final class GatewayConfigurationValidationTest extends TestCase
 {
     protected function setUp(): void

@@ -11,7 +11,7 @@ class Currencies
 	private const DISPLAY_FIELDS = ["id", "code", "prefix", "suffix"];
 	private const CNY_GATEWAYS = [
 		"alipay", "wxpay", "epayalipay", "epaybank", "epayqqpay", "epaywxpay",
-		"hpjalipaypay", "hpjwechatpay",
+		"epayusdt", "hpjalipaypay", "hpjwechatpay",
 	];
 
 	public function gatewayCurrency(string $gateway, string $customerCurrency): string

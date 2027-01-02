@@ -693,6 +693,139 @@ class ClientHostDetailsWorkflowTest extends TestCase
         $this->assertSame([[21, '/host/header', ['host_id' => 81], 30, 'GET']], $calls);
     }
 
+    public function test_customer_upstream_info_read_is_owned_sanitized_and_does_not_write_local_host(): void
+    {
+        $this->useUpstreamProduct();
+        $responseData = [
+            'id' => 81, 'domain' => 'upstream-host.example.test', 'domainstatus' => 'Active',
+            'nextduedate' => 1800000000, 'dedicatedip' => '192.0.2.81',
+            'assignedips' => ['192.0.2.82'], 'username' => 'upstream-user', 'os' => 'Linux',
+            'port' => 22, 'bwusage' => 12.5, 'bwlimit' => 1000,
+            'password' => 'must-not-return', 'token' => 'upstream-token-secret',
+        ];
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->withArgs(static fn ($url, $data, $timeout, $method) =>
+                str_starts_with($url, 'https://provider.example.invalid/')
+                && str_ends_with($url, '/host/header') && $data === ['host_id' => 81] && $method === 'GET')
+            ->andReturn(['status' => 200, 'data' => ['host_data' => $responseData]]);
+        $before = (array) DB::table('host')->where('id', 11)->first();
+
+        $response = $this->postJson('/provision/upstream-info', ['id' => 11], $this->identity(7, 0))
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.domain', 'upstream-host.example.test')
+            ->assertJsonPath('data.domainstatus', 'Active')
+            ->assertJsonPath('data.domainstatus_desc', '已激活')
+            ->assertJsonPath('data.dedicatedip', '192.0.2.81')
+            ->assertJsonPath('data.assignedips', ['192.0.2.82'])
+            ->assertJsonPath('data.username', 'upstream-user')
+            ->assertJsonPath('data.port', 22);
+
+        $this->assertStringNotContainsString('must-not-return', $response->getContent());
+        $this->assertStringNotContainsString('upstream-token-secret', $response->getContent());
+        $this->assertEquals($before, (array) DB::table('host')->where('id', 11)->first());
+    }
+
+    public function test_customer_upstream_info_read_rejects_another_customers_host_before_contacting_upstream(): void
+    {
+        $this->useUpstreamProduct();
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+
+        $this->postJson('/provision/upstream-info', ['id' => 11], $this->identity(9, 0))
+            ->assertOk()->assertJsonPath('status', 406)->assertJsonMissingPath('data');
+    }
+
+    public function test_customer_upstream_info_read_requires_product_contact_permission(): void
+    {
+        $this->useUpstreamProduct();
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+
+        $this->postJson('/provision/upstream-info', ['id' => 11], $this->identity(7, 70))
+            ->assertOk()->assertJsonPath('status', 406)->assertJsonMissingPath('data');
+    }
+
+    public function test_customer_upstream_info_read_rejects_a_changed_remote_id_and_keeps_local_data(): void
+    {
+        $this->useUpstreamProduct();
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->andReturn(['status' => 200, 'data' => ['host_data' => [
+                'id' => 82, 'domain' => 'wrong-host.example.test', 'domainstatus' => 'Active',
+            ]]]);
+        $before = (array) DB::table('host')->where('id', 11)->first();
+
+        $this->postJson('/provision/upstream-info', ['id' => 11], $this->identity(7, 0))
+            ->assertOk()->assertJsonPath('status', 502)->assertJsonMissingPath('data');
+
+        $this->assertEquals($before, (array) DB::table('host')->where('id', 11)->first());
+    }
+
+    public function test_customer_upstream_info_read_supports_the_resource_adapter(): void
+    {
+        DB::table('products')->where('id', 21)->update(['api_type' => 'resource', 'zjmf_api_id' => 1]);
+        DB::table('host')->where('id', 11)->update(['dcimid' => 81]);
+        $this->app->instance(\App\Services\Logic\UpstreamHostSnapshot::class,
+            new \App\Services\Logic\UpstreamHostSnapshot(resourceReader: static fn (): array => [
+                'host_data' => ['id' => 81, 'domainstatus' => 'Suspended', 'nextduedate' => 1800000000],
+            ]));
+
+        $this->postJson('/provision/upstream-info', ['id' => 11], $this->identity(7, 0))
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.domainstatus', 'Suspended')
+            ->assertJsonPath('data.domainstatus_desc', '已暂停');
+    }
+
+    public function test_customer_upstream_info_read_refuses_a_host_with_an_unsupported_driver(): void
+    {
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+
+        $this->postJson('/provision/upstream-info', ['id' => 11], $this->identity(7, 0))
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('data');
+    }
+
+    public function test_customer_upstream_info_read_hides_transport_errors(): void
+    {
+        $this->useUpstreamProduct();
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->andReturn(['status' => 400, 'msg' => 'CURL ERROR: secret upstream response body']);
+
+        $response = $this->postJson('/provision/upstream-info', ['id' => 11], $this->identity(7, 0))
+            ->assertOk()->assertJsonPath('status', 502);
+        $this->assertStringNotContainsString('secret upstream response body', $response->getContent());
+    }
+
+    public function test_customer_upstream_info_read_rejects_a_binding_changed_during_the_fetch(): void
+    {
+        $this->useUpstreamProduct();
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->andReturnUsing(static function (): array {
+                DB::table('host')->where('id', 11)->update(['dcimid' => 82]);
+                return ['status' => 200, 'data' => ['host_data' => [
+                    'id' => 81, 'domain' => 'upstream-host.example.test', 'domainstatus' => 'Active',
+                ]]];
+            });
+
+        $this->postJson('/provision/upstream-info', ['id' => 11], $this->identity(7, 0))
+            ->assertOk()->assertJsonPath('status', 409)->assertJsonMissingPath('data');
+    }
+
+    public function test_customer_header_advertises_pull_only_for_bound_supported_upstream_products(): void
+    {
+        $this->getJson('/host/header?host_id=11', $this->identity(7, 0))
+            ->assertOk()->assertJsonPath('data.upstream_info_available', false);
+
+        DB::table('products')->where('id', 21)->update(['api_type' => 'zjmf_api', 'zjmf_api_id' => 0]);
+        DB::table('host')->where('id', 11)->update(['dcimid' => 81]);
+        $this->getJson('/host/header?host_id=11', $this->identity(7, 0))
+            ->assertOk()->assertJsonPath('data.upstream_info_available', false);
+
+        $this->useUpstreamProduct();
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->andReturn(['status' => 200, 'data' => ['host_data' => ['id' => 81, 'domainstatus' => 'Active']]]);
+
+        $this->getJson('/host/header?host_id=11', $this->identity(7, 0))
+            ->assertOk()->assertJsonPath('data.upstream_info_available', true)
+            ->assertJsonMissingPath('data.host_data.api_type');
+    }
+
     private function captureOpeningBinding(): void
     {
         $migration = require database_path('migrations/2026_11_28_000005_add_upstream_binding_to_host.php');

@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\Database\BusinessDatabaseUpgrade;
+use App\Services\Database\DatabaseUpgradeFailed;
 use Illuminate\Console\Command;
 use RuntimeException;
 use Throwable;
@@ -36,7 +37,10 @@ final class UpgradeBusinessDatabaseCommand extends Command
             $this->line(json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
             return self::SUCCESS;
         } catch (Throwable $error) {
-            $this->error($error::class === RuntimeException::class ? $error->getMessage() : 'Database upgrade failed: '.$error::class);
+            // Only the upgrade's own messages are written; both carry the original cause.
+            $known = $error instanceof DatabaseUpgradeFailed || $error::class === RuntimeException::class;
+            $this->error($known ? $error->getMessage() : 'Database upgrade failed: '.$error::class);
+
             return self::FAILURE;
         }
     }

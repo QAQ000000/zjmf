@@ -167,6 +167,17 @@ class ClientServiceDetailPageTest extends TestCase
             ->assertOk()->assertSee('id="modifyRemarkModal"', false)->assertDontSee('合同签订提示');
     }
 
+    public function test_service_detail_renders_upstream_snapshot_action_from_the_owned_query_id(): void
+    {
+        $this->expectHeader(['upstream_info_available' => true, 'host_data' => []]);
+
+        $this->get('/servicedetail?id=11', $this->identity(7))
+            ->assertOk()
+            ->assertSee('id="upstream-info-widget-11"', false)
+            ->assertSee('data-host-id="11"', false)
+            ->assertSee('/provision/upstream-info', false);
+    }
+
     public static function clientCartStates(): array
     {
         return ['no stored cart' => [false], 'existing cart' => [true]];

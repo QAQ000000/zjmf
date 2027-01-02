@@ -154,6 +154,8 @@ aria-haspopup="true" aria-expanded="false">{{ $Lang['console'] ?? '' }} <i
   </div>
 </div>
 
+@include('theme::partials.servicedetail.upstream-info')
+
   </div>
 </div>
   </div>

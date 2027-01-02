@@ -55,7 +55,7 @@ runuser -u www -- /www/server/php/84/bin/php \
 
 默认备份位于 `storage/app/private/database-upgrades/`，每次执行使用独立的 `0700` 目录。SQL 和 `manifest.json` 权限为 `0600`；数据库密码仅放在临时客户端配置文件中，结束后删除，不进入命令行和清单。
 
-可使用 `--backup-dir=/private/path` 指定位置；公开 Web 目录和 Laravel public disk 目录均被拒绝。可使用 `--mysql=/path/to/mysql`、`--mysqldump=/path/to/mysqldump` 或 `ZJMF_MYSQL_BINARY` / `ZJMF_MYSQLDUMP_BINARY` 指定客户端。MySQL 5.7 部署应使用兼容该版本的客户端。
+可使用 `--backup-dir=/private/path` 指定位置；公开 Web 目录和 Laravel public disk 目录均被拒绝。可使用 `--mysql=/path/to/mysql`、`--mysqldump=/path/to/mysqldump` 或 `ZJMF_MYSQL_BINARY` / `ZJMF_MYSQLDUMP_BINARY` 指定客户端。MySQL 5.7 部署应使用兼容该版本的客户端。MariaDB 部署可使用 MariaDB 自带的客户端：更新器读取 `mysqldump --version` 识别客户端，MariaDB 客户端不再传入 MySQL 专有的 `--set-gtid-purged=OFF`（该参数会让 MariaDB 的 `mysqldump` 以 `unknown variable` 退出）。升级失败时命令直接输出失败阶段、是否已有写入、备份清单路径和最底层原因，`zjmf:upgrade-database --apply` 与覆盖更新器行为一致。
 
 备份包含基础表、视图和触发器；存在可见存储程序、事件时一并导出。权限不足导致导出失败时，升级会中止，不能把省略数据库对象的文件当成完整备份。
 

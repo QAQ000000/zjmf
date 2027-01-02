@@ -15,6 +15,28 @@ final class UpgradeSnapshot
     public const VERSION = 'database-refactor-20261206';
     private const SQL_FILE = 'database.sql';
 
+    /** Check prerequisites without creating backup files, touching the database, or changing maintenance mode. */
+    public function preflight(string $root): void
+    {
+        if (!function_exists('proc_open')) {
+            throw new RuntimeException('Enable proc_open for the PHP user that runs database snapshots.');
+        }
+        $this->binary(null, 'mysql');
+        $this->binary(null, 'mysqldump');
+        $parent = $root;
+        while (!is_dir($parent)) {
+            $next = dirname($parent);
+            if ($next === $parent || is_link($parent) || file_exists($parent)) {
+                throw new RuntimeException('Cannot resolve the private database snapshot directory.');
+            }
+            $parent = $next;
+        }
+        $this->requirePrivateRoot($parent);
+        if (!is_writable($parent)) {
+            throw new RuntimeException('The private database snapshot directory is not writable.');
+        }
+    }
+
     public function create(string $root, ?string $mysqlBinary = null, ?string $dumpBinary = null): array
     {
         $connection = $this->connection();
@@ -32,17 +54,8 @@ final class UpgradeSnapshot
         try {
             $this->privateFile($sql, '');
             $this->credentials($credentials, $connection);
-            $arguments = [$dumpBinary, '--defaults-file='.$credentials, '--single-transaction', '--quick',
-                '--skip-lock-tables', '--skip-add-locks', '--no-tablespaces', '--set-gtid-purged=OFF',
-                '--hex-blob', '--result-file='.$sql];
-            if ($objects['routines'] !== []) {
-                $arguments[] = '--routines';
-            }
-            if ($objects['events'] !== []) {
-                $arguments[] = '--events';
-            }
-            // Views and triggers are included by mysqldump's normal database export.
-            $arguments[] = $target['database'];
+            $arguments = $this->dumpArguments($dumpBinary, $credentials, $sql, $target['database'], $objects,
+                $this->mariaDbClient($dumpBinary, $connection));
             $this->run(new Process($arguments), 'Database snapshot');
             if ($objects !== $this->objects($connection, $target['database'])) {
                 throw new RuntimeException('Database objects changed during the snapshot; pause all writers and retry.');
@@ -163,7 +176,53 @@ final class UpgradeSnapshot
         if ($connection->getDriverName() !== 'mysql' || $connection->transactionLevel() !== 0) {
             throw new RuntimeException('Upgrade snapshots require MySQL with no active Laravel transaction.');
         }
+
         return $connection;
+    }
+
+    /**
+     * MariaDB's mysqldump exits with "unknown variable" for the MySQL-only --set-gtid-purged,
+     * so that flag is only passed to a MySQL or Percona client.
+     *
+     * @param array{routines: list<mixed>, events: list<string>} $objects
+     * @return list<string>
+     */
+    public function dumpArguments(string $dumpBinary, string $credentials, string $sql, string $database, array $objects, bool $mariadb): array
+    {
+        $arguments = [$dumpBinary, '--defaults-file='.$credentials, '--single-transaction', '--quick',
+            '--skip-lock-tables', '--skip-add-locks', '--no-tablespaces', '--hex-blob', '--result-file='.$sql];
+        if (!$mariadb) {
+            $arguments[] = '--set-gtid-purged=OFF';
+        }
+        if ($objects['routines'] !== []) {
+            $arguments[] = '--routines';
+        }
+        if ($objects['events'] !== []) {
+            $arguments[] = '--events';
+        }
+        // Views and triggers are included by mysqldump's normal database export.
+        $arguments[] = $database;
+
+        return $arguments;
+    }
+
+    /** MariaDB names itself in the client banner and in VERSION(); MySQL and Percona do not. */
+    public static function isMariaDb(string $banner): bool
+    {
+        return stripos($banner, 'mariadb') !== false;
+    }
+
+    private function mariaDbClient(string $dumpBinary, Connection $connection): bool
+    {
+        $version = new Process([$dumpBinary, '--version']);
+        $version->setTimeout(30)->run();
+        if ($version->isSuccessful()) {
+            return self::isMariaDb($version->getOutput().$version->getErrorOutput());
+        }
+        // The banner could not be read: fall back to the flavour of the server this client talks to.
+        $server = $connection->selectOne('SELECT VERSION() AS version');
+
+        return self::isMariaDb((string) ($server->version ?? ''));
     }
 
     private function target(Connection $connection): array
@@ -208,6 +267,16 @@ final class UpgradeSnapshot
         if (!is_dir($root) && !mkdir($root, 0700, true)) {
             throw new RuntimeException('Cannot create the database snapshot root directory.');
         }
+        $root = $this->requirePrivateRoot($root);
+        $directory = $root.'/database-refactor-'.date('YmdHis').'-'.bin2hex(random_bytes(6));
+        if (!mkdir($directory, 0700) || !chmod($directory, 0700)) {
+            throw new RuntimeException('Cannot create a private database snapshot directory.');
+        }
+        return $directory;
+    }
+
+    private function requirePrivateRoot(string $root): string
+    {
         $root = realpath($root);
         if ($root === false) {
             throw new RuntimeException('Cannot resolve the database snapshot root directory.');
@@ -218,11 +287,7 @@ final class UpgradeSnapshot
                 throw new RuntimeException('Database snapshots must be stored outside public web and public disk directories.');
             }
         }
-        $directory = $root.'/database-refactor-'.date('YmdHis').'-'.bin2hex(random_bytes(6));
-        if (!mkdir($directory, 0700) || !chmod($directory, 0700)) {
-            throw new RuntimeException('Cannot create a private database snapshot directory.');
-        }
-        return $directory;
+        return $root;
     }
 
     private function privateFile(string $path, string $contents): void
