@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\LegacyRequest;
+use App\Jobs\InvoicePaidJob;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Renew;
 use App\Services\Logic\ClientNotifications;
@@ -10,6 +11,7 @@ use App\Services\Logic\HostDriverDispatcher;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
@@ -223,9 +225,70 @@ final class RoundNineRenewalDefaultsTest extends TestCase
         }
     }
 
-    #[DataProvider('renewalRoutes')]
-    public function test_zero_price_renewal_returns_an_empty_invoice_pointer_and_fulfills_once(string $route): void
+    public static function renewalSubmissions(): iterable
     {
+        foreach (self::renewalRoutes() as $label => [$route]) {
+            yield $label.' single' => [$route.'/41/renew', ['billingcycle' => 'monthly'], 200, 'invoiceid', 'host-gateway'];
+            yield $label.' duplicate batch' => [
+                $route.'/renew/batch', ['ids' => [41, '41'], 'billingcycles' => [41 => 'monthly']],
+                1001, 'invoice_id', 'client-gateway',
+            ];
+        }
+    }
+
+    private function setDistinctGateways(): void
+    {
+        DB::table('host')->where('id', 41)->update(['payment' => 'host-gateway']);
+        DB::table('clients')->where('id', 7)->update(['defaultgateway' => 'client-gateway']);
+    }
+
+    #[DataProvider('renewalSubmissions')]
+    public function test_fully_covered_replacement_keeps_the_invoice_pointer_and_dispatches_once(
+        string $route, array $input, int $status, string $invoiceKey, string $gateway
+    ): void {
+        $this->setDistinctGateways();
+        $this->createProductEditTables(['accounts', 'credit']);
+        (require database_path('migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
+        Queue::fake();
+        DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
+        DB::table('invoices')->insert(['id' => 61, 'uid' => 7, 'type' => 'renew', 'status' => 'Unpaid', 'subtotal' => '24.00', 'total' => '24.00']);
+        DB::table('invoice_items')->insert(['invoice_id' => 61, 'uid' => 7, 'type' => 'renew', 'rel_id' => 41, 'amount' => '24.00']);
+        DB::table('accounts')->insert(['invoice_id' => 61, 'uid' => 7, 'amount_in' => '18.25']);
+
+        $response = $this->postJson($route, $input, $this->identity())->assertOk()->assertJsonPath('status', $status);
+        $invoice = DB::table('invoices')->sole();
+        $this->assertNotEquals(61, $invoice->id);
+        $this->assertSame('Paid', $invoice->status);
+        $this->assertEquals('18.25', $invoice->subtotal);
+        $this->assertSame($gateway, $invoice->payment);
+        $this->assertEquals($invoice->id, $response->json('data.'.$invoiceKey));
+        $response->assertJsonPath('data.payment', $gateway);
+        $this->assertEquals($invoice->id, DB::table('invoice_items')->sole()->invoice_id);
+        $this->assertDatabaseCount('renew_cycle', 1);
+        $this->assertDatabaseEmpty('credit');
+        $this->assertEquals(self::DUE, DB::table('host')->where('id', 41)->value('nextduedate'));
+        $dispatch = DB::table('paid_invoice_dispatches')->sole();
+        $this->assertEquals($invoice->id, $dispatch->invoice_id);
+        $this->assertSame('queued', $dispatch->status);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
+        Queue::assertPushedOn('billing', InvoicePaidJob::class, fn ($job) => $job->payload['dispatch_id'] === $dispatch->id);
+    }
+
+    public static function zeroPriceSubmissions(): iterable
+    {
+        yield from self::renewalSubmissions();
+        foreach (self::renewalRoutes() as $label => [$route]) {
+            yield $label.' no gateway' => [$route.'/41/renew', ['billingcycle' => 'monthly'], 200, 'invoiceid', ''];
+        }
+    }
+
+    #[DataProvider('zeroPriceSubmissions')]
+    public function test_zero_price_renewal_returns_an_empty_invoice_pointer_and_fulfills_once(
+        string $route, array $input, int $status, string $invoiceKey, string $gateway
+    ): void {
+        if ($gateway !== '') {
+            $this->setDistinctGateways();
+        }
         $this->createProductEditTables(['servers', 'customfields', 'customfieldsvalues',
             'host_config_options', 'product_config_options', 'product_config_options_sub', 'run_maping']);
         $this->mock(ClientNotifications::class)->shouldReceive('smsRecipient')->andReturn(false);
@@ -237,9 +300,9 @@ final class RoundNineRenewalDefaultsTest extends TestCase
             return ['status' => 200, 'msg' => 'Fixture fulfillment'];
         });
 
-        $this->postJson($route.'/41/renew', ['billingcycle' => 'monthly'], $this->identity())
-            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.invoiceid', 0)
-            ->assertJsonPath('data.payment', '');
+        $this->postJson($route, $input, $this->identity())
+            ->assertOk()->assertJsonPath('status', $status)->assertJsonPath('data.'.$invoiceKey, 0)
+            ->assertJsonPath('data.payment', $gateway);
         $this->assertSame(1, $calls);
         $this->assertEquals(strtotime('+1 month', self::DUE), DB::table('host')->where('id', 41)->value('nextduedate'));
         $this->assertDatabaseEmpty('invoices');
