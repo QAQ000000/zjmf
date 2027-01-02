@@ -228,81 +228,26 @@ final class PromotionCodeWriter
             $newCycles = array_intersect_key($labels, array_flip(explode(",", $data["cycles"])));
             $dec .= "结算周期由“" . implode(",", $oldCycles) . "”改为“" . implode(",", $newCycles) . "”，";
         }
-        if (isset($params["lifelong"])) {
-            $data["lifelong"] = !empty($params["lifelong"]) ? 1 : 0;
-            if ($data["lifelong"] != $code_info["lifelong"]) {
-                if ($data["lifelong"] == 1) {
-                    $dec .= "终身优惠由“关闭”改为“开启”，";
-                } else {
-                    $dec .= "终身优惠由“开启”改为“关闭”，";
-                }
+        $flags = [
+            'lifelong' => '终身优惠',
+            'one_time' => '一次性',
+            'only_new_client' => '新注册用户',
+            'only_old_client' => '现有的用户',
+            'once_per_client' => '用户只能使用一次',
+            'upgrades' => '产品升级优惠',
+            'is_discount' => '下单时享有客户折扣的同时，也可使用优惠码',
+        ];
+        foreach ($flags as $field => $label) {
+            if (! isset($params[$field])) {
+                continue;
             }
-        }
-        if (isset($params["one_time"])) {
-            $data["one_time"] = !empty($params["one_time"]) ? 1 : 0;
-            if ($data["one_time"] != $code_info["one_time"]) {
-                if ($data["one_time"] == 1) {
-                    $dec .= "一次性由“关闭”改为“开启”，";
-                } else {
-                    $dec .= "一次性由“开启”改为“关闭”，";
-                }
-            }
-        }
-        if (isset($params["only_new_client"])) {
-            $data["only_new_client"] = !empty($params["only_new_client"]) ? 1 : 0;
-            if ($data["only_new_client"] != $code_info["only_new_client"]) {
-                if ($data["only_new_client"] == 1) {
-                    $dec .= "新注册用户由“关闭”改为“开启”，";
-                } else {
-                    $dec .= "新注册用户由“开启”改为“关闭”，";
-                }
-            }
-        }
-        if (isset($params["only_old_client"])) {
-            $data["only_old_client"] = !empty($params["only_old_client"]) ? 1 : 0;
-            if ($data["only_old_client"] != $code_info["only_old_client"]) {
-                if ($data["only_old_client"] == 1) {
-                    $dec .= "现有的用户由“关闭”改为“开启”，";
-                } else {
-                    $dec .= "现有的用户由“开启”改为“关闭”，";
-                }
-            }
-        }
-        if (isset($params["once_per_client"])) {
-            $data["once_per_client"] = !empty($params["once_per_client"]) ? 1 : 0;
-            if ($data["once_per_client"] != $code_info["once_per_client"]) {
-                if ($data["once_per_client"] == 1) {
-                    $dec .= "用户只能使用一次由“关闭”改为“开启”，";
-                } else {
-                    $dec .= "用户只能使用一次由“开启”改为“关闭”，";
-                }
-            }
-        }
-        if (isset($params["upgrades"])) {
-            $data["upgrades"] = !empty($params["upgrades"]) ? 1 : 0;
-            if ($data["upgrades"] != $code_info["upgrades"]) {
-                if ($data["upgrades"] == 1) {
-                    $dec .= "产品升级优惠由“关闭”改为“开启”，";
-                } else {
-                    $dec .= "产品升级优惠由“开启”改为“关闭”，";
-                }
-            }
-        }
-        if (isset($params["is_discount"])) {
-            $data["is_discount"] = !empty($params["is_discount"]) ? 1 : 0;
-            if ($data["is_discount"] != $code_info["is_discount"]) {
-                if ($data["is_discount"] == 1) {
-                    $dec .= "下单时享有客户折扣的同时，也可使用优惠码由“关闭”改为“开启”，";
-                } else {
-                    $dec .= "下单时享有客户折扣的同时，也可使用优惠码由“开启”改为“关闭”，";
-                }
+            $data[$field] = ! empty($params[$field]) ? 1 : 0;
+            if ($data[$field] != $code_info[$field]) {
+                $dec .= $label.($data[$field] ? '由“关闭”改为“开启”，' : '由“开启”改为“关闭”，');
             }
         }
         if (isset($params["type"])) {
             $data["type"] = !empty($params["type"]) ? $params["type"] : "percent";
-        }
-        if (isset($params["value"])) {
-            $data["value"] = $params["value"];
         }
         if (isset($params["recurring"])) {
             $data["recurring"] = !empty($params["recurring"]) ? 1 : 0;

@@ -39,6 +39,46 @@ final class AdminSaveMissingFieldCompatibilityTest extends TestCase
         $this->assertSame('new value', json_decode(DB::table('plugin')->where('id', 91)->value('config'), true)['sample_setting']);
     }
 
+    public function test_promo_flags_and_distinct_product_sets_keep_the_full_audit_in_field_order(): void
+    {
+        foreach ([11 => '原商品', 12 => '新商品', 13 => '前置商品'] as $id => $name) {
+            DB::table('products')->insert(compact('id', 'name'));
+        }
+        DB::table('promo_code')->insert([
+            'id' => 21, 'code' => 'FIXTURE', 'type' => 'fixed', 'value' => '5.00', 'appliesto' => '11', 'requires' => '12',
+            'lifelong' => 0, 'one_time' => 1, 'only_new_client' => 0, 'only_old_client' => 1, 'once_per_client' => 0,
+            'upgrades' => 1, 'is_discount' => 0, 'upgrade_config' => 'old',
+        ]);
+        $input = ['id' => 21, 'code' => 'FIXTURE', 'requires' => [13, 99], 'appliesto' => [12, 0, 'bad'],
+            'is_discount' => 'yes', 'upgrades' => false, 'once_per_client' => true, 'only_old_client' => '',
+            'only_new_client' => '1', 'one_time' => '0', 'lifelong' => 1];
+        $this->postJson('/admin/save_promo_code', $input)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('promo_code', ['id' => 21, 'appliesto' => '12', 'requires' => '13', 'value' => '5.00',
+            'lifelong' => 1, 'one_time' => 0, 'only_new_client' => 1, 'only_old_client' => 0, 'once_per_client' => 1,
+            'upgrades' => 0, 'is_discount' => 1, 'upgrade_config' => '']);
+        $prefix = (get_client_ip6() === '0.0.0.0' ? 'Cron_' : '').'促销优惠码修改21 ';
+        $expected = $prefix.'适用的产品由“原商品”改为“新商品”，需要的产品由“新商品”改为“前置商品”，'
+            .'终身优惠由“关闭”改为“开启”，一次性由“开启”改为“关闭”，新注册用户由“关闭”改为“开启”，'
+            .'现有的用户由“开启”改为“关闭”，用户只能使用一次由“关闭”改为“开启”，产品升级优惠由“开启”改为“关闭”，'
+            .'下单时享有客户折扣的同时，也可使用优惠码由“关闭”改为“开启”，';
+        $this->assertSame([$expected], DB::table('activity_log')->where('description', 'like', '%促销优惠码修改%')->pluck('description')->all());
+
+        $this->postJson('/admin/save_promo_code', $input + ['notes' => '复核'])->assertOk()->assertJsonPath('status', 200);
+        $this->assertSame($prefix.'管理员备注由“”改为“复核”，', DB::table('activity_log')->where('description', 'like', '%促销优惠码修改%')->latest('id')->value('description'));
+    }
+
+    public function test_missing_and_null_promo_flags_are_ignored_while_explicit_null_value_is_distinct(): void
+    {
+        $identity = ['id' => 21, 'code' => 'FIXTURE'];
+        DB::table('promo_code')->insert($identity + ['type' => 'fixed', 'value' => '5.00', 'lifelong' => 1, 'one_time' => 1]);
+        $this->postJson('/admin/save_promo_code', $identity + ['lifelong' => null, 'notes' => '备注'])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('promo_code', $identity + ['lifelong' => 1, 'one_time' => 1, 'value' => '5.00']);
+        $this->postJson('/admin/save_promo_code', $identity + ['value' => null, 'one_time' => null])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('promo_code', $identity + ['lifelong' => 1, 'one_time' => 1, 'value' => '0.00']);
+    }
+
     public function test_promo_code_update_tolerates_omitted_optional_fields(): void
     {
         DB::table('products')->insert(['id' => 11, 'name' => 'Fixture product', 'type' => 'other']);

@@ -33,7 +33,7 @@
         "App\\Models\\Product::getProductCycle": 131,
         "App\\Services\\Admin\\Affiliates\\AffiliateSettings::saveProductSettings": 102,
         "App\\Services\\Admin\\Hosts\\HostUpdate::save": 240,
-        "App\\Services\\Admin\\Promotions\\PromotionCodeWriter::update": 271,
+        "App\\Services\\Admin\\Promotions\\PromotionCodeWriter::update": 216,
         "App\\Services\\Admin\\ResourcePool\\ResourcePoolOrders::products": 143,
         "App\\Services\\Admin\\Search\\InvoiceSearch::searchInvoice_left": 104,
         "App\\Services\\Admin\\Search\\ProductSearch::searchProducts_left": 101,
