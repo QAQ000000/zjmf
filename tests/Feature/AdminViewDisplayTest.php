@@ -12,9 +12,13 @@ use App\Http\Controllers\Admin\ViewSystemController;
 use App\Http\Controllers\Admin\ViewWorkorderController;
 use Illuminate\Http\JsonResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Response;
 
+#[RunTestsInSeparateProcesses]
+#[PreserveGlobalState(false)]
 final class AdminViewDisplayTest extends TestCase
 {
     public static function controllers(): iterable

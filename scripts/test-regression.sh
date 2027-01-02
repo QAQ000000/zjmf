@@ -30,7 +30,8 @@ case ${1:-} in
             AdminProductUpstreamEdit CustomOptionMargins AdminOrderOptionalOsCompatibility BusinessDatabaseUpgrade CronCandidateSnapshot
             DcimAddOnMysqlConcurrency DcimAddOnOrder HomeAcceptanceDefaultsRegression HomeCartUpstreamContract
             RegistrationEmailAllowlistSettings RemovedDriverUpgradePath RenewalAndCreditRepaymentAccounting
-            HpjGatewayReceipt InvoicePartialRefundDisplay "${shared[@]}")
+            RoundNineRenewalDefaults AdminViewDisplay CreditStatementQueryBudget AdminSaveMissingFieldCompatibility
+            OpenApiProductCatalogDefaults EmailLegacyTemplateRendering HpjGatewayReceipt InvoicePartialRefundDisplay "${shared[@]}")
         runner=(bash scripts/test-mysql57.sh)
         ;;
     *) echo 'Usage: bash scripts/test-regression.sh sqlite|mysql' >&2; exit 2 ;;
